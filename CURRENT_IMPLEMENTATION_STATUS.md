@@ -129,6 +129,6 @@ The Edge Function deployment was verified active on the isolated test project. C
 
 ### Remaining verification boundary
 - The Edge Function is deployed to the isolated Supabase test project, but a successful Gemini generation has not been demonstrated end-to-end. A valid `GEMINI_API_KEY`, a test user, and a test workspace with provisioned credits are required.
-- The current Agent page still creates local planning-preview content and does not yet call this endpoint. The app's workspace selection/context must be connected before enabling real generation in the UI.
+- Agent chat is now wired to call ai-generate when VITE_ENABLE_AI_GENERATION=true, a signed-in user, and an active workspace are present. Workspace selection is shared across pages, and Settings can create the first workspace. The flag defaults false in .env.example and has not been enabled on Cloudflare Preview because its Supabase target and server-side Gemini secret are not verified. Task creation, calendar scheduling, and publishing remain local previews.
 - Image/video generation, Meta OAuth/token exchange, social publishing, Stripe checkout/webhooks, and subscription credit grants remain separate unfinished integrations.
 - No Production database, `main` branch, or Cloudflare Production deployment was changed by this batch.
