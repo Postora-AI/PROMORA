@@ -13,6 +13,10 @@ const allowed = resolveAllowedOrigins(
 
 test('AI endpoint CORS accepts exact configured origins only', () => {
   assert.equal(isAllowedOrigin('https://preview.example.test', allowed), true);
+  assert.equal(isAllowedOrigin('https://e421a6ff.promora-preview.pages.dev', allowed), true);
+  assert.equal(isAllowedOrigin('https://branch-name.promora-preview.pages.dev', allowed), true);
+  assert.equal(isAllowedOrigin('https://promora-preview.pages.dev.attacker.test', allowed), false);
+  assert.equal(isAllowedOrigin('https://a.b.promora-preview.pages.dev', allowed), false);
   assert.equal(isAllowedOrigin('https://preview.example.test.attacker.test', allowed), false);
   assert.equal(isAllowedOrigin('null', allowed), false);
   assert.equal(isAllowedOrigin(null, allowed), true);
