@@ -5,7 +5,7 @@ import {
   isSafeInviteRedirect,
   resolveAllowedOrigins,
   validateInvitePayload,
-} from '../../supabase/functions/_shared/invite-security.ts';
+} from '../../supabase/functions/workspace-invite/invite-security.ts';
 
 const allowed = resolveAllowedOrigins(
   'https://preview.example.com,http://localhost:5173,https://evil.example/path,not-a-url',
