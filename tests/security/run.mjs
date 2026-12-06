@@ -22,6 +22,7 @@ function record(name, pass, detail = '') {
 const stripExt = (sql) => sql.replace(/create extension if not exists pgcrypto;/gi, '-- (pgcrypto stripped for PGlite harness)');
 const sql001 = stripExt(readFileSync(new URL('../../supabase/migrations/001_initial_schema.sql', import.meta.url), 'utf8'));
 const sql002 = readFileSync(new URL('../../supabase/migrations/002_security_hardening.sql', import.meta.url), 'utf8');
+const sql003 = readFileSync(new URL('../../supabase/migrations/20261207010000_rls_helper_isolation.sql', import.meta.url), 'utf8');
 
 const db = new PGlite();
 const OWNER_A = '11111111-1111-1111-1111-111111111111';
@@ -92,7 +93,28 @@ async function main() {
 
   // --- Apply hardening migration -------------------------------------------
   await db.exec(sql002);
+  await db.exec(sql003);
   await db.exec(`GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;`); // harness only
+
+  // === Helper function exposure checks =====================================
+  await asSuper();
+  const helperAcl = await db.query(`
+    SELECT
+      has_function_privilege('anon', 'private.is_workspace_member(uuid)', 'EXECUTE') AS anon_member,
+      has_function_privilege('anon', 'private.is_workspace_owner(uuid)', 'EXECUTE') AS anon_owner,
+      has_function_privilege('anon', 'private.is_platform_admin()', 'EXECUTE') AS anon_admin,
+      has_function_privilege('authenticated', 'private.is_workspace_member(uuid)', 'EXECUTE') AS auth_member,
+      has_schema_privilege('anon', 'private', 'USAGE') AS anon_schema,
+      has_schema_privilege('authenticated', 'private', 'USAGE') AS auth_schema,
+      to_regprocedure('public.is_workspace_member(uuid)') IS NULL AS no_public_helper
+  `);
+  const acl = helperAcl.rows[0];
+  record('17. anonymous role cannot execute private authorization helpers',
+    !acl.anon_member && !acl.anon_owner && !acl.anon_admin && !acl.anon_schema,
+    `anon function grants=${acl.anon_member}/${acl.anon_owner}/${acl.anon_admin}; schema usage=${acl.anon_schema}`);
+  record('18. authenticated policies retain private helper access',
+    acl.auth_member && acl.auth_schema && acl.no_public_helper,
+    `authenticated function=${acl.auth_member}; schema=${acl.auth_schema}; public helper removed=${acl.no_public_helper}`);
 
   const WS_A = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
   const WS_B = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
