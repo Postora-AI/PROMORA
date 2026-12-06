@@ -120,3 +120,20 @@ Permission model as intended vs as written: the *intent* (Owner > Member, admins
 4. `social_accounts.token_ref`: move to a separate vault table with service-role-only access; revoke column SELECT from `authenticated`.
 5. Add explicit GRANT/REVOKE statements, `workspace_id` indexes, scheduler indexes, and `updated_at` triggers.
 6. Add RLS regression tests (see DEPLOYMENT_AND_TEST_REPORT.md) before connecting any real client.
+
+---
+
+## REMEDIATION UPDATE — Migration 002_security_hardening.sql
+
+Forward-only corrective migration (001 preserved). Applied and tested via `tests/security/run.mjs`
+(PGlite disposable Postgres): **16/16 security tests passed**.
+
+- **New table:** `social_token_vault` (social_account_id UNIQUE FK CASCADE, workspace_id FK, encrypted_token, timestamps) — RLS enabled, **no client policies or grants** (service-role only). Existing `social_accounts.token_ref` values are migrated into the vault and nulled.
+- **New helper:** `is_workspace_owner(uuid)` (SECURITY DEFINER, pinned search_path; EXECUTE granted to `authenticated`, revoked from PUBLIC/anon — same hardening applied to `is_workspace_member`/`is_platform_admin`).
+- **Triggers:** `handle_new_user` (profile bootstrap, fixed role `user`, + backfill), `prevent_profile_role_escalation`, `guard_last_workspace_owner`, `set_updated_at` on brand_profiles/content_items/subscriptions/vault. Trigger functions have EXECUTE revoked from client roles.
+- **Policies replaced with per-command versions:** profiles (no client INSERT; role column revoked), workspaces (owner-only UPDATE/DELETE; `plan`/`owner_id` column-revoked), workspace_members (owner-only manage + last-owner guard), social_accounts (member-read metadata only, owner manage, token_ref column revoked), ai_credit_transactions (client SELECT only — append-only ledger), subscriptions (owner-read only), brand_profiles (owner manage), content/media/tasks (member create/edit, owner delete), publishing_jobs (member read, owner manage), notifications (recipient/owner scoped), audit_logs (admin-read retained).
+- **Indexes (15):** `workspace_id` on all tenant tables, `(status, run_at)` on publishing_jobs, `(scheduled_at)` partial on content_items, `(user_id, is_read)` on notifications, `(workspace_id, platform)` on social_accounts, `(user_id)` on workspace_members.
+- **Grants:** explicit REVOKE ALL from anon/authenticated, then least-privilege GRANTs per table (column-level where sensitive).
+
+Per-finding status: see SECURITY_VULNERABILITY_REPORT.md remediation table. Remaining: apply to a staging
+Supabase project and re-run the suite against real Supabase roles before production.

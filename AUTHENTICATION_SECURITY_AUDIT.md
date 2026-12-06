@@ -103,3 +103,18 @@ Tokens appear exactly once (`Auth.tsx:136`, presence check) and are never stored
 | Logout / revocation | NOT IMPLEMENTED (toast only) | `layouts.tsx`, `Workspace.tsx` |
 | Admin authorization | NOT IMPLEMENTED (sessionStorage theater) | `layouts.tsx:188–205` |
 | Server-side role model | PARTIALLY IMPLEMENTED (SQL only, flawed) | migration lines 165–183 |
+
+---
+
+## ADDENDUM — Post-remediation status (migration 002)
+
+Database-side items from this audit are **fixed** and test-verified (16/16, `npm run test:security`):
+profile bootstrap on signup with fixed role `user` (V-06), role-escalation impossible via REST
+(V-01: column revoke + trigger), and least-privilege grants assuming authenticated sessions.
+
+**Still NOT IMPLEMENTED in the frontend (unchanged by 002):** session persistence/refresh, route
+guards on `/app/*`, logout/revocation calls, password-reset Bearer handling, Google/Meta OAuth
+callback handling. The `sessionStorage` admin gate remains a cosmetic demo gate — now safe only
+because the server-side role model behind it (RLS + `is_platform_admin()`) can no longer be
+self-escalated. Adopting `@supabase/supabase-js` with persisted sessions is the next required step
+before any hosted project is connected. V-07/V-08: PARTIALLY FIXED. V-09: NOT FIXED (frontend).

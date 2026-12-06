@@ -67,3 +67,24 @@ No test was claimed passed in this report beyond the build/typecheck/route check
 
 - ✅ Verified by execution: production build, typecheck, dev-server startup, HTTP 200 on all routes, module transforms, import resolution (no missing imports), secret scan (clean), single-`fetch` inventory.
 - ❌ Not verified (cannot be, from this repo alone): any Supabase project behavior, Meta OAuth/publishing, AI providers, payments, email delivery, RLS enforcement — none are connected, and no credentials exist in the repository to connect with.
+
+---
+
+## ADDENDUM — Security test suite executed (migration 002)
+
+New executable suite: `tests/security/run.mjs` — run with `npm run test:security`.
+Engine: PGlite (real PostgreSQL compiled to WebAssembly) with a stubbed Supabase `auth` schema
+(`auth.users`, `auth.uid()` via GUC, `anon`/`authenticated`/`service_role` roles; service_role
+BYPASSRLS mirrors hosted Supabase). Migrations 001 → seed → 002 applied in order; every test
+switches `SET ROLE authenticated` + user GUC and asserts real RLS/trigger/grant behavior.
+
+**Executed result: 16/16 PASS, exit code 0**, covering: super_admin escalation blocked, admin
+escalation blocked, member self-promotion blocked, member workspace deletion blocked, credit
+minting blocked, subscription plan immutable (member *and* owner), cross-workspace read/update/
+delete isolation, token_ref/vault unreadable by members (and migrated), audit-log immutability,
+owner positive paths (rename/invite/read), last-owner demotion blocked, member content
+read/create, platform-admin audit read, signup bootstrap role=user, service-role credit append,
+non-member sees zero rows.
+
+Honest limits: disposable local DB with stubbed auth — **not** a hosted Supabase project. Re-run
+against staging Supabase (real `auth` schema) before production. Unit/e2e/CI still NOT IMPLEMENTED.

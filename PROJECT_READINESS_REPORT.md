@@ -77,3 +77,20 @@ PROMORA is a strong, honest, well-structured *foundation* — approximately the 
 journey to a production SaaS, with the schema and UI contracts ready for the backend 65%.
 With the P0 security fixes and backend build completed and tested, the architecture can carry it
 to production without redesign. Until then: **demo only — do not connect real accounts, data, or payments.**
+
+---
+
+## REMEDIATION UPDATE — P0 security hardening (migration 002)
+
+| Domain | Before | Now |
+|---|---|---|
+| RLS security | 🔴 Critical flaws V-01…V-05 | **FIXED in migration 002** (per-command policies, column revokes, token vault, append-only ledger, owner-only billing) — pending independent review + staging verification |
+| Database hardening | No indexes/triggers/grants | **FIXED** — 15 indexes, updated_at + bootstrap + guard triggers, explicit least-privilege grants |
+| Security tests | None | **16/16 executed and passing** (`npm run test:security`, PGlite disposable Postgres) |
+| Frontend sessions/guards (V-08/V-09) | Not implemented | **Still NOT IMPLEMENTED** — next P0 item (supabase-js sessions, route guards, logout, OAuth callbacks) |
+| Unit/e2e/CI | None | Still not implemented |
+
+Overall readiness rises to ~45%. **Still not production-ready:** do not apply to production or connect
+real accounts/payments until (1) 002 is independently reviewed and re-tested on a staging Supabase
+project, and (2) the frontend session layer is implemented. See SECURITY_VULNERABILITY_REPORT.md
+remediation table for per-finding FIXED / PARTIALLY FIXED / NOT FIXED status.
