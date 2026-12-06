@@ -1,5 +1,5 @@
 // Four-role workspace RBAC regression suite.
-// Runs migrations 001–009 in an isolated embedded PostgreSQL (PGlite) database.
+// Runs migrations 001–010 in an isolated embedded PostgreSQL (PGlite) database.
 // No hosted Supabase project or production data is accessed.
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
@@ -14,6 +14,7 @@ const sql006 = migration('20261207040000_workspace_rbac_fk_indexes.sql');
 const sql007 = migration('20261207050000_workspace_membership_authority.sql');
 const sql008 = migration('20261207060000_atomic_ai_credit_consumption.sql');
 const sql009 = migration('20261207070000_invoker_scoped_ai_credit_rpc.sql');
+const sql010 = migration('20261207080000_ai_generation_requests_and_refunds.sql');
 
 const ids = {
   ownerA: '11111111-1111-1111-1111-111111111111',
@@ -50,6 +51,9 @@ async function asUser(id) {
 }
 async function asSuper() {
   await db.exec(`RESET ROLE; SELECT set_config('request.jwt.claim.sub', '', false);`);
+}
+async function asService() {
+  await db.exec(`SET ROLE service_role; SELECT set_config('request.jwt.claim.sub', '', false);`);
 }
 
 async function main() {
@@ -93,6 +97,7 @@ async function main() {
   await db.exec(sql007);
   await db.exec(sql008);
   await db.exec(sql009);
+  await db.exec(sql010);
   await db.exec('GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;')
 
   await asSuper();
@@ -101,11 +106,18 @@ async function main() {
       has_function_privilege('anon', 'public.consume_workspace_ai_credits(uuid,integer,uuid,text)', 'EXECUTE') AS anon_exec,
       has_function_privilege('authenticated', 'public.consume_workspace_ai_credits(uuid,integer,uuid,text)', 'EXECUTE') AS auth_exec,
       has_function_privilege('authenticated', 'private.consume_workspace_ai_credits(uuid,integer,uuid,text)', 'EXECUTE') AS private_auth_exec,
-      (SELECT prosecdef FROM pg_proc WHERE oid='public.consume_workspace_ai_credits(uuid,integer,uuid,text)'::regprocedure) AS public_security_definer
+      (SELECT prosecdef FROM pg_proc WHERE oid='public.consume_workspace_ai_credits(uuid,integer,uuid,text)'::regprocedure) AS public_security_definer,
+      has_function_privilege('authenticated', 'public.refund_workspace_ai_credits(uuid,text)', 'EXECUTE') AS auth_refund_exec,
+      has_function_privilege('service_role', 'public.refund_workspace_ai_credits(uuid,text)', 'EXECUTE') AS service_refund_exec,
+      has_table_privilege('authenticated', 'public.ai_generation_requests', 'SELECT') AS auth_request_read,
+      has_table_privilege('service_role', 'public.ai_generation_requests', 'SELECT') AS service_request_read
   `);
   check('AI credit RPC uses an invoker-scoped public wrapper and private debit routine',
     !creditRpcAcl.rows[0].anon_exec && creditRpcAcl.rows[0].auth_exec && creditRpcAcl.rows[0].private_auth_exec && !creditRpcAcl.rows[0].public_security_definer,
     `anon public=${creditRpcAcl.rows[0].anon_exec}; authenticated public=${creditRpcAcl.rows[0].auth_exec}; authenticated private=${creditRpcAcl.rows[0].private_auth_exec}; public SECURITY DEFINER=${creditRpcAcl.rows[0].public_security_definer}`);
+  check('AI refunds and generation request records are service-role-only',
+    !creditRpcAcl.rows[0].auth_refund_exec && creditRpcAcl.rows[0].service_refund_exec && !creditRpcAcl.rows[0].auth_request_read && creditRpcAcl.rows[0].service_request_read,
+    `auth refund=${creditRpcAcl.rows[0].auth_refund_exec}; service refund=${creditRpcAcl.rows[0].service_refund_exec}; auth request read=${creditRpcAcl.rows[0].auth_request_read}; service request read=${creditRpcAcl.rows[0].service_request_read}`);
 
   await db.exec(`
     INSERT INTO public.workspace_members (workspace_id,user_id,role) VALUES
@@ -345,6 +357,24 @@ async function main() {
     adminDebit.ok && adminDebit.rows[0]?.balance_after === 65 &&
     creditLedger.rows[0]?.balance === 65 && creditLedger.rows[0]?.debit_count === 3,
     `admin debit balance=${adminDebit.rows[0]?.balance_after}; ledger balance=${creditLedger.rows[0]?.balance}; rows=${creditLedger.rows[0]?.debit_count}`);
+
+  await asService();
+  const firstRefund = await attempt(() => db.query(
+    `SELECT * FROM public.refund_workspace_ai_credits($1,'provider_failure')`, [adminDebit.rows[0]?.transaction_id]));
+  const retryRefund = await attempt(() => db.query(
+    `SELECT * FROM public.refund_workspace_ai_credits($1,'provider_failure')`, [adminDebit.rows[0]?.transaction_id]));
+  const invalidRefund = await attempt(() => db.query(
+    `SELECT * FROM public.refund_workspace_ai_credits($1,'invalid_refund')`, ['abababab-7777-4777-8777-777777777777']));
+  await asSuper();
+  const refundedLedger = await db.query(
+    `SELECT coalesce(sum(delta),0)::int AS balance, count(*)::int AS row_count,
+            count(*) filter (where reverses_transaction_id is not null)::int AS refund_count
+     FROM public.ai_credit_transactions WHERE workspace_id=$1`, [wsA]);
+  check('Service-role refund restores credits once and is idempotent',
+    firstRefund.ok && retryRefund.ok && firstRefund.rows[0]?.transaction_id === retryRefund.rows[0]?.transaction_id &&
+    firstRefund.rows[0]?.balance_after === 75 && refundedLedger.rows[0]?.balance === 75 &&
+    refundedLedger.rows[0]?.refund_count === 1 && !invalidRefund.ok,
+    `first balance=${firstRefund.rows[0]?.balance_after}; retry same=${firstRefund.rows[0]?.transaction_id === retryRefund.rows[0]?.transaction_id}; ledger=${refundedLedger.rows[0]?.balance}; refunds=${refundedLedger.rows[0]?.refund_count}; invalid rejected=${!invalidRefund.ok}`);
 
   console.log(`\nFour-role RBAC checks: ${passed} passed, ${failures.length} failed.`);
   if (failures.length) {
