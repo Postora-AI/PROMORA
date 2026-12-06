@@ -189,3 +189,8 @@ AI Agent → create a task → Calendar → Content Studio → Admin (via Settin
 ---
 
 *PROMORA — Intelligence. Automation. Growth.*
+
+
+## Preview deployment
+
+The full React + TypeScript experience is restored on `preview/promora-rebuild`. The Cloudflare Pages preview project builds with `npm run build` and publishes `dist/`. Production deployments remain disabled for this preview project.
