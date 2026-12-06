@@ -66,7 +66,7 @@ async function signIn(user) {
 async function main() {
   const [userA, userB] = await Promise.all([signIn(a), signIn(b)]);
   if (userA === userB) throw new Error('Auth returned the same user ID for both staging accounts.');
-  record('01. two distinct hosted Supabase Auth sessions verified');
+  record('01. two distinct hosted Supabase Auth sessions verified', true, 'both access tokens validated with hosted Auth getUser');
 
   const [ownProfile, foreignProfile] = await Promise.all([
     a.supabase.from('profiles').select('id').eq('id', userA).maybeSingle(),
