@@ -22,3 +22,7 @@ jobs:
         run: npm run build
       - name: Security and authentication tests
         run: npm test
+      - name: Verify live Supabase integration is safely opt-in
+        run: |
+          node --check tests/integration/supabase-auth-rls.mjs
+          npm run test:integration:supabase
