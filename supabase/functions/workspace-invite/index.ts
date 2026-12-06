@@ -1,58 +1,90 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import {
+  isAllowedOrigin,
+  isSafeInviteRedirect,
+  resolveAllowedOrigins,
+  validateInvitePayload,
+} from "../_shared/invite-security.ts";
 
-const allowedOrigins = new Set(
-  (Deno.env.get("PROMORA_ALLOWED_ORIGINS") ??
-    "https://preview-promora-rebuild.promora-preview.pages.dev,http://localhost:5173")
-    .split(",").map((value) => value.trim()).filter(Boolean),
+const allowedOrigins = resolveAllowedOrigins(
+  Deno.env.get("PROMORA_ALLOWED_ORIGINS"),
+  [
+    "https://preview-promora-rebuild.promora-preview.pages.dev",
+    "http://localhost:5173",
+  ],
 );
-const headersFor = (origin: string | null) => ({
-  "Access-Control-Allow-Origin": origin && allowedOrigins.has(origin) ? origin : "https://preview-promora-rebuild.promora-preview.pages.dev",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Vary": "Origin",
-  "Content-Type": "application/json",
-});
+
+const headersFor = (origin: string | null) => {
+  const headers: Record<string, string> = {
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Max-Age": "86400",
+    "Vary": "Origin",
+    "Content-Type": "application/json",
+  };
+  // Never reflect an untrusted Origin and never substitute a different origin.
+  if (origin && isAllowedOrigin(origin, allowedOrigins)) {
+    headers["Access-Control-Allow-Origin"] = origin;
+  }
+  return headers;
+};
 
 const json = (body: Record<string, unknown>, status: number, origin: string | null) =>
   new Response(JSON.stringify(body), { status, headers: headersFor(origin) });
 
 Deno.serve(async (request: Request) => {
   const origin = request.headers.get("origin");
-  if (request.method === "OPTIONS") return new Response("ok", { headers: headersFor(origin) });
+  if (origin && !isAllowedOrigin(origin, allowedOrigins)) {
+    return json({ error: "origin_not_allowed" }, 403, null);
+  }
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: headersFor(origin) });
+  }
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405, origin);
-  if (origin && !allowedOrigins.has(origin)) return json({ error: "origin_not_allowed" }, 403, origin);
 
-  const authorization = request.headers.get("Authorization");
-  if (!authorization?.startsWith("Bearer ")) return json({ error: "unauthorized" }, 401, origin);
+  const authorization = request.headers.get("Authorization") ?? "";
+  const bearerMatch = authorization.match(/^Bearer\s+([^\s]+)$/i);
+  if (!bearerMatch) return json({ error: "unauthorized" }, 401, origin);
+  const accessToken = bearerMatch[1];
 
   const url = Deno.env.get("SUPABASE_URL");
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!url || !anonKey || !serviceRoleKey) return json({ error: "server_not_configured" }, 503, origin);
 
-  let payload: { workspace_id?: string; email?: string; role?: string };
-  try { payload = await request.json(); }
-  catch { return json({ error: "invalid_json" }, 400, origin); }
+  const declaredLength = Number(request.headers.get("content-length") ?? "0");
+  if (Number.isFinite(declaredLength) && declaredLength > 4096) {
+    return json({ error: "payload_too_large" }, 413, origin);
+  }
 
-  const workspaceId = payload.workspace_id?.trim() ?? "";
-  const email = payload.email?.trim().toLowerCase() ?? "";
-  const role = payload.role ?? "";
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(workspaceId)) {
-    return json({ error: "invalid_workspace_id" }, 400, origin);
+  let rawBody: string;
+  try {
+    rawBody = await request.text();
+  } catch {
+    return json({ error: "invalid_json" }, 400, origin);
   }
-  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return json({ error: "invalid_email" }, 400, origin);
+  if (new TextEncoder().encode(rawBody).byteLength > 4096) {
+    return json({ error: "payload_too_large" }, 413, origin);
   }
-  if (!["workspace_owner", "workspace_admin", "workspace_member", "workspace_client"].includes(role)) {
-    return json({ error: "invalid_workspace_role" }, 400, origin);
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawBody);
+  } catch {
+    return json({ error: "invalid_json" }, 400, origin);
   }
+  const validated = validateInvitePayload(parsed);
+  if (!validated.ok) return json({ error: validated.reason }, 400, origin);
+  const { workspace_id: workspaceId, email, role } = validated.value;
 
   const userClient = createClient(url, anonKey, {
-    global: { headers: { Authorization: authorization } },
+    global: { headers: { Authorization: `Bearer ${accessToken}` } },
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  const { data: authData, error: authError } = await userClient.auth.getUser();
+  // Pass the bearer explicitly: this stateless Edge Function client has no
+  // persisted browser session for auth.getUser() to discover.
+  const { data: authData, error: authError } = await userClient.auth.getUser(accessToken);
   if (authError || !authData.user) return json({ error: "unauthorized" }, 401, origin);
 
   const { data: actor, error: actorError } = await userClient
@@ -73,24 +105,29 @@ Deno.serve(async (request: Request) => {
   const adminClient = createClient(url, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  const redirectTo = Deno.env.get("PROMORA_INVITE_REDIRECT_URL") ??
+  const configuredRedirect = Deno.env.get("PROMORA_INVITE_REDIRECT_URL") ??
     "https://preview-promora-rebuild.promora-preview.pages.dev/login";
-  const { data: invited, error: inviteError } = await adminClient.auth.admin.inviteUserByEmail(email, {
-    redirectTo,
-  });
-  if (inviteError || !invited.user) {
-    return json({ error: "invite_failed", message: inviteError?.message ?? "No invited user was returned." }, 409, origin);
+  if (!isSafeInviteRedirect(configuredRedirect, allowedOrigins)) {
+    return json({ error: "invite_redirect_not_allowed" }, 503, origin);
   }
 
-  // Crucially, the membership insert uses the caller's JWT, not service_role.
-  // Database RLS re-checks the same Owner/Admin role hierarchy at write time.
+  const { data: invited, error: inviteError } = await adminClient.auth.admin.inviteUserByEmail(email, {
+    redirectTo: configuredRedirect,
+  });
+  if (inviteError || !invited.user) {
+    // Do not return provider/internal details to the caller.
+    return json({ error: "invite_failed" }, 409, origin);
+  }
+
+  // Membership writes are performed with the caller JWT so database RLS
+  // independently enforces Owner/Admin hierarchy after the email invite.
   const { error: membershipError } = await userClient.from("workspace_members").insert({
     workspace_id: workspaceId,
     user_id: invited.user.id,
     role,
   });
   if (membershipError) {
-    return json({ error: "membership_assignment_failed", message: membershipError.message }, 409, origin);
+    return json({ error: "membership_assignment_failed" }, 409, origin);
   }
 
   return json({ ok: true, role, invitation_sent: true }, 200, origin);
