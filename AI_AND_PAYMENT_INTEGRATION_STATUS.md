@@ -1,0 +1,51 @@
+# PROMORA — AI & Payment Integration Status
+
+> Scope: `src/lib/store.tsx` (generators), `src/pages/Agent.tsx`, `src/pages/Studios.tsx`,
+> `src/pages/AccountsAnalytics.tsx` (SEO), `src/pages/Workspace.tsx` (Subscription),
+> `src/pages/Public.tsx` (Pricing), `src/pages/Admin.tsx` (Plans), `src/lib/plans.ts`.
+> **Verdict: no AI provider and no payment provider is integrated. All "AI" output is local
+> string templating; all payment UI is honestly disabled. Nothing charges, generates via a
+> model, or verifies a webhook — because no such code exists.**
+
+## 1. AI features
+
+| Capability | Status | Evidence |
+|---|---|---|
+| AI provider integration (Gemini/OpenAI/other) | NOT IMPLEMENTED | Grep for `gemini|openai|anthropic|generativelanguage` in `src/`: only UI copy mentions ("e.g. Gemini image generation…", Studios.tsx:218; Admin integration table). Zero provider `fetch` calls — the codebase's only `fetch` is Supabase Auth. |
+| Agent architecture | PARTIALLY IMPLEMENTED (UI + local simulation) | `Agent.tsx`: chat UI, task builder (dates, daily posts/videos, platforms, mode), task lifecycle (pause/resume/edit/delete/retry), 10-step pipeline visualization, usage panel. Execution is simulated: creating a task seeds local draft posts via template generators and advances a progress bar via button clicks. No agent runtime, no tool calls, no server. |
+| Text generation (captions/copy) | NOT IMPLEMENTED — **local templates** | `store.tsx:122 generateCaption()` — three hardcoded template branches (Instagram/Facebook/Both) interpolating topic + brand fields. `hashtagsFor()` (line 129) — keyword extraction + fixed tag list. Used by Content Studio, Agent, SEO hub. |
+| Hashtag/SEO intelligence | NOT IMPLEMENTED — local heuristics | Caption "SEO score" is a 5-rule client-side checklist (length, word count, CTA regex); best-times/trends/audience panels are hardcoded demo arrays. |
+| Image generation | NOT IMPLEMENTED — briefs only | Image Studio builds an "enhanced prompt" string and shows a CSS gradient style frame; Generate opens a setup modal explaining a server key is required. No provider call, no rendered output, no R2 storage. Uploads store only the filename in local state. |
+| Video generation | NOT IMPLEMENTED — scripts only | Video Studio generates template scene lists (hook/craft/reveal/end-card) with voiceover/subtitle strings and a storyboard preview. Script `.txt` export is real; rendering/publishing is not. |
+| Prompt management | NOT IMPLEMENTED | Prompts live in component state (`useState`) and localStorage demo lists. No prompt library, versioning, templating server, or per-workspace prompt store (schema has no prompts table; `media_assets.prompt` is the closest field). |
+| API error handling (AI) | NOT IMPLEMENTED | There are no AI API calls to handle errors from. Local generation cannot fail except empty-input validation toasts. |
+| Usage & credit accounting | NOT IMPLEMENTED — local counters | `creditsUsed` is computed in `store.tsx` from local task state (base 140 + sum of task `creditsUsed`); plan allowances are constants in `plans.ts`. No ledger writes occur — and if the SQL schema were applied as-is, members could mint credits via RLS (V-05). Admin "Plans & AI Credits" edits save to `localStorage` (`promora:admin-plan-overrides`) only. |
+
+### Demo/placeholder functions inventory (AI-adjacent)
+
+- `generateCaption(topic, brand, platform)` — template strings, `store.tsx:122`
+- `hashtagsFor(topic, brand)` — keyword + fixed-list assembly, `store.tsx:129`
+- Agent task creation → seeds 7 templated drafts (`Agent.tsx` `createTask`)
+- Video `script()` — four hardcoded scenes (`Studios.tsx`)
+- SEO score checks — regex heuristics (`AccountsAnalytics.tsx` `SeoHub`)
+- All analytics/trend/audience numbers — hardcoded arrays labelled demo
+
+## 2. Payments & subscriptions
+
+| Capability | Status | Evidence |
+|---|---|---|
+| Payment provider (Stripe/other) | NOT IMPLEMENTED | No Stripe SDK/dependency in `package.json`; grep `stripe` finds only the word in prose. No checkout session creation, no Payment Links, no gateway keys (only a commented placeholder in `.env.example`). |
+| Checkout implementation | NOT IMPLEMENTED (UI-only, honestly disabled) | Pricing page (`Public.tsx:105ff`) and Subscription page (`Workspace.tsx`) open a modal: "Payments aren't active yet — PROMORA has no connected payment gateway… we never simulate a payment." Buttons record a "notify me" toast. No money can move. |
+| Webhook verification | NOT IMPLEMENTED | No webhook endpoint exists; no signature verification code. |
+| Subscription activation | NOT IMPLEMENTED | `subscriptions` table exists in SQL only; no code reads/writes it. Plan state in UI is a hardcoded "Free (demo)". |
+| Billing management (portal) | NOT IMPLEMENTED | "Manage billing" button shows an informational toast. |
+| Seat/workspace billing | NOT IMPLEMENTED | Plan definitions (`plans.ts`) carry workspace/account limits as display constants; nothing enforces them server-side (no server). |
+| Payment failure handling | NOT IMPLEMENTED | No payment attempts exist to fail. |
+| Invoices & reconciliation | NOT IMPLEMENTED | No invoice code, no reconciliation, no dunning. |
+| Prices | Placeholder | `VITE_PRICE_*` env vars default to `TBD` (`supabase.ts:24–28`, `plans.ts`); Free shows `$0`. No final prices are invented anywhere — verified. |
+
+**Classification:** UI-only payment flows exist (pricing pages, upgrade modals, subscription dashboard) and are explicitly **not** a payment integration. Any future implementation must add: gateway SDK server-side, Checkout Session creation, signature-verified webhooks, idempotent `subscriptions` updates, and RLS fixes so clients cannot write plan/credit rows (V-05).
+
+## 3. Summary
+
+AI: interface-complete, engine-absent (local templates). Payments: presentation-complete, rail-absent (disabled checkout). Both are honestly labelled in-product; neither must be represented as functional to customers or auditors until server-side integrations are built and verified end-to-end.

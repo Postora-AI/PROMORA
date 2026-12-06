@@ -1,0 +1,85 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ============================================================
+   PROMORA Design System v2 — enterprise, restrained, precise.
+   Flat surfaces · hairline borders · champagne-gold accent only.
+   Typography: Plus Jakarta Sans (display) + Inter (UI/body).
+   ============================================================ */
+:root{
+  --bg:#0B0B0C; --bg2:#0E0E10; --panel:#121214; --panel2:#141416;
+  --line:rgba(201,169,97,.22); --line2:rgba(255,255,255,.07);
+  --text:#F4F2ED; --muted:#9C978E; --gold:#C9A961;
+}
+html.light{
+  --bg:#FAF9F6; --bg2:#F3F1EB; --panel:#FFFFFF; --panel2:#FFFFFF;
+  --line:rgba(82,29,42,.16); --line2:rgba(20,18,14,.09);
+  --text:#171512; --muted:#6E6A61;
+}
+*{-webkit-tap-highlight-color:transparent}
+html{scroll-behavior:smooth}
+body{
+  background:var(--bg); color:var(--text);
+  font-family:Inter,system-ui,-apple-system,sans-serif;
+  font-size:15px; line-height:1.55; letter-spacing:-0.005em;
+  -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+  transition:background .2s ease,color .2s ease;
+}
+/* Display type: tight tracking, semibold — never oversized-black */
+.font-display{font-weight:600; letter-spacing:-0.02em; line-height:1.18}
+h1,h2,h3{letter-spacing:-0.02em}
+::selection{background:#C9A961;color:#141310}
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-thumb{background:#2A2A2C;border-radius:99px;border:2px solid var(--bg)}
+::-webkit-scrollbar-track{background:transparent}
+
+/* Gold is a flat accent now — no metallic gradients, no glow */
+.gold-text{color:#C9A961}
+.gold-grad{background:#C9A961}
+.gold-border{border:1px solid var(--line)}
+.panel{background:var(--panel);border:1px solid var(--line2);border-radius:12px;transition:border-color .15s ease}
+.panel:hover{border-color:var(--line)}
+.panel-gold{background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.glass{background:var(--panel);border:1px solid var(--line2)}
+.muted{color:var(--muted)}
+.input{width:100%;background:var(--bg2);border:1px solid var(--line2);border-radius:10px;padding:.6rem .9rem;font-size:.9rem;color:var(--text);outline:none;transition:border-color .15s ease, box-shadow .15s ease}
+.input:focus{border-color:#C9A961;box-shadow:0 0 0 3px rgba(201,169,97,.14)}
+.input::placeholder{color:var(--muted)}
+select.input option{background:var(--panel);color:var(--text)}
+.label{display:block;font-size:.72rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:.4rem}
+.btn-gold{background:#C9A961;color:#171512;font-weight:600;border-radius:10px;transition:background .15s ease;border:1px solid #C9A961}
+.btn-gold:hover{background:#B8944F}
+.btn-ghost{border:1px solid var(--line2);color:var(--text);border-radius:10px;font-weight:500;transition:border-color .15s ease,background .15s ease;background:transparent}
+.btn-ghost:hover{border-color:rgba(201,169,97,.55);background:rgba(201,169,97,.05)}
+.btn-danger{border:1px solid rgba(216,110,128,.35);color:#E298A6;border-radius:10px;font-weight:500;transition:background .15s ease}
+.btn-danger:hover{background:rgba(82,29,42,.3)}
+.chip{border:1px solid var(--line2);border-radius:8px;padding:.4rem .8rem;font-size:.8rem;font-weight:500;cursor:pointer;transition:all .15s ease;background:transparent;color:var(--muted)}
+.chip:hover{border-color:rgba(201,169,97,.5);color:var(--text)}
+.chip.active{background:#C9A961;color:#171512;border-color:transparent;font-weight:600}
+.eyebrow{letter-spacing:.18em;text-transform:uppercase;font-size:.68rem;font-weight:600;color:#C9A961}
+/* Decorative pattern removed in v2 — flat surfaces only */
+.pattern{background-image:none}
+.glow{box-shadow:none}
+@keyframes fadeUp{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.fade-up{animation:fadeUp .3s ease both}
+@keyframes pulseDot{0%,100%{opacity:1}50%{opacity:.4}}
+.pulse-dot{animation:pulseDot 2.2s ease-in-out infinite}
+.navlink{position:relative}
+.navlink:after{content:'';position:absolute;left:0;bottom:-4px;height:1px;width:0;background:#C9A961;transition:width .2s ease}
+.navlink:hover:after{width:100%}
+/* Sidebar: quiet rows, champagne wash for active — no filled pill blocks */
+.side-item{display:flex;align-items:center;gap:.65rem;padding:.55rem .7rem;border-radius:8px;font-size:.875rem;font-weight:500;color:var(--muted);transition:background .15s ease,color .15s ease;white-space:nowrap}
+.side-item:hover{color:var(--text);background:rgba(255,255,255,.04)}
+html.light .side-item:hover{background:rgba(20,18,14,.04)}
+.side-item.active{color:#E3C98C;background:rgba(201,169,97,.1);font-weight:600}
+html.light .side-item.active{color:#7A5F22;background:rgba(201,169,97,.14)}
+.side-item.active svg{color:#C9A961}
+table th{font-size:.7rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:600;text-align:left}
+:focus-visible{outline:2px solid #C9A961;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* Light-theme gold needs a deeper champagne for legibility on ivory */
+html.light .gold-text, html.light .eyebrow{color:#8A6D2F}
+html.light .text-gold{color:#8A6D2F}
+html.light .chip.active{color:#171512}

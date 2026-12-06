@@ -1,0 +1,263 @@
+// PROMORA Phase-2 auth tests — Node built-in test runner, zero extra deps.
+// EXECUTED logic: pure guard decisions, redirect sanitization, admin-role
+// predicate, and Meta OAuth state generation/validation (src/lib/pure.ts,
+// src/lib/metaOAuth.ts — imported directly, Node type-stripping).
+// BLOCKED (skipped, requires a live Supabase project + credentials):
+// session persistence across reload, token refresh on expiry, logout
+// revocation, Google OAuth callback, password-recovery session flow,
+// live admin-route restriction. These must be re-run against staging.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { sanitizeNextPath, resolveGuard, isAdminRole, timingSafeEqual, isDemoEnabled, shouldApplyRoleResponse, shouldApplyRestoredSession, signOutSafely } from '../../src/lib/pure.ts';
+import { readFileSync } from 'node:fs';
+import {
+  generateOAuthState, isStateFresh, buildMetaAuthUrl,
+  parseMetaCallback, validateMetaCallback, META_STATE_TTL_MS,
+} from '../../src/lib/metaOAuth.ts';
+
+// ---------- sanitizeNextPath (intended-destination retention, open-redirect defence) ----------
+test('sanitizeNextPath accepts same-origin paths', () => {
+  assert.equal(sanitizeNextPath('/app/agent'), '/app/agent');
+  assert.equal(sanitizeNextPath('/app/calendar?m=2026-01'), '/app/calendar?m=2026-01');
+  assert.equal(sanitizeNextPath('/admin'), '/admin');
+});
+test('sanitizeNextPath rejects open redirects and loops', () => {
+  assert.equal(sanitizeNextPath('//evil.example/phish'), '/app');
+  assert.equal(sanitizeNextPath('https://evil.example'), '/app');
+  assert.equal(sanitizeNextPath('/\\evil.example'), '/app');
+  assert.equal(sanitizeNextPath('/login'), '/app');
+  assert.equal(sanitizeNextPath('/signup?next=/app'), '/app');
+  assert.equal(sanitizeNextPath(''), '/app');
+  assert.equal(sanitizeNextPath(null), '/app');
+  assert.equal(sanitizeNextPath(undefined), '/app');
+  assert.equal(sanitizeNextPath('/' + 'a'.repeat(600)), '/app');
+});
+
+// ---------- resolveGuard (protected routes) ----------
+test('guard: configured + session => allow', () => {
+  assert.equal(resolveGuard({ configured: true, demoEnabled: true, loading: false, hasSession: true }), 'allow');
+});
+test('guard: configured + no session => redirect-login (even if demo enabled)', () => {
+  assert.equal(resolveGuard({ configured: true, demoEnabled: true, loading: false, hasSession: false }), 'redirect-login');
+  assert.equal(resolveGuard({ configured: true, demoEnabled: false, loading: false, hasSession: false }), 'redirect-login');
+});
+test('guard: configured + loading => loading (no flash of protected content)', () => {
+  assert.equal(resolveGuard({ configured: true, demoEnabled: true, loading: true, hasSession: false }), 'loading');
+});
+test('guard: unconfigured + demo on => demo-allow; demo off => blocked', () => {
+  assert.equal(resolveGuard({ configured: false, demoEnabled: true, loading: false, hasSession: false }), 'demo-allow');
+  assert.equal(resolveGuard({ configured: false, demoEnabled: false, loading: false, hasSession: false }), 'unconfigured-blocked');
+});
+
+// ---------- isAdminRole (server profiles.role only) ----------
+test('isAdminRole accepts only admin/super_admin', () => {
+  assert.equal(isAdminRole('admin'), true);
+  assert.equal(isAdminRole('super_admin'), true);
+  assert.equal(isAdminRole('user'), false);
+  assert.equal(isAdminRole('workspace_owner'), false);
+  assert.equal(isAdminRole('workspace_member'), false);
+  assert.equal(isAdminRole(null), false);
+  assert.equal(isAdminRole(undefined), false);
+  assert.equal(isAdminRole('Super Admin (demo)'), false); // dropdown text must never pass
+});
+
+// ---------- timingSafeEqual ----------
+test('timingSafeEqual correctness', () => {
+  assert.equal(timingSafeEqual('abc123', 'abc123'), true);
+  assert.equal(timingSafeEqual('abc123', 'abc124'), false);
+  assert.equal(timingSafeEqual('abc', 'abcd'), false);
+  assert.equal(timingSafeEqual('', ''), true);
+});
+
+// ---------- Meta OAuth state (CSRF) ----------
+test('generateOAuthState: 43-char base64url, unique per call', () => {
+  const a = generateOAuthState(); const b = generateOAuthState();
+  assert.equal(a.length, 43);
+  assert.match(a, /^[A-Za-z0-9_-]+$/);
+  assert.notEqual(a, b);
+});
+test('isStateFresh honours TTL window', () => {
+  const now = 1_000_000;
+  assert.equal(isStateFresh(now, now), true);
+  assert.equal(isStateFresh(now - META_STATE_TTL_MS, now), true);
+  assert.equal(isStateFresh(now - META_STATE_TTL_MS - 1, now), false);
+  assert.equal(isStateFresh(now + 1000, now), false); // future-dated rejected
+});
+test('buildMetaAuthUrl carries client_id, redirect_uri, scopes, state, response_type=code', () => {
+  const url = buildMetaAuthUrl({ appId: '123', redirectUri: 'https://app.example/app/accounts', scopes: ['pages_show_list', 'publish_video'], state: 'STATE_X' });
+  const u = new URL(url);
+  assert.equal(u.origin + u.pathname, 'https://www.facebook.com/v21.0/dialog/oauth');
+  assert.equal(u.searchParams.get('client_id'), '123');
+  assert.equal(u.searchParams.get('redirect_uri'), 'https://app.example/app/accounts');
+  assert.equal(u.searchParams.get('scope'), 'pages_show_list,publish_video');
+  assert.equal(u.searchParams.get('state'), 'STATE_X');
+  assert.equal(u.searchParams.get('response_type'), 'code');
+});
+test('parseMetaCallback extracts code/state/error', () => {
+  assert.deepEqual(parseMetaCallback('?code=ABC&state=XYZ'), { code: 'ABC', state: 'XYZ', error: null, errorReason: null });
+  const err = parseMetaCallback('?error=access_denied&error_reason=user_denied');
+  assert.equal(err.error, 'access_denied');
+  assert.equal(err.errorReason, 'user_denied');
+});
+test('validateMetaCallback: valid round-trip passes', () => {
+  const now = Date.now();
+  const v = validateMetaCallback({ code: 'CODE1', state: 'S1', error: null, errorReason: null }, 'S1', now, now + 1000);
+  assert.deepEqual(v, { ok: true, code: 'CODE1' });
+});
+test('validateMetaCallback rejects tampered/expired/missing state and provider errors', () => {
+  const now = Date.now();
+  const base = { code: 'C', state: 'S', error: null, errorReason: null };
+  assert.equal(validateMetaCallback({ ...base, state: 'FORGED' }, 'S', now, now).reason, 'state-mismatch');
+  assert.equal(validateMetaCallback(base, null, now, now).reason, 'missing-state');
+  assert.equal(validateMetaCallback(base, 'S', null, now).reason, 'state-expired');
+  assert.equal(validateMetaCallback(base, 'S', now - META_STATE_TTL_MS - 5, now).reason, 'state-expired');
+  assert.equal(validateMetaCallback({ code: null, state: 'S', error: null, errorReason: null }, 'S', now, now).reason, 'missing-code');
+  assert.equal(validateMetaCallback({ code: null, state: null, error: 'access_denied', errorReason: null }, 'S', now, now).reason, 'provider-error');
+  assert.equal(validateMetaCallback({ code: null, state: null, error: null, errorReason: null }, 'S', now, now).reason, 'no-callback');
+});
+
+// ---------- BLOCKED live-project behaviours (honest skips, not passes) ----------
+test('session persistence across reload (live Supabase)', { skip: 'BLOCKED: requires live Supabase project + credentials' }, () => {});
+test('expired session auto-refresh (live Supabase)', { skip: 'BLOCKED: requires live Supabase project + credentials' }, () => {});
+test('logout revokes refresh token (live Supabase)', { skip: 'BLOCKED: requires live Supabase project + credentials' }, () => {});
+test('unauthorized route access redirects with intended destination (live Supabase)', { skip: 'BLOCKED: requires live Supabase project; guard logic unit-tested above' }, () => {});
+test('Google OAuth callback establishes session (live Supabase)', { skip: 'BLOCKED: requires Google provider enabled in Supabase dashboard' }, () => {});
+test('password recovery callback + update (live Supabase)', { skip: 'BLOCKED: requires live Supabase project + mail delivery' }, () => {});
+test('admin route restriction with real profiles.role (live Supabase)', { skip: 'BLOCKED: requires live Supabase project; DB-level role tampering covered by tests/security (16/16)' }, () => {});
+
+// ---------- Phase 2.1 review regressions ----------
+
+test('isDemoEnabled is explicit opt-in only (production default = blocked)', () => {
+  assert.equal(isDemoEnabled('true'), true);
+  assert.equal(isDemoEnabled('false'), false);
+  assert.equal(isDemoEnabled(undefined), false);
+  assert.equal(isDemoEnabled(null), false);
+  assert.equal(isDemoEnabled('1'), false);
+  assert.equal(isDemoEnabled('TRUE'), false);
+  assert.equal(isDemoEnabled('yes'), false);
+  assert.equal(isDemoEnabled(''), false);
+});
+
+test('production configuration: unconfigured + demo not opted in => blocked everywhere', () => {
+  // Simulates production env (VITE_ENABLE_DEMO_DATA unset => isDemoEnabled=false):
+  const demoEnabled = isDemoEnabled(undefined);
+  assert.equal(resolveGuard({ configured: false, demoEnabled, loading: false, hasSession: false }), 'unconfigured-blocked');
+  // Development opt-in remains possible only with the exact string 'true':
+  assert.equal(resolveGuard({ configured: false, demoEnabled: isDemoEnabled('true'), loading: false, hasSession: false }), 'demo-allow');
+});
+
+test('generateOAuthState fails closed when Web Crypto is unavailable', () => {
+  assert.throws(() => generateOAuthState(null), /Web Crypto/);
+  assert.throws(() => generateOAuthState({}), /Web Crypto/);
+  assert.throws(() => generateOAuthState({ getRandomValues: 'not-a-function' }), /Web Crypto/);
+  // Simulating a browser without Web Crypto (global removed) must also fail closed:
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'crypto');
+  try {
+    Object.defineProperty(globalThis, 'crypto', { value: undefined, configurable: true });
+    assert.throws(() => generateOAuthState(), /Web Crypto/);
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'crypto', original);
+  }
+});
+
+test('generateOAuthState uses the injected crypto source (deterministic bytes)', () => {
+  const fake = { getRandomValues: (arr) => { arr.forEach((_, i) => { arr[i] = i; }); return arr; } };
+  const state = generateOAuthState(fake);
+  const expected = Buffer.from(Array.from({ length: 32 }, (_, i) => i)).toString('base64url');
+  assert.equal(state, expected);
+  assert.equal(state.length, 43);
+});
+
+test('malformed OAuth states are rejected', () => {
+  const now = Date.now();
+  const base = { code: 'C', state: 'S', error: null, errorReason: null };
+  assert.equal(validateMetaCallback({ ...base, state: '' }, 'S', now, now).reason, 'missing-state');
+  assert.equal(validateMetaCallback(base, '', now, now).reason, 'missing-state');
+  assert.equal(validateMetaCallback(base, 'S', NaN, now).reason, 'state-expired');
+  assert.equal(validateMetaCallback(base, 'S', -1, now).reason, 'state-expired');
+  assert.equal(validateMetaCallback(base, 'S', now + 60000, now).reason, 'state-expired'); // future-dated
+  assert.deepEqual(parseMetaCallback(''), { code: null, state: null, error: null, errorReason: null });
+  assert.equal(validateMetaCallback(parseMetaCallback(''), 'S', now, now).reason, 'no-callback');
+});
+
+test('role race guard: delayed stale response cannot overwrite current user', () => {
+  // Matching request + same user => apply
+  assert.equal(shouldApplyRoleResponse(3, 3, 'user-a', 'user-a'), true);
+  // Delayed response from account A arriving after switch to B (newer seq) => ignore
+  assert.equal(shouldApplyRoleResponse(3, 4, 'user-a', 'user-b'), false);
+  // Same seq but user changed underneath => ignore
+  assert.equal(shouldApplyRoleResponse(3, 3, 'user-a', 'user-b'), false);
+  // Signed out (current user null) => ignore any late response
+  assert.equal(shouldApplyRoleResponse(3, 3, 'user-a', null), false);
+});
+
+test('signOutSafely: network failure resolves with error instead of throwing', async () => {
+  const rejected = await signOutSafely(async () => { throw new Error('network unreachable'); });
+  assert.equal(rejected.error, 'network unreachable');
+  const remoteError = await signOutSafely(async () => ({ error: { message: 'server 500' } }));
+  assert.equal(remoteError.error, 'server 500');
+  const ok = await signOutSafely(async () => ({ error: null }));
+  assert.equal(ok.error, null);
+});
+
+// ---------- Phase 2.2 regressions ----------
+
+test('shipped .env.example defaults demo OFF and prohibits production demo mode', () => {
+  const env = readFileSync(new URL('../../.env.example', import.meta.url), 'utf8');
+  assert.match(env, /^VITE_ENABLE_DEMO_DATA=false$/m);
+  assert.doesNotMatch(env, /^VITE_ENABLE_DEMO_DATA=true$/m);
+  assert.match(env, /PROHIBITED IN PRODUCTION/i);
+});
+
+test('shouldApplyRestoredSession: only an undisturbed sequence may apply', () => {
+  assert.equal(shouldApplyRestoredSession(0, 0), true);
+  assert.equal(shouldApplyRestoredSession(0, 1), false);
+  assert.equal(shouldApplyRestoredSession(5, 9), false);
+});
+
+test('restoration race: auth event before delayed getSession() wins (deterministic)', async () => {
+  // Simulates AuthProvider logic: restore captures seq, event increments seq,
+  // delayed getSession resolves afterwards and must be discarded.
+  let latestSeq = 0;
+  let applied = 'initial';
+  const restoreSeq = latestSeq;
+  let resolveGetSession;
+  const pending = new Promise((res) => { resolveGetSession = res; });
+  const restorePromise = pending.then((snapshot) => {
+    if (shouldApplyRestoredSession(restoreSeq, latestSeq)) applied = snapshot;
+  });
+  // Auth event arrives first (e.g. INITIAL_SESSION / SIGNED_OUT):
+  latestSeq++;
+  applied = 'from-event';
+  // Delayed getSession snapshot (stale) resolves now:
+  resolveGetSession('stale-snapshot');
+  await restorePromise;
+  assert.equal(applied, 'from-event');
+});
+
+test('restoration race: account switch during restore discards previous account snapshot', async () => {
+  let latestSeq = 0;
+  let appliedUser = null;
+  const restoreSeq = latestSeq;
+  let resolveGetSession;
+  const pending = new Promise((res) => { resolveGetSession = res; });
+  const restorePromise = pending.then((snapshotUser) => {
+    if (shouldApplyRestoredSession(restoreSeq, latestSeq)) appliedUser = snapshotUser;
+  });
+  // Account switch event (B signs in) before A's restoration resolves:
+  latestSeq++;
+  appliedUser = 'user-b';
+  resolveGetSession('user-a-stale');
+  await restorePromise;
+  assert.equal(appliedUser, 'user-b');
+});
+
+test('restoration without intervening events applies the snapshot', async () => {
+  let latestSeq = 0;
+  let applied = null;
+  const restoreSeq = latestSeq;
+  const snapshot = await Promise.resolve('restored-session');
+  if (shouldApplyRestoredSession(restoreSeq, latestSeq)) applied = snapshot;
+  assert.equal(applied, 'restored-session');
+});

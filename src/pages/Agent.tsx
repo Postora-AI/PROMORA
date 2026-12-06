@@ -1,0 +1,198 @@
+import { useState, type FormEvent } from 'react';
+import { Bot, Send, Play, Pause, Trash2, RefreshCw, Pencil, Sparkles, Zap, ChevronRight } from 'lucide-react';
+import { PageHead, StatusBadge, DemoBadge, Field, Modal } from '../components/ui';
+import { useStore, uid, addDays, iso, generateCaption, hashtagsFor, type AgentTask, type Platform, type Post } from '../lib/store';
+
+const PIPELINE = ['Understand instruction', 'Analyse brand profile', 'Generate content strategy', 'Build monthly calendar', 'Create captions & hashtags', 'Prepare images & video assets', 'Select best publishing times', 'Schedule / publish', 'Monitor performance', 'Recommend improvements'];
+
+export default function Agent() {
+  const { tasks, setTasks, posts, setPosts, brand, toast, log, creditsUsed, creditsTotal, notifs, setNotifs } = useStore();
+  const [instruction, setInstruction] = useState('From December 1 to December 30, create one image post and two short videos every day about my restaurant, its food, promotions, and special offers. Publish the content on Facebook and Instagram at the best available times.');
+  const [start, setStart] = useState(addDays(1)); const [end, setEnd] = useState(addDays(30));
+  const [dailyPosts, setDailyPosts] = useState(1); const [dailyVideos, setDailyVideos] = useState(2);
+  const [platforms, setPlatforms] = useState<Platform>('Both');
+  const [mode, setMode] = useState<AgentTask['mode']>('Automatic');
+  const [chat, setChat] = useState<{ from: 'user' | 'agent'; text: string }[]>([
+    { from: 'agent', text: `Hello — I’m your PROMORA agent. I’ve reviewed ${brand.name}’s brand profile (${brand.industry}, ${brand.tone.toLowerCase()} tone). Tell me what to create, or use the task builder and I’ll draft a full plan.` },
+  ]);
+  const [chatInput, setChatInput] = useState('');
+  const [editTask, setEditTask] = useState<AgentTask | null>(null);
+  const [editText, setEditText] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const createTask = (instr: string) => {
+    if (instr.trim().length < 12) { toast('Please describe your campaign in a little more detail.', 'err'); return; }
+    if (end < start) { toast('End date must be after the start date.', 'err'); return; }
+    setBusy(true);
+    setTimeout(() => {
+      const task: AgentTask = {
+        id: uid(), instruction: instr.trim(), start, end, dailyPosts, dailyVideos, platforms, mode,
+        status: 'Running', progress: 12, createdAt: iso(new Date()), creditsUsed: dailyPosts * 5 + dailyVideos * 12,
+      };
+      setTasks(prev => [task, ...prev]);
+      // Generate a first week of planned drafts from the brief (local planning preview)
+      const topics = ['Signature dish showcase', 'Weekend special announcement', 'Chef story — short video', 'Seasonal menu reveal', 'Morning ritual', 'Behind the counter — reel', 'Customer favourite moment'];
+      const newPosts = Array.from({ length: Math.min(7, dailyPosts + dailyVideos) }, (_, i) => {
+        const topic = topics[i % topics.length];
+        const d = new Date(start + 'T12:00:00'); d.setDate(d.getDate() + i);
+        return {
+          id: uid(), title: topic, caption: generateCaption(topic, brand, platforms), hashtags: hashtagsFor(topic, brand),
+          platform: platforms, date: iso(d), time: i % 2 ? '18:00' : '12:30', type: (i >= dailyPosts ? 'Reel' : 'Post') as Post['type'],
+          status: (mode === 'Approval required' ? 'pending-approval' : 'scheduled') as Post['status'], mode, media: i >= dailyPosts ? 'Video asset' : 'Image brief',
+        };
+      });
+      setPosts(prev => [...newPosts, ...prev]);
+      setNotifs(prev => [{ id: uid(), title: 'AI task created', body: `“${instr.slice(0, 60)}…” is now running. First drafts are in your calendar.`, kind: 'task', read: false, time: 'Just now' }, ...prev]);
+      log(`Agent task created: ${instr.slice(0, 60)}…`);
+      toast('Task created — first planned drafts added to your calendar (local preview).');
+      setChat(c => [...c, { from: 'agent', text: `Done. I’ve planned ${dailyPosts} post(s) and ${dailyVideos} video(s) per day from ${start} to ${end} for ${platforms}, in ${mode === 'Automatic' ? 'fully automatic' : 'approval-required'} mode. I drafted the first items into your calendar and Content Studio queue. Backend AI execution activates once your AI provider is connected — everything here is a faithful local preview of that workflow.` }]);
+      setBusy(false);
+    }, 900);
+  };
+
+  const sendChat = (e: FormEvent) => {
+    e.preventDefault();
+    const msg = chatInput.trim(); if (!msg) return;
+    setChat(c => [...c, { from: 'user', text: msg }]); setChatInput('');
+    setInstruction(msg);
+    setTimeout(() => setChat(c => [...c, { from: 'agent', text: `Understood. I’ll treat that as your campaign brief for ${brand.name}. I’ve loaded it into the task builder below — adjust dates, daily volume, platforms and publishing mode, then press “Create Task” and I’ll build the calendar, captions, hashtags and media briefs.` }]), 500);
+  };
+
+  const setStatus = (t: AgentTask, status: AgentTask['status'], msg: string) => { setTasks(prev => prev.map(x => x.id === t.id ? { ...x, status, progress: status === 'Completed' ? 100 : x.progress } : x)); toast(msg); log(msg); };
+  const del = (t: AgentTask) => { setTasks(prev => prev.filter(x => x.id !== t.id)); toast('Task deleted. Its scheduled drafts remain in your calendar.'); log(`Deleted agent task ${t.id}`); };
+  const retry = (t: AgentTask) => { setStatus(t, 'Running', 'Task retried — resuming from the last completed step.'); };
+  const advance = (t: AgentTask) => {
+    const next = Math.min(100, t.progress + 22);
+    setTasks(prev => prev.map(x => x.id === t.id ? { ...x, progress: next, status: next >= 100 ? 'Completed' : 'Running' } : x));
+    toast(next >= 100 ? 'Task completed (demo run).' : `Agent advanced to ${next}%.`);
+    if (next >= 100) log(`Agent task completed: ${t.instruction.slice(0, 50)}…`);
+  };
+
+  return (
+    <div>
+      <PageHead eyebrow="AI Agent" title="Brief it once. It does the month." sub="Natural-language campaigns, autonomous planning and publishing — with pause, resume, edit, retry and full activity history. Live AI execution runs server-side once your provider is connected.">
+        <DemoBadge />
+      </PageHead>
+
+      <div className="grid xl:grid-cols-[1.25fr_1fr] gap-5 items-start mb-6">
+        {/* CHAT */}
+        <div className="panel overflow-hidden flex flex-col">
+          <div className="flex items-center gap-3 px-5 py-4 border-b" style={{ borderColor: 'var(--line2)' }}>
+            <span className="w-11 h-11 rounded-xl border border-gold/30 bg-gold/10 text-gold flex items-center justify-center"><Bot size={20} /></span>
+            <div><p className="font-semibold">PROMORA Agent</p><p className="text-xs muted flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-emerald-300 pulse-dot" /> Online · planning preview</p></div>
+            <span className="ml-auto text-xs muted hidden sm:block">{notifs.filter(n => !n.read).length} unread</span>
+          </div>
+          <div className="p-5 space-y-3.5 max-h-[380px] overflow-y-auto" aria-live="polite">
+            {chat.map((m, i) => (
+              <div key={i} className={`flex ${m.from === 'user' ? 'justify-end' : 'justify-start'}`}>
+                <div className={`max-w-[85%] px-4 py-3 rounded-xl text-sm leading-relaxed fade-up ${m.from === 'user' ? 'gold-grad text-obsidian font-medium rounded-br-md' : 'rounded-bl-md'}`} style={m.from === 'agent' ? { background: 'var(--bg2)', border: '1px solid var(--line2)' } : undefined}>{m.text}</div>
+              </div>
+            ))}
+          </div>
+          <form onSubmit={sendChat} className="border-t p-4 flex gap-2" style={{ borderColor: 'var(--line2)' }}>
+            <input className="input flex-1" value={chatInput} onChange={e => setChatInput(e.target.value)} placeholder="Message your agent… e.g. “Promote our new winter menu daily in December”" aria-label="Message your agent" />
+            <button className="btn-gold px-4 flex items-center gap-2 text-sm shrink-0"><Send size={16} /><span className="hidden sm:inline">Send</span></button>
+          </form>
+          <div className="px-4 pb-4 flex flex-wrap gap-2">
+            {['Daily food posts & offers in December', 'Weekend specials with short videos', 'Launch our new seasonal menu'].map(s => (
+              <button key={s} className="chip" onClick={() => { setChatInput(s); }}>{s}</button>
+            ))}
+          </div>
+        </div>
+
+        {/* TASK BUILDER */}
+        <form className="panel-gold p-6 space-y-4" onSubmit={e => { e.preventDefault(); createTask(instruction); }}>
+          <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Sparkles size={19} className="text-gold" /> Task builder</h3>
+          <Field label="Your instruction"><textarea className="input min-h-[96px]" value={instruction} onChange={e => setInstruction(e.target.value)} required /></Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Start date"><input type="date" className="input" value={start} onChange={e => setStart(e.target.value)} required /></Field>
+            <Field label="End date"><input type="date" className="input" value={end} onChange={e => setEnd(e.target.value)} required /></Field>
+            <Field label="Posts / day"><input type="number" min={0} max={5} className="input" value={dailyPosts} onChange={e => setDailyPosts(Number(e.target.value))} /></Field>
+            <Field label="Videos / day"><input type="number" min={0} max={5} className="input" value={dailyVideos} onChange={e => setDailyVideos(Number(e.target.value))} /></Field>
+          </div>
+          <Field label="Platforms"><select className="input" value={platforms} onChange={e => setPlatforms(e.target.value as Platform)}><option>Facebook</option><option>Instagram</option><option>Both</option></select></Field>
+          <Field label="Publishing mode" hint="Fully Automatic publishes on schedule. Approval Required queues every item for your review.">
+            <div className="grid grid-cols-2 gap-2">
+              {(['Automatic', 'Approval required'] as const).map(m => (
+                <button type="button" key={m} onClick={() => setMode(m)} className={`py-2.5 rounded-xl text-sm font-semibold border transition ${mode === m ? 'gold-grad text-obsidian border-transparent' : 'btn-ghost'}`}>{m === 'Automatic' ? 'Fully Automatic' : 'Approval Required'}</button>
+              ))}
+            </div>
+          </Field>
+          <button disabled={busy} className="btn-gold w-full py-3.5 text-sm disabled:opacity-60">{busy ? 'Agent is planning…' : 'Create Task & Build Calendar'}</button>
+          <p className="text-xs muted flex gap-2"><Zap size={14} className="text-gold shrink-0 mt-0.5" /> Creates planned drafts in your calendar now; server-side AI generation and publishing activate with your provider keys.</p>
+        </form>
+      </div>
+
+      {/* WORKFLOW */}
+      <div className="panel p-6 mb-6 overflow-x-auto">
+        <h3 className="font-display text-2xl font-bold mb-4">Autonomous workflow</h3>
+        <div className="flex gap-2 min-w-[760px]">
+          {PIPELINE.map((s, i) => (
+            <div key={s} className="flex-1 flex items-center gap-2">
+              <div className="flex-1 text-center rounded-xl px-2 py-3" style={{ background: 'var(--bg2)', border: '1px solid var(--line2)' }}>
+                <p className="text-gold font-display font-bold">{String(i + 1).padStart(2, '0')}</p>
+                <p className="text-[.68rem] font-semibold leading-tight mt-1">{s}</p>
+              </div>
+              {i < PIPELINE.length - 1 && <ChevronRight size={14} className="text-gold shrink-0" />}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* TASKS */}
+      <div className="grid lg:grid-cols-[1.6fr_1fr] gap-5 items-start">
+        <div className="space-y-4">
+          <h3 className="font-display text-3xl font-bold">Your tasks</h3>
+          {tasks.length === 0 && <div className="panel p-8 text-center muted text-sm">No agent tasks yet. Brief the agent above to create your first campaign.</div>}
+          {tasks.map(t => (
+            <article key={t.id} className="panel p-6">
+              <div className="flex flex-wrap items-start gap-3 mb-3">
+                <div className="flex-1 min-w-[220px]">
+                  <p className="text-sm leading-relaxed">{t.instruction}</p>
+                  <p className="text-xs muted mt-2">{t.start} → {t.end} · {t.dailyPosts} post(s) + {t.dailyVideos} video(s) daily · {t.platforms} · {t.mode} · {t.creditsUsed} credits</p>
+                </div>
+                <StatusBadge status={t.status} />
+              </div>
+              <div className="h-2.5 rounded-full bg-white/10 overflow-hidden mb-2" role="progressbar" aria-valuenow={t.progress} aria-valuemin={0} aria-valuemax={100} aria-label="Task progress">
+                <div className="h-full gold-grad transition-all" style={{ width: `${t.progress}%` }} />
+              </div>
+              <p className="text-xs muted mb-4">{t.progress}% complete · Step {Math.min(PIPELINE.length, Math.max(1, Math.ceil(t.progress / 10)))} of {PIPELINE.length}: {PIPELINE[Math.min(PIPELINE.length - 1, Math.max(0, Math.floor(t.progress / 10)))]}</p>
+              <div className="flex flex-wrap gap-2">
+                {t.status === 'Running' && <button className="btn-ghost px-3.5 py-2 text-xs inline-flex items-center gap-1.5" onClick={() => setStatus(t, 'Paused', 'Task paused. Scheduled items already published are unaffected.')}><Pause size={13} /> Pause</button>}
+                {t.status === 'Paused' && <button className="btn-gold px-3.5 py-2 text-xs inline-flex items-center gap-1.5" onClick={() => setStatus(t, 'Running', 'Task resumed.')}><Play size={13} /> Resume</button>}
+                {t.status !== 'Completed' && <button className="btn-ghost px-3.5 py-2 text-xs inline-flex items-center gap-1.5" onClick={() => advance(t)}><ChevronRight size={13} /> Advance step (demo)</button>}
+                <button className="btn-ghost px-3.5 py-2 text-xs inline-flex items-center gap-1.5" onClick={() => retry(t)}><RefreshCw size={13} /> Retry</button>
+                <button className="btn-ghost px-3.5 py-2 text-xs inline-flex items-center gap-1.5" onClick={() => { setEditTask(t); setEditText(t.instruction); }}><Pencil size={13} /> Edit instructions</button>
+                <button className="btn-danger px-3.5 py-2 text-xs inline-flex items-center gap-1.5" onClick={() => del(t)}><Trash2 size={13} /> Delete</button>
+              </div>
+            </article>
+          ))}
+        </div>
+        <div className="space-y-5">
+          <div className="panel p-6">
+            <h3 className="font-display text-2xl font-bold mb-3">Usage</h3>
+            <p className="text-sm muted">Agent &amp; studio credits used</p>
+            <p className="font-display text-3xl font-bold mt-1">{creditsUsed.toLocaleString()}<span className="text-lg muted font-sans"> / {creditsTotal.toLocaleString()}</span></p>
+            <div className="h-2.5 rounded-full bg-white/10 mt-3 overflow-hidden"><div className="h-full gold-grad" style={{ width: `${Math.min(100, creditsUsed / creditsTotal * 100)}%` }} /></div>
+          </div>
+          <div className="panel p-6">
+            <h3 className="font-display text-2xl font-bold mb-4">Automation history</h3>
+            <ul className="space-y-3">
+              {tasks.flatMap(t => [
+                `${t.status} — ${t.instruction.slice(0, 48)}…`,
+                `Planned ${t.dailyPosts + t.dailyVideos}/day · ${t.platforms} · ${t.mode}`,
+              ]).slice(0, 7).map((s, i) => <li key={i} className="flex gap-2.5 text-sm muted"><Bot size={15} className="text-gold shrink-0 mt-0.5" /><span className="leading-relaxed">{s}</span></li>)}
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <Modal open={!!editTask} onClose={() => setEditTask(null)} title="Edit task instructions">
+        <form className="space-y-4" onSubmit={e => { e.preventDefault(); if (!editTask) return; setTasks(prev => prev.map(x => x.id === editTask.id ? { ...x, instruction: editText } : x)); toast('Instructions updated. The agent will replan upcoming items.'); setEditTask(null); }}>
+          <Field label="Instruction"><textarea className="input min-h-[110px]" value={editText} onChange={e => setEditText(e.target.value)} required /></Field>
+          <button className="btn-gold w-full py-3 text-sm">Save Instructions</button>
+        </form>
+      </Modal>
+    </div>
+  );
+}
