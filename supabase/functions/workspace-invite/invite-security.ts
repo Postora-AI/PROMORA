@@ -27,7 +27,7 @@ export function isAllowedOrigin(origin: string | null, allowed: Set<string>): bo
     if (parsed.origin !== origin) return false;
     if (allowed.has(parsed.origin)) return true;
     return parsed.protocol === "https:" &&
-      /^[a-z0-9-]+\\.promora-preview\\.pages\\.dev$/i.test(parsed.hostname);
+      /^[a-z0-9-]+\.promora-preview\.pages\.dev$/i.test(parsed.hostname);
   } catch {
     return false;
   }
