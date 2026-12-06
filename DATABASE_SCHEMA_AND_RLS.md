@@ -1,8 +1,8 @@
 # PROMORA — Database Schema & RLS Audit
 
-> Sources: `supabase/migrations/001_initial_schema.sql`, `002_security_hardening.sql`, and `20261207010000_rls_helper_isolation.sql`.
-> **Status:** migrations 001–003 have been applied to the dedicated `postora-ai-rls-test` Supabase project only. The project contains no production data and is not connected to the public app. Production remains unconfigured and untouched.
-> The initial 001 policy flaws are corrected by 002; migration 003 moves authorization helpers into a non-exposed `private` schema, revokes anonymous access, applies initPlan-safe policy calls, and adds missing foreign-key indexes.
+> Sources: `supabase/migrations/001_initial_schema.sql`, `002_security_hardening.sql`, `20261207010000_rls_helper_isolation.sql`, and `20261207020000_profile_role_guard_private_helper.sql`.
+> **Status:** migrations 001–004 have been applied to the dedicated `postora-ai-rls-test` Supabase project only. The project contains no production data and is not connected to the public app. Production remains unconfigured and untouched.
+> The initial 001 policy flaws are corrected by 002; migration 003 moves authorization helpers into a non-exposed `private` schema, revokes anonymous access, applies initPlan-safe policy calls, and adds missing foreign-key indexes. Migration 004 updates the profile role-escalation trigger to call the private admin helper after the public helper was removed.
 > The RLS policies as written contain **critical privilege-escalation flaws** — see
 > `SECURITY_VULNERABILITY_REPORT.md` (V-01…V-05) before applying this migration anywhere real.
 
@@ -152,3 +152,27 @@ Applied to the isolated Supabase RLS test project on 2026-12-07 and verified:
 - Supabase Advisor no longer reports SECURITY DEFINER helper exposure or auth RLS initPlan warnings. Informational unused-index notices are expected on an empty test database and should be reassessed after representative data/query load.
 
 **Remaining verification:** execute authenticated multi-tenant positive/negative requests through real Supabase Auth JWTs, then validate on a separately provisioned staging project before production. The current PGlite suite is a disposable PostgreSQL harness, not a substitute for live JWT integration tests.
+
+
+## 10. Migration 004 — profile role guard compatibility
+
+Applied to the isolated Supabase RLS test project on 2026-12-07.
+
+- Migration 003 removed the old public.is_platform_admin() helper after moving it to private.
+- The profile role-escalation trigger from migration 002 still referenced the removed public helper. That meant role changes were denied due to a missing function, rather than the intended authorization rule.
+- Migration 004 replaces the trigger function so it calls private.is_platform_admin() with an empty search path and keeps direct execution revoked from client roles.
+- The security harness now asserts the exact denial message (role changes require a platform administrator) for both admin and super-admin escalation attempts, so a missing helper can no longer falsely count as a pass.
+
+## 11. Expanded tenant-isolation test coverage
+
+The disposable PGlite/PostgreSQL suite now runs migrations 001–004 and contains 26 RLS/security checks, including:
+
+- Cross-workspace read and update attempts across social accounts, media assets, publishing jobs, and AI tasks
+- Cross-workspace insert attempts using another tenant's workspace ID
+- Owner-only subscription visibility and append-only AI credit ledger
+- Recipient-scoped notifications
+- Client denial for the encrypted social-token vault
+- Direct-ID workspace_id reassignment attempts
+- Private helper ACLs and the profile role-guard dependency on the private helper
+
+The harness now sets request.jwt.claim.sub, matching Supabase's standard JWT subject claim consumed by auth.uid(). It still uses a local PostgreSQL harness and does not verify cryptographic JWT signatures, hosted Auth sessions, or live PostgREST requests. Seven live-auth/browser/provider integration cases remain intentionally skipped until staging credentials and provider setup are available.
