@@ -213,3 +213,13 @@ Two RLS-protected tables are added:
 The migration replaces membership, content, brand, social-account, media, publishing-job, AI-task, credit-ledger and subscription policies to account for the Client role. Existing token-vault isolation, platform-role guard, last-owner protection and tenant boundaries are retained.
 
 Verification: `tests/security/rbac-four-roles.mjs` exercises positive and negative permissions for all four roles using disposable PGlite PostgreSQL. Hosted Auth/JWT/PostgREST integration remains a separate pending verification; the isolated `postora-ai-rls-test` project is not production.
+
+
+## 13. Migration 006 — RBAC foreign-key indexes
+
+Supabase Database Advisor identified three missing covering indexes after migration 005. Migration `20261207040000_workspace_rbac_fk_indexes.sql` adds:
+- `client_content_assignments(workspace_id, content_item_id)`
+- `client_content_assignments(assigned_by)`
+- `content_reviews(workspace_id, content_item_id)`
+
+The disposable PGlite RBAC suite now applies migrations 001–006 and asserts all three indexes exist. The `social_token_vault` advisor notice for RLS enabled without client policies is intentional: the vault is deliberately service-role-only. Unused-index notices on the empty test project are informational and must be re-evaluated with representative production-like data.
