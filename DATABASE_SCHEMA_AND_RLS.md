@@ -194,3 +194,22 @@ New regression coverage added in `tests/security/run.mjs`:
 - The database rejects unsupported `workspace_admin` and `workspace_client` values rather than silently accepting unimplemented roles.
 
 These tests intentionally document the current boundary; they do not claim that the four-role agency model is complete. A future migration must define the permission matrix for Owner, Admin, Member, and Client before adding those role values, then add positive and negative RLS tests for each role. In particular, an Admin must not appoint another Admin, Client access should be read/review scoped, and billing/subscription management must remain Owner-only.
+
+
+## 12. Migration 005 — four-role workspace RBAC
+
+Migration `20261207030000_workspace_four_role_rbac.sql` introduces persisted workspace roles:
+- `workspace_owner`: full workspace authority, membership role assignment, and billing visibility.
+- `workspace_admin`: operational administration and Member/Client management; cannot appoint, edit, or remove Owners/Admins; cannot access billing or delete the workspace.
+- `workspace_member`: content and AI collaboration; no team, billing, or destructive administration.
+- `workspace_client`: no internal workspace data access; reads only content explicitly assigned by an Owner/Admin and submits append-only review decisions.
+
+The workspace roles live only in `workspace_members.role`. `profiles.role` remains platform-level and is not used for workspace authorization.
+
+Two RLS-protected tables are added:
+- `client_content_assignments`: per-client content visibility grants, managed only by Owner/Admin.
+- `content_reviews`: immutable client approval / changes-requested records. A review is not a publishing command and does not itself change publishing status.
+
+The migration replaces membership, content, brand, social-account, media, publishing-job, AI-task, credit-ledger and subscription policies to account for the Client role. Existing token-vault isolation, platform-role guard, last-owner protection and tenant boundaries are retained.
+
+Verification: `tests/security/rbac-four-roles.mjs` exercises positive and negative permissions for all four roles using disposable PGlite PostgreSQL. Hosted Auth/JWT/PostgREST integration remains a separate pending verification; the isolated `postora-ai-rls-test` project is not production.
