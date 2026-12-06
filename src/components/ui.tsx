@@ -6,22 +6,15 @@ export function Logo({ size = 40, withWord = true }: { size?: number; withWord?:
   return (
     <span className="inline-flex items-center gap-3 shrink-0">
       <svg width={size} height={size} viewBox="0 0 64 64" role="img" aria-label="PROMORA logo" className="shrink-0">
-        <defs>
-          <linearGradient id="lg-p" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#F1DCA8" /><stop offset=".5" stopColor="#D6B56D" /><stop offset="1" stopColor="#9A7B3F" />
-          </linearGradient>
-        </defs>
-        <rect width="64" height="64" rx="15" fill="#08090C" stroke="rgba(214,181,109,.45)" />
-        <path d="M22 50V14h13.5c7.7 0 13 4.6 13 11.4 0 6.7-5.3 11.1-13 11.1H29V50h-7zm7-19.6h6.2c3.6 0 6-1.9 6-5 0-3.2-2.4-5.2-6-5.2H29v10.2z" fill="url(#lg-p)" />
-        <g stroke="#D6B56D" strokeWidth="1.1" opacity=".85">
-          <path d="M48 14 42 24M48 14h-8" fill="none" />
-        </g>
-        <circle cx="48" cy="14" r="3" fill="url(#lg-p)" /><circle cx="42" cy="24" r="2" fill="#D6B56D" /><circle cx="16" cy="50" r="2.4" fill="#521D2A" />
+        <rect width="64" height="64" rx="14" fill="#0B0B0C" stroke="rgba(201,169,97,.4)" strokeWidth="1.5" />
+        <path d="M22 50V14h13.5c7.7 0 13 4.6 13 11.4 0 6.7-5.3 11.1-13 11.1H29V50h-7zm7-19.6h6.2c3.6 0 6-1.9 6-5 0-3.2-2.4-5.2-6-5.2H29v10.2z" fill="#C9A961" />
+        <path d="M48 14 42.5 23" stroke="#C9A961" strokeWidth="1.4" />
+        <circle cx="48" cy="14" r="2.8" fill="#C9A961" /><circle cx="42.5" cy="23" r="1.8" fill="#C9A961" />
       </svg>
       {withWord && (
         <span className="leading-none">
-          <span className="block font-display text-[1.35rem] font-bold tracking-[.18em]" style={{ color: 'var(--text)' }}>PROMORA</span>
-          <span className="block text-[.55rem] tracking-[.32em] font-bold text-gold mt-1">INTELLIGENCE · AUTOMATION · GROWTH</span>
+          <span className="block font-display text-lg font-bold tracking-[.14em]" style={{ color: 'var(--text)' }}>PROMORA</span>
+          <span className="block text-[.55rem] tracking-[.3em] font-semibold mt-1" style={{ color: 'var(--muted)' }}>INTELLIGENCE · AUTOMATION · GROWTH</span>
         </span>
       )}
     </span>
@@ -54,7 +47,7 @@ export function PageHead({ eyebrow, title, sub, children }: { eyebrow: string; t
     <div className="flex flex-wrap items-end justify-between gap-4 mb-7 fade-up">
       <div className="max-w-2xl">
         <p className="eyebrow mb-2">{eyebrow}</p>
-        <h1 className="font-display text-4xl md:text-5xl font-bold leading-tight">{title}</h1>
+        <h1 className="font-display text-3xl md:text-4xl font-bold leading-tight">{title}</h1>
         {sub && <p className="muted mt-3 text-[.98rem] leading-relaxed">{sub}</p>}
       </div>
       {children && <div className="flex flex-wrap gap-2">{children}</div>}
@@ -67,7 +60,7 @@ export function Modal({ open, onClose, title, children }: { open: boolean; onClo
   return (
     <div className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center p-0 sm:p-6" role="dialog" aria-modal="true" aria-label={title}>
       <button aria-label="Close dialog" className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative panel w-full sm:max-w-lg max-h-[92vh] overflow-y-auto p-6 fade-up rounded-b-none sm:rounded-b-[20px]">
+      <div className="relative panel w-full sm:max-w-lg max-h-[92vh] overflow-y-auto p-6 fade-up rounded-b-none sm:rounded-b-[12px]">
         <div className="flex items-start justify-between gap-4 mb-4">
           <h3 className="font-display text-2xl font-bold">{title}</h3>
           <button onClick={onClose} aria-label="Close" className="btn-ghost p-2 !rounded-lg shrink-0"><X size={16} /></button>
@@ -81,7 +74,7 @@ export function Modal({ open, onClose, title, children }: { open: boolean; onClo
 export function EmptyState({ icon, title, body, action }: { icon: ReactNode; title: string; body: string; action?: ReactNode }) {
   return (
     <div className="panel p-10 text-center">
-      <div className="mx-auto w-14 h-14 rounded-2xl gold-grad flex items-center justify-center text-obsidian mb-4">{icon}</div>
+      <div className="mx-auto w-14 h-14 rounded-xl gold-grad flex items-center justify-center text-obsidian mb-4">{icon}</div>
       <h3 className="font-display text-2xl font-bold mb-2">{title}</h3>
       <p className="muted max-w-md mx-auto text-sm leading-relaxed">{body}</p>
       {action && <div className="mt-5 flex justify-center gap-2 flex-wrap">{action}</div>}
@@ -110,11 +103,11 @@ export function GhostLink({ to, children, className = '' }: { to: string; childr
 
 export function StatCard({ label, value, sub, icon }: { label: string; value: string; sub?: string; icon: ReactNode }) {
   return (
-    <div className="panel-gold p-5 hover:-translate-y-0.5 transition-transform">
+    <div className="panel-gold p-5 transition-colors">
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-[.72rem] font-bold tracking-widest uppercase muted">{label}</p>
-          <p className="font-display text-4xl font-bold mt-2">{value}</p>
+          <p className="font-display text-3xl font-bold mt-2">{value}</p>
           {sub && <p className="text-xs muted mt-1.5">{sub}</p>}
         </div>
         <span className="w-11 h-11 rounded-xl bg-gold/12 border border-gold/25 text-gold flex items-center justify-center shrink-0">{icon}</span>

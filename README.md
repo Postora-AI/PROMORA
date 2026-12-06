@@ -20,14 +20,17 @@ Graph APIs, AI providers, Cloudflare Workers/R2, payments) without redesign.
 
 | Token | Value | Usage |
 |---|---|---|
-| Obsidian Black | `#08090C` | ~65% of surfaces |
-| Royal Gold | `#D6B56D` | ~15–20% accents, gradients, CTAs |
+| Obsidian Black | `#0B0B0C` | primary dark surface |
+| Champagne Gold | `#C9A961` | flat accent only — buttons, active states, key figures |
 | Midnight Navy | `#101D36` | ~5–10% panels/highlights |
 | Dark Burgundy | `#521D2A` | ~5% alerts/emphasis |
 | Premium Ivory | `#F7F5F0` | text & light theme |
 
-Typography: **Cormorant Garamond** (display serif) + **Inter** (UI).
-Logo: geometric gold “P” monogram with neural nodes on obsidian
+Typography (v2 enterprise system — two families only): **Plus Jakarta Sans**
+(display/headings, semibold, −0.02em tracking) + **Inter** (body/UI, 15px/1.55).
+Flat surfaces, hairline borders, 12px card radius, 10px control radius, no
+gradients/glows/glassmorphism; gold is a restrained flat accent.
+Logo: geometric champagne “P” monogram with neural nodes on obsidian
 (`src/components/ui.tsx`, `public/favicon.svg`) — used for web, dashboard,
 mobile and social marks. A light “Ivory” theme toggle is available throughout.
 

@@ -28,7 +28,7 @@ export function PublicLayout() {
   return (
     <div className="min-h-screen flex flex-col" style={{ background: 'var(--bg)' }}>
       <header className="sticky top-0 z-50 border-b" style={{ borderColor: 'var(--line2)', background: 'color-mix(in srgb, var(--bg) 86%, transparent)', backdropFilter: 'blur(16px)' }}>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-[74px] flex items-center justify-between gap-4">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           <Link to="/" aria-label="PROMORA home"><Logo /></Link>
           <nav className="hidden lg:flex items-center gap-7 text-sm font-medium" aria-label="Primary">
             {PUBLIC_NAV.map(([label, to]) => (
@@ -60,7 +60,6 @@ export function PublicLayout() {
           <div className="md:col-span-2">
             <Logo />
             <p className="muted text-sm mt-4 max-w-sm leading-relaxed">Your intelligent AI marketing assistant. Create, schedule, publish, and grow your social media presence without the daily workload.</p>
-            <p className="font-display italic text-gold mt-4">“Intelligence. Automation. Growth.”</p>
           </div>
           {([
             ['Platform', [['Features', '/features'], ['How It Works', '/how-it-works'], ['Solutions', '/solutions'], ['Pricing', '/pricing']]],
@@ -193,7 +192,7 @@ export function AdminGuard() {
   return (
     <div className="min-h-screen flex items-center justify-center p-4" style={{ background: 'var(--bg)' }}>
       <div className="panel-gold p-8 max-w-md w-full fade-up text-center">
-        <span className="mx-auto w-16 h-16 rounded-2xl gold-grad text-obsidian flex items-center justify-center mb-5"><ShieldCheck size={30} /></span>
+        <span className="mx-auto w-16 h-16 rounded-xl border border-gold/30 bg-gold/10 text-gold flex items-center justify-center mb-5"><ShieldCheck size={30} /></span>
         <p className="eyebrow mb-2">Restricted area</p>
         <h1 className="font-display text-3xl font-bold mb-3">Admin access required</h1>
         <p className="muted text-sm leading-relaxed mb-6">PROMORA administration is role-protected (Super Admin / Admin). In production this area is unreachable without a verified server-side role. For this frontend foundation, choose a demo admin role to preview the interface — no real admin data is exposed.</p>

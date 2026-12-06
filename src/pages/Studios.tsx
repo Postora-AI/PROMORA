@@ -91,17 +91,17 @@ export function ContentStudio() {
             <h3 className="font-display text-2xl font-bold mb-4">Platform preview</h3>
             <div className="grid sm:grid-cols-2 gap-4">
               {previewFor('Facebook') && (
-                <div className="rounded-2xl overflow-hidden border" style={{ borderColor: 'var(--line2)', background: 'var(--bg2)' }}>
+                <div className="rounded-xl overflow-hidden border" style={{ borderColor: 'var(--line2)', background: 'var(--bg2)' }}>
                   <div className="px-4 py-3 flex items-center gap-2.5"><span className="w-9 h-9 rounded-full gold-grad text-obsidian font-display font-bold flex items-center justify-center">{brand.name.charAt(0)}</span><div><p className="text-sm font-semibold leading-none">{brand.name}</p><p className="text-[.68rem] muted mt-1">Sponsored · {time}</p></div><Facebook size={16} className="ml-auto text-sky-300" /></div>
-                  <div className="mx-4 mb-3 rounded-xl h-28 gold-grad flex items-center justify-center text-obsidian/70 font-display italic text-lg px-4 text-center">{attach || 'Your media preview'}</div>
+                  <div className="mx-4 mb-3 rounded-xl h-28 gold-grad flex items-center justify-center text-obsidian/70 font-display text-lg px-4 text-center">{attach || 'Your media preview'}</div>
                   <p className="px-4 text-sm leading-relaxed whitespace-pre-line">{caption}</p>
                   <p className="px-4 pb-4 pt-2 text-sm text-sky-300">{tags}</p>
                 </div>
               )}
               {previewFor('Instagram') && (
-                <div className="rounded-2xl overflow-hidden border" style={{ borderColor: 'var(--line2)', background: 'var(--bg2)' }}>
+                <div className="rounded-xl overflow-hidden border" style={{ borderColor: 'var(--line2)', background: 'var(--bg2)' }}>
                   <div className="px-4 py-3 flex items-center gap-2.5"><span className="w-9 h-9 rounded-full gold-grad text-obsidian font-display font-bold flex items-center justify-center">{brand.name.charAt(0)}</span><div><p className="text-sm font-semibold leading-none">{brand.name.toLowerCase().replace(/\s/g, '')}</p><p className="text-[.68rem] muted mt-1">Original audio · {time}</p></div><Instagram size={16} className="ml-auto text-pink-300" /></div>
-                  <div className="mx-4 mb-3 rounded-xl aspect-square gold-grad flex items-center justify-center text-obsidian/70 font-display italic text-lg px-4 text-center" style={{ background: 'linear-gradient(150deg,#521D2A,#101D36 60%,#08090C)' }}><span className="text-gold">{attach || 'Your media preview'}</span></div>
+                  <div className="mx-4 mb-3 rounded-xl aspect-square gold-grad flex items-center justify-center text-obsidian/70 font-display text-lg px-4 text-center" style={{ background: 'linear-gradient(150deg,#521D2A,#101D36 60%,#08090C)' }}><span className="text-gold">{attach || 'Your media preview'}</span></div>
                   <p className="px-4 text-sm leading-relaxed whitespace-pre-line"><b>{brand.name.toLowerCase().replace(/\s/g, '')}</b> {caption}</p>
                   <p className="px-4 pb-4 pt-2 text-sm text-sky-300">{tags}</p>
                 </div>
@@ -129,13 +129,13 @@ export function ContentStudio() {
 }
 
 const IMAGE_STYLES = [
-  { name: 'Luxury advertising', grad: 'linear-gradient(150deg,#D6B56D,#521D2A)', hint: 'cinematic light, obsidian backdrop, gold rim lighting' },
+  { name: 'Luxury advertising', grad: 'linear-gradient(150deg,#C9A961,#521D2A)', hint: 'cinematic light, obsidian backdrop, gold rim lighting' },
   { name: 'Food photography', grad: 'linear-gradient(150deg,#8A4B2A,#521D2A)', hint: 'overhead styling, steam, rich texture, natural light' },
   { name: 'Product photography', grad: 'linear-gradient(150deg,#101D36,#08090C)', hint: 'studio product shot, soft shadows, premium reflections' },
-  { name: 'Minimalist design', grad: 'linear-gradient(150deg,#F7F5F0,#D6B56D)', hint: 'clean composition, generous negative space, ivory tones' },
-  { name: 'Business promotion', grad: 'linear-gradient(150deg,#101D36,#D6B56D)', hint: 'confident corporate composition, navy and gold palette' },
+  { name: 'Minimalist design', grad: 'linear-gradient(150deg,#F7F5F0,#C9A961)', hint: 'clean composition, generous negative space, ivory tones' },
+  { name: 'Business promotion', grad: 'linear-gradient(150deg,#101D36,#C9A961)', hint: 'confident corporate composition, navy and gold palette' },
   { name: 'Lifestyle marketing', grad: 'linear-gradient(150deg,#521D2A,#101D36)', hint: 'warm lifestyle scene, authentic moments, golden hour' },
-  { name: 'Seasonal campaigns', grad: 'linear-gradient(150deg,#521D2A,#D6B56D)', hint: 'seasonal props, festive warmth, premium styling' },
+  { name: 'Seasonal campaigns', grad: 'linear-gradient(150deg,#521D2A,#C9A961)', hint: 'seasonal props, festive warmth, premium styling' },
 ];
 
 export function ImageStudio() {
@@ -163,7 +163,7 @@ export function ImageStudio() {
       <div className="grid xl:grid-cols-[1fr_1.1fr] gap-5 items-start">
         <div className="panel-gold p-6 space-y-4">
           <h3 className="font-display text-2xl font-bold flex items-center gap-2"><ImageIcon size={19} className="text-gold" /> Text-to-image</h3>
-          <div className="rounded-2xl border border-gold/30 bg-gold/10 px-4 py-3.5 text-sm flex gap-3" role="note">
+          <div className="rounded-xl border border-gold/30 bg-gold/10 px-4 py-3.5 text-sm flex gap-3" role="note">
             <AlertTriangle size={18} className="text-gold shrink-0 mt-0.5" />
             <p className="leading-relaxed">Image generation provider not connected. <button className="text-gold font-bold underline underline-offset-2" onClick={() => setShowSetup(true)}>View setup steps</button> — your prompts, styles and library work now; rendered images arrive with the API.</p>
           </div>
@@ -188,9 +188,9 @@ export function ImageStudio() {
         <div className="space-y-5">
           <div className="panel p-6">
             <div className="flex items-center justify-between mb-4"><h3 className="font-display text-2xl font-bold">Preview</h3><span className="text-xs muted">Style frame · {style} · {ratio} · v{seed}</span></div>
-            <div className="rounded-2xl flex items-center justify-center text-center px-6 transition-all" style={{ background: sel.grad, aspectRatio: ratio === '9:16' ? '9/10' : ratio === '16:9' ? '16/8' : ratio === '1:1' ? '1/1' : '4/4.2' }}>
+            <div className="rounded-xl flex items-center justify-center text-center px-6 transition-all" style={{ background: sel.grad, aspectRatio: ratio === '9:16' ? '9/10' : ratio === '16:9' ? '16/8' : ratio === '1:1' ? '1/1' : '4/4.2' }}>
               <div>
-                <p className="font-display italic text-xl sm:text-2xl text-white/95 max-w-md leading-snug">“{prompt.trim() || 'Your image prompt'}”</p>
+                <p className="font-display text-xl sm:text-2xl text-white/95 max-w-md leading-snug">“{prompt.trim() || 'Your image prompt'}”</p>
                 <p className="text-white/60 text-xs mt-3 tracking-widest uppercase font-bold">{brand.name} · {style}</p>
                 <p className="text-white/45 text-[.68rem] mt-2">Style preview — rendered image appears here once your image provider is connected.</p>
               </div>
@@ -250,7 +250,7 @@ export function VideoStudio() {
   };
   const script = (idea: string) => {
     setScenes([
-      { time: '0:00–0:03', visual: 'Close-up hero shot, fast push-in', vo: `Stop scrolling — this is ${brand.name}.`, subtitle: 'STOP SCROLLING 👀' },
+      { time: '0:00–0:03', visual: 'Close-up hero shot, fast push-in', vo: `Stop scrolling — this is ${brand.name}.`, subtitle: 'STOP SCROLLING ' },
       { time: '0:03–0:08', visual: `The craft moment: ${topic}`, vo: 'Made fresh, finished with intention, every single day.', subtitle: 'MADE FRESH DAILY' },
       { time: '0:08–0:13', visual: 'Finished plate/product reveal, golden light', vo: `${idea.split(':')[0]} — ready for you.`, subtitle: 'READY FOR YOU' },
       { time: '0:13–0:15', visual: `Logo end-card · ${brand.location}`, vo: `Visit ${brand.name}. Link in bio.`, subtitle: 'VISIT US · LINK IN BIO' },
@@ -321,12 +321,12 @@ export function VideoStudio() {
             <div className="relative h-full flex flex-col items-center justify-center px-6 text-center">
               {scenes.length ? <>
                 <p className="text-[.65rem] tracking-[.25em] uppercase text-gold font-bold mb-3">Scene {sceneIdx + 1} · {scenes[sceneIdx].time}</p>
-                <p className="font-display italic text-xl text-white leading-snug">{scenes[sceneIdx].visual}</p>
+                <p className="font-display text-xl text-white leading-snug">{scenes[sceneIdx].visual}</p>
                 <p className="mt-6 bg-black/55 text-white font-bold text-sm px-4 py-2 rounded-lg">{scenes[sceneIdx].subtitle}</p>
-                <p className="mt-3 text-white/60 text-xs italic">“{scenes[sceneIdx].vo}”</p>
+                <p className="mt-3 text-white/60 text-xs">“{scenes[sceneIdx].vo}”</p>
               </> : <>
                 <Video size={40} className="text-gold mb-4" />
-                <p className="font-display italic text-xl text-white">Your video preview appears here.</p>
+                <p className="font-display text-xl text-white">Your video preview appears here.</p>
                 <p className="text-white/55 text-xs mt-2 leading-relaxed">Generate ideas and script a scene to preview it. Final rendering connects to your video provider.</p>
               </>}
             </div>

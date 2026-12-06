@@ -47,7 +47,7 @@ function NotFound() {
   return (
     <div className="max-w-3xl mx-auto px-4 py-24 text-center">
       <p className="eyebrow mb-3">404</p>
-      <h1 className="font-display text-6xl font-bold mb-4">This page is <span className="gold-text italic">off the record.</span></h1>
+      <h1 className="font-display text-3xl font-bold mb-4">This page is <span className="gold-text">off the record.</span></h1>
       <p className="muted mb-8">The page you’re looking for doesn’t exist — or has been moved by your agent.</p>
       <div className="flex justify-center gap-3 flex-wrap">
         <GoldLink to="/">Back to Home</GoldLink>

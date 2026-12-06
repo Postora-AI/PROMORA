@@ -33,7 +33,7 @@ export function SocialAccounts() {
         {cards.map(c => (
           <div key={c.name} className="panel-gold p-7">
             <div className="flex items-start justify-between gap-3 mb-4">
-              <span className="w-13 h-13 min-w-[52px] min-h-[52px] rounded-2xl gold-grad text-obsidian flex items-center justify-center">{c.icon}</span>
+              <span className="w-13 h-13 min-w-[52px] min-h-[52px] rounded-xl border border-gold/30 bg-gold/10 text-gold flex items-center justify-center">{c.icon}</span>
               <span className="inline-flex items-center gap-1.5 text-[.68rem] font-bold tracking-widest uppercase px-2.5 py-1.5 rounded-full border border-white/15 muted"><span className="w-1.5 h-1.5 rounded-full bg-zinc-400" /> Not connected</span>
             </div>
             <h3 className="font-display text-2xl font-bold mb-2">{c.title}</h3>
@@ -57,7 +57,7 @@ export function SocialAccounts() {
         <h3 className="font-display text-2xl font-bold mb-5">Coming next</h3>
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           {FUTURE.map(f => (
-            <div key={f} className="rounded-2xl p-5 text-center" style={{ background: 'var(--bg2)', border: '1px dashed var(--line2)' }}>
+            <div key={f} className="rounded-xl p-5 text-center" style={{ background: 'var(--bg2)', border: '1px dashed var(--line2)' }}>
               <p className="font-display text-xl font-bold">{f}</p>
               <p className="text-[.65rem] tracking-widest uppercase muted font-bold mt-1.5">Planned</p>
               <button className="text-gold text-xs font-bold mt-3" onClick={() => toast(`${f} integration is on the roadmap. Facebook & Instagram come first.`)}>Notify me</button>
@@ -162,9 +162,9 @@ export function Analytics() {
                 <CartesianGrid stroke="rgba(255,255,255,.06)" vertical={false} />
                 <XAxis dataKey="label" tick={axis} tickLine={false} axisLine={false} />
                 <YAxis tick={axis} tickLine={false} axisLine={false} width={44} />
-                <Tooltip contentStyle={{ background: '#111318', border: '1px solid rgba(214,181,109,.35)', borderRadius: 12, color: '#F7F5F0' }} />
+                <Tooltip contentStyle={{ background: '#111318', border: '1px solid rgba(201,169,97,.35)', borderRadius: 12, color: '#F7F5F0' }} />
                 <Legend wrapperStyle={{ fontSize: 12 }} />
-                <Line type="monotone" dataKey="reach" name="Reach" stroke="#D6B56D" strokeWidth={2.5} dot={false} />
+                <Line type="monotone" dataKey="reach" name="Reach" stroke="#C9A961" strokeWidth={2.5} dot={false} />
                 <Line type="monotone" dataKey="engagement" name="Engagement" stroke="#8FA8D8" strokeWidth={2.5} dot={false} />
               </LineChart>
             </ResponsiveContainer>
@@ -179,8 +179,8 @@ export function Analytics() {
                 <CartesianGrid stroke="rgba(255,255,255,.06)" vertical={false} />
                 <XAxis dataKey="name" tick={axis} tickLine={false} axisLine={false} />
                 <YAxis tick={axis} tickLine={false} axisLine={false} width={52} />
-                <Tooltip contentStyle={{ background: '#111318', border: '1px solid rgba(214,181,109,.35)', borderRadius: 12, color: '#F7F5F0' }} />
-                <Bar dataKey="reach" name="Reach" fill="#D6B56D" radius={[8, 8, 0, 0]} />
+                <Tooltip contentStyle={{ background: '#111318', border: '1px solid rgba(201,169,97,.35)', borderRadius: 12, color: '#F7F5F0' }} />
+                <Bar dataKey="reach" name="Reach" fill="#C9A961" radius={[8, 8, 0, 0]} />
                 <Bar dataKey="engagement" name="Engagement" fill="#521D2A" radius={[8, 8, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
@@ -241,7 +241,7 @@ export function SeoHub() {
           <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Hash size={19} className="text-gold" /> Hashtag generator</h3>
           <Field label="Topic or keyword"><input className="input" value={topic} onChange={e => setTopic(e.target.value)} /></Field>
           <button className="btn-gold w-full py-3 text-sm inline-flex items-center justify-center gap-2" onClick={() => { setTags(hashtagsFor(topic, brand)); toast('Hashtags refreshed for your topic.'); }}><Sparkles size={15} /> Generate Hashtags</button>
-          <div className="rounded-2xl p-4 text-sm leading-relaxed" style={{ background: 'var(--bg2)', border: '1px solid var(--line2)' }}>
+          <div className="rounded-xl p-4 text-sm leading-relaxed" style={{ background: 'var(--bg2)', border: '1px solid var(--line2)' }}>
             <p className="text-sky-300">{tags}</p>
             <button className="text-gold font-bold text-xs mt-3" onClick={() => { navigator.clipboard?.writeText(tags); toast('Hashtags copied to clipboard.'); }}>Copy hashtags</button>
           </div>
@@ -258,7 +258,7 @@ export function SeoHub() {
         <div className="panel p-6 space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="font-display text-2xl font-bold">Caption SEO score</h3>
-            <span className={`font-display text-4xl font-bold ${score >= 80 ? 'text-emerald-300' : score >= 55 ? 'text-gold' : 'text-red-300'}`}>{score}<span className="text-base muted font-sans">/100</span></span>
+            <span className={`font-display text-3xl font-bold ${score >= 80 ? 'text-emerald-300' : score >= 55 ? 'text-gold' : 'text-red-300'}`}>{score}<span className="text-base muted font-sans">/100</span></span>
           </div>
           <div className="h-2.5 rounded-full bg-white/10 overflow-hidden" role="progressbar" aria-valuenow={score} aria-valuemin={0} aria-valuemax={100} aria-label="Caption SEO score"><div className="h-full gold-grad transition-all" style={{ width: `${score}%` }} /></div>
           <Field label="Caption to optimise"><textarea className="input min-h-[110px]" value={caption} onChange={e => setCaption(e.target.value)} /></Field>
@@ -279,8 +279,8 @@ export function SeoHub() {
                 <CartesianGrid stroke="rgba(255,255,255,.06)" vertical={false} />
                 <XAxis dataKey="day" tick={{ fontSize: 11, fill: '#A7A29A' }} tickLine={false} axisLine={false} />
                 <YAxis tick={{ fontSize: 11, fill: '#A7A29A' }} tickLine={false} axisLine={false} width={40} domain={[0, 24]} tickFormatter={(v: number) => `${v}:00`} />
-                <Tooltip contentStyle={{ background: '#111318', border: '1px solid rgba(214,181,109,.35)', borderRadius: 12, color: '#F7F5F0' }} formatter={(v: number) => [`${v}:00`, 'Best hour']} />
-                <Bar dataKey="hour" name="Best hour" fill="#D6B56D" radius={[8, 8, 0, 0]} />
+                <Tooltip contentStyle={{ background: '#111318', border: '1px solid rgba(201,169,97,.35)', borderRadius: 12, color: '#F7F5F0' }} formatter={(v: number) => [`${v}:00`, 'Best hour']} />
+                <Bar dataKey="hour" name="Best hour" fill="#C9A961" radius={[8, 8, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -292,7 +292,7 @@ export function SeoHub() {
             <h3 className="font-display text-2xl font-bold mb-3">Audience insights</h3>
             <div className="grid grid-cols-3 gap-3 text-center">
               {[['25–34', 'Top age (demo)'], ['Food lovers', 'Top interest'], ['18:00', 'Peak hour']].map(([v, l]) => (
-                <div key={l} className="rounded-2xl py-4 px-2" style={{ background: 'var(--bg2)', border: '1px solid var(--line2)' }}><p className="font-display text-xl font-bold text-gold">{v}</p><p className="text-[.65rem] tracking-widest uppercase muted font-bold mt-1">{l}</p></div>
+                <div key={l} className="rounded-xl py-4 px-2" style={{ background: 'var(--bg2)', border: '1px solid var(--line2)' }}><p className="font-display text-xl font-bold text-gold">{v}</p><p className="text-[.65rem] tracking-widest uppercase muted font-bold mt-1">{l}</p></div>
               ))}
             </div>
             <p className="text-xs muted mt-3 leading-relaxed">Real audience demographics require connected accounts with insights permissions.</p>

@@ -7,7 +7,7 @@ import { useStore, fmtDate, type Post } from '../lib/store';
 function PostRow({ p, actions }: { p: Post; actions?: React.ReactNode }) {
   return (
     <div className="flex flex-wrap items-center gap-3 px-5 py-4 border-b last:border-0" style={{ borderColor: 'var(--line2)' }}>
-      <span className="w-11 h-11 rounded-xl gold-grad text-obsidian font-display font-bold flex items-center justify-center shrink-0 text-lg">{p.title.charAt(0)}</span>
+      <span className="w-11 h-11 rounded-lg border border-gold/30 bg-gold/10 text-gold font-display font-bold flex items-center justify-center shrink-0 text-lg">{p.title.charAt(0)}</span>
       <div className="flex-1 min-w-[180px]">
         <p className="font-semibold text-sm">{p.title}</p>
         <p className="text-xs muted mt-0.5 line-clamp-1">{p.caption}</p>
@@ -42,7 +42,7 @@ export function Overview() {
       <div className="grid lg:grid-cols-3 gap-5 mb-6">
         <div className="panel-gold p-6 lg:col-span-1">
           <div className="flex items-center justify-between mb-4"><h3 className="font-display text-2xl font-bold">AI credits</h3><DemoBadge /></div>
-          <p className="font-display text-4xl font-bold">{creditsUsed.toLocaleString()} <span className="text-lg muted font-sans font-medium">/ {creditsTotal.toLocaleString()}</span></p>
+          <p className="font-display text-3xl font-bold">{creditsUsed.toLocaleString()} <span className="text-lg muted font-sans font-medium">/ {creditsTotal.toLocaleString()}</span></p>
           <div className="h-2.5 rounded-full bg-white/10 mt-4 overflow-hidden" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="AI credit usage">
             <div className="h-full gold-grad rounded-full transition-all" style={{ width: `${pct}%` }} />
           </div>
@@ -76,7 +76,7 @@ export function Overview() {
               <li key={i} className="flex gap-3 text-sm"><span className="w-2 h-2 rounded-full bg-gold mt-2 shrink-0" /><span className="muted leading-relaxed">{a}</span></li>
             ))}
           </ul>
-          <div className="mt-6 rounded-2xl p-4 border border-dashed border-gold/40 bg-gold/5">
+          <div className="mt-6 rounded-xl p-4 border border-dashed border-gold/40 bg-gold/5">
             <p className="text-sm font-semibold flex items-center gap-2"><Zap size={15} className="text-gold" /> Engagement overview (demo)</p>
             <p className="text-xs muted mt-1.5 leading-relaxed">Demo posts reached {published.reduce((s, p) => s + (p.reach || 0), 0).toLocaleString()} accounts with {published.reduce((s, p) => s + (p.engagement || 0), 0).toLocaleString()} engagements. Real numbers appear once accounts are connected.</p>
           </div>
@@ -118,7 +118,7 @@ export function ScheduledPosts() {
         ))}
       </div>
       {list.some(p => p.status === 'failed') && (
-        <p role="alert" className="mt-4 flex gap-2.5 text-sm rounded-2xl border border-red-300/30 bg-burgundy/40 px-4 py-3.5 text-red-100"><AlertTriangle size={17} className="shrink-0 mt-0.5" /> Some demo posts failed to publish. In production, failures surface here with the platform error and a one-tap retry.</p>
+        <p role="alert" className="mt-4 flex gap-2.5 text-sm rounded-xl border border-red-300/30 bg-burgundy/40 px-4 py-3.5 text-red-100"><AlertTriangle size={17} className="shrink-0 mt-0.5" /> Some demo posts failed to publish. In production, failures surface here with the platform error and a one-tap retry.</p>
       )}
       <Modal open={!!edit} onClose={() => setEdit(null)} title="Reschedule post">
         <form className="space-y-4" onSubmit={e => {

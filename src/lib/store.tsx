@@ -50,7 +50,7 @@ const seedNotifs: Notif[] = [
 export const defaultBrand: Brand = {
   name: 'Demo Bistro', website: '', industry: 'Restaurant & Hospitality', description: 'A premium dining experience built around fresh, seasonal ingredients.',
   audience: 'Food lovers aged 25–45 in our city', location: 'Dhaka, Bangladesh', language: 'English', tone: 'Luxury & warm',
-  colors: '#D6B56D, #08090C', products: 'Signature dishes, weekend specials, seasonal menus', objectives: 'Grow reservations and repeat visits', preferences: 'One post + short videos daily, evenings preferred',
+  colors: '#C9A961, #08090C', products: 'Signature dishes, weekend specials, seasonal menus', objectives: 'Grow reservations and repeat visits', preferences: 'One post + short videos daily, evenings preferred',
 };
 
 function load<T>(key: string, fallback: T): T {
@@ -110,7 +110,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       {children}
       <div className="fixed bottom-5 right-5 z-[100] flex flex-col gap-2 max-w-[90vw]" aria-live="polite">
         {toasts.map(t => (
-          <div key={t.id} className={`px-4 py-3 rounded-xl text-sm font-semibold shadow-2xl fade-up ${t.kind === 'err' ? 'bg-[#521D2A] text-white border border-red-300/30' : t.kind === 'info' ? 'bg-[#101D36] text-white border border-gold/30' : 'bg-[#17130A] text-[#F1DCA8] border border-gold/40'}`}>{t.msg}</div>
+          <div key={t.id} className={`px-4 py-3 rounded-xl text-sm font-semibold shadow-lg fade-up ${t.kind === 'err' ? 'bg-[#521D2A] text-white border border-red-300/30' : t.kind === 'info' ? 'bg-[#101D36] text-white border border-gold/30' : 'bg-[#17130A] text-[#E3C98C] border border-gold/40'}`}>{t.msg}</div>
         ))}
       </div>
     </StoreCtx.Provider>
@@ -122,7 +122,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 export function generateCaption(topic: string, brand: Brand, platform: Platform) {
   const t = topic.trim() || 'our signature experience';
   const toneLine = brand.tone.toLowerCase().includes('luxury') ? 'Crafted with intention, served with pride.' : 'Made for you, every day.';
-  if (platform === 'Instagram') return `${cap(t)} ✨\n\n${toneLine} Discover ${brand.products.split(',')[0]?.trim() || 'something special'} at ${brand.name}.\n\nSave this post and share it with someone who would love it.`;
+  if (platform === 'Instagram') return `${cap(t)} \n\n${toneLine} Discover ${brand.products.split(',')[0]?.trim() || 'something special'} at ${brand.name}.\n\nSave this post and share it with someone who would love it.`;
   if (platform === 'Facebook') return `${cap(t)} — now at ${brand.name}.\n\n${toneLine} ${brand.description}\n\nVisit us in ${brand.location} or message us to learn more. We would love to welcome you.`;
   return `${cap(t)} at ${brand.name}.\n\n${toneLine} ${brand.description}\n\nAvailable on Facebook and Instagram — follow along for daily updates.`;
 }

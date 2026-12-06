@@ -78,14 +78,14 @@ export default function Agent() {
         {/* CHAT */}
         <div className="panel overflow-hidden flex flex-col">
           <div className="flex items-center gap-3 px-5 py-4 border-b" style={{ borderColor: 'var(--line2)' }}>
-            <span className="w-11 h-11 rounded-2xl gold-grad text-obsidian flex items-center justify-center"><Bot size={20} /></span>
+            <span className="w-11 h-11 rounded-xl border border-gold/30 bg-gold/10 text-gold flex items-center justify-center"><Bot size={20} /></span>
             <div><p className="font-semibold">PROMORA Agent</p><p className="text-xs muted flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-emerald-300 pulse-dot" /> Online · planning preview</p></div>
             <span className="ml-auto text-xs muted hidden sm:block">{notifs.filter(n => !n.read).length} unread</span>
           </div>
           <div className="p-5 space-y-3.5 max-h-[380px] overflow-y-auto" aria-live="polite">
             {chat.map((m, i) => (
               <div key={i} className={`flex ${m.from === 'user' ? 'justify-end' : 'justify-start'}`}>
-                <div className={`max-w-[85%] px-4 py-3 rounded-2xl text-sm leading-relaxed fade-up ${m.from === 'user' ? 'gold-grad text-obsidian font-medium rounded-br-md' : 'rounded-bl-md'}`} style={m.from === 'agent' ? { background: 'var(--bg2)', border: '1px solid var(--line2)' } : undefined}>{m.text}</div>
+                <div className={`max-w-[85%] px-4 py-3 rounded-xl text-sm leading-relaxed fade-up ${m.from === 'user' ? 'gold-grad text-obsidian font-medium rounded-br-md' : 'rounded-bl-md'}`} style={m.from === 'agent' ? { background: 'var(--bg2)', border: '1px solid var(--line2)' } : undefined}>{m.text}</div>
               </div>
             ))}
           </div>
@@ -172,7 +172,7 @@ export default function Agent() {
           <div className="panel p-6">
             <h3 className="font-display text-2xl font-bold mb-3">Usage</h3>
             <p className="text-sm muted">Agent &amp; studio credits used</p>
-            <p className="font-display text-4xl font-bold mt-1">{creditsUsed.toLocaleString()}<span className="text-lg muted font-sans"> / {creditsTotal.toLocaleString()}</span></p>
+            <p className="font-display text-3xl font-bold mt-1">{creditsUsed.toLocaleString()}<span className="text-lg muted font-sans"> / {creditsTotal.toLocaleString()}</span></p>
             <div className="h-2.5 rounded-full bg-white/10 mt-3 overflow-hidden"><div className="h-full gold-grad" style={{ width: `${Math.min(100, creditsUsed / creditsTotal * 100)}%` }} /></div>
           </div>
           <div className="panel p-6">

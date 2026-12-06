@@ -23,7 +23,7 @@ function Table({ head, rows }: { head: string[]; rows: string[][] }) {
   );
 }
 const axis = { fontSize: 11, fill: '#A7A29A' };
-const tip = { background: '#111318', border: '1px solid rgba(214,181,109,.35)', borderRadius: 12, color: '#F7F5F0' };
+const tip = { background: '#111318', border: '1px solid rgba(201,169,97,.35)', borderRadius: 12, color: '#F7F5F0' };
 
 export function AdminOverview() {
   const { posts, tasks } = useStore();
@@ -54,7 +54,7 @@ export function AdminOverview() {
                 <XAxis dataKey="d" tick={axis} tickLine={false} axisLine={false} />
                 <YAxis tick={axis} tickLine={false} axisLine={false} width={36} />
                 <Tooltip contentStyle={tip} />
-                <Area type="monotone" dataKey="jobs" name="Jobs" stroke="#D6B56D" fill="rgba(214,181,109,.18)" strokeWidth={2.5} />
+                <Area type="monotone" dataKey="jobs" name="Jobs" stroke="#C9A961" fill="rgba(201,169,97,.18)" strokeWidth={2.5} />
                 <Area type="monotone" dataKey="users" name="New users" stroke="#8FA8D8" fill="rgba(16,29,54,.5)" strokeWidth={2.5} />
               </AreaChart>
             </ResponsiveContainer>
@@ -189,7 +189,7 @@ export function AdminUsage() {
               <XAxis dataKey="d" tick={axis} tickLine={false} axisLine={false} />
               <YAxis tick={axis} tickLine={false} axisLine={false} width={44} />
               <Tooltip contentStyle={tip} />
-              <Area type="monotone" dataKey="credits" name="Credits" stroke="#D6B56D" fill="rgba(214,181,109,.18)" strokeWidth={2.5} />
+              <Area type="monotone" dataKey="credits" name="Credits" stroke="#C9A961" fill="rgba(201,169,97,.18)" strokeWidth={2.5} />
             </AreaChart>
           </ResponsiveContainer>
         </div>
@@ -302,7 +302,7 @@ export function AdminSupport() {
       <div className="space-y-3">
         {tickets.map((t, i) => (
           <div key={t.id} className="panel p-5 flex flex-wrap items-center gap-3">
-            <span className="w-11 h-11 rounded-xl gold-grad text-obsidian flex items-center justify-center shrink-0"><LifeBuoy size={19} /></span>
+            <span className="w-11 h-11 rounded-lg border border-gold/30 bg-gold/10 text-gold flex items-center justify-center shrink-0"><LifeBuoy size={19} /></span>
             <div className="flex-1 min-w-[220px]"><p className="font-semibold text-sm">{t.subject}</p><p className="text-xs muted mt-0.5">{t.id} · {t.from}</p></div>
             <span className={`text-[.7rem] font-bold px-2.5 py-1 rounded-full border ${t.status === 'Resolved' ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30' : t.status === 'Open' ? 'bg-burgundy/50 text-red-200 border-red-300/30' : 'bg-gold/15 text-gold border-gold/40'}`}>{t.status}</span>
             <button className="btn-ghost px-3.5 py-2 text-xs" onClick={() => { setTickets(prev => prev.map((x, j) => j === i ? { ...x, status: next(x.status) } : x)); toast(`Ticket ${t.id} → ${next(t.status)} (demo).`); }}>Move to {next(t.status)}</button>

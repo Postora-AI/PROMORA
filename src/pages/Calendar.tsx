@@ -93,14 +93,14 @@ export default function CalendarPage() {
         style={{ borderColor: isToday ? undefined : 'var(--line2)', background: 'var(--bg2)' }}>
         <div className="flex items-center justify-between mb-1.5 px-0.5">
           <span className={`text-xs font-bold ${isToday ? 'text-gold' : 'muted'}`}>{date.getDate()} {compact && <span className="hidden sm:inline font-medium">{date.toLocaleDateString('en-GB', { weekday: 'short' })}</span>}</span>
-          <button aria-label={`Schedule on ${fmtDate(key)}`} className="text-gold hover:scale-110 transition" onClick={() => openCompose(key)}><Plus size={15} /></button>
+          <button aria-label={`Schedule on ${fmtDate(key)}`} className="text-gold transition-opacity hover:opacity-80" onClick={() => openCompose(key)}><Plus size={15} /></button>
         </div>
         <div className="space-y-1">
           {items.slice(0, compact ? 4 : 2).map(p => (
             <button key={p.id} draggable onDragStart={e => { setDragId(p.id); e.dataTransfer.setData('text/plain', p.id); }}
               onClick={() => openCompose(p.date, p)}
               className="w-full text-left rounded-lg px-2 py-1.5 text-[.68rem] leading-tight font-semibold cursor-grab active:cursor-grabbing hover:ring-1 ring-gold/50 transition"
-              style={{ background: p.status === 'failed' ? 'rgba(82,29,42,.75)' : p.status === 'pending-approval' ? 'rgba(214,181,109,.22)' : 'rgba(16,29,54,.85)', color: '#F7F5F0' }}
+              style={{ background: p.status === 'failed' ? 'rgba(82,29,42,.75)' : p.status === 'pending-approval' ? 'rgba(201,169,97,.22)' : 'rgba(16,29,54,.85)', color: '#F7F5F0' }}
               title={`${p.title} — drag to reschedule`}>
               <span className="block truncate">{p.title}</span>
               <span className="opacity-70 font-medium">{p.time} · {p.platform}</span>
@@ -155,7 +155,7 @@ export default function CalendarPage() {
           )}
           <div className="flex flex-wrap gap-4 mt-4 text-xs muted">
             <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded" style={{ background: 'rgba(16,29,54,.9)' }} /> Scheduled</span>
-            <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded" style={{ background: 'rgba(214,181,109,.5)' }} /> Pending approval</span>
+            <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded" style={{ background: 'rgba(201,169,97,.5)' }} /> Pending approval</span>
             <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded" style={{ background: 'rgba(82,29,42,.9)' }} /> Failed</span>
             <span className="ml-auto hidden sm:block">Tip: drag any post to another day.</span>
           </div>

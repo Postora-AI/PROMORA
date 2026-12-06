@@ -41,7 +41,7 @@ export function BrandProfile() {
             <input className="input" value={form.colors} onChange={set('colors')} aria-label="Brand colours" />
             <div className="flex gap-2 mt-3">
               {form.colors.split(',').map((c, i) => { const v = c.trim(); return v.startsWith('#') ? <span key={i} className="w-10 h-10 rounded-xl border border-white/15" style={{ background: v }} title={v} /> : null; })}
-              {['#D6B56D', '#08090C', '#521D2A', '#101D36', '#F7F5F0'].map(c => <button type="button" key={c} aria-label={`Add colour ${c}`} className="w-10 h-10 rounded-xl border border-white/15 hover:scale-110 transition" style={{ background: c }} onClick={() => setForm({ ...form, colors: [...form.colors.split(',').map(x => x.trim()).filter(Boolean), c].join(', ') })} />)}
+              {['#C9A961', '#08090C', '#521D2A', '#101D36', '#F7F5F0'].map(c => <button type="button" key={c} aria-label={`Add colour ${c}`} className="w-10 h-10 rounded-xl border border-white/15 transition-opacity hover:opacity-80" style={{ background: c }} onClick={() => setForm({ ...form, colors: [...form.colors.split(',').map(x => x.trim()).filter(Boolean), c].join(', ') })} />)}
             </div>
             <p className="text-xs muted mt-2.5">Tap a PROMORA swatch to add it. The agent keeps media briefs on-palette.</p>
           </div>
@@ -58,7 +58,7 @@ export function BrandProfile() {
             <p className="text-xs font-bold tracking-widest uppercase muted mb-2">Live preview</p>
             <p className="font-display text-3xl font-bold">{form.name || 'Your brand'}</p>
             <p className="muted text-sm mt-1.5">{form.industry} · {form.location}</p>
-            <p className="text-gold text-sm italic mt-2.5">“{form.tone}” voice · {form.language}</p>
+            <p className="text-gold text-sm mt-2.5">“{form.tone}” voice · {form.language}</p>
           </div>
         </div>
       </form>
@@ -85,8 +85,8 @@ export function Notifications() {
           {notifs.length === 0
             ? <div className="p-6"><EmptyState icon={<Bell size={24} />} title="All quiet" body="New publishing results, approvals and agent updates will appear here." /></div>
             : notifs.map(n => (
-              <div key={n.id} className={`flex gap-4 px-6 py-4.5 py-4 border-b last:border-0 ${n.read ? 'opacity-70' : ''}`} style={{ borderColor: 'var(--line2)', background: n.read ? 'transparent' : 'rgba(214,181,109,.05)' }}>
-                <span className="w-10 h-10 rounded-xl gold-grad text-obsidian flex items-center justify-center shrink-0">{KIND_ICON[n.kind] || <Bell size={16} />}</span>
+              <div key={n.id} className={`flex gap-4 px-6 py-4.5 py-4 border-b last:border-0 ${n.read ? 'opacity-70' : ''}`} style={{ borderColor: 'var(--line2)', background: n.read ? 'transparent' : 'rgba(201,169,97,.05)' }}>
+                <span className="w-10 h-10 rounded-lg border border-gold/30 bg-gold/10 text-gold flex items-center justify-center shrink-0">{KIND_ICON[n.kind] || <Bell size={16} />}</span>
                 <div className="flex-1 min-w-0">
                   <p className="font-semibold text-sm flex items-center gap-2">{n.title}{!n.read && <span className="w-2 h-2 rounded-full bg-gold pulse-dot" />}</p>
                   <p className="muted text-sm mt-1 leading-relaxed">{n.body}</p>
@@ -124,13 +124,13 @@ export function Subscription() {
       <div className="grid lg:grid-cols-3 gap-5 mb-6">
         <div className="panel-gold p-6">
           <p className="text-xs font-bold tracking-widest uppercase muted">Current plan</p>
-          <p className="font-display text-4xl font-bold mt-2">Free <span className="text-base muted font-sans font-medium">(demo)</span></p>
+          <p className="font-display text-3xl font-bold mt-2">Free <span className="text-base muted font-sans font-medium">(demo)</span></p>
           <p className="text-sm muted mt-2">50 AI credits/mo · 1 workspace · 1 social account</p>
           <span className="inline-flex mt-4 text-[.68rem] font-bold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">Active in demo workspace</span>
         </div>
         <div className="panel p-6 lg:col-span-2">
           <div className="flex flex-wrap justify-between gap-3 mb-3">
-            <div><p className="text-xs font-bold tracking-widest uppercase muted">AI credit usage</p><p className="font-display text-4xl font-bold mt-1.5">{creditsUsed.toLocaleString()} <span className="text-lg muted font-sans font-medium">/ {creditsTotal.toLocaleString()} demo credits</span></p></div>
+            <div><p className="text-xs font-bold tracking-widest uppercase muted">AI credit usage</p><p className="font-display text-3xl font-bold mt-1.5">{creditsUsed.toLocaleString()} <span className="text-lg muted font-sans font-medium">/ {creditsTotal.toLocaleString()} demo credits</span></p></div>
             <button className="btn-ghost px-4 py-2.5 text-sm h-fit" onClick={() => toast('Billing portal connects with the payment gateway. No card is stored by PROMORA.', 'info')}>Manage billing</button>
           </div>
           <div className="h-3 rounded-full bg-white/10 overflow-hidden" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Credit usage"><div className="h-full gold-grad transition-all" style={{ width: `${pct}%` }} /></div>
@@ -145,10 +145,10 @@ export function Subscription() {
       </div>
       <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-5 items-stretch">
         {PLANS.map(p => (
-          <div key={p.id} className={`p-6 flex flex-col ${p.popular ? 'panel-gold glow' : 'panel'}`}>
+          <div key={p.id} className={`p-6 flex flex-col ${p.popular ? 'panel-gold' : 'panel'}`}>
             {p.popular && <span className="self-start text-[.65rem] font-bold tracking-widest uppercase px-2.5 py-1 rounded-full gold-grad text-obsidian mb-3">Most popular</span>}
             <h3 className="font-display text-2xl font-bold">{p.name}</h3>
-            <p className="font-display text-4xl font-bold mt-3">{priceLabel(p, yearly)}<span className="text-sm muted font-sans font-medium">{p.id === 'free' ? '' : yearly ? ' /yr' : ' /mo'}</span></p>
+            <p className="font-display text-3xl font-bold mt-3">{priceLabel(p, yearly)}<span className="text-sm muted font-sans font-medium">{p.id === 'free' ? '' : yearly ? ' /yr' : ' /mo'}</span></p>
             <ul className="space-y-2 mt-5 text-sm flex-1">
               {p.features.map(f => <li key={f} className="flex gap-2.5"><Check size={15} className="text-gold shrink-0 mt-0.5" /><span>{f}</span></li>)}
               {p.limits.map(f => <li key={f} className="flex gap-2.5 muted"><Check size={15} className="shrink-0 mt-0.5 opacity-60" /><span>{f}</span></li>)}
@@ -238,7 +238,7 @@ export function Profile() {
       <div className="grid xl:grid-cols-2 gap-5 items-start">
         <form className="panel p-7 space-y-4" onSubmit={e => { e.preventDefault(); toast('Profile saved locally (demo). Connect Supabase Auth to persist across devices.'); }}>
           <div className="flex items-center gap-4 mb-2">
-            <span className="w-16 h-16 rounded-2xl gold-grad text-obsidian font-display text-3xl font-bold flex items-center justify-center shrink-0">{name.charAt(0) || 'P'}</span>
+            <span className="w-16 h-16 rounded-xl border border-gold/30 bg-gold/10 text-gold font-display text-3xl font-bold flex items-center justify-center shrink-0">{name.charAt(0) || 'P'}</span>
             <div><p className="font-display text-2xl font-bold">{name}</p><p className="text-sm muted">Workspace Owner · Demo account</p></div>
           </div>
           <Field label="Full name"><input className="input" value={name} onChange={e => setName(e.target.value)} /></Field>
@@ -280,7 +280,7 @@ export function HelpCenter() {
           ['Connect Facebook & Instagram', 'Meta OAuth steps and permissions, explained.', '/app/accounts'],
           ['Publishing modes', 'Automatic vs. approval-first, per account.', '/app/scheduled'],
         ].map(([t, d, to]) => (
-          <Link key={t} to={to} className="panel p-6 block hover:-translate-y-0.5 transition-transform">
+          <Link key={t} to={to} className="panel p-6 block transition-colors">
             <h3 className="font-display text-xl font-bold mb-1.5">{t}</h3><p className="muted text-sm">{d}</p>
             <span className="inline-flex items-center gap-1.5 text-gold text-sm font-semibold mt-3">Open guide <ArrowRight size={14} /></span>
           </Link>

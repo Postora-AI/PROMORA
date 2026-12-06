@@ -8,11 +8,10 @@ import { useStore } from '../lib/store';
 function AuthShell({ title, sub, children, foot }: { title: string; sub: string; children: ReactNode; foot: ReactNode }) {
   return (
     <div className="min-h-screen grid lg:grid-cols-[1.05fr_1fr]" style={{ background: 'var(--bg)' }}>
-      <aside className="hidden lg:flex flex-col justify-between p-12 relative overflow-hidden" style={{ background: 'linear-gradient(160deg,#08090C,#101D36 60%,#521D2A)' }}>
-        <div className="absolute inset-0 pattern opacity-25" aria-hidden />
+      <aside className="hidden lg:flex flex-col justify-between p-12 relative overflow-hidden border-r" style={{ background: '#0B0B0C', borderColor: 'rgba(255,255,255,.07)' }}>
         <Link to="/" className="relative"><Logo /></Link>
         <div className="relative">
-          <h2 className="font-display text-5xl font-bold leading-tight text-white">Your Social Media.<br /><span className="gold-text italic">Your AI. Your Growth.</span></h2>
+          <h2 className="font-display text-3xl font-bold leading-tight text-white">Your Social Media.<br /><span className="gold-text">Your AI. Your Growth.</span></h2>
           <p className="text-white/60 mt-5 max-w-md leading-relaxed">Brief your AI agent once — it plans, creates, schedules and publishes a month of content for Facebook and Instagram.</p>
           <ul className="mt-8 space-y-3 text-sm text-white/80">
             {['Autonomous AI Agent workspace', 'Content, image & video studios', 'Automatic or approval-first publishing'].map(s => (
@@ -26,7 +25,7 @@ function AuthShell({ title, sub, children, foot }: { title: string; sub: string;
         <div className="w-full max-w-md fade-up">
           <Link to="/" className="lg:hidden flex justify-center mb-8"><Logo /></Link>
           <p className="eyebrow mb-2">PROMORA Account</p>
-          <h1 className="font-display text-4xl font-bold mb-2">{title}</h1>
+          <h1 className="font-display text-3xl font-bold mb-2">{title}</h1>
           <p className="muted text-sm mb-7 leading-relaxed">{sub}</p>
           {children}
           <div className="mt-6 text-center text-sm muted">{foot}</div>
@@ -38,7 +37,7 @@ function AuthShell({ title, sub, children, foot }: { title: string; sub: string;
 
 function BackendNotice() {
   return (
-    <div role="alert" className="rounded-2xl border border-gold/40 bg-gold/10 px-4 py-3.5 text-sm mb-5 flex gap-3">
+    <div role="alert" className="rounded-xl border border-gold/40 bg-gold/10 px-4 py-3.5 text-sm mb-5 flex gap-3">
       <AlertTriangle size={18} className="text-gold shrink-0 mt-0.5" />
       <div>
         <p className="font-semibold">Authentication backend not configured</p>
@@ -149,7 +148,7 @@ export function Signup() {
         <label className="block"><span className="label">Work email</span>
           <span className="relative block"><Mail size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 muted" /><input type="email" className="input !pl-10" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@business.com" autoComplete="email" /></span></label>
         <label className="block"><span className="label">Password</span><PasswordField value={pw} onChange={setPw} autoComplete="new-password" /><span className="block text-xs muted mt-1.5">At least 8 characters. Use a unique password.</span></label>
-        <label className="flex gap-3 text-sm muted leading-relaxed cursor-pointer"><input type="checkbox" checked={agree} onChange={e => setAgree(e.target.checked)} className="mt-0.5 accent-[#D6B56D] w-4 h-4 shrink-0" />I agree to the <Link to="/terms" className="text-gold font-semibold">Terms of Service</Link> and <Link to="/privacy" className="text-gold font-semibold">Privacy Policy</Link>.</label>
+        <label className="flex gap-3 text-sm muted leading-relaxed cursor-pointer"><input type="checkbox" checked={agree} onChange={e => setAgree(e.target.checked)} className="mt-0.5 accent-[#C9A961] w-4 h-4 shrink-0" />I agree to the <Link to="/terms" className="text-gold font-semibold">Terms of Service</Link> and <Link to="/privacy" className="text-gold font-semibold">Privacy Policy</Link>.</label>
         <button disabled={a.busy} className="btn-gold w-full py-3.5 text-sm flex items-center justify-center gap-2 disabled:opacity-60">{a.busy && <Loader2 size={17} className="animate-spin" />} Create Free Account</button>
       </form>
     </AuthShell>
@@ -202,7 +201,7 @@ export function VerifyEmail() {
     <AuthShell title="Verify your email" sub="We sent a confirmation link to your inbox. Verify to activate your workspace — the link expires for your security." foot={<Link to="/login" className="text-gold font-bold">Go to log in</Link>}>
       <ErrBox error={a.error} />
       <div className="panel p-6 text-center mb-5">
-        <span className="mx-auto w-14 h-14 rounded-2xl gold-grad text-obsidian flex items-center justify-center mb-4"><Mail size={24} /></span>
+        <span className="mx-auto w-14 h-14 rounded-xl border border-gold/30 bg-gold/10 text-gold flex items-center justify-center mb-4"><Mail size={24} /></span>
         <p className="muted text-sm leading-relaxed">Check your inbox (and spam folder) for the PROMORA verification email, then return here to log in.</p>
       </div>
       <button className="btn-gold w-full py-3.5 text-sm" onClick={() => { if (!supabaseConfigured) a.setError('BACKEND'); else a.toast('A new verification email would be sent by the auth service. Configure your mail provider to deliver it.'); }}>Resend verification email</button>

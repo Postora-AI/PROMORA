@@ -2,64 +2,84 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ============================================================
+   PROMORA Design System v2 — enterprise, restrained, precise.
+   Flat surfaces · hairline borders · champagne-gold accent only.
+   Typography: Plus Jakarta Sans (display) + Inter (UI/body).
+   ============================================================ */
 :root{
-  --bg:#08090C; --bg2:#0D0F14; --panel:#111318; --panel2:#161922;
-  --line:rgba(214,181,109,.16); --line2:rgba(247,245,240,.08);
-  --text:#F7F5F0; --muted:#A7A29A; --gold:#D6B56D;
+  --bg:#0B0B0C; --bg2:#0E0E10; --panel:#121214; --panel2:#141416;
+  --line:rgba(201,169,97,.22); --line2:rgba(255,255,255,.07);
+  --text:#F4F2ED; --muted:#9C978E; --gold:#C9A961;
 }
 html.light{
-  --bg:#F7F5F0; --bg2:#EFEBE2; --panel:#FFFFFF; --panel2:#FBF9F4;
-  --line:rgba(82,29,42,.14); --line2:rgba(8,9,12,.08);
-  --text:#14161B; --muted:#6B675F;
+  --bg:#FAF9F6; --bg2:#F3F1EB; --panel:#FFFFFF; --panel2:#FFFFFF;
+  --line:rgba(82,29,42,.16); --line2:rgba(20,18,14,.09);
+  --text:#171512; --muted:#6E6A61;
 }
 *{-webkit-tap-highlight-color:transparent}
 html{scroll-behavior:smooth}
-body{background:var(--bg);color:var(--text);font-family:Inter,system-ui,sans-serif;transition:background .3s,color .3s}
-::selection{background:#D6B56D;color:#08090C}
+body{
+  background:var(--bg); color:var(--text);
+  font-family:Inter,system-ui,-apple-system,sans-serif;
+  font-size:15px; line-height:1.55; letter-spacing:-0.005em;
+  -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+  transition:background .2s ease,color .2s ease;
+}
+/* Display type: tight tracking, semibold — never oversized-black */
+.font-display{font-weight:600; letter-spacing:-0.02em; line-height:1.18}
+h1,h2,h3{letter-spacing:-0.02em}
+::selection{background:#C9A961;color:#141310}
 ::-webkit-scrollbar{width:9px;height:9px}
-::-webkit-scrollbar-thumb{background:#2A2D36;border-radius:99px;border:2px solid var(--bg)}
+::-webkit-scrollbar-thumb{background:#2A2A2C;border-radius:99px;border:2px solid var(--bg)}
 ::-webkit-scrollbar-track{background:transparent}
 
-.gold-text{background:linear-gradient(120deg,#F1DCA8 0%,#D6B56D 45%,#B8914A 70%,#E8CF96 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
-.gold-grad{background:linear-gradient(135deg,#F1DCA8,#D6B56D 55%,#9A7B3F)}
+/* Gold is a flat accent now — no metallic gradients, no glow */
+.gold-text{color:#C9A961}
+.gold-grad{background:#C9A961}
 .gold-border{border:1px solid var(--line)}
-.panel{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line2);border-radius:20px}
-.panel-gold{background:linear-gradient(180deg,rgba(214,181,109,.07),var(--panel));border:1px solid var(--line);border-radius:20px}
-.glass{background:rgba(255,255,255,.03);border:1px solid var(--line2);backdrop-filter:blur(14px)}
-html.light .glass{background:rgba(255,255,255,.65)}
+.panel{background:var(--panel);border:1px solid var(--line2);border-radius:12px;transition:border-color .15s ease}
+.panel:hover{border-color:var(--line)}
+.panel-gold{background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.glass{background:var(--panel);border:1px solid var(--line2)}
 .muted{color:var(--muted)}
-.input{width:100%;background:var(--bg2);border:1px solid var(--line2);border-radius:12px;padding:.72rem 1rem;font-size:.92rem;color:var(--text);outline:none;transition:border .2s}
-.input:focus{border-color:#D6B56D;box-shadow:0 0 0 3px rgba(214,181,109,.15)}
+.input{width:100%;background:var(--bg2);border:1px solid var(--line2);border-radius:10px;padding:.6rem .9rem;font-size:.9rem;color:var(--text);outline:none;transition:border-color .15s ease, box-shadow .15s ease}
+.input:focus{border-color:#C9A961;box-shadow:0 0 0 3px rgba(201,169,97,.14)}
 .input::placeholder{color:var(--muted)}
 select.input option{background:var(--panel);color:var(--text)}
-.label{display:block;font-size:.78rem;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-bottom:.45rem}
-.btn-gold{background:linear-gradient(135deg,#EBD29B,#D6B56D 55%,#A9863F);color:#08090C;font-weight:700;border-radius:12px;transition:transform .15s,box-shadow .15s;box-shadow:0 8px 24px -8px rgba(214,181,109,.55)}
-.btn-gold:hover{transform:translateY(-1px);box-shadow:0 14px 30px -8px rgba(214,181,109,.65)}
-.btn-ghost{border:1px solid var(--line);color:var(--text);border-radius:12px;font-weight:600;transition:all .15s;background:rgba(255,255,255,.02)}
-.btn-ghost:hover{border-color:#D6B56D;color:#D6B56D}
-.btn-danger{border:1px solid rgba(220,80,100,.4);color:#E88A9A;border-radius:12px;font-weight:600}
-.btn-danger:hover{background:rgba(82,29,42,.35)}
-.chip{border:1px solid var(--line2);border-radius:99px;padding:.35rem .85rem;font-size:.8rem;font-weight:600;cursor:pointer;transition:all .15s;background:transparent;color:var(--muted)}
-.chip:hover{border-color:#D6B56D;color:var(--text)}
-.chip.active{background:linear-gradient(135deg,#EBD29B,#D6B56D);color:#08090C;border-color:transparent}
-.eyebrow{letter-spacing:.28em;text-transform:uppercase;font-size:.7rem;font-weight:700;color:#D6B56D}
-.pattern{background-image:radial-gradient(rgba(214,181,109,.14) 1px,transparent 1px);background-size:26px 26px}
-.glow{box-shadow:0 0 90px -20px rgba(214,181,109,.35)}
-@keyframes floaty{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
-.floaty{animation:floaty 7s ease-in-out infinite}
-@keyframes fadeUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
-.fade-up{animation:fadeUp .6s ease both}
-@keyframes pulseDot{0%,100%{opacity:1}50%{opacity:.35}}
-.pulse-dot{animation:pulseDot 1.8s infinite}
-@keyframes shimmer{from{background-position:200% 0}to{background-position:-200% 0}}
-.shimmer{background:linear-gradient(110deg,var(--panel2) 40%,rgba(214,181,109,.12) 50%,var(--panel2) 60%);background-size:200% 100%;animation:shimmer 1.6s infinite}
+.label{display:block;font-size:.72rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:.4rem}
+.btn-gold{background:#C9A961;color:#171512;font-weight:600;border-radius:10px;transition:background .15s ease;border:1px solid #C9A961}
+.btn-gold:hover{background:#B8944F}
+.btn-ghost{border:1px solid var(--line2);color:var(--text);border-radius:10px;font-weight:500;transition:border-color .15s ease,background .15s ease;background:transparent}
+.btn-ghost:hover{border-color:rgba(201,169,97,.55);background:rgba(201,169,97,.05)}
+.btn-danger{border:1px solid rgba(216,110,128,.35);color:#E298A6;border-radius:10px;font-weight:500;transition:background .15s ease}
+.btn-danger:hover{background:rgba(82,29,42,.3)}
+.chip{border:1px solid var(--line2);border-radius:8px;padding:.4rem .8rem;font-size:.8rem;font-weight:500;cursor:pointer;transition:all .15s ease;background:transparent;color:var(--muted)}
+.chip:hover{border-color:rgba(201,169,97,.5);color:var(--text)}
+.chip.active{background:#C9A961;color:#171512;border-color:transparent;font-weight:600}
+.eyebrow{letter-spacing:.18em;text-transform:uppercase;font-size:.68rem;font-weight:600;color:#C9A961}
+/* Decorative pattern removed in v2 — flat surfaces only */
+.pattern{background-image:none}
+.glow{box-shadow:none}
+@keyframes fadeUp{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.fade-up{animation:fadeUp .3s ease both}
+@keyframes pulseDot{0%,100%{opacity:1}50%{opacity:.4}}
+.pulse-dot{animation:pulseDot 2.2s ease-in-out infinite}
 .navlink{position:relative}
-.navlink:after{content:'';position:absolute;left:0;bottom:-4px;height:1px;width:0;background:#D6B56D;transition:width .25s}
+.navlink:after{content:'';position:absolute;left:0;bottom:-4px;height:1px;width:0;background:#C9A961;transition:width .2s ease}
 .navlink:hover:after{width:100%}
-.side-item{display:flex;align-items:center;gap:.7rem;padding:.62rem .8rem;border-radius:12px;font-size:.88rem;font-weight:500;color:var(--muted);transition:all .15s;white-space:nowrap}
-.side-item:hover{color:var(--text);background:rgba(214,181,109,.07)}
-.side-item.active{color:#08090C;background:linear-gradient(135deg,#EBD29B,#D6B56D);font-weight:700}
-.side-item.active svg{color:#08090C}
-table th{font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:700;text-align:left}
-:focus-visible{outline:2px solid #D6B56D;outline-offset:2px}
+/* Sidebar: quiet rows, champagne wash for active — no filled pill blocks */
+.side-item{display:flex;align-items:center;gap:.65rem;padding:.55rem .7rem;border-radius:8px;font-size:.875rem;font-weight:500;color:var(--muted);transition:background .15s ease,color .15s ease;white-space:nowrap}
+.side-item:hover{color:var(--text);background:rgba(255,255,255,.04)}
+html.light .side-item:hover{background:rgba(20,18,14,.04)}
+.side-item.active{color:#E3C98C;background:rgba(201,169,97,.1);font-weight:600}
+html.light .side-item.active{color:#7A5F22;background:rgba(201,169,97,.14)}
+.side-item.active svg{color:#C9A961}
+table th{font-size:.7rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:600;text-align:left}
+:focus-visible{outline:2px solid #C9A961;outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* Light-theme gold needs a deeper champagne for legibility on ivory */
+html.light .gold-text, html.light .eyebrow{color:#8A6D2F}
+html.light .text-gold{color:#8A6D2F}
+html.light .chip.active{color:#171512}

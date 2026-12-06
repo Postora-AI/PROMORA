@@ -22,8 +22,8 @@ export function Features() {
       <PageHead eyebrow="Features" title="Everything your social media needs. Nothing it doesn’t." sub="A complete autonomous marketing workspace for Facebook Pages and Instagram Professional Accounts — designed to grow into YouTube, TikTok, LinkedIn and Pinterest." />
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
         {items.map(f => (
-          <Link key={f.t} to={f.to} className="panel p-7 block group hover:-translate-y-1 transition-transform">
-            <span className="w-12 h-12 rounded-2xl gold-grad text-obsidian flex items-center justify-center mb-5">{f.icon}</span>
+          <Link key={f.t} to={f.to} className="panel p-7 block group transition-colors">
+            <span className="w-12 h-12 rounded-xl border border-gold/30 bg-gold/10 text-gold flex items-center justify-center mb-5">{f.icon}</span>
             <h3 className="font-display text-2xl font-bold mb-2.5">{f.t}</h3>
             <p className="muted text-sm leading-relaxed">{f.d}</p>
             <div className="flex flex-wrap gap-1.5 mt-4">{f.tags.map(t => <span key={t} className="text-[.68rem] font-bold px-2 py-1 rounded-full border border-gold/30 text-gold bg-gold/5">{t}</span>)}</div>
@@ -52,11 +52,11 @@ export function HowItWorks() {
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
       <PageHead eyebrow="How it works" title="From one sentence to a month of content." sub="Six steps between you and a social presence that runs itself." />
       <div className="relative pl-2">
-        <div className="absolute left-[27px] top-2 bottom-6 w-px" style={{ background: 'linear-gradient(180deg,#D6B56D,rgba(214,181,109,.1))' }} aria-hidden />
+        <div className="absolute left-[27px] top-2 bottom-6 w-px" style={{ background: 'rgba(201,169,97,.3)' }} aria-hidden />
         <div className="space-y-5">
           {steps.map(([t, d], i) => (
             <div key={t} className="flex gap-5 fade-up" style={{ animationDelay: `${i * 70}ms` }}>
-              <span className="w-[52px] h-[52px] rounded-2xl gold-grad text-obsidian font-display text-xl font-bold flex items-center justify-center shrink-0 relative z-10">{i + 1}</span>
+              <span className="w-[52px] h-[52px] rounded-xl border border-gold/30 bg-gold/10 text-gold font-display text-xl font-bold flex items-center justify-center shrink-0 relative z-10">{i + 1}</span>
               <div className="panel p-6 flex-1">
                 <h3 className="font-display text-2xl font-bold mb-2">{t}</h3>
                 <p className="muted text-sm leading-relaxed">{d}</p>
@@ -87,11 +87,11 @@ export function Solutions() {
       <PageHead eyebrow="Solutions" title="Built for businesses that live on social." sub="Whatever you sell, PROMORA’s agent learns your brand and keeps your presence consistent, on-voice and on schedule." />
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
         {items.map(s => (
-          <div key={s.t} className="panel p-7 hover:-translate-y-1 transition-transform">
-            <span className="w-12 h-12 rounded-2xl gold-grad text-obsidian flex items-center justify-center mb-5">{s.icon}</span>
+          <div key={s.t} className="panel p-7 transition-colors">
+            <span className="w-12 h-12 rounded-xl border border-gold/30 bg-gold/10 text-gold flex items-center justify-center mb-5">{s.icon}</span>
             <h3 className="font-display text-2xl font-bold mb-2.5">{s.t}</h3>
             <p className="muted text-sm leading-relaxed">{s.d}</p>
-            <p className="mt-4 text-sm italic text-gold border-l-2 border-gold/50 pl-3">{s.ex}</p>
+            <p className="mt-4 text-sm text-gold border-l-2 border-gold/50 pl-3">{s.ex}</p>
           </div>
         ))}
       </div>
@@ -114,11 +114,11 @@ export function Pricing() {
       </div>
       <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5 items-stretch">
         {PLANS.map(p => (
-          <div key={p.id} className={`p-7 flex flex-col ${p.popular ? 'panel-gold glow' : 'panel'}`}>
+          <div key={p.id} className={`p-7 flex flex-col ${p.popular ? 'panel-gold' : 'panel'}`}>
             {p.popular && <span className="self-start text-[.65rem] font-bold tracking-widest uppercase px-2.5 py-1 rounded-full gold-grad text-obsidian mb-3">Most popular</span>}
             <h3 className="font-display text-2xl font-bold">{p.name}</h3>
             <p className="muted text-sm mt-1">{p.tagline}</p>
-            <p className="font-display text-5xl font-bold mt-5">{priceLabel(p, yearly)}<span className="text-base muted font-sans font-medium"> {p.id === 'free' ? '' : yearly ? '/yr' : '/mo'}</span></p>
+            <p className="font-display text-3xl font-bold mt-5">{priceLabel(p, yearly)}<span className="text-base muted font-sans font-medium"> {p.id === 'free' ? '' : yearly ? '/yr' : '/mo'}</span></p>
             <p className="text-xs muted mt-1.5">{priceLabel(p, yearly) === 'TBD' ? 'Launch price to be announced' : yearly ? 'Billed yearly' : 'Billed monthly'}</p>
             <ul className="space-y-2.5 mt-6 text-sm flex-1">
               {p.features.map(f => <li key={f} className="flex gap-2.5"><Check size={16} className="text-gold shrink-0 mt-0.5" /><span>{f}</span></li>)}
@@ -153,12 +153,12 @@ export function About() {
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
       <PageHead eyebrow="About PROMORA" title="An AI marketing company, built on trust." sub="PROMORA is an AI agent and social media automation platform helping businesses plan, create, schedule, publish and analyse content — autonomously, and beautifully." />
       <div className="panel-gold p-8 sm:p-10 mb-6">
-        <p className="font-display text-2xl sm:text-3xl italic leading-relaxed">“Intelligence. Automation. Growth.”</p>
+        <p className="font-display text-2xl sm:text-3xl leading-relaxed">“Intelligence. Automation. Growth.”</p>
         <p className="muted text-sm leading-relaxed mt-4">Our promise is simple: <b style={{ color: 'var(--text)' }}>Your Social Media. Your AI. Your Growth.</b> PROMORA exists so a restaurant owner, a retailer or a clinic can enjoy the output of a full marketing team — planned content, consistent presence, measured results — without hiring one or spending their evenings posting.</p>
       </div>
       <div className="grid sm:grid-cols-2 gap-5">
         {vals.map(([t, d]) => (
-          <div key={t} className="panel p-7"><span className="w-10 h-10 rounded-xl gold-grad text-obsidian flex items-center justify-center mb-4"><ShieldCheck size={18} /></span><h3 className="font-display text-2xl font-bold mb-2">{t}</h3><p className="muted text-sm leading-relaxed">{d}</p></div>
+          <div key={t} className="panel p-7"><span className="w-10 h-10 rounded-lg border border-gold/30 bg-gold/10 text-gold flex items-center justify-center mb-4"><ShieldCheck size={18} /></span><h3 className="font-display text-2xl font-bold mb-2">{t}</h3><p className="muted text-sm leading-relaxed">{d}</p></div>
         ))}
       </div>
       <div className="text-center mt-12"><GoldLink to="/signup">Start Free <ArrowRight size={16} /></GoldLink></div>
@@ -192,7 +192,7 @@ export function Contact() {
         <form className="panel-gold p-7 sm:p-8" onSubmit={submit} noValidate>
           {sent ? (
             <div className="text-center py-8">
-              <span className="mx-auto w-14 h-14 rounded-2xl gold-grad text-obsidian flex items-center justify-center mb-4"><Check size={26} /></span>
+              <span className="mx-auto w-14 h-14 rounded-xl border border-gold/30 bg-gold/10 text-gold flex items-center justify-center mb-4"><Check size={26} /></span>
               <h3 className="font-display text-2xl font-bold mb-2">Thank you, {form.name.split(' ')[0]}.</h3>
               <p className="muted text-sm max-w-sm mx-auto">Your message is ready. In production this form delivers to our support inbox via the configured mail service.</p>
               <button type="button" className="btn-ghost px-5 py-2.5 text-sm mt-5" onClick={() => { setSent(false); setForm({ name: '', email: '', subject: 'General enquiry', message: '' }); }}>Send another</button>
@@ -298,7 +298,7 @@ export function Legal({ kind }: { kind: 'privacy' | 'terms' | 'cookies' }) {
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
       <p className="eyebrow mb-3">Legal</p>
-      <h1 className="font-display text-5xl font-bold mb-3">{doc.title}</h1>
+      <h1 className="font-display text-3xl font-bold mb-3">{doc.title}</h1>
       <p className="muted text-sm mb-8">Last updated: {doc.updated}</p>
       <p className="muted leading-relaxed mb-8">{doc.intro}</p>
       <div className="space-y-4">
