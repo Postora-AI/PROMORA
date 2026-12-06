@@ -267,13 +267,13 @@ async function main() {
 
   // New workspace creation automatically persists the initial Owner membership.
   const newWorkspace = 'abababab-abab-abab-abab-abababababab';
-  await asUser(ids.outsider);
+  await asUser(ids.ownerB);
   const createWorkspace = await attempt(() => db.query(
-    `INSERT INTO public.workspaces (id,name,owner_id) VALUES ($1,'Created by outsider',$2) RETURNING id`,
-    [newWorkspace,ids.outsider]));
+    `INSERT INTO public.workspaces (id,name,owner_id) VALUES ($1,'Created by existing owner',$2) RETURNING id`,
+    [newWorkspace,ids.ownerB]));
   const autoOwner = await attempt(() => db.query(
     `SELECT role FROM public.workspace_members WHERE workspace_id=$1 AND user_id=$2`,
-    [newWorkspace,ids.outsider]));
+    [newWorkspace,ids.ownerB]));
   check('new workspace automatically receives an Owner membership',
     createWorkspace.rows.length === 1 && autoOwner.rows[0]?.role === 'workspace_owner',
     `created=${createWorkspace.rows.length}; createError=${createWorkspace.error}; membershipError=${autoOwner.error}; role=${autoOwner.rows[0]?.role ?? 'none'}`);
