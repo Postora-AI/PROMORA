@@ -1,5 +1,5 @@
 // Four-role workspace RBAC regression suite.
-// Runs migrations 001–005 in an isolated embedded PostgreSQL (PGlite) database.
+// Runs migrations 001–008 in an isolated embedded PostgreSQL (PGlite) database.
 // No hosted Supabase project or production data is accessed.
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
