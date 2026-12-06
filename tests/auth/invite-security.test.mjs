@@ -13,6 +13,8 @@ const allowed = resolveAllowedOrigins(
 
 test('invite CORS accepts exact configured origins only', () => {
   assert.equal(isAllowedOrigin('https://preview.example.com', allowed), true);
+  assert.equal(isAllowedOrigin('https://e421a6ff.promora-preview.pages.dev', allowed), true);
+  assert.equal(isAllowedOrigin('https://promora-preview.pages.dev.attacker.test', allowed), false);
   assert.equal(isAllowedOrigin('http://localhost:5173', allowed), true);
   assert.equal(isAllowedOrigin('https://preview.example.com.attacker.test', allowed), false);
   assert.equal(isAllowedOrigin('https://evil.example', allowed), false);
@@ -69,6 +71,7 @@ test('invite payload rejects role escalation values and unknown fields', () => {
 
 test('invite redirect accepts HTTPS allowlisted origin and rejects untrusted redirect', () => {
   assert.equal(isSafeInviteRedirect('https://preview.example.com/login', allowed), true);
+  assert.equal(isSafeInviteRedirect('https://e421a6ff.promora-preview.pages.dev/login', allowed), true);
   assert.equal(isSafeInviteRedirect('https://evil.example/login', allowed), false);
   assert.equal(isSafeInviteRedirect('http://localhost:5173/login', allowed), false);
   assert.equal(isSafeInviteRedirect('javascript:alert(1)', allowed), false);
