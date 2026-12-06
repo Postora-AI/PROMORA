@@ -8,7 +8,7 @@ import {
 } from "./ai-generate-security.mjs";
 
 const allowedOrigins = resolveAllowedOrigins(Deno.env.get("PROMORA_ALLOWED_ORIGINS"), [
-  "https://preview-promora-rebuild.promora-preview.pages.dev",
+  "https://promora-preview.pages.dev",
   "http://localhost:5173",
 ]);
 
