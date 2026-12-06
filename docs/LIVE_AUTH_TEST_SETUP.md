@@ -28,7 +28,7 @@ The workflow sets `SUPABASE_EXPECTED_PROJECT_REF` to the isolated project ref it
 
 ## Extra configuration for the seven browser/Auth cases
 
-The seven original live checks have been split into executable hosted suites. Storage-backed session restore, refresh-token rotation, and global logout revocation now run from `tests/integration/supabase-auth-lifecycle.mjs` when the isolated test credentials are configured. The other four browser/provider checks remain in `tests/auth/auth.test.mjs` as explicit skips. The RLS smoke test remains separate in `tests/integration/supabase-auth-rls.mjs`.
+The seven original live checks have been split into executable hosted suites. Session restore after client reinitialization using a shared storage adapter, refresh-token rotation, and global logout revocation now run from `tests/integration/supabase-auth-lifecycle.mjs` when the isolated test credentials are configured. The other four browser/provider checks remain in `tests/auth/auth.test.mjs` as explicit skips. The RLS smoke test remains separate in `tests/integration/supabase-auth-rls.mjs`.
 
 - Session restore, refresh, and logout lifecycle use test account A. Route authorization and real profile-role checks require dedicated browser test identities and an application origin.
 - Google OAuth callback requires Google to be enabled in the isolated Supabase project's Auth providers, valid Google OAuth client configuration, and an end-to-end browser callback. A successful OAuth URL-generation check alone does not prove a session was established.
