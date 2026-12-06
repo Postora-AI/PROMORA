@@ -9,7 +9,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sanitizeNextPath, resolveGuard, isAdminRole, timingSafeEqual } from '../../src/lib/pure.ts';
+import { sanitizeNextPath, resolveGuard, isAdminRole, timingSafeEqual, isDemoEnabled, shouldApplyRoleResponse, signOutSafely } from '../../src/lib/pure.ts';
 import {
   generateOAuthState, isStateFresh, buildMetaAuthUrl,
   parseMetaCallback, validateMetaCallback, META_STATE_TTL_MS,
@@ -124,3 +124,78 @@ test('unauthorized route access redirects with intended destination (live Supaba
 test('Google OAuth callback establishes session (live Supabase)', { skip: 'BLOCKED: requires Google provider enabled in Supabase dashboard' }, () => {});
 test('password recovery callback + update (live Supabase)', { skip: 'BLOCKED: requires live Supabase project + mail delivery' }, () => {});
 test('admin route restriction with real profiles.role (live Supabase)', { skip: 'BLOCKED: requires live Supabase project; DB-level role tampering covered by tests/security (16/16)' }, () => {});
+
+// ---------- Phase 2.1 review regressions ----------
+
+test('isDemoEnabled is explicit opt-in only (production default = blocked)', () => {
+  assert.equal(isDemoEnabled('true'), true);
+  assert.equal(isDemoEnabled('false'), false);
+  assert.equal(isDemoEnabled(undefined), false);
+  assert.equal(isDemoEnabled(null), false);
+  assert.equal(isDemoEnabled('1'), false);
+  assert.equal(isDemoEnabled('TRUE'), false);
+  assert.equal(isDemoEnabled('yes'), false);
+  assert.equal(isDemoEnabled(''), false);
+});
+
+test('production configuration: unconfigured + demo not opted in => blocked everywhere', () => {
+  // Simulates production env (VITE_ENABLE_DEMO_DATA unset => isDemoEnabled=false):
+  const demoEnabled = isDemoEnabled(undefined);
+  assert.equal(resolveGuard({ configured: false, demoEnabled, loading: false, hasSession: false }), 'unconfigured-blocked');
+  // Development opt-in remains possible only with the exact string 'true':
+  assert.equal(resolveGuard({ configured: false, demoEnabled: isDemoEnabled('true'), loading: false, hasSession: false }), 'demo-allow');
+});
+
+test('generateOAuthState fails closed when Web Crypto is unavailable', () => {
+  assert.throws(() => generateOAuthState(null), /Web Crypto/);
+  assert.throws(() => generateOAuthState({}), /Web Crypto/);
+  assert.throws(() => generateOAuthState({ getRandomValues: 'not-a-function' }), /Web Crypto/);
+  // Simulating a browser without Web Crypto (global removed) must also fail closed:
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'crypto');
+  try {
+    Object.defineProperty(globalThis, 'crypto', { value: undefined, configurable: true });
+    assert.throws(() => generateOAuthState(), /Web Crypto/);
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'crypto', original);
+  }
+});
+
+test('generateOAuthState uses the injected crypto source (deterministic bytes)', () => {
+  const fake = { getRandomValues: (arr) => { arr.forEach((_, i) => { arr[i] = i; }); return arr; } };
+  const state = generateOAuthState(fake);
+  const expected = Buffer.from(Array.from({ length: 32 }, (_, i) => i)).toString('base64url');
+  assert.equal(state, expected);
+  assert.equal(state.length, 43);
+});
+
+test('malformed OAuth states are rejected', () => {
+  const now = Date.now();
+  const base = { code: 'C', state: 'S', error: null, errorReason: null };
+  assert.equal(validateMetaCallback({ ...base, state: '' }, 'S', now, now).reason, 'missing-state');
+  assert.equal(validateMetaCallback(base, '', now, now).reason, 'missing-state');
+  assert.equal(validateMetaCallback(base, 'S', NaN, now).reason, 'state-expired');
+  assert.equal(validateMetaCallback(base, 'S', -1, now).reason, 'state-expired');
+  assert.equal(validateMetaCallback(base, 'S', now + 60000, now).reason, 'state-expired'); // future-dated
+  assert.deepEqual(parseMetaCallback(''), { code: null, state: null, error: null, errorReason: null });
+  assert.equal(validateMetaCallback(parseMetaCallback(''), 'S', now, now).reason, 'no-callback');
+});
+
+test('role race guard: delayed stale response cannot overwrite current user', () => {
+  // Matching request + same user => apply
+  assert.equal(shouldApplyRoleResponse(3, 3, 'user-a', 'user-a'), true);
+  // Delayed response from account A arriving after switch to B (newer seq) => ignore
+  assert.equal(shouldApplyRoleResponse(3, 4, 'user-a', 'user-b'), false);
+  // Same seq but user changed underneath => ignore
+  assert.equal(shouldApplyRoleResponse(3, 3, 'user-a', 'user-b'), false);
+  // Signed out (current user null) => ignore any late response
+  assert.equal(shouldApplyRoleResponse(3, 3, 'user-a', null), false);
+});
+
+test('signOutSafely: network failure resolves with error instead of throwing', async () => {
+  const rejected = await signOutSafely(async () => { throw new Error('network unreachable'); });
+  assert.equal(rejected.error, 'network unreachable');
+  const remoteError = await signOutSafely(async () => ({ error: { message: 'server 500' } }));
+  assert.equal(remoteError.error, 'server 500');
+  const ok = await signOutSafely(async () => ({ error: null }));
+  assert.equal(ok.error, null);
+});

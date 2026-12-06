@@ -107,3 +107,18 @@ real pure logic in `src/lib/pure.ts` / `src/lib/metaOAuth.ts`:
 - Regression: DB security suite re-run **16/16**; `npm run typecheck` exit 0; `npm run build` exit 0
   (bundle grew to ~1.06 MB with supabase-js — code-splitting now recommended, still V-12 PARTIALLY FIXED).
 - Combined gate: `npm test` runs both suites.
+
+---
+
+## PHASE 2.1 ADDENDUM — Review remediation test execution
+
+Executed this phase (actual results, not carried over):
+
+| Suite | Command | Result |
+|---|---|---|
+| Auth unit tests | `npm run test:auth` | **21 passed / 0 failed / 7 skipped (BLOCKED: live Supabase)** — includes new Phase-2.1 tests: demo opt-in strictness, production-default blocked, Web-Crypto fail-closed (injected source + global removed), deterministic state bytes, malformed/expired/future-dated state rejection, role-race predicate (delayed + account-switch), signOutSafely network-failure |
+| DB security suite | `npm run test:security` | **16/16 passed** (regression, unchanged migration 002) |
+| Typecheck | `npm run typecheck` | **exit 0** (one initially-found null-narrowing error in signOut was fixed and re-verified) |
+| Production build | `npm run build` | **exit 0** (chunk-size warning only) |
+
+Skipped ≠ passed: the 7 live-project behaviours remain BLOCKED. Component-level React/DOM tests for the race and logout rendering paths are NOT IMPLEMENTED (no jsdom/testing-library deps) — the underlying pure predicates/logic they delegate to are unit-tested above.

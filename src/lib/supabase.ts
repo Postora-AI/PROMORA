@@ -4,6 +4,7 @@
 // When VITE_SUPABASE_* are unset the client is null and the app runs in its
 // clearly-labelled demo mode — authentication is never faked.
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { isDemoEnabled } from './pure';
 
 const url = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.replace(/\/$/, '');
 const anon = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
@@ -27,5 +28,7 @@ export const config = {
     pro: { monthly: import.meta.env.VITE_PRICE_PRO_MONTHLY || 'TBD', yearly: import.meta.env.VITE_PRICE_PRO_YEARLY || 'TBD' },
     business: { monthly: import.meta.env.VITE_PRICE_BUSINESS_MONTHLY || 'TBD', yearly: import.meta.env.VITE_PRICE_BUSINESS_YEARLY || 'TBD' },
   },
-  demoEnabled: import.meta.env.VITE_ENABLE_DEMO_DATA !== 'false',
+  // Explicit opt-in only: demo access requires VITE_ENABLE_DEMO_DATA=true.
+  // Unset/false (production default) blocks demo access entirely.
+  demoEnabled: isDemoEnabled(import.meta.env.VITE_ENABLE_DEMO_DATA as string | undefined),
 };

@@ -30,7 +30,8 @@ export function SocialAccounts() {
   const attemptOAuth = () => {
     const appId = (import.meta.env.VITE_META_APP_ID as string | undefined);
     if (!appId) { toast('Meta OAuth is not configured yet — add your Meta App ID server-side (see setup steps). No connection was made.', 'info'); return; }
-    const state = generateOAuthState();
+    let state: string;
+    try { state = generateOAuthState(); } catch { toast('Secure random generation (Web Crypto) is unavailable in this browser — Meta sign-in was NOT started.', 'err'); return; }
     if (!saveOAuthState(state)) { toast('Could not start secure Meta sign-in (browser storage unavailable).', 'err'); return; }
     const scopes = platform === 'Instagram'
       ? ['instagram_basic', 'instagram_content_publish', 'pages_show_list']

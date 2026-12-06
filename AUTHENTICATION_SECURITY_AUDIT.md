@@ -153,3 +153,13 @@ Demo mode (unconfigured) remains available only when `VITE_ENABLE_DEMO_DATA` is 
 configured backend, demo access is impossible. V-07/V-08: FIXED (client architecture) with live
 verification BLOCKED. V-09: FIXED on the frontend (recovery Bearer session via supabase-js;
 Meta state CSRF) pending live verification.
+
+---
+
+## PHASE 2.1 UPDATE — Independent review remediation (commit fixing review of 6022d03)
+
+1. **Demo mode is now explicit opt-in.** `isDemoEnabled()` (`src/lib/pure.ts`) returns true only for the exact string `VITE_ENABLE_DEMO_DATA=true`; unset/false (production default) blocks demo access. `RequireAuth` already enforced this via `resolveGuard`; `AdminGate` now also checks `demoEnabled` before consulting sessionStorage and renders a hard "Backend not configured / access blocked" screen when demo is off. `.env.example` documents the opt-in and now includes `VITE_META_APP_ID`.
+2. **Auth race conditions hardened** (`src/lib/auth.tsx`): profile-role loads carry a sequence number + owning user id; stale responses (delayed, or from a previous account after a switch) are discarded via `shouldApplyRoleResponse`; the previous user's role is cleared before each load; in-flight requests are invalidated on sign-out. `getSession()` rejection is caught and `loading` always resolves in `finally`.
+3. **Logout guarantees:** local session/role/recovery state is cleared in `finally` even when remote revocation fails; the revocation error is returned and surfaced honestly in the UI ("Signed out locally, but server revocation failed: …") instead of claiming a clean server sign-out. Remote call wrapped by `signOutSafely` (never throws).
+
+Regression evidence: `tests/auth` now 28 tests — **21 passed / 0 failed / 7 skipped-BLOCKED** (live-project behaviours unchanged). New executed tests: demo opt-in strictness + production-default blocked matrix, Web-Crypto-unavailable fail-closed (injected + global-removed), deterministic state from injected crypto, malformed/expired/future state rejection, role-race predicate (delayed + account-switch), signOutSafely network-failure resolution. Component-level React race/logout rendering is not covered by a DOM harness (no jsdom deps) — the underlying predicates are unit-tested; live verification remains BLOCKED pending a Supabase project.

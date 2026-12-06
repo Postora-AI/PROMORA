@@ -40,7 +40,51 @@ export function isAdminRole(role: string | null | undefined): boolean {
   return role === 'admin' || role === 'super_admin';
 }
 
-/** Constant-time string comparison for OAuth state validation. */
+/** Explicit demo opt-in: only the exact string 'true' enables demo mode.
+ *  Production deployments must leave VITE_ENABLE_DEMO_DATA unset/false. */
+export function isDemoEnabled(value: string | undefined | null): boolean {
+  return value === 'true';
+}
+
+/**
+ * Guards async profile-role responses against races (account switching,
+ * delayed responses). A response may only be applied when it is still the
+ * latest request AND it belongs to the currently signed-in user.
+ */
+export function shouldApplyRoleResponse(
+  requestSeq: number,
+  latestSeq: number,
+  responseUserId: string,
+  currentUserId: string | null,
+): boolean {
+  return requestSeq === latestSeq && currentUserId !== null && responseUserId === currentUserId;
+}
+
+/**
+ * Runs a remote sign-out without ever throwing: resolves with the revocation
+ * error (if any) so callers can always clear local state in a finally block
+ * while still reporting server revocation failure honestly.
+ */
+export async function signOutSafely(
+  remote: () => Promise<{ error: { message: string } | null }>,
+): Promise<{ error: string | null }> {
+  try {
+    const result = await remote();
+    return { error: result?.error ? result.error.message : null };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/**
+ * Best-effort constant-time comparison for OAuth state.
+ * Limitations (documented): JavaScript execution is not guaranteed
+ * constant-time (JIT/optimisation variance) and string length is disclosed.
+ * Acceptable here because the compared values are 256-bit one-time,
+ * short-lived CSRF nonces — not long-lived secrets. Server-side secret
+ * comparisons must use a platform constant-time primitive
+ * (e.g. Node crypto.timingSafeEqual) in backend code.
+ */
 export function timingSafeEqual(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
   let diff = 0;

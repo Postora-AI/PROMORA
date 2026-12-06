@@ -215,7 +215,7 @@ export function Settings() {
               <p className="flex gap-2.5"><Check size={16} className="text-gold shrink-0 mt-0.5" /> Social tokens encrypted server-side; this browser never holds them.</p>
               <p className="flex gap-2.5"><Check size={16} className="text-gold shrink-0 mt-0.5" /> Row Level Security isolates every workspace’s data.</p>
             </div>
-            <button className="btn-danger px-4 py-2.5 text-sm mt-5 inline-flex items-center gap-2" onClick={async () => { if (configured) { await signOut(); toast('Signed out everywhere — refresh token revoked.'); navigate('/login'); } else toast('Demo mode: no real session exists to sign out of.', 'info'); }}><LogOut size={15} /> Log out everywhere</button>
+            <button className="btn-danger px-4 py-2.5 text-sm mt-5 inline-flex items-center gap-2" onClick={async () => { if (configured) { const { error } = await signOut(); if (error) toast(`Signed out locally, but server revocation failed: ${error}`, 'err'); else toast('Signed out everywhere — refresh token revoked.'); navigate('/login'); } else toast('Demo mode: no real session exists to sign out of.', 'info'); }}><LogOut size={15} /> Log out everywhere</button>
             <Link to="/admin" className="block text-sm text-gold font-semibold mt-4">Platform administration (restricted) →</Link>
           </div>
           <div className="panel p-7 border !border-red-300/25">

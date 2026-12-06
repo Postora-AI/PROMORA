@@ -8,7 +8,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useNavigate } from 'react-router-dom';
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase, supabaseConfigured, config } from './supabase';
-import { isAdminRole, sanitizeNextPath } from './pure';
+import { isAdminRole, sanitizeNextPath, shouldApplyRoleResponse, signOutSafely } from './pure';
 
 interface AuthCtx {
   configured: boolean;
@@ -22,7 +22,7 @@ interface AuthCtx {
   isRecovery: boolean;
   signIn: (email: string, password: string) => Promise<{ error: string | null }>;
   signUp: (name: string, email: string, password: string) => Promise<{ error: string | null; needsEmailConfirm: boolean }>;
-  signOut: () => Promise<void>;
+  signOut: () => Promise<{ error: string | null }>;
   sendPasswordReset: (email: string) => Promise<{ error: string | null }>;
   updatePassword: (password: string) => Promise<{ error: string | null }>;
   resendVerification: (email: string) => Promise<{ error: string | null }>;
@@ -42,28 +42,50 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [roleLoading, setRoleLoading] = useState(false);
   const [isRecovery, setIsRecovery] = useState(false);
   const mounted = useRef(true);
+  const roleSeqRef = useRef(0);
+  const currentUserRef = useRef<string | null>(null);
 
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
   // Load the authoritative role from profiles (RLS: users can read their own row).
+  // Race-safe: each request gets a sequence number and the previous user's role
+  // is cleared immediately, so a delayed response for account A can never
+  // overwrite account B's role after an account switch.
   const loadRole = useCallback(async (userId: string) => {
     if (!supabase) return;
+    const seq = ++roleSeqRef.current;
+    currentUserRef.current = userId;
+    setRole(null);
     setRoleLoading(true);
-    const { data, error } = await supabase.from('profiles').select('role').eq('id', userId).maybeSingle();
-    if (!mounted.current) return;
-    setRole(error || !data ? null : (data.role as string));
-    setRoleLoading(false);
+    try {
+      const { data, error } = await supabase.from('profiles').select('role').eq('id', userId).maybeSingle();
+      if (!mounted.current) return;
+      if (!shouldApplyRoleResponse(seq, roleSeqRef.current, userId, currentUserRef.current)) return; // stale — ignore
+      setRole(error || !data ? null : (data.role as string));
+    } catch {
+      if (mounted.current && shouldApplyRoleResponse(seq, roleSeqRef.current, userId, currentUserRef.current)) setRole(null);
+    } finally {
+      if (mounted.current && seq === roleSeqRef.current) setRoleLoading(false);
+    }
   }, []);
 
   useEffect(() => {
     if (!supabase) { setLoading(false); return; }
     let active = true;
-    supabase.auth.getSession().then(({ data }) => {
-      if (!active || !mounted.current) return;
-      setSession(data.session);
-      setLoading(false);
-      if (data.session?.user) void loadRole(data.session.user.id);
-    });
+    (async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+        if (!active || !mounted.current) return;
+        setSession(data.session);
+        if (data.session?.user) void loadRole(data.session.user.id);
+      } catch {
+        // getSession rejected (network/storage failure): treat as signed out,
+        // never leave the app stuck in a loading state.
+        if (active && mounted.current) setSession(null);
+      } finally {
+        if (active && mounted.current) setLoading(false);
+      }
+    })();
     const { data: sub } = supabase.auth.onAuthStateChange((event, sess) => {
       if (!active || !mounted.current) return;
       setSession(sess);
@@ -73,7 +95,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         navigate('/reset-password', { replace: true });
       }
       if (sess?.user) void loadRole(sess.user.id);
-      else { setRole(null); setRoleLoading(false); }
+      else {
+        roleSeqRef.current++; // invalidate any in-flight role request
+        currentUserRef.current = null;
+        setRole(null); setRoleLoading(false);
+      }
     });
     return () => { active = false; sub.subscription.unsubscribe(); };
   }, [loadRole, navigate]);
@@ -95,10 +121,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { error: null, needsEmailConfirm: !data.session };
   }, []);
 
-  const signOut = useCallback(async () => {
-    if (!supabase) return;
-    await supabase.auth.signOut(); // revokes the refresh token server-side
-    setSession(null); setRole(null); setIsRecovery(false);
+  const signOut = useCallback(async (): Promise<{ error: string | null }> => {
+    // Local state is ALWAYS cleared (finally), even if the remote revocation
+    // call fails (e.g. network down). The revocation error is returned so the
+    // UI can report it honestly instead of claiming a clean server sign-out.
+    let result: { error: string | null } = { error: null };
+    try {
+      const client = supabase;
+      if (client) result = await signOutSafely(() => client.auth.signOut());
+    } finally {
+      roleSeqRef.current++;
+      currentUserRef.current = null;
+      setSession(null); setRole(null); setRoleLoading(false); setIsRecovery(false);
+    }
+    return result;
   }, []);
 
   const sendPasswordReset = useCallback(async (email: string) => {

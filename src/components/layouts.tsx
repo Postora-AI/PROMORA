@@ -134,7 +134,7 @@ function Shell({ nav, base, title, admin = false }: { nav: NavItem[]; base: stri
       <div className="p-3 border-t space-y-1" style={{ borderColor: 'var(--line2)' }}>
         {!admin && <NavLink to="/app/profile" onClick={() => setOpen(false)} className={({ isActive }) => `side-item ${isActive ? 'active' : ''}`}><User size={18} /> My Profile</NavLink>}
         {admin && <NavLink to="/app" onClick={() => setOpen(false)} className="side-item"><LayoutDashboard size={18} /> Back to workspace</NavLink>}
-        <button className="side-item w-full text-left" onClick={async () => { if (configured) { await signOut(); navigate('/login'); } else { toast('Demo mode: no real session exists to sign out of.', 'info'); navigate('/'); } }}><LogOut size={18} /> Log out</button>
+        <button className="side-item w-full text-left" onClick={async () => { if (configured) { const { error } = await signOut(); if (error) toast(`Signed out locally, but server revocation failed: ${error}`, 'err'); navigate('/login'); } else { toast('Demo mode: no real session exists to sign out of.', 'info'); navigate('/'); } }}><LogOut size={18} /> Log out</button>
       </div>
     </div>
   );
@@ -220,9 +220,24 @@ export function AdminGuard() {
  * unconfigured demo mode and never grants access to real data.
  */
 export function AdminGate() {
-  const { configured, loading, session, user, role, roleLoading, signOut } = useAuth();
+  const { configured, demoEnabled, loading, session, user, role, roleLoading, signOut } = useAuth();
   const navigate = useNavigate();
   if (!configured) {
+    // Unconfigured backend: demo access ONLY on explicit opt-in. Production
+    // (demo disabled) blocks admin entirely — never trust sessionStorage alone.
+    if (!demoEnabled) {
+      return (
+        <div className="min-h-screen flex items-center justify-center p-4" style={{ background: 'var(--bg)' }}>
+          <div className="panel-gold p-8 max-w-md w-full text-center fade-up">
+            <span className="mx-auto w-16 h-16 rounded-xl border border-gold/30 bg-gold/10 text-gold flex items-center justify-center mb-5"><ShieldCheck size={30} /></span>
+            <p className="eyebrow mb-2">Access blocked</p>
+            <h1 className="font-display text-3xl font-bold mb-3">Backend not configured</h1>
+            <p className="muted text-sm leading-relaxed mb-6">No Supabase project is configured and demo mode is disabled, so administration (and the workspace) cannot be accessed. Configure <code className="text-gold">VITE_SUPABASE_URL</code> / <code className="text-gold">VITE_SUPABASE_ANON_KEY</code>, or explicitly opt into demo mode for local development only.</p>
+            <Link to="/login" className="btn-gold inline-flex px-6 py-3 text-sm">Go to log in</Link>
+          </div>
+        </div>
+      );
+    }
     let ok = false;
     try { ok = Boolean(sessionStorage.getItem('promora:admin-demo')); } catch { ok = false; }
     return ok ? <Outlet /> : <AdminGuard />;

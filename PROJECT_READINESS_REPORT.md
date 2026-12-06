@@ -113,3 +113,19 @@ Overall readiness ~55%. Remaining P0: create/configure the Supabase project (app
 BLOCKED live tests against staging, then build backend services (Meta token exchange/publishing,
 AI proxy, payments). Still not production-ready; demo mode remains the only runnable configuration
 until credentials are provided.
+
+---
+
+## PHASE 2.1 UPDATE — Independent review remediation complete
+
+All five review findings addressed with source evidence + executed regression tests:
+(1) Meta OAuth fails closed without Web Crypto, timingSafeEqual limitations documented;
+(2) demo mode is explicit opt-in (`VITE_ENABLE_DEMO_DATA=true` only) — production defaults block workspace/admin access, AdminGate enforces it;
+(3) auth role-load races guarded (sequence + owner predicate, getSession rejection handled, loading always resolves);
+(4) logout always clears local state and honestly reports revocation failure;
+(5) full verification executed: auth 21✓/7 skipped-BLOCKED, DB security 16/16, typecheck ✓, build ✓.
+
+Readiness unchanged at ~55% overall: the remaining blockers are unchanged and external — a live
+Supabase project to unblock the 7 skipped live tests and staging verification of migrations 001+002,
+the backend tier (Meta token exchange/publishing, AI proxy, payments), and unit/e2e/CI beyond the
+security suites. Phase 3 must not begin until the live-project verification is done. Not production-ready.

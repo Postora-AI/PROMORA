@@ -14,17 +14,19 @@ import { timingSafeEqual } from './pure.ts';
 export const META_OAUTH_STATE_KEY = 'promora:meta-oauth-state';
 export const META_STATE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 
-/** 32 random bytes -> base64url (43 chars). Uses Web Crypto when available. */
-export function generateOAuthState(): string {
-  const bytes = new Uint8Array(32);
-  const c = globalThis.crypto;
-  if (c && typeof c.getRandomValues === 'function') {
-    c.getRandomValues(bytes);
-  } else {
-    // Fallback for very old environments — still better than Math.random seeds,
-    // but note getRandomValues is universally available in modern browsers.
-    for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+/**
+ * 32 random bytes -> base64url (43 chars). FAILS CLOSED: throws when
+ * Web Crypto (crypto.getRandomValues) is unavailable — there is deliberately
+ * NO insecure PRNG fallback for security state.
+ */
+export function generateOAuthState(
+  cryptoSource: { getRandomValues?: (arr: Uint8Array) => unknown } | null | undefined = globalThis.crypto,
+): string {
+  if (!cryptoSource || typeof cryptoSource.getRandomValues !== 'function') {
+    throw new Error('Web Crypto (crypto.getRandomValues) is unavailable; refusing to generate OAuth state insecurely.');
   }
+  const bytes = new Uint8Array(32);
+  cryptoSource.getRandomValues(bytes);
   let bin = '';
   bytes.forEach((b) => { bin += String.fromCharCode(b); });
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
