@@ -185,7 +185,7 @@ Deno.serve(async (request: Request) => {
       body: JSON.stringify({
         model,
         store: false,
-        max_output_tokens: 1200,
+        generation_config: { max_output_tokens: 1200, thinking_level: 'low' },
         input: `You are PROMORA, a professional social media content strategist. Produce useful, brand-safe, original marketing copy. Follow the user's request, avoid fabricated claims, and clearly mark any details that need confirmation.\n\nUser request:\n${prompt}`,
       }),
       signal: AbortSignal.timeout(25000),
