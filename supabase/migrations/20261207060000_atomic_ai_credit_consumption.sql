@@ -108,8 +108,29 @@ end;
 $$;
 
 revoke all on function private.consume_workspace_ai_credits(uuid, integer, uuid, text) from public, anon;
-grant usage on schema private to authenticated, service_role;
-grant execute on function private.consume_workspace_ai_credits(uuid, integer, uuid, text) to authenticated, service_role;
+grant usage on schema private to service_role;
+revoke all on function private.consume_workspace_ai_credits(uuid, integer, uuid, text) from authenticated;
+
+-- Supabase PostgREST exposes the public schema by default. Keep the actual
+-- debit routine private and publish only this narrowly scoped authenticated RPC.
+create or replace function public.consume_workspace_ai_credits(
+  p_workspace_id uuid,
+  p_amount integer,
+  p_request_id uuid,
+  p_reason text default 'ai_generation'
+)
+returns table(transaction_id uuid, balance_after integer)
+language sql
+security definer
+set search_path = ''
+as $
+  select * from private.consume_workspace_ai_credits(
+    p_workspace_id, p_amount, p_request_id, p_reason
+  );
+$;
+
+revoke all on function public.consume_workspace_ai_credits(uuid, integer, uuid, text) from public, anon;
+grant execute on function public.consume_workspace_ai_credits(uuid, integer, uuid, text) to authenticated, service_role;
 
 comment on function private.consume_workspace_ai_credits(uuid, integer, uuid, text) is
   'Atomically debits workspace AI credits for Owner/Admin/Member. Requires a per-workspace idempotency UUID; Clients and non-members are denied.';
