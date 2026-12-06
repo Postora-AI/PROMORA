@@ -1,8 +1,8 @@
 # PROMORA — Database Schema & RLS Audit
 
-> Source: `supabase/migrations/001_initial_schema.sql` (217 lines, the only migration).
-> **Status: the schema exists as a file but has never been applied to a live Supabase project**
-> (no project URL/keys are configured anywhere). Everything below is a static audit of that file.
+> Sources: `supabase/migrations/001_initial_schema.sql`, `002_security_hardening.sql`, and `20261207010000_rls_helper_isolation.sql`.
+> **Status:** migrations 001–003 have been applied to the dedicated `postora-ai-rls-test` Supabase project only. The project contains no production data and is not connected to the public app. Production remains unconfigured and untouched.
+> The initial 001 policy flaws are corrected by 002; migration 003 moves authorization helpers into a non-exposed `private` schema, revokes anonymous access, applies initPlan-safe policy calls, and adds missing foreign-key indexes.
 > The RLS policies as written contain **critical privilege-escalation flaws** — see
 > `SECURITY_VULNERABILITY_REPORT.md` (V-01…V-05) before applying this migration anywhere real.
 
@@ -137,3 +137,18 @@ Forward-only corrective migration (001 preserved). Applied and tested via `tests
 
 Per-finding status: see SECURITY_VULNERABILITY_REPORT.md remediation table. Remaining: apply to a staging
 Supabase project and re-run the suite against real Supabase roles before production.
+
+
+## 9. Migration 003 — private helper isolation and policy optimization
+
+Applied to the isolated Supabase RLS test project on 2026-12-07 and verified:
+
+- Authorization helpers now live in the non-exposed `private` schema, not `public`.
+- Anonymous role has **no schema USAGE and no function EXECUTE** on these helpers; authenticated policy evaluation retains the required access.
+- Legacy public helper RPCs were removed after every RLS policy was migrated to the private helpers.
+- Direct `auth.uid()` policy references use `(select auth.uid())` to avoid per-row re-evaluation.
+- Added indexes for remaining foreign keys: audit log actor/workspace, content media asset, publishing job content/social account, and workspace owner.
+- Verification query: 14/14 public tables have RLS enabled; no unexpected RLS-enabled table is missing a policy. The `social_token_vault` intentionally has no client policy/grant and remains service-role-only.
+- Supabase Advisor no longer reports SECURITY DEFINER helper exposure or auth RLS initPlan warnings. Informational unused-index notices are expected on an empty test database and should be reassessed after representative data/query load.
+
+**Remaining verification:** execute authenticated multi-tenant positive/negative requests through real Supabase Auth JWTs, then validate on a separately provisioned staging project before production. The current PGlite suite is a disposable PostgreSQL harness, not a substitute for live JWT integration tests.
