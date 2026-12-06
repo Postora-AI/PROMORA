@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview --host 0.0.0.0 --port 5173",
     "typecheck": "tsc -b --noEmit",
-    "test:security": "node tests/security/run.mjs",
+    "test:security": "node tests/security/run.mjs && node tests/security/rbac-four-roles.mjs",
     "test:auth": "node --test tests/auth/auth.test.mjs",
     "test": "node tests/security/run.mjs && node --test tests/auth/auth.test.mjs",
     "test:integration:supabase": "node tests/integration/supabase-auth-rls.mjs"
