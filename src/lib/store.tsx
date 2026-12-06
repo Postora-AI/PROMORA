@@ -79,7 +79,7 @@ export const useStore = () => useContext(StoreCtx);
 export function StoreProvider({ children }: { children: ReactNode }) {
   const { configured, user } = useAuth();
   const [workspaceId, setWorkspaceIdState] = useState('');
-  const [posts, setPostsState = useState<Post[]>(() => load('posts', seedPosts));
+  const [posts, setPostsState] = useState<Post[]>(() => load('posts', seedPosts));
   const [tasks, setTasksState] = useState<AgentTask[]>(() => load('tasks', seedTasks));
   const [notifs, setNotifsState] = useState<Notif[]>(() => load('notifs', seedNotifs));
   const [brand, setBrandState] = useState<Brand>(() => load('brand', defaultBrand));
