@@ -20,3 +20,5 @@ Static frontend only. Authentication, tenant isolation, privileged admin operati
 Preview branch: `preview/promora-rebuild`. Production deployment triggers are disabled in the dedicated `promora-preview` Pages project.
 
 Preview deploy trigger verified: only `preview/promora-rebuild` is included; production deployments are disabled and the production branch remains `main`.
+
+Path-based deployment filters intentionally disabled so root-level static files are included in the preview.
