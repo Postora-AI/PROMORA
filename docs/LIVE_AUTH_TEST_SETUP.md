@@ -28,13 +28,13 @@ The workflow sets `SUPABASE_EXPECTED_PROJECT_REF` to the isolated project ref it
 
 ## Extra configuration for the seven browser/Auth cases
 
-The seven placeholders in `tests/auth/auth.test.mjs` are browser/provider-level checks and are not the same as the read-only RLS smoke test in `tests/integration/supabase-auth-rls.mjs`.
+The seven original live checks have been split into executable hosted suites. Storage-backed session restore, refresh-token rotation, and global logout revocation now run from `tests/integration/supabase-auth-lifecycle.mjs` when the isolated test credentials are configured. The other four browser/provider checks remain in `tests/auth/auth.test.mjs` as explicit skips. The RLS smoke test remains separate in `tests/integration/supabase-auth-rls.mjs`.
 
-- Session restore, refresh, logout, route authorization, and real profile-role checks require the dedicated test identities above.
+- Session restore, refresh, and logout lifecycle use test account A. Route authorization and real profile-role checks require dedicated browser test identities and an application origin.
 - Google OAuth callback requires Google to be enabled in the isolated Supabase project's Auth providers, valid Google OAuth client configuration, and an end-to-end browser callback. A successful OAuth URL-generation check alone does not prove a session was established.
 - Password recovery requires a working email delivery path and an accessible test inbox so the actual recovery link can be consumed. A successful `resetPasswordForEmail` response alone does not prove the callback and password update work.
 
-Until those prerequisites exist, the seven browser/Auth cases must remain reported as skipped/blocked. Do not convert them to passing unit tests or mark the integration step green as proof of live Auth.
+Until those prerequisites exist, only the three lifecycle tests can run automatically after the secrets are configured; the remaining four browser/provider cases must stay reported as skipped/blocked. Do not convert them to passing unit tests or mark the integration step green as proof of live Auth.
 
 ## Current observed state (7 December 2026)
 
