@@ -223,3 +223,16 @@ Supabase Database Advisor identified three missing covering indexes after migrat
 - `content_reviews(workspace_id, content_item_id)`
 
 The disposable PGlite RBAC suite now applies migrations 001–006 and asserts all three indexes exist. The `social_token_vault` advisor notice for RLS enabled without client policies is intentional: the vault is deliberately service-role-only. Unused-index notices on the empty test project are informational and must be re-evaluated with representative production-like data.
+
+
+## 14. Migration 007 — membership is the sole workspace authority
+
+A review of the legacy `workspaces.owner_id` fallback found that a former Owner could retain Owner privileges after their `workspace_members.role` changed, because authorization still consulted the legacy owner_id column.
+
+Migration `20261207050000_workspace_membership_authority.sql` closes that inconsistency:
+- Backfills or repairs the initial Owner membership for every existing workspace.
+- Redefines private membership/Owner/Admin helpers to consult only `workspace_members`.
+- Adds an AFTER INSERT trigger that automatically creates the Owner membership for every newly created workspace.
+- Keeps `workspaces.owner_id` as creator/legacy metadata, not an authorization grant.
+
+The PGlite RBAC suite now tests both Owner demotion with a second Owner present and automatic Owner membership creation for a new workspace. This prevents stale owner_id metadata from retaining privileges.
