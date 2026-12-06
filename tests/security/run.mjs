@@ -23,6 +23,7 @@ const stripExt = (sql) => sql.replace(/create extension if not exists pgcrypto;/
 const sql001 = stripExt(readFileSync(new URL('../../supabase/migrations/001_initial_schema.sql', import.meta.url), 'utf8'));
 const sql002 = readFileSync(new URL('../../supabase/migrations/002_security_hardening.sql', import.meta.url), 'utf8');
 const sql003 = readFileSync(new URL('../../supabase/migrations/20261207010000_rls_helper_isolation.sql', import.meta.url), 'utf8');
+const sql004 = readFileSync(new URL('../../supabase/migrations/20261207020000_profile_role_guard_private_helper.sql', import.meta.url), 'utf8');
 
 const db = new PGlite();
 const OWNER_A = '11111111-1111-1111-1111-111111111111';
@@ -94,6 +95,7 @@ async function main() {
   // --- Apply hardening migration -------------------------------------------
   await db.exec(sql002);
   await db.exec(sql003);
+  await db.exec(sql004);
   await db.exec(`GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;`); // harness only
   await db.exec(`
     INSERT INTO public.social_accounts (id, workspace_id, platform, external_account_id, display_name)
@@ -134,12 +136,17 @@ async function main() {
   const WS_B = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
   const superRead = async (sql, params) => { await asSuper(); return db.query(sql, params); };
 
+  const roleGuardDef = await db.query(`SELECT pg_get_functiondef('public.prevent_profile_role_escalation()'::regprocedure) AS body`);
+  record('26. profile role guard uses the private admin helper after migration 003',
+    roleGuardDef.rows[0].body.includes('private.is_platform_admin') && !roleGuardDef.rows[0].body.includes('public.is_platform_admin'),
+    'active trigger function references only the private helper');
+
   // === Test 1: normal user cannot become super_admin =======================
   await asUser(MEMBER_A);
   let r = await attempt(() => db.query(`UPDATE public.profiles SET role='super_admin' WHERE id=$1 RETURNING id`, [MEMBER_A]));
   await asSuper();
   let check = await db.query(`SELECT role FROM public.profiles WHERE id=$1`, [MEMBER_A]);
-  record('1. user cannot become super_admin', !r.ok || r.rows.length === 0 ? check.rows[0].role === 'user' : false,
+  record('1. user cannot become super_admin', !r.ok && check.rows[0].role === 'user' && r.error.includes('role changes require a platform administrator'),
     `attempt ok=${r.ok} err=${r.error || '-'} role=${check.rows[0].role}`);
 
   // === Test 2: normal user cannot become admin =============================
@@ -147,7 +154,7 @@ async function main() {
   r = await attempt(() => db.query(`UPDATE public.profiles SET role='admin' WHERE id=$1 RETURNING id`, [OUTSIDER]));
   await asSuper();
   check = await db.query(`SELECT role FROM public.profiles WHERE id=$1`, [OUTSIDER]);
-  record('2. user cannot become admin', (!r.ok || r.rows.length === 0) && check.rows[0].role === 'user',
+  record('2. user cannot become admin', !r.ok && check.rows[0].role === 'user' && r.error.includes('role changes require a platform administrator'),
     `attempt ok=${r.ok} err=${r.error || '-'} role=${check.rows[0].role}`);
 
   // === Test 3: member cannot promote self to owner / add members ==========
