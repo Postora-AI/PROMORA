@@ -11,6 +11,7 @@ const sql003 = migration('20261207010000_rls_helper_isolation.sql');
 const sql004 = migration('20261207020000_profile_role_guard_private_helper.sql');
 const sql005 = migration('20261207030000_workspace_four_role_rbac.sql');
 const sql006 = migration('20261207040000_workspace_rbac_fk_indexes.sql');
+const sql007 = migration('20261207050000_workspace_membership_authority.sql');
 
 const ids = {
   ownerA: '11111111-1111-1111-1111-111111111111',
@@ -86,6 +87,7 @@ async function main() {
   await db.exec(sql004);
   await db.exec(sql005);
   await db.exec(sql006);
+  await db.exec(sql007);
   await db.exec('GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;')
 
   await db.exec(`
@@ -247,6 +249,34 @@ async function main() {
   check('Workspace Admin remains separate from platform-level profiles.role', platformRole.rows[0]?.role === 'user');
   const fkIndexes = await db.query(`SELECT indexname FROM pg_indexes WHERE schemaname='public' AND indexname IN ('client_content_assignments_content_fk_idx','client_content_assignments_assigned_by_idx','content_reviews_content_fk_idx')`);
   check('RBAC assignment/review foreign keys have covering indexes', fkIndexes.rows.length === 3, `indexes=${fkIndexes.rows.length}/3`);
+
+  // Workspace creator metadata must not continue granting Owner privileges
+  // after the authoritative membership role is changed.
+  await asUser(ids.ownerA);
+  const addSecondOwner = await attempt(() => db.query(
+    `INSERT INTO public.workspace_members (workspace_id,user_id,role) VALUES ($1,$2,'workspace_owner') RETURNING user_id`,
+    [wsA,ids.ownerB]));
+  const demotePrimaryOwner = await attempt(() => db.query(
+    `UPDATE public.workspace_members SET role='workspace_member' WHERE workspace_id=$1 AND user_id=$2 RETURNING user_id`,
+    [wsA,ids.ownerA]));
+  const formerOwnerWorkspaceWrite = await attempt(() => db.query(
+    `UPDATE public.workspaces SET name='must be denied' WHERE id=$1 RETURNING id`, [wsA]));
+  check('owner_id cannot preserve Owner privileges after membership demotion',
+    addSecondOwner.ok && demotePrimaryOwner.rows.length === 1 && formerOwnerWorkspaceWrite.rows.length === 0,
+    `second owner=${addSecondOwner.ok}; demoted=${demotePrimaryOwner.rows.length}; former owner update=${formerOwnerWorkspaceWrite.rows.length}`);
+
+  // New workspace creation automatically persists the initial Owner membership.
+  const newWorkspace = 'abababab-abab-abab-abab-abababababab';
+  await asUser(ids.outsider);
+  const createWorkspace = await attempt(() => db.query(
+    `INSERT INTO public.workspaces (id,name,owner_id) VALUES ($1,'Created by outsider',$2) RETURNING id`,
+    [newWorkspace,ids.outsider]));
+  const autoOwner = await attempt(() => db.query(
+    `SELECT role FROM public.workspace_members WHERE workspace_id=$1 AND user_id=$2`,
+    [newWorkspace,ids.outsider]));
+  check('new workspace automatically receives an Owner membership',
+    createWorkspace.rows.length === 1 && autoOwner.rows[0]?.role === 'workspace_owner',
+    `created=${createWorkspace.rows.length}; role=${autoOwner.rows[0]?.role ?? 'none'}`);
 
   console.log(`\nFour-role RBAC checks: ${passed} passed, ${failures.length} failed.`);
   if (failures.length) {
