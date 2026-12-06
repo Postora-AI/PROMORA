@@ -118,3 +118,38 @@ callback handling. The `sessionStorage` admin gate remains a cosmetic demo gate 
 because the server-side role model behind it (RLS + `is_platform_admin()`) can no longer be
 self-escalated. Adopting `@supabase/supabase-js` with persisted sessions is the next required step
 before any hosted project is connected. V-07/V-08: PARTIALLY FIXED. V-09: NOT FIXED (frontend).
+
+---
+
+## PHASE 2 UPDATE — Real Supabase Auth layer implemented (client-side)
+
+Implemented with the official `@supabase/supabase-js` client (`src/lib/supabase.ts`:
+`persistSession`, `autoRefreshToken`, `detectSessionInUrl`). New `src/lib/auth.tsx`
+AuthProvider owns session state via `getSession()` + `onAuthStateChange`, loads the
+authoritative role from the `profiles` table (never user metadata), and exposes
+signIn/signUp/signOut (server-side refresh-token revocation)/sendPasswordReset/
+updatePassword/resendVerification/signInWithGoogle (with sanitized `next` redirect).
+
+- **Protected routes:** `RequireAuth` (`src/App.tsx`) guards all `/app/*`. With Supabase
+  configured, no session ⇒ redirect to `/login?next=<intended>`; intended destinations are
+  sanitized same-origin paths only (`src/lib/pure.ts`, unit-tested). `/register` alias added.
+- **Admin:** `AdminGate` (`src/components/layouts.tsx`) requires a session AND
+  `profiles.role ∈ {admin, super_admin}` when configured; the sessionStorage dropdown survives
+  only as a clearly-labelled unconfigured-demo preview. RLS remains the security boundary.
+- **Password recovery:** reset links land on `/reset-password` with a recovery session
+  established by supabase-js; `PASSWORD_RECOVERY` events route there; invalid/expired links
+  are detected and explained. Password change in Profile re-authenticates first.
+- **Meta OAuth prep:** `src/lib/metaOAuth.ts` — crypto-random state (sessionStorage, one-time
+  consumption, 10-min TTL, constant-time compare), dialog-URL builder, callback validation.
+  Authorization codes are never persisted in the browser; token exchange remains server-side
+  work (Meta still NOT connected).
+
+**Verification:** `npm run test:auth` — 14 passed / 0 failed / 7 skipped. Executed: guard
+matrix, redirect sanitization, admin-role predicate, Meta state generate/validate/expiry.
+**BLOCKED (skipped, not passed):** session persistence across reload, token refresh on expiry,
+logout revocation, Google callback session, recovery-session update, live admin restriction —
+all require a live Supabase project + credentials, which do not exist in this repo/environment.
+Demo mode (unconfigured) remains available only when `VITE_ENABLE_DEMO_DATA` is on; with a
+configured backend, demo access is impossible. V-07/V-08: FIXED (client architecture) with live
+verification BLOCKED. V-09: FIXED on the frontend (recovery Bearer session via supabase-js;
+Meta state CSRF) pending live verification.

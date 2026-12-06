@@ -88,3 +88,22 @@ non-member sees zero rows.
 
 Honest limits: disposable local DB with stubbed auth — **not** a hosted Supabase project. Re-run
 against staging Supabase (real `auth` schema) before production. Unit/e2e/CI still NOT IMPLEMENTED.
+
+---
+
+## PHASE 2 ADDENDUM — Auth test execution results
+
+New suite `tests/auth/auth.test.mjs` (Node built-in runner, `npm run test:auth`), executing the
+real pure logic in `src/lib/pure.ts` / `src/lib/metaOAuth.ts`:
+
+- **14 passed / 0 failed:** redirect sanitization (open-redirect + loop rejection), guard matrix
+  (configured/no-session ⇒ login; loading ⇒ no flash; unconfigured demo rules), admin-role
+  predicate (demo dropdown text rejected), timing-safe compare, Meta state generation
+  (43-char base64url, unique), TTL freshness, dialog-URL construction, callback parsing,
+  tampered/expired/missing-state and provider-error rejection.
+- **7 skipped (BLOCKED, honestly not counted as passes):** session persistence, token refresh,
+  logout revocation, live unauthorized-redirect, Google callback, recovery-session update,
+  live admin restriction — each requires a live Supabase project/credentials (none exist here).
+- Regression: DB security suite re-run **16/16**; `npm run typecheck` exit 0; `npm run build` exit 0
+  (bundle grew to ~1.06 MB with supabase-js — code-splitting now recommended, still V-12 PARTIALLY FIXED).
+- Combined gate: `npm test` runs both suites.

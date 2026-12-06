@@ -8,9 +8,12 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview --host 0.0.0.0 --port 5173",
     "typecheck": "tsc -b --noEmit",
-    "test:security": "node tests/security/run.mjs"
+    "test:security": "node tests/security/run.mjs",
+    "test:auth": "node --test tests/auth/auth.test.mjs",
+    "test": "node tests/security/run.mjs && node --test tests/auth/auth.test.mjs"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
     "lucide-react": "^0.469.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

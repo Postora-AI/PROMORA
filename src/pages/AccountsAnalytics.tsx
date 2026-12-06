@@ -1,4 +1,5 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { buildMetaAuthUrl, consumeOAuthState, generateOAuthState, parseMetaCallback, saveOAuthState, validateMetaCallback } from '../lib/metaOAuth';
 import { Facebook, Instagram, ShieldCheck, KeyRound, Unplug, Settings2, Download, TrendingUp, Hash, Sparkles, Clock3, Users, Swords } from 'lucide-react';
 import { ResponsiveContainer, LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from 'recharts';
 import { PageHead, StatCard, DemoBadge, Field, Modal, Toggle } from '../components/ui';
@@ -13,12 +14,33 @@ export function SocialAccounts() {
   const [pageChoice, setPageChoice] = useState('');
 
   const connectClick = (p: 'Facebook' | 'Instagram') => setPlatform(p);
+  // Handle Meta redirect back: validate CSRF state, strip params, NEVER store
+  // the authorization code or any token in browser storage. Token exchange is
+  // a server-side step (META_APP_SECRET) that does not exist yet.
+  useEffect(() => {
+    const cb = parseMetaCallback(window.location.search);
+    if (!cb.code && !cb.error && !cb.state) return;
+    const stored = consumeOAuthState();
+    const verdict = validateMetaCallback(cb, stored?.state ?? null, stored?.issuedAt ?? null);
+    window.history.replaceState({}, '', window.location.pathname);
+    if (verdict.ok) toast('Meta authorization received (state verified). Server-side token exchange is still required to finish connecting — no token was stored in this browser.', 'info');
+    else if (verdict.reason !== 'no-callback') toast(`Meta sign-in did not complete: ${verdict.reason === 'provider-error' ? (cb.errorReason || cb.error || 'provider error') : verdict.reason}. No connection was made.`, 'err');
+  }, [toast]);
+
   const attemptOAuth = () => {
-    // Real flow: redirect to Meta OAuth dialog. Requires META_APP_ID on the server.
     const appId = (import.meta.env.VITE_META_APP_ID as string | undefined);
     if (!appId) { toast('Meta OAuth is not configured yet — add your Meta App ID server-side (see setup steps). No connection was made.', 'info'); return; }
-    const redirect = encodeURIComponent(window.location.origin + '/app/accounts');
-    window.location.href = `https://www.facebook.com/v21.0/dialog/oauth?client_id=${appId}&redirect_uri=${redirect}&scope=pages_show_list,pages_manage_posts,publish_video&response_type=code`;
+    const state = generateOAuthState();
+    if (!saveOAuthState(state)) { toast('Could not start secure Meta sign-in (browser storage unavailable).', 'err'); return; }
+    const scopes = platform === 'Instagram'
+      ? ['instagram_basic', 'instagram_content_publish', 'pages_show_list']
+      : ['pages_show_list', 'pages_manage_posts', 'publish_video'];
+    window.location.href = buildMetaAuthUrl({
+      appId,
+      redirectUri: `${window.location.origin}/app/accounts`,
+      scopes,
+      state,
+    });
   };
 
   const cards = [

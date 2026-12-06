@@ -1,6 +1,9 @@
 import { Component, type ReactNode } from 'react';
-import { Routes, Route, Link, Outlet } from 'react-router-dom';
-import { PublicLayout, AppLayout, AdminLayout, AdminGuard } from './components/layouts';
+import { Routes, Route, Link, Outlet, Navigate, useLocation } from 'react-router-dom';
+import { useAuth } from './lib/auth';
+import { resolveGuard } from './lib/pure';
+import { Loader2 } from 'lucide-react';
+import { PublicLayout, AppLayout, AdminLayout, AdminGate } from './components/layouts';
 import { Logo, GoldLink } from './components/ui';
 import Home from './pages/Home';
 import { Features, HowItWorks, Solutions, Pricing, About, Contact, Faq, Legal } from './pages/Public';
@@ -37,11 +40,28 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { hasError: boole
   }
 }
 
-function AdminGate() {
-  let ok = false;
-  try { ok = Boolean(sessionStorage.getItem('promora:admin-demo')); } catch { ok = false; }
-  return ok ? <Outlet /> : <AdminGuard />;
+function RequireAuth() {
+  const { configured, demoEnabled, loading, session } = useAuth();
+  const loc = useLocation();
+  const decision = resolveGuard({ configured, demoEnabled, loading, hasSession: Boolean(session) });
+  if (decision === 'loading') {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4" style={{ background: 'var(--bg)' }} role="status" aria-label="Checking your session">
+        <Loader2 size={28} className="animate-spin text-gold" />
+        <p className="muted text-sm">Checking your session…</p>
+      </div>
+    );
+  }
+  if (decision === 'redirect-login') {
+    const next = encodeURIComponent(loc.pathname + loc.search);
+    return <Navigate to={`/login?next=${next}`} replace />;
+  }
+  if (decision === 'unconfigured-blocked') {
+    return <Navigate to="/login" replace />;
+  }
+  return <Outlet />;
 }
+
 
 function NotFound() {
   return (
@@ -80,11 +100,13 @@ export default function App() {
         {/* Auth */}
         <Route path="/login" element={<Login />} />
         <Route path="/signup" element={<Signup />} />
+          <Route path="/register" element={<Signup />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/verify-email" element={<VerifyEmail />} />
 
-        {/* User workspace */}
+        {/* User workspace — protected when Supabase is configured */}
+        <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>
           <Route path="/app" element={<Overview />} />
           <Route path="/app/agent" element={<Agent />} />
@@ -103,6 +125,7 @@ export default function App() {
           <Route path="/app/settings" element={<Settings />} />
           <Route path="/app/profile" element={<Profile />} />
           <Route path="/app/help" element={<HelpCenter />} />
+        </Route>
         </Route>
 
         {/* Admin (role-guarded in production; demo gate here) */}

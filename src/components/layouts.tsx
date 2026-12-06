@@ -1,4 +1,4 @@
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useState, type ReactNode } from 'react';
 import {
   Menu, X, Sun, Moon, LayoutDashboard, Bot, Share2, PenSquare, Image as ImageIcon, Video, CalendarDays,
@@ -7,6 +7,9 @@ import {
 } from 'lucide-react';
 import { Logo } from './ui';
 import { useStore } from '../lib/store';
+import { useAuth } from '../lib/auth';
+import { isAdminRole } from '../lib/pure';
+import { Loader2 } from 'lucide-react';
 
 const PUBLIC_NAV = [
   ['Features', '/features'], ['How It Works', '/how-it-works'], ['Solutions', '/solutions'],
@@ -109,6 +112,7 @@ const APP_NAV: NavItem[] = [
 function Shell({ nav, base, title, admin = false }: { nav: NavItem[]; base: string; title: string; admin?: boolean }) {
   const [open, setOpen] = useState(false);
   const { notifs, theme, toggleTheme, toast, brand } = useStore();
+  const { configured, signOut } = useAuth();
   const navigate = useNavigate();
   const unread = notifs.filter(n => !n.read).length;
   const sidebar = (
@@ -130,7 +134,7 @@ function Shell({ nav, base, title, admin = false }: { nav: NavItem[]; base: stri
       <div className="p-3 border-t space-y-1" style={{ borderColor: 'var(--line2)' }}>
         {!admin && <NavLink to="/app/profile" onClick={() => setOpen(false)} className={({ isActive }) => `side-item ${isActive ? 'active' : ''}`}><User size={18} /> My Profile</NavLink>}
         {admin && <NavLink to="/app" onClick={() => setOpen(false)} className="side-item"><LayoutDashboard size={18} /> Back to workspace</NavLink>}
-        <button className="side-item w-full text-left" onClick={() => { toast('You are viewing a labelled demo workspace. Real sign-out is available once authentication is connected.', 'info'); navigate('/'); }}><LogOut size={18} /> Log out</button>
+        <button className="side-item w-full text-left" onClick={async () => { if (configured) { await signOut(); navigate('/login'); } else { toast('Demo mode: no real session exists to sign out of.', 'info'); navigate('/'); } }}><LogOut size={18} /> Log out</button>
       </div>
     </div>
   );
@@ -195,7 +199,7 @@ export function AdminGuard() {
         <span className="mx-auto w-16 h-16 rounded-xl border border-gold/30 bg-gold/10 text-gold flex items-center justify-center mb-5"><ShieldCheck size={30} /></span>
         <p className="eyebrow mb-2">Restricted area</p>
         <h1 className="font-display text-3xl font-bold mb-3">Admin access required</h1>
-        <p className="muted text-sm leading-relaxed mb-6">PROMORA administration is role-protected (Super Admin / Admin). In production this area is unreachable without a verified server-side role. For this frontend foundation, choose a demo admin role to preview the interface — no real admin data is exposed.</p>
+        <p className="muted text-sm leading-relaxed mb-6">PROMORA administration is role-protected (Super Admin / Admin), enforced server-side via Row Level Security on the `profiles` table. This demo gate exists only because no Supabase project is configured yet — it previews the interface and exposes no real data. With a live backend, only users whose profile role is admin/super_admin can enter.</p>
         <label className="block text-left mb-4"><span className="label">Demo admin role</span>
           <select className="input" value={role} onChange={e => setRole(e.target.value)} aria-label="Demo admin role">
             <option value="">Select a role…</option><option>Super Admin (demo)</option><option>Admin (demo)</option>
@@ -207,4 +211,47 @@ export function AdminGuard() {
       </div>
     </div>
   );
+}
+
+/**
+ * Real admin authorization (when Supabase is configured):
+ * requires a session AND a profiles.role of admin/super_admin loaded from the
+ * database. The role dropdown/sessionStorage demo gate is used ONLY in
+ * unconfigured demo mode and never grants access to real data.
+ */
+export function AdminGate() {
+  const { configured, loading, session, user, role, roleLoading, signOut } = useAuth();
+  const navigate = useNavigate();
+  if (!configured) {
+    let ok = false;
+    try { ok = Boolean(sessionStorage.getItem('promora:admin-demo')); } catch { ok = false; }
+    return ok ? <Outlet /> : <AdminGuard />;
+  }
+  if (loading || roleLoading) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4" style={{ background: 'var(--bg)' }} role="status">
+        <Loader2 size={28} className="animate-spin text-gold" />
+        <p className="muted text-sm">Verifying administrator role…</p>
+      </div>
+    );
+  }
+  if (!session) return <Navigate to="/login?next=%2Fadmin" replace />;
+  if (!isAdminRole(role)) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-4" style={{ background: 'var(--bg)' }}>
+        <div className="panel-gold p-8 max-w-md w-full text-center fade-up">
+          <span className="mx-auto w-16 h-16 rounded-xl border border-gold/30 bg-gold/10 text-gold flex items-center justify-center mb-5"><ShieldCheck size={30} /></span>
+          <p className="eyebrow mb-2">Access denied</p>
+          <h1 className="font-display text-3xl font-bold mb-3">Administrator role required</h1>
+          <p className="muted text-sm leading-relaxed mb-2">Signed in as <b style={{ color: 'var(--text)' }}>{user?.email}</b>. Your profile role is <b style={{ color: 'var(--text)' }}>{role ?? 'none found'}</b> — administration requires admin or super_admin, granted server-side only.</p>
+          <p className="text-xs muted mb-6">Roles are read from the protected profiles table; they cannot be changed from the browser or auth metadata.</p>
+          <div className="flex gap-2 justify-center flex-wrap">
+            <button className="btn-ghost px-5 py-2.5 text-sm" onClick={() => navigate('/app')}>Back to workspace</button>
+            <button className="btn-gold px-5 py-2.5 text-sm" onClick={async () => { await signOut(); navigate('/login'); }}>Sign out</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  return <Outlet />;
 }

@@ -1,8 +1,9 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Eye, EyeOff, Lock, Mail, User, Loader2, AlertTriangle, ArrowRight, ShieldCheck, CheckCircle2, Chrome } from 'lucide-react';
 import { Logo } from '../components/ui';
-import { supabaseAuth, supabaseConfigured, config } from '../lib/supabase';
+import { useAuth } from '../lib/auth';
+import { sanitizeNextPath } from '../lib/pure';
 import { useStore } from '../lib/store';
 
 function AuthShell({ title, sub, children, foot }: { title: string; sub: string; children: ReactNode; foot: ReactNode }) {
@@ -11,7 +12,7 @@ function AuthShell({ title, sub, children, foot }: { title: string; sub: string;
       <aside className="hidden lg:flex flex-col justify-between p-12 relative overflow-hidden border-r" style={{ background: '#0B0B0C', borderColor: 'rgba(255,255,255,.07)' }}>
         <Link to="/" className="relative"><Logo /></Link>
         <div className="relative">
-          <h2 className="font-display text-3xl font-bold leading-tight text-white">Your Social Media.<br /><span className="gold-text">Your AI. Your Growth.</span></h2>
+          <h2 className="font-display text-4xl font-bold leading-tight text-white">Your Social Media.<br /><span className="gold-text">Your AI. Your Growth.</span></h2>
           <p className="text-white/60 mt-5 max-w-md leading-relaxed">Brief your AI agent once — it plans, creates, schedules and publishes a month of content for Facebook and Instagram.</p>
           <ul className="mt-8 space-y-3 text-sm text-white/80">
             {['Autonomous AI Agent workspace', 'Content, image & video studios', 'Automatic or approval-first publishing'].map(s => (
@@ -25,7 +26,7 @@ function AuthShell({ title, sub, children, foot }: { title: string; sub: string;
         <div className="w-full max-w-md fade-up">
           <Link to="/" className="lg:hidden flex justify-center mb-8"><Logo /></Link>
           <p className="eyebrow mb-2">PROMORA Account</p>
-          <h1 className="font-display text-3xl font-bold mb-2">{title}</h1>
+          <h1 className="font-display text-4xl font-bold mb-2">{title}</h1>
           <p className="muted text-sm mb-7 leading-relaxed">{sub}</p>
           {children}
           <div className="mt-6 text-center text-sm muted">{foot}</div>
@@ -36,17 +37,29 @@ function AuthShell({ title, sub, children, foot }: { title: string; sub: string;
 }
 
 function BackendNotice() {
+  const { demoEnabled } = useAuth();
   return (
     <div role="alert" className="rounded-xl border border-gold/40 bg-gold/10 px-4 py-3.5 text-sm mb-5 flex gap-3">
       <AlertTriangle size={18} className="text-gold shrink-0 mt-0.5" />
       <div>
         <p className="font-semibold">Authentication backend not configured</p>
-        <p className="muted text-[.82rem] mt-1 leading-relaxed">Set <code className="text-gold">VITE_SUPABASE_URL</code> and <code className="text-gold">VITE_SUPABASE_ANON_KEY</code> to enable real accounts. Until then, explore the clearly-labelled demo workspace instead — no fake sign-in.</p>
-        <Link to="/app" className="inline-flex items-center gap-1.5 text-gold font-bold text-sm mt-2.5">Open demo workspace <ArrowRight size={14} /></Link>
+        <p className="muted text-[.82rem] mt-1 leading-relaxed">Set <code className="text-gold">VITE_SUPABASE_URL</code> and <code className="text-gold">VITE_SUPABASE_ANON_KEY</code> to enable real accounts. Until then{demoEnabled ? ', explore the clearly-labelled demo workspace instead — no fake sign-in' : ''}.</p>
+        {demoEnabled && <Link to="/app" className="inline-flex items-center gap-1.5 text-gold font-bold text-sm mt-2.5">Open demo workspace <ArrowRight size={14} /></Link>}
       </div>
     </div>
   );
 }
+
+function ErrBox({ error }: { error: string }) {
+  if (!error) return null;
+  if (error === 'BACKEND_NOT_CONFIGURED') return <BackendNotice />;
+  return <p role="alert" className="text-sm text-red-200 bg-burgundy/50 border border-red-300/30 rounded-xl px-4 py-3 mb-5">{error}</p>;
+}
+function NoticeBox({ notice }: { notice: string }) {
+  if (!notice) return null;
+  return <p role="status" className="text-sm text-emerald-200 bg-emerald-500/10 border border-emerald-400/30 rounded-xl px-4 py-3 mb-5 flex gap-2"><CheckCircle2 size={17} className="shrink-0" />{notice}</p>;
+}
+const Divider = () => <div className="flex items-center gap-3 my-5" aria-hidden><span className="flex-1 h-px bg-white/10" /><span className="text-xs muted font-bold tracking-widest">OR</span><span className="flex-1 h-px bg-white/10" /></div>;
 
 function PasswordField({ value, onChange, placeholder = '••••••••', autoComplete }: { value: string; onChange: (v: string) => void; placeholder?: string; autoComplete?: string }) {
   const [show, setShow] = useState(false);
@@ -61,87 +74,74 @@ function PasswordField({ value, onChange, placeholder = '•••••••�
 
 const emailOk = (e: string) => /^\S+@\S+\.\S+$/.test(e);
 
-function useAuthFlow() {
+function useFormState() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const navigate = useNavigate();
-  const { toast } = useStore();
-  const run = async (fn: () => Promise<void>, successMsg: string, goTo?: string) => {
-    setError(''); setNotice('');
-    if (!supabaseConfigured) { setError('BACKEND'); return; }
-    setBusy(true);
-    try { await fn(); toast(successMsg); if (goTo) navigate(goTo); }
-    catch (e) { setError(e instanceof Error ? e.message : 'Something went wrong. Please try again.'); }
-    finally { setBusy(false); }
-  };
-  const google = () => {
-    if (!supabaseConfigured) { setError('BACKEND'); return; }
-    const redirect = encodeURIComponent(config.siteUrl + '/app');
-    window.location.href = `${(import.meta.env.VITE_SUPABASE_URL as string).replace(/\/$/, '')}/auth/v1/authorize?provider=google&redirect_to=${redirect}`;
-  };
-  return { busy, error, notice, setError, setNotice, run, google, toast };
+  return { busy, setBusy, error, setError, notice, setNotice };
 }
-
-function GoogleBtn({ onClick }: { onClick: () => void }) {
-  return (
-    <button type="button" onClick={onClick} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2.5">
-      <Chrome size={17} className="text-gold" /> Continue with Google
-    </button>
-  );
-}
-function ErrBox({ error }: { error: string }) {
-  if (!error) return null;
-  if (error === 'BACKEND') return <BackendNotice />;
-  return <p role="alert" className="text-sm text-red-200 bg-burgundy/50 border border-red-300/30 rounded-xl px-4 py-3 mb-5">{error}</p>;
-}
-const Divider = () => <div className="flex items-center gap-3 my-5" aria-hidden><span className="flex-1 h-px bg-white/10" /><span className="text-xs muted font-bold tracking-widest">OR</span><span className="flex-1 h-px bg-white/10" /></div>;
 
 export function Login() {
   const [email, setEmail] = useState(''); const [pw, setPw] = useState('');
-  const a = useAuthFlow();
-  const submit = (e: FormEvent) => {
+  const f = useFormState();
+  const auth = useAuth();
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const next = sanitizeNextPath(params.get('next'));
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!emailOk(email)) return a.setError('Please enter a valid email address.');
-    if (pw.length < 6) return a.setError('Password must be at least 6 characters.');
-    a.run(async () => { await supabaseAuth('token?grant_type=password', { email, password: pw }); }, 'Welcome back to PROMORA.', '/app');
+    if (!emailOk(email)) return f.setError('Please enter a valid email address.');
+    if (pw.length < 6) return f.setError('Password must be at least 6 characters.');
+    f.setError(''); f.setBusy(true);
+    const { error } = await auth.signIn(email, pw);
+    f.setBusy(false);
+    if (error) return f.setError(error);
+    navigate(next, { replace: true });
   };
+  const google = async () => { const { error } = await auth.signInWithGoogle(next); if (error) f.setError(error); };
   return (
     <AuthShell title="Welcome back" sub="Log in to your workspace and let your AI agent get back to work." foot={<>New to PROMORA? <Link to="/signup" className="text-gold font-bold">Create an account</Link></>}>
-      <ErrBox error={a.error} />
-      <GoogleBtn onClick={a.google} /><Divider />
+      <ErrBox error={f.error} />
+      <button type="button" onClick={google} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2.5"><Chrome size={17} className="text-gold" /> Continue with Google</button>
+      <Divider />
       <form onSubmit={submit} noValidate className="space-y-4">
         <label className="block"><span className="label">Email</span>
           <span className="relative block"><Mail size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 muted" /><input type="email" className="input !pl-10" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@business.com" autoComplete="email" /></span></label>
-        <label className="block"><span className="label">Password</span><PasswordField value={pw} onChange={setPw} autoComplete="current-password" /></label>
+        <label className="block"><span className="label">Password</span><PasswordField value={pw} onChange={(v) => setPw(v)} autoComplete="current-password" /></label>
         <div className="flex justify-end"><Link to="/forgot-password" className="text-sm text-gold font-semibold">Forgot password?</Link></div>
-        <button disabled={a.busy} className="btn-gold w-full py-3.5 text-sm flex items-center justify-center gap-2 disabled:opacity-60">{a.busy && <Loader2 size={17} className="animate-spin" />} Log In</button>
+        <button disabled={f.busy} className="btn-gold w-full py-3.5 text-sm flex items-center justify-center gap-2 disabled:opacity-60">{f.busy && <Loader2 size={17} className="animate-spin" />} Log In</button>
       </form>
-      <p className="flex items-center justify-center gap-2 text-xs muted mt-5"><ShieldCheck size={14} className="text-gold" /> Secured by Supabase Authentication when configured.</p>
+      <p className="flex items-center justify-center gap-2 text-xs muted mt-5"><ShieldCheck size={14} className="text-gold" /> Sessions are issued and refreshed by Supabase Auth.</p>
     </AuthShell>
   );
 }
 
 export function Signup() {
   const [name, setName] = useState(''); const [email, setEmail] = useState(''); const [pw, setPw] = useState(''); const [agree, setAgree] = useState(false);
-  const a = useAuthFlow();
-  const submit = (e: FormEvent) => {
+  const f = useFormState();
+  const auth = useAuth();
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const next = sanitizeNextPath(params.get('next'));
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (name.trim().length < 2) return a.setError('Please enter your full name.');
-    if (!emailOk(email)) return a.setError('Please enter a valid email address.');
-    if (pw.length < 8) return a.setError('Password must be at least 8 characters.');
-    if (!agree) return a.setError('Please accept the Terms of Service to continue.');
-    a.run(async () => {
-      const data = await supabaseAuth('signup', { email, password: pw, data: { full_name: name } });
-      if (data?.access_token) window.location.href = '/app';
-      else a.setNotice('Account created. Please check your inbox to verify your email, then log in.');
-    }, 'Account created.');
+    if (name.trim().length < 2) return f.setError('Please enter your full name.');
+    if (!emailOk(email)) return f.setError('Please enter a valid email address.');
+    if (pw.length < 8) return f.setError('Password must be at least 8 characters.');
+    if (!agree) return f.setError('Please accept the Terms of Service to continue.');
+    f.setError(''); f.setBusy(true);
+    const { error, needsEmailConfirm } = await auth.signUp(name.trim(), email, pw);
+    f.setBusy(false);
+    if (error) return f.setError(error);
+    if (needsEmailConfirm) { f.setNotice('Account created. Please check your inbox to verify your email, then log in.'); return; }
+    navigate(next, { replace: true });
   };
+  const google = async () => { const { error } = await auth.signInWithGoogle(next); if (error) f.setError(error); };
   return (
     <AuthShell title="Create your workspace" sub="Start free — basic AI content workspace, calendar and scheduling included. No card required." foot={<>Already have an account? <Link to="/login" className="text-gold font-bold">Log in</Link></>}>
-      <ErrBox error={a.error} />
-      {a.notice && <p role="status" className="text-sm text-emerald-200 bg-emerald-500/10 border border-emerald-400/30 rounded-xl px-4 py-3 mb-5 flex gap-2"><CheckCircle2 size={17} className="shrink-0" />{a.notice}</p>}
-      <GoogleBtn onClick={a.google} /><Divider />
+      <ErrBox error={f.error} /><NoticeBox notice={f.notice} />
+      <button type="button" onClick={google} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2.5"><Chrome size={17} className="text-gold" /> Continue with Google</button>
+      <Divider />
       <form onSubmit={submit} noValidate className="space-y-4">
         <label className="block"><span className="label">Full name</span>
           <span className="relative block"><User size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 muted" /><input className="input !pl-10" value={name} onChange={e => setName(e.target.value)} placeholder="Your name" autoComplete="name" /></span></label>
@@ -149,62 +149,91 @@ export function Signup() {
           <span className="relative block"><Mail size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 muted" /><input type="email" className="input !pl-10" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@business.com" autoComplete="email" /></span></label>
         <label className="block"><span className="label">Password</span><PasswordField value={pw} onChange={setPw} autoComplete="new-password" /><span className="block text-xs muted mt-1.5">At least 8 characters. Use a unique password.</span></label>
         <label className="flex gap-3 text-sm muted leading-relaxed cursor-pointer"><input type="checkbox" checked={agree} onChange={e => setAgree(e.target.checked)} className="mt-0.5 accent-[#C9A961] w-4 h-4 shrink-0" />I agree to the <Link to="/terms" className="text-gold font-semibold">Terms of Service</Link> and <Link to="/privacy" className="text-gold font-semibold">Privacy Policy</Link>.</label>
-        <button disabled={a.busy} className="btn-gold w-full py-3.5 text-sm flex items-center justify-center gap-2 disabled:opacity-60">{a.busy && <Loader2 size={17} className="animate-spin" />} Create Free Account</button>
+        <button disabled={f.busy} className="btn-gold w-full py-3.5 text-sm flex items-center justify-center gap-2 disabled:opacity-60">{f.busy && <Loader2 size={17} className="animate-spin" />} Create Free Account</button>
       </form>
     </AuthShell>
   );
 }
 
 export function ForgotPassword() {
-  const [email, setEmail] = useState(''); const a = useAuthFlow();
-  const submit = (e: FormEvent) => {
+  const [email, setEmail] = useState(''); const f = useFormState();
+  const auth = useAuth();
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!emailOk(email)) return a.setError('Please enter a valid email address.');
-    a.run(async () => { await supabaseAuth('recover', { email }); a.setNotice('If an account exists for that email, a reset link is on its way.'); }, 'Reset email sent.');
+    if (!emailOk(email)) return f.setError('Please enter a valid email address.');
+    f.setError(''); f.setBusy(true);
+    const { error } = await auth.sendPasswordReset(email);
+    f.setBusy(false);
+    if (error) return f.setError(error);
+    f.setNotice('If an account exists for that email, a reset link is on its way.');
   };
   return (
     <AuthShell title="Forgot password?" sub="Enter your account email and we’ll send you a secure reset link." foot={<Link to="/login" className="text-gold font-bold">← Back to log in</Link>}>
-      <ErrBox error={a.error} />
-      {a.notice && <p role="status" className="text-sm text-emerald-200 bg-emerald-500/10 border border-emerald-400/30 rounded-xl px-4 py-3 mb-5 flex gap-2"><CheckCircle2 size={17} className="shrink-0" />{a.notice}</p>}
+      <ErrBox error={f.error} /><NoticeBox notice={f.notice} />
       <form onSubmit={submit} noValidate className="space-y-4">
         <label className="block"><span className="label">Email</span>
           <span className="relative block"><Mail size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 muted" /><input type="email" className="input !pl-10" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@business.com" autoComplete="email" /></span></label>
-        <button disabled={a.busy} className="btn-gold w-full py-3.5 text-sm flex items-center justify-center gap-2 disabled:opacity-60">{a.busy && <Loader2 size={17} className="animate-spin" />} Send Reset Link</button>
+        <button disabled={f.busy} className="btn-gold w-full py-3.5 text-sm flex items-center justify-center gap-2 disabled:opacity-60">{f.busy && <Loader2 size={17} className="animate-spin" />} Send Reset Link</button>
       </form>
     </AuthShell>
   );
 }
 
 export function ResetPassword() {
-  const [pw, setPw] = useState(''); const [pw2, setPw2] = useState(''); const a = useAuthFlow();
-  const submit = (e: FormEvent) => {
+  const [pw, setPw] = useState(''); const [pw2, setPw2] = useState('');
+  const f = useFormState();
+  const auth = useAuth();
+  const navigate = useNavigate();
+  const { toast } = useStore();
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (pw.length < 8) return a.setError('New password must be at least 8 characters.');
-    if (pw !== pw2) return a.setError('Passwords do not match.');
-    a.run(async () => { await supabaseAuth('user', { password: pw }, 'PUT'); }, 'Password updated. Please log in.', '/login');
+    if (pw.length < 8) return f.setError('New password must be at least 8 characters.');
+    if (pw !== pw2) return f.setError('Passwords do not match.');
+    f.setError(''); f.setBusy(true);
+    const { error } = await auth.updatePassword(pw);
+    f.setBusy(false);
+    if (error) return f.setError(error);
+    toast('Password updated. Please log in with your new password.');
+    navigate('/login', { replace: true });
   };
   return (
-    <AuthShell title="Reset password" sub="Choose a new password for your PROMORA account. This link must have arrived by email." foot={<Link to="/login" className="text-gold font-bold">← Back to log in</Link>}>
-      <ErrBox error={a.error} />
+    <AuthShell title="Reset password" sub="Choose a new password for your PROMORA account. This page requires a valid recovery link from your email." foot={<Link to="/login" className="text-gold font-bold">← Back to log in</Link>}>
+      <ErrBox error={f.error} />
+      {auth.configured && !auth.loading && !auth.session && (
+        <p role="alert" className="text-sm text-red-200 bg-burgundy/50 border border-red-300/30 rounded-xl px-4 py-3 mb-5">
+          This reset link is invalid or has expired. <Link to="/forgot-password" className="text-gold font-bold">Request a new one</Link>.
+        </p>
+      )}
       <form onSubmit={submit} noValidate className="space-y-4">
         <label className="block"><span className="label">New password</span><PasswordField value={pw} onChange={setPw} autoComplete="new-password" /></label>
         <label className="block"><span className="label">Confirm new password</span><PasswordField value={pw2} onChange={setPw2} autoComplete="new-password" /></label>
-        <button disabled={a.busy} className="btn-gold w-full py-3.5 text-sm flex items-center justify-center gap-2 disabled:opacity-60">{a.busy && <Loader2 size={17} className="animate-spin" />} Update Password</button>
+        <button disabled={f.busy || (auth.configured && !auth.session)} className="btn-gold w-full py-3.5 text-sm flex items-center justify-center gap-2 disabled:opacity-60">{f.busy && <Loader2 size={17} className="animate-spin" />} Update Password</button>
       </form>
     </AuthShell>
   );
 }
 
 export function VerifyEmail() {
-  const a = useAuthFlow();
+  const [email, setEmail] = useState(''); const f = useFormState();
+  const auth = useAuth();
+  const resend = async () => {
+    if (!emailOk(email)) return f.setError('Enter the email you signed up with, then resend.');
+    f.setError(''); f.setBusy(true);
+    const { error } = await auth.resendVerification(email);
+    f.setBusy(false);
+    if (error) return f.setError(error);
+    f.setNotice('A new verification email has been requested. Check your inbox (and spam folder).');
+  };
   return (
     <AuthShell title="Verify your email" sub="We sent a confirmation link to your inbox. Verify to activate your workspace — the link expires for your security." foot={<Link to="/login" className="text-gold font-bold">Go to log in</Link>}>
-      <ErrBox error={a.error} />
+      <ErrBox error={f.error} /><NoticeBox notice={f.notice} />
       <div className="panel p-6 text-center mb-5">
-        <span className="mx-auto w-14 h-14 rounded-xl border border-gold/30 bg-gold/10 text-gold flex items-center justify-center mb-4"><Mail size={24} /></span>
-        <p className="muted text-sm leading-relaxed">Check your inbox (and spam folder) for the PROMORA verification email, then return here to log in.</p>
+        <span className="mx-auto w-12 h-12 rounded-xl border border-gold/30 bg-gold/10 text-gold flex items-center justify-center mb-4"><Mail size={24} /></span>
+        <p className="muted text-sm leading-relaxed">Check your inbox for the PROMORA verification email, then return here to log in.</p>
       </div>
-      <button className="btn-gold w-full py-3.5 text-sm" onClick={() => { if (!supabaseConfigured) a.setError('BACKEND'); else a.toast('A new verification email would be sent by the auth service. Configure your mail provider to deliver it.'); }}>Resend verification email</button>
+      <label className="block mb-4"><span className="label">Email to re-verify</span>
+        <span className="relative block"><Mail size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 muted" /><input type="email" className="input !pl-10" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@business.com" /></span></label>
+      <button disabled={f.busy} className="btn-gold w-full py-3.5 text-sm flex items-center justify-center gap-2 disabled:opacity-60" onClick={resend}>{f.busy && <Loader2 size={17} className="animate-spin" />} Resend verification email</button>
     </AuthShell>
   );
 }

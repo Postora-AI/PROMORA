@@ -1,0 +1,126 @@
+// PROMORA Phase-2 auth tests — Node built-in test runner, zero extra deps.
+// EXECUTED logic: pure guard decisions, redirect sanitization, admin-role
+// predicate, and Meta OAuth state generation/validation (src/lib/pure.ts,
+// src/lib/metaOAuth.ts — imported directly, Node type-stripping).
+// BLOCKED (skipped, requires a live Supabase project + credentials):
+// session persistence across reload, token refresh on expiry, logout
+// revocation, Google OAuth callback, password-recovery session flow,
+// live admin-route restriction. These must be re-run against staging.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { sanitizeNextPath, resolveGuard, isAdminRole, timingSafeEqual } from '../../src/lib/pure.ts';
+import {
+  generateOAuthState, isStateFresh, buildMetaAuthUrl,
+  parseMetaCallback, validateMetaCallback, META_STATE_TTL_MS,
+} from '../../src/lib/metaOAuth.ts';
+
+// ---------- sanitizeNextPath (intended-destination retention, open-redirect defence) ----------
+test('sanitizeNextPath accepts same-origin paths', () => {
+  assert.equal(sanitizeNextPath('/app/agent'), '/app/agent');
+  assert.equal(sanitizeNextPath('/app/calendar?m=2026-01'), '/app/calendar?m=2026-01');
+  assert.equal(sanitizeNextPath('/admin'), '/admin');
+});
+test('sanitizeNextPath rejects open redirects and loops', () => {
+  assert.equal(sanitizeNextPath('//evil.example/phish'), '/app');
+  assert.equal(sanitizeNextPath('https://evil.example'), '/app');
+  assert.equal(sanitizeNextPath('/\\evil.example'), '/app');
+  assert.equal(sanitizeNextPath('/login'), '/app');
+  assert.equal(sanitizeNextPath('/signup?next=/app'), '/app');
+  assert.equal(sanitizeNextPath(''), '/app');
+  assert.equal(sanitizeNextPath(null), '/app');
+  assert.equal(sanitizeNextPath(undefined), '/app');
+  assert.equal(sanitizeNextPath('/' + 'a'.repeat(600)), '/app');
+});
+
+// ---------- resolveGuard (protected routes) ----------
+test('guard: configured + session => allow', () => {
+  assert.equal(resolveGuard({ configured: true, demoEnabled: true, loading: false, hasSession: true }), 'allow');
+});
+test('guard: configured + no session => redirect-login (even if demo enabled)', () => {
+  assert.equal(resolveGuard({ configured: true, demoEnabled: true, loading: false, hasSession: false }), 'redirect-login');
+  assert.equal(resolveGuard({ configured: true, demoEnabled: false, loading: false, hasSession: false }), 'redirect-login');
+});
+test('guard: configured + loading => loading (no flash of protected content)', () => {
+  assert.equal(resolveGuard({ configured: true, demoEnabled: true, loading: true, hasSession: false }), 'loading');
+});
+test('guard: unconfigured + demo on => demo-allow; demo off => blocked', () => {
+  assert.equal(resolveGuard({ configured: false, demoEnabled: true, loading: false, hasSession: false }), 'demo-allow');
+  assert.equal(resolveGuard({ configured: false, demoEnabled: false, loading: false, hasSession: false }), 'unconfigured-blocked');
+});
+
+// ---------- isAdminRole (server profiles.role only) ----------
+test('isAdminRole accepts only admin/super_admin', () => {
+  assert.equal(isAdminRole('admin'), true);
+  assert.equal(isAdminRole('super_admin'), true);
+  assert.equal(isAdminRole('user'), false);
+  assert.equal(isAdminRole('workspace_owner'), false);
+  assert.equal(isAdminRole('workspace_member'), false);
+  assert.equal(isAdminRole(null), false);
+  assert.equal(isAdminRole(undefined), false);
+  assert.equal(isAdminRole('Super Admin (demo)'), false); // dropdown text must never pass
+});
+
+// ---------- timingSafeEqual ----------
+test('timingSafeEqual correctness', () => {
+  assert.equal(timingSafeEqual('abc123', 'abc123'), true);
+  assert.equal(timingSafeEqual('abc123', 'abc124'), false);
+  assert.equal(timingSafeEqual('abc', 'abcd'), false);
+  assert.equal(timingSafeEqual('', ''), true);
+});
+
+// ---------- Meta OAuth state (CSRF) ----------
+test('generateOAuthState: 43-char base64url, unique per call', () => {
+  const a = generateOAuthState(); const b = generateOAuthState();
+  assert.equal(a.length, 43);
+  assert.match(a, /^[A-Za-z0-9_-]+$/);
+  assert.notEqual(a, b);
+});
+test('isStateFresh honours TTL window', () => {
+  const now = 1_000_000;
+  assert.equal(isStateFresh(now, now), true);
+  assert.equal(isStateFresh(now - META_STATE_TTL_MS, now), true);
+  assert.equal(isStateFresh(now - META_STATE_TTL_MS - 1, now), false);
+  assert.equal(isStateFresh(now + 1000, now), false); // future-dated rejected
+});
+test('buildMetaAuthUrl carries client_id, redirect_uri, scopes, state, response_type=code', () => {
+  const url = buildMetaAuthUrl({ appId: '123', redirectUri: 'https://app.example/app/accounts', scopes: ['pages_show_list', 'publish_video'], state: 'STATE_X' });
+  const u = new URL(url);
+  assert.equal(u.origin + u.pathname, 'https://www.facebook.com/v21.0/dialog/oauth');
+  assert.equal(u.searchParams.get('client_id'), '123');
+  assert.equal(u.searchParams.get('redirect_uri'), 'https://app.example/app/accounts');
+  assert.equal(u.searchParams.get('scope'), 'pages_show_list,publish_video');
+  assert.equal(u.searchParams.get('state'), 'STATE_X');
+  assert.equal(u.searchParams.get('response_type'), 'code');
+});
+test('parseMetaCallback extracts code/state/error', () => {
+  assert.deepEqual(parseMetaCallback('?code=ABC&state=XYZ'), { code: 'ABC', state: 'XYZ', error: null, errorReason: null });
+  const err = parseMetaCallback('?error=access_denied&error_reason=user_denied');
+  assert.equal(err.error, 'access_denied');
+  assert.equal(err.errorReason, 'user_denied');
+});
+test('validateMetaCallback: valid round-trip passes', () => {
+  const now = Date.now();
+  const v = validateMetaCallback({ code: 'CODE1', state: 'S1', error: null, errorReason: null }, 'S1', now, now + 1000);
+  assert.deepEqual(v, { ok: true, code: 'CODE1' });
+});
+test('validateMetaCallback rejects tampered/expired/missing state and provider errors', () => {
+  const now = Date.now();
+  const base = { code: 'C', state: 'S', error: null, errorReason: null };
+  assert.equal(validateMetaCallback({ ...base, state: 'FORGED' }, 'S', now, now).reason, 'state-mismatch');
+  assert.equal(validateMetaCallback(base, null, now, now).reason, 'missing-state');
+  assert.equal(validateMetaCallback(base, 'S', null, now).reason, 'state-expired');
+  assert.equal(validateMetaCallback(base, 'S', now - META_STATE_TTL_MS - 5, now).reason, 'state-expired');
+  assert.equal(validateMetaCallback({ code: null, state: 'S', error: null, errorReason: null }, 'S', now, now).reason, 'missing-code');
+  assert.equal(validateMetaCallback({ code: null, state: null, error: 'access_denied', errorReason: null }, 'S', now, now).reason, 'provider-error');
+  assert.equal(validateMetaCallback({ code: null, state: null, error: null, errorReason: null }, 'S', now, now).reason, 'no-callback');
+});
+
+// ---------- BLOCKED live-project behaviours (honest skips, not passes) ----------
+test('session persistence across reload (live Supabase)', { skip: 'BLOCKED: requires live Supabase project + credentials' }, () => {});
+test('expired session auto-refresh (live Supabase)', { skip: 'BLOCKED: requires live Supabase project + credentials' }, () => {});
+test('logout revokes refresh token (live Supabase)', { skip: 'BLOCKED: requires live Supabase project + credentials' }, () => {});
+test('unauthorized route access redirects with intended destination (live Supabase)', { skip: 'BLOCKED: requires live Supabase project; guard logic unit-tested above' }, () => {});
+test('Google OAuth callback establishes session (live Supabase)', { skip: 'BLOCKED: requires Google provider enabled in Supabase dashboard' }, () => {});
+test('password recovery callback + update (live Supabase)', { skip: 'BLOCKED: requires live Supabase project + mail delivery' }, () => {});
+test('admin route restriction with real profiles.role (live Supabase)', { skip: 'BLOCKED: requires live Supabase project; DB-level role tampering covered by tests/security (16/16)' }, () => {});

@@ -94,3 +94,22 @@ Overall readiness rises to ~45%. **Still not production-ready:** do not apply to
 real accounts/payments until (1) 002 is independently reviewed and re-tested on a staging Supabase
 project, and (2) the frontend session layer is implemented. See SECURITY_VULNERABILITY_REPORT.md
 remediation table for per-finding FIXED / PARTIALLY FIXED / NOT FIXED status.
+
+---
+
+## PHASE 2 UPDATE — Authentication & session layer implemented
+
+| Domain | Status now |
+|---|---|
+| Supabase Auth client (official supabase-js) | **IMPLEMENTED** — persistent sessions, auto-refresh, state listener, Google OAuth, recovery flow (`src/lib/auth.tsx`, `src/lib/supabase.ts`) |
+| Protected routes | **IMPLEMENTED** — `RequireAuth` guards `/app/*` whenever Supabase is configured; sanitized intended-destination redirects; `/register` alias |
+| Admin authorization | **IMPLEMENTED** — session + DB-loaded `profiles.role` (admin/super_admin) required; RLS remains the boundary; demo dropdown gate only in unconfigured mode |
+| Meta OAuth prep | **IMPLEMENTED (prep only)** — CSRF state generation/validation, callback validation; server token exchange still NOT IMPLEMENTED (Meta not connected) |
+| Live verification | **BLOCKED** — no Supabase project/credentials exist; 7 live behaviours skipped in tests, not claimed |
+| DB security suite | **16/16 passing** (regression re-run) |
+| Auth unit tests | **14 passed / 7 skipped-BLOCKED** |
+
+Overall readiness ~55%. Remaining P0: create/configure the Supabase project (apply 001+002), run the
+BLOCKED live tests against staging, then build backend services (Meta token exchange/publishing,
+AI proxy, payments). Still not production-ready; demo mode remains the only runnable configuration
+until credentials are provided.

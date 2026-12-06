@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '../lib/auth';
 import { Building2, Bell, CreditCard, Settings as SettingsIcon, LifeBuoy, User, Check, Send, AlertTriangle, ShieldCheck, LogOut, ChevronDown, ArrowRight, Upload } from 'lucide-react';
 import { PageHead, DemoBadge, Field, Modal, Toggle, EmptyState } from '../components/ui';
 import { PLANS, priceLabel } from '../lib/plans';
@@ -170,6 +171,8 @@ export function Subscription() {
 
 export function Settings() {
   const { brand, toast, resetDemo, theme, toggleTheme } = useStore();
+  const { configured, signOut } = useAuth();
+  const navigate = useNavigate();
   const [wsName, setWsName] = useState(brand.name);
   const [defMode, setDefMode] = useState('Automatic'); const [tz, setTz] = useState('Asia/Dhaka (UTC+06:00)');
   const [confirmReset, setConfirmReset] = useState(false);
@@ -212,7 +215,7 @@ export function Settings() {
               <p className="flex gap-2.5"><Check size={16} className="text-gold shrink-0 mt-0.5" /> Social tokens encrypted server-side; this browser never holds them.</p>
               <p className="flex gap-2.5"><Check size={16} className="text-gold shrink-0 mt-0.5" /> Row Level Security isolates every workspace’s data.</p>
             </div>
-            <button className="btn-danger px-4 py-2.5 text-sm mt-5 inline-flex items-center gap-2" onClick={() => toast('Real sign-out is available once authentication is connected. In demo mode you stay in the labelled sample workspace.', 'info')}><LogOut size={15} /> Log out everywhere</button>
+            <button className="btn-danger px-4 py-2.5 text-sm mt-5 inline-flex items-center gap-2" onClick={async () => { if (configured) { await signOut(); toast('Signed out everywhere — refresh token revoked.'); navigate('/login'); } else toast('Demo mode: no real session exists to sign out of.', 'info'); }}><LogOut size={15} /> Log out everywhere</button>
             <Link to="/admin" className="block text-sm text-gold font-semibold mt-4">Platform administration (restricted) →</Link>
           </div>
           <div className="panel p-7 border !border-red-300/25">
@@ -230,6 +233,7 @@ export function Settings() {
 
 export function Profile() {
   const { toast } = useStore();
+  const { configured, signIn, updatePassword } = useAuth();
   const [name, setName] = useState('Demo User'); const [email, setEmail] = useState('demo@promora.example');
   const [pw, setPw] = useState(''); const [pw2, setPw2] = useState('');
   return (
@@ -247,7 +251,7 @@ export function Profile() {
           <button className="btn-gold px-6 py-3 text-sm">Save Profile</button>
           <button type="button" className="btn-ghost px-5 py-3 text-sm ml-2" onClick={() => toast('Verification status: demo account — email verification applies to real accounts.', 'info')}>Email verification status</button>
         </form>
-        <form className="panel-gold p-7 space-y-4" onSubmit={e => { e.preventDefault(); if (pw.length < 8) { toast('New password must be at least 8 characters.', 'err'); return; } if (pw !== pw2) { toast('Passwords do not match.', 'err'); return; } toast('Password change requires the auth backend — configure Supabase to enable it.', 'info'); setPw(''); setPw2(''); }}>
+        <form className="panel-gold p-7 space-y-4" onSubmit={async e => { e.preventDefault(); if (!configured) { toast('Password change requires the auth backend — configure Supabase to enable it.', 'info'); return; } if (pw2.length < 8) { toast('New password must be at least 8 characters.', 'err'); return; } const { error: reauthError } = await signIn(email, pw); if (reauthError) { toast('Current password is incorrect.', 'err'); return; } const { error } = await updatePassword(pw2); if (error) { toast(error, 'err'); return; } toast('Password updated successfully.'); setPw(''); setPw2(''); }}>
           <h3 className="font-display text-2xl font-bold flex items-center gap-2"><ShieldCheck size={19} className="text-gold" /> Change password</h3>
           <Field label="Current password"><input type="password" className="input" value={pw} onChange={e => setPw(e.target.value)} autoComplete="current-password" /></Field>
           <Field label="New password" hint="At least 8 characters."><input type="password" className="input" value={pw2} onChange={e => setPw2(e.target.value)} autoComplete="new-password" /></Field>

@@ -1,23 +1,24 @@
-// Supabase-ready client layer.
-// Uses the official REST/Auth endpoints directly so no extra dependency is required
-// for the foundation build. When VITE_SUPABASE_* are set, auth calls go to Supabase;
-// otherwise the UI shows a clear "backend not configured" state (never fake success).
+// Supabase client — official @supabase/supabase-js.
+// Sessions persist in localStorage (managed by supabase-js), tokens auto-refresh,
+// and OAuth/recovery callbacks in the URL are detected automatically.
+// When VITE_SUPABASE_* are unset the client is null and the app runs in its
+// clearly-labelled demo mode — authentication is never faked.
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+
 const url = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.replace(/\/$/, '');
 const anon = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
 
 export const supabaseConfigured = Boolean(url && anon);
 
-export async function supabaseAuth(path: string, body: Record<string, unknown>, method = 'POST') {
-  if (!supabaseConfigured) throw new Error('BACKEND_NOT_CONFIGURED');
-  const res = await fetch(`${url}/auth/v1/${path}`, {
-    method,
-    headers: { apikey: anon as string, 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data?.msg || data?.error_description || data?.message || `Request failed (${res.status})`);
-  return data;
-}
+export const supabase: SupabaseClient | null = supabaseConfigured
+  ? createClient(url as string, anon as string, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true,
+      },
+    })
+  : null;
 
 export const config = {
   siteUrl: import.meta.env.VITE_SITE_URL || (typeof window !== 'undefined' ? window.location.origin : ''),
