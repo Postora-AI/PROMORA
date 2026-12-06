@@ -24,7 +24,10 @@ export function isAllowedOrigin(origin: string | null, allowed: Set<string>): bo
   if (!origin) return true; // non-browser callers do not participate in CORS
   try {
     const parsed = new URL(origin);
-    return parsed.origin === origin && allowed.has(parsed.origin);
+    if (parsed.origin !== origin) return false;
+    if (allowed.has(parsed.origin)) return true;
+    return parsed.protocol === "https:" &&
+      /^[a-z0-9-]+\\.promora-preview\\.pages\\.dev$/i.test(parsed.hostname);
   } catch {
     return false;
   }
@@ -53,7 +56,7 @@ export function validateInvitePayload(payload: unknown): InvitePayload {
 export function isSafeInviteRedirect(value: string, allowed: Set<string>): boolean {
   try {
     const parsed = new URL(value);
-    return parsed.protocol === "https:" && allowed.has(parsed.origin) && !parsed.username && !parsed.password;
+    return parsed.protocol === "https:" && isAllowedOrigin(parsed.origin, allowed) && !parsed.username && !parsed.password;
   } catch {
     return false;
   }
