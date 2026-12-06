@@ -276,7 +276,7 @@ async function main() {
     [newWorkspace,ids.outsider]));
   check('new workspace automatically receives an Owner membership',
     createWorkspace.rows.length === 1 && autoOwner.rows[0]?.role === 'workspace_owner',
-    `created=${createWorkspace.rows.length}; role=${autoOwner.rows[0]?.role ?? 'none'}`);
+    `created=${createWorkspace.rows.length}; createError=${createWorkspace.error}; membershipError=${autoOwner.error}; role=${autoOwner.rows[0]?.role ?? 'none'}`);
 
   console.log(`\nFour-role RBAC checks: ${passed} passed, ${failures.length} failed.`);
   if (failures.length) {
