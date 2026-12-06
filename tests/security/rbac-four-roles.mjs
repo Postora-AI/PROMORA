@@ -1,0 +1,254 @@
+// Four-role workspace RBAC regression suite.
+// Runs migrations 001–005 in an isolated embedded PostgreSQL (PGlite) database.
+// No hosted Supabase project or production data is accessed.
+import { PGlite } from '@electric-sql/pglite';
+import { readFileSync } from 'node:fs';
+
+const migration = (name) => readFileSync(new URL(`../../supabase/migrations/${name}`, import.meta.url), 'utf8');
+const sql001 = migration('001_initial_schema.sql').replace(/create extension if not exists pgcrypto;/gi, '-- pgcrypto supplied by PGlite');
+const sql002 = migration('002_security_hardening.sql');
+const sql003 = migration('20261207010000_rls_helper_isolation.sql');
+const sql004 = migration('20261207020000_profile_role_guard_private_helper.sql');
+const sql005 = migration('20261207030000_workspace_four_role_rbac.sql');
+
+const ids = {
+  ownerA: '11111111-1111-1111-1111-111111111111',
+  memberA: '22222222-2222-2222-2222-222222222222',
+  ownerB: '33333333-3333-3333-3333-333333333333',
+  adminA: '44444444-4444-4444-4444-444444444444',
+  outsider: '55555555-5555-5555-5555-555555555555',
+  clientA: '66666666-6666-6666-6666-666666666666',
+  adminB: '77777777-7777-7777-7777-777777777777',
+  memberB: '88888888-8888-8888-8888-888888888888',
+  clientB: '99999999-9999-9999-9999-999999999999',
+};
+const wsA = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+const wsB = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+const contentAssigned = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
+const contentPrivate = 'dddddddd-dddd-dddd-dddd-dddddddddddd';
+const contentB = 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee';
+const failures = [];
+let passed = 0;
+
+function check(name, condition, detail = '') {
+  if (condition) passed++;
+  else failures.push({ name, detail });
+  console.log(`${condition ? 'PASS' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`);
+}
+async function attempt(fn) {
+  try { const result = await fn(); return { ok: true, rows: result.rows ?? [], error: '' }; }
+  catch (error) { return { ok: false, rows: [], error: String(error.message || error).split('\n')[0] }; }
+}
+
+const db = new PGlite();
+async function asUser(id) {
+  await db.exec(`SET ROLE authenticated; SELECT set_config('request.jwt.claim.sub', '${id}', false);`);
+}
+async function asSuper() {
+  await db.exec(`RESET ROLE; SELECT set_config('request.jwt.claim.sub', '', false);`);
+}
+
+async function main() {
+  await db.exec(`
+    CREATE SCHEMA auth;
+    CREATE TABLE auth.users (id uuid PRIMARY KEY, email text, raw_user_meta_data jsonb NOT NULL DEFAULT '{}'::jsonb);
+    CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
+      SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+    $$;
+    CREATE ROLE anon NOLOGIN;
+    CREATE ROLE authenticated NOLOGIN;
+    CREATE ROLE service_role NOLOGIN BYPASSRLS;
+  `);
+  await db.exec(sql001);
+  await db.exec(`
+    INSERT INTO auth.users (id,email) VALUES
+      ('${ids.ownerA}','owner-a@test.invalid'),('${ids.memberA}','member-a@test.invalid'),
+      ('${ids.ownerB}','owner-b@test.invalid'),('${ids.adminA}','admin-a@test.invalid'),
+      ('${ids.outsider}','outsider@test.invalid'),('${ids.clientA}','client-a@test.invalid'),
+      ('${ids.adminB}','admin-b@test.invalid'),('${ids.memberB}','member-b@test.invalid'),
+      ('${ids.clientB}','client-b@test.invalid');
+    INSERT INTO public.profiles (id,email,role) VALUES
+      ('${ids.ownerA}','owner-a@test.invalid','user'),('${ids.memberA}','member-a@test.invalid','user'),
+      ('${ids.ownerB}','owner-b@test.invalid','user'),('${ids.adminA}','admin-a@test.invalid','user'),
+      ('${ids.outsider}','outsider@test.invalid','user'),('${ids.clientA}','client-a@test.invalid','user'),
+      ('${ids.adminB}','admin-b@test.invalid','user'),('${ids.memberB}','member-b@test.invalid','user'),
+      ('${ids.clientB}','client-b@test.invalid','user');
+    INSERT INTO public.workspaces (id,name,owner_id) VALUES
+      ('${wsA}','Workspace A','${ids.ownerA}'),('${wsB}','Workspace B','${ids.ownerB}');
+    INSERT INTO public.workspace_members (workspace_id,user_id,role) VALUES
+      ('${wsA}','${ids.ownerA}','workspace_owner'),
+      ('${wsA}','${ids.memberA}','workspace_member'),
+      ('${wsB}','${ids.ownerB}','workspace_owner');
+  `);
+  await db.exec(sql002);
+  await db.exec(sql003);
+  await db.exec(sql004);
+  await db.exec(sql005);
+  await db.exec('GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;');
+
+  await db.exec(`
+    INSERT INTO public.workspace_members (workspace_id,user_id,role) VALUES
+      ('${wsA}','${ids.adminA}','workspace_admin'),
+      ('${wsA}','${ids.adminB}','workspace_admin'),
+      ('${wsA}','${ids.clientA}','workspace_client');
+    INSERT INTO public.content_items (id,workspace_id,title,status) VALUES
+      ('${contentAssigned}','${wsA}','Assigned draft','draft'),
+      ('${contentPrivate}','${wsA}','Unassigned internal draft','draft'),
+      ('${contentB}','${wsB}','Tenant B secret','draft');
+    INSERT INTO public.brand_profiles (workspace_id,business_name) VALUES ('${wsA}','Workspace A Brand');
+    INSERT INTO public.social_accounts (workspace_id,platform,external_account_id,display_name)
+      VALUES ('${wsA}','facebook','page-a','Page A');
+    INSERT INTO public.ai_tasks (workspace_id,instruction) VALUES ('${wsA}','Internal campaign brief');
+    INSERT INTO public.ai_credit_transactions (workspace_id,delta,reason) VALUES ('${wsA}',100,'seed');
+    INSERT INTO public.subscriptions (workspace_id,plan,status) VALUES ('${wsA}','free','active');
+  `);
+
+  await asUser(ids.ownerA);
+  const assignment = await attempt(() => db.query(
+    `INSERT INTO public.client_content_assignments (workspace_id,content_item_id,client_user_id,assigned_by)
+     VALUES ($1,$2,$3,$4) RETURNING content_item_id`,
+    [wsA,contentAssigned,ids.clientA,ids.ownerA]));
+  check('Owner can assign a specific content item to a Client', assignment.ok && assignment.rows.length === 1, assignment.error);
+
+  // Owner/Admin/Member/Client role separation and member-management hierarchy.
+  await asUser(ids.ownerA);
+  const ownerAddsAdmin = await attempt(() => db.query(
+    `INSERT INTO public.workspace_members (workspace_id,user_id,role) VALUES ($1,$2,'workspace_admin') RETURNING user_id`,
+    [wsA,ids.outsider]));
+  check('Owner can appoint a Workspace Admin', ownerAddsAdmin.ok && ownerAddsAdmin.rows.length === 1, ownerAddsAdmin.error);
+
+  await asUser(ids.adminA);
+  const adminAddsMember = await attempt(() => db.query(
+    `INSERT INTO public.workspace_members (workspace_id,user_id,role) VALUES ($1,$2,'workspace_member') RETURNING user_id`,
+    [wsA,ids.memberB]));
+  const adminAddsClient = await attempt(() => db.query(
+    `INSERT INTO public.workspace_members (workspace_id,user_id,role) VALUES ($1,$2,'workspace_client') RETURNING user_id`,
+    [wsA,ids.clientB]));
+  const adminAddsAdmin = await attempt(() => db.query(
+    `INSERT INTO public.workspace_members (workspace_id,user_id,role) VALUES ($1,$2,'workspace_admin') RETURNING user_id`,
+    [wsA,ids.clientB]));
+  const adminEditsAdmin = await attempt(() => db.query(
+    `UPDATE public.workspace_members SET role='workspace_member' WHERE workspace_id=$1 AND user_id=$2 RETURNING user_id`,
+    [wsA,ids.adminB]));
+  const adminDeletesAdmin = await attempt(() => db.query(
+    `DELETE FROM public.workspace_members WHERE workspace_id=$1 AND user_id=$2 RETURNING user_id`,
+    [wsA,ids.adminB]));
+  check('Admin can invite Member and Client roles', adminAddsMember.ok && adminAddsClient.ok);
+  check('Admin cannot appoint another Admin', !adminAddsAdmin.ok, adminAddsAdmin.error);
+  check('Admin cannot edit or remove another Admin', adminEditsAdmin.rows.length === 0 && adminDeletesAdmin.rows.length === 0);
+
+  await asUser(ids.memberA);
+  const memberInvite = await attempt(() => db.query(
+    `INSERT INTO public.workspace_members (workspace_id,user_id,role) VALUES ($1,$2,'workspace_member') RETURNING user_id`,
+    [wsA,ids.clientB]));
+  const memberPromote = await attempt(() => db.query(
+    `UPDATE public.workspace_members SET role='workspace_admin' WHERE workspace_id=$1 AND user_id=$2 RETURNING user_id`,
+    [wsA,ids.memberA]));
+  check('Member cannot invite users or elevate their own role', !memberInvite.ok && memberPromote.rows.length === 0);
+
+  // Admin operational permissions; no Owner-only billing or workspace control.
+  await asUser(ids.adminA);
+  const adminBrand = await attempt(() => db.query(
+    `UPDATE public.brand_profiles SET business_name='Admin managed brand' WHERE workspace_id=$1 RETURNING workspace_id`, [wsA]));
+  const adminSocial = await attempt(() => db.query(
+    `UPDATE public.social_accounts SET display_name='Admin managed page' WHERE workspace_id=$1 RETURNING id`, [wsA]));
+  const adminBilling = await attempt(() => db.query(
+    `SELECT plan FROM public.subscriptions WHERE workspace_id=$1`, [wsA]));
+  const adminWorkspaceDelete = await attempt(() => db.query(
+    `DELETE FROM public.workspaces WHERE id=$1 RETURNING id`, [wsA]));
+  check('Admin can manage brand settings and social-account metadata', adminBrand.rows.length === 1 && adminSocial.rows.length === 1);
+  check('Admin cannot read Owner-only billing or delete the workspace', adminBilling.rows.length === 0 && adminWorkspaceDelete.rows.length === 0);
+
+  // Member content collaboration without team, billing, or destructive privileges.
+  await asUser(ids.memberA);
+  const memberRead = await attempt(() => db.query(`SELECT id FROM public.content_items WHERE workspace_id=$1`, [wsA]));
+  const memberCreate = await attempt(() => db.query(
+    `INSERT INTO public.content_items (workspace_id,title) VALUES ($1,'Member draft') RETURNING id`, [wsA]));
+  const memberDelete = await attempt(() => db.query(
+    `DELETE FROM public.content_items WHERE id=$1 RETURNING id`, [contentPrivate]));
+  const memberBilling = await attempt(() => db.query(`SELECT plan FROM public.subscriptions WHERE workspace_id=$1`, [wsA]));
+  check('Member can read and create workspace content', memberRead.rows.length >= 2 && memberCreate.rows.length === 1);
+  check('Member cannot delete content or view billing', memberDelete.rows.length === 0 && memberBilling.rows.length === 0);
+
+  // Client has a separate read/review surface, not internal workspace access.
+  await asUser(ids.clientA);
+  const clientAssigned = await attempt(() => db.query(
+    `SELECT id FROM public.content_items WHERE id=$1`, [contentAssigned]));
+  const clientUnassigned = await attempt(() => db.query(
+    `SELECT id FROM public.content_items WHERE id=$1`, [contentPrivate]));
+  const clientTenantB = await attempt(() => db.query(
+    `SELECT id FROM public.content_items WHERE id=$1`, [contentB]));
+  const clientTeam = await attempt(() => db.query(
+    `SELECT user_id FROM public.workspace_members WHERE workspace_id=$1`, [wsA]));
+  const clientSocial = await attempt(() => db.query(
+    `SELECT id FROM public.social_accounts WHERE workspace_id=$1`, [wsA]));
+  const clientBrand = await attempt(() => db.query(
+    `SELECT workspace_id FROM public.brand_profiles WHERE workspace_id=$1`, [wsA]));
+  const clientAI = await attempt(() => db.query(
+    `SELECT id FROM public.ai_tasks WHERE workspace_id=$1`, [wsA]));
+  const clientCredits = await attempt(() => db.query(
+    `SELECT id FROM public.ai_credit_transactions WHERE workspace_id=$1`, [wsA]));
+  const clientBilling = await attempt(() => db.query(
+    `SELECT plan FROM public.subscriptions WHERE workspace_id=$1`, [wsA]));
+  check('Client can read only explicitly assigned content', clientAssigned.rows.length === 1 && clientUnassigned.rows.length === 0 && clientTenantB.rows.length === 0);
+  check('Client cannot enumerate team or internal brand/social/AI/credit/billing data',
+    clientTeam.rows.length === 1 && clientTeam.rows[0].user_id === ids.clientA &&
+    clientSocial.rows.length === 0 && clientBrand.rows.length === 0 && clientAI.rows.length === 0 &&
+    clientCredits.rows.length === 0 && clientBilling.rows.length === 0);
+
+  const clientReview = await attempt(() => db.query(
+    `INSERT INTO public.content_reviews (workspace_id,content_item_id,client_user_id,decision,feedback)
+     VALUES ($1,$2,$3,'changes_requested','Please revise the headline') RETURNING id`,
+    [wsA,contentAssigned,ids.clientA]));
+  const fakeReview = await attempt(() => db.query(
+    `INSERT INTO public.content_reviews (workspace_id,content_item_id,client_user_id,decision)
+     VALUES ($1,$2,$3,'approved') RETURNING id`,
+    [wsA,contentAssigned,ids.memberA]));
+  const unassignedReview = await attempt(() => db.query(
+    `INSERT INTO public.content_reviews (workspace_id,content_item_id,client_user_id,decision)
+     VALUES ($1,$2,$3,'approved') RETURNING id`,
+    [wsA,contentPrivate,ids.clientA]));
+  const clientContentUpdate = await attempt(() => db.query(
+    `UPDATE public.content_items SET status='published' WHERE id=$1 RETURNING id`, [contentAssigned]));
+  const clientContentInsert = await attempt(() => db.query(
+    `INSERT INTO public.content_items (workspace_id,title) VALUES ($1,'Client-created content') RETURNING id`, [wsA]));
+  const clientReviewUpdate = await attempt(() => db.query(
+    `UPDATE public.content_reviews SET feedback='tampered' RETURNING id`));
+  check('Assigned Client can submit an approval/change-request review', clientReview.ok && clientReview.rows.length === 1, clientReview.error);
+  check('Client cannot forge another reviewer or review unassigned content', !fakeReview.ok && !unassignedReview.ok);
+  check('Client cannot publish/edit/create content or mutate review history',
+    clientContentUpdate.rows.length === 0 && !clientContentInsert.ok && !clientReviewUpdate.ok);
+
+  // Tenant boundary still holds after the role expansion.
+  await asUser(ids.memberA);
+  const crossTenantRead = await attempt(() => db.query(
+    `SELECT id FROM public.content_items WHERE workspace_id=$1`, [wsB]));
+  const crossTenantWrite = await attempt(() => db.query(
+    `INSERT INTO public.content_items (workspace_id,title) VALUES ($1,'cross-tenant') RETURNING id`, [wsB]));
+  check('Member cannot read or insert content into another workspace', crossTenantRead.rows.length === 0 && !crossTenantWrite.ok);
+
+  await asUser(ids.ownerA);
+  const ownerBilling = await attempt(() => db.query(
+    `SELECT plan FROM public.subscriptions WHERE workspace_id=$1`, [wsA]));
+  const ownerCanManageAdmin = await attempt(() => db.query(
+    `UPDATE public.workspace_members SET role='workspace_member' WHERE workspace_id=$1 AND user_id=$2 RETURNING user_id`,
+    [wsA,ids.adminB]));
+  check('Owner retains billing visibility and can manage Admin roles', ownerBilling.rows.length === 1 && ownerCanManageAdmin.rows.length === 1);
+
+  await asSuper();
+  const roles = await db.query(`SELECT role,count(*)::int AS count FROM public.workspace_members WHERE workspace_id=$1 GROUP BY role ORDER BY role`, [wsA]);
+  const roleNames = roles.rows.map(row => row.role).sort().join(',');
+  check('Database persists all four workspace roles distinctly',
+    ['workspace_admin','workspace_client','workspace_member','workspace_owner'].every(role => roleNames.includes(role)),
+    roleNames);
+  const platformRole = await db.query(`SELECT role FROM public.profiles WHERE id=$1`, [ids.adminA]);
+  check('Workspace Admin remains separate from platform-level profiles.role', platformRole.rows[0]?.role === 'user');
+
+  console.log(`\nFour-role RBAC checks: ${passed} passed, ${failures.length} failed.`);
+  if (failures.length) {
+    for (const failure of failures) console.error(`FAIL DETAIL: ${failure.name} — ${failure.detail}`);
+    process.exitCode = 1;
+  }
+  await db.close();
+}
+main().catch(error => { console.error(error); process.exitCode = 1; });
