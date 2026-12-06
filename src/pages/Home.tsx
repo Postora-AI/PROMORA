@@ -144,8 +144,8 @@ export default function Home() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-16 sm:pt-24 pb-16 sm:pb-20 relative">
           <div className="hero-copy">
             <p className="eyebrow hero-eyebrow"><span className="status-led"/> THE SOCIAL OPERATIONS PLATFORM</p>
-            <h1 className="hero-title">Make every post<br/>part of a <span>larger plan.</span></h1>
-            <p className="hero-description">PROMORA connects brand strategy, AI-assisted content, team approvals and social publishing — so your marketing works as one coordinated system.</p>
+            <h1 className="hero-title">Your Social Media.<br/><span>On Autopilot.</span></h1>
+            <p className="hero-description">Plan, create and manage your social media from one intelligent workspace.</p>
             <div className="flex flex-wrap gap-3 mt-8">
               <GoldLink to="/signup">Build your workspace <ArrowRight size={16}/></GoldLink>
               <GhostLink to="/how-it-works"><Play size={14}/> See how it works</GhostLink>
