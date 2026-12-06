@@ -260,6 +260,39 @@ export function Settings() {
 
   const currentWorkspace = workspaces.find(row => row.id === activeWorkspaceId);
   const currentRole = currentWorkspace?.role;
+  const canRenameWorkspace = currentRole === 'workspace_owner';
+
+  useEffect(() => {
+    if (currentWorkspace) setWsName(currentWorkspace.name);
+  }, [currentWorkspace?.id, currentWorkspace?.name]);
+
+  const saveWorkspaceSettings = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!configured || !supabase || !activeWorkspaceId) {
+      toast('Connect a real workspace before saving settings.', 'info');
+      return;
+    }
+    if (!canRenameWorkspace) {
+      toast('Only the Workspace Owner can rename this workspace.', 'err');
+      return;
+    }
+    const name = wsName.trim();
+    if (name.length < 2 || name.length > 80) {
+      toast('Workspace name must be between 2 and 80 characters.', 'err');
+      return;
+    }
+    setTeamBusy('workspace-settings');
+    const { data, error } = await supabase.from('workspaces')
+      .update({ name }).eq('id', activeWorkspaceId).select('id, name').maybeSingle();
+    setTeamBusy('');
+    if (error || !data) {
+      toast(error?.message || 'Workspace update was not authorized or no row was updated.', 'err');
+      return;
+    }
+    setWorkspaces(current => current.map(row => row.id === data.id ? { ...row, name: data.name } : row));
+    setWsName(data.name);
+    toast('Workspace name saved to the database.');
+  };
   const isOwner = currentRole === 'workspace_owner';
   const canManageTeam = isOwner || currentRole === 'workspace_admin';
   const assignableRoles: WorkspaceRole[] = isOwner
@@ -309,15 +342,16 @@ export function Settings() {
       <PageHead eyebrow="Workspace" title="Settings" sub="Workspace defaults, publishing behaviour and account safety." />
       <div className="grid xl:grid-cols-2 gap-5 items-start">
         <div className="space-y-5">
-          <form className="panel p-7 space-y-4" onSubmit={e => { e.preventDefault(); toast('Workspace settings saved.'); }}>
+          <form className="panel p-7 space-y-4" onSubmit={saveWorkspaceSettings}>
             <h3 className="font-display text-2xl font-bold flex items-center gap-2"><SettingsIcon size={19} className="text-gold" /> Workspace</h3>
-            <Field label="Workspace name"><input className="input" value={wsName} onChange={e => setWsName(e.target.value)} /></Field>
+            <Field label="Workspace name" hint={canRenameWorkspace ? 'Saved to the database; Owner permission is required.' : 'Only the Workspace Owner can rename this workspace.'}><input className="input" value={wsName} maxLength={80} disabled={!canRenameWorkspace || !configured || teamBusy === 'workspace-settings'} onChange={e => setWsName(e.target.value)} /></Field>
             <Field label="Default publishing mode" hint="Per-account and per-campaign modes can override this.">
               <select className="input" value={defMode} onChange={e => setDefMode(e.target.value)}><option>Automatic</option><option>Approval required</option></select>
             </Field>
-            <Field label="Time zone"><select className="input" value={tz} onChange={e => setTz(e.target.value)}><option>Asia/Dhaka (UTC+06:00)</option><option>Asia/Kolkata (UTC+05:30)</option><option>Europe/London (UTC+00:00)</option><option>America/New_York (UTC−05:00)</option><option>UTC</option></select></Field>
+            <Field label="Time zone" hint="Preview preference only — backend persistence is not implemented yet."><select className="input" value={tz} onChange={e => setTz(e.target.value)}><option>Asia/Dhaka (UTC+06:00)</option><option>Asia/Kolkata (UTC+05:30)</option><option>Europe/London (UTC+00:00)</option><option>America/New_York (UTC−05:00)</option><option>UTC</option></select></Field>
+            <p className="text-xs muted">Default publishing mode and time zone are currently preview-only preferences. Only the workspace name is saved to Supabase.</p>
             <label className="flex items-center justify-between gap-3 text-sm"><span>Appearance<span className="block text-xs muted mt-0.5">Current: {theme === 'dark' ? 'Obsidian (dark)' : 'Ivory (light)'}</span></span><Toggle on={theme === 'dark'} onChange={toggleTheme} label="Dark theme" /></label>
-            <button className="btn-gold px-6 py-3 text-sm">Save Settings</button>
+            <button className="btn-gold px-6 py-3 text-sm" disabled={!canRenameWorkspace || !configured || teamBusy === 'workspace-settings'}>{teamBusy === 'workspace-settings' ? 'Saving…' : 'Save workspace name'}</button>
           </form>
           <div className="panel p-7">
             <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
