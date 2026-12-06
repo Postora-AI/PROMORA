@@ -22,3 +22,5 @@ Preview branch: `preview/promora-rebuild`. Production deployment triggers are di
 Preview deploy trigger verified: only `preview/promora-rebuild` is included; production deployments are disabled and the production branch remains `main`.
 
 Path-based deployment filters intentionally disabled so root-level static files are included in the preview.
+
+Cloudflare preview path filters include root and nested files.
