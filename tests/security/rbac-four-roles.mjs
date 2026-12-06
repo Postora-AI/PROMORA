@@ -159,10 +159,12 @@ async function main() {
     `UPDATE public.social_accounts SET display_name='Admin managed page' WHERE workspace_id=$1 RETURNING id`, [wsA]));
   const adminBilling = await attempt(() => db.query(
     `SELECT plan FROM public.subscriptions WHERE workspace_id=$1`, [wsA]));
+  const adminWorkspaceRename = await attempt(() => db.query(
+    `UPDATE public.workspaces SET name='Admin takeover' WHERE id=$1 RETURNING id`, [wsA]));
   const adminWorkspaceDelete = await attempt(() => db.query(
     `DELETE FROM public.workspaces WHERE id=$1 RETURNING id`, [wsA]));
   check('Admin can manage brand settings and social-account metadata', adminBrand.rows.length === 1 && adminSocial.rows.length === 1);
-  check('Admin cannot read Owner-only billing or delete the workspace', adminBilling.rows.length === 0 && adminWorkspaceDelete.rows.length === 0);
+  check('Admin cannot read billing, rename, or delete the workspace', adminBilling.rows.length === 0 && adminWorkspaceRename.rows.length === 0 && adminWorkspaceDelete.rows.length === 0);
 
   // Member content collaboration without team, billing, or destructive privileges.
   await asUser(ids.memberA);
@@ -172,8 +174,10 @@ async function main() {
   const memberDelete = await attempt(() => db.query(
     `DELETE FROM public.content_items WHERE id=$1 RETURNING id`, [contentPrivate]));
   const memberBilling = await attempt(() => db.query(`SELECT plan FROM public.subscriptions WHERE workspace_id=$1`, [wsA]));
+  const memberWorkspaceRename = await attempt(() => db.query(
+    `UPDATE public.workspaces SET name='Member takeover' WHERE id=$1 RETURNING id`, [wsA]));
   check('Member can read and create workspace content', memberRead.rows.length >= 2 && memberCreate.rows.length === 1);
-  check('Member cannot delete content or view billing', memberDelete.rows.length === 0 && memberBilling.rows.length === 0);
+  check('Member cannot delete content, view billing, or rename workspace', memberDelete.rows.length === 0 && memberBilling.rows.length === 0 && memberWorkspaceRename.rows.length === 0);
 
   // Client has a separate read/review surface, not internal workspace access.
   await asUser(ids.clientA);
