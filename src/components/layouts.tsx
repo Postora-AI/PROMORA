@@ -62,7 +62,7 @@ export function PublicLayout() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-14 grid gap-10 md:grid-cols-5">
           <div className="md:col-span-2">
             <Logo />
-            <p className="muted text-sm mt-4 max-w-sm leading-relaxed">Your intelligent AI marketing assistant. Create, schedule, publish, and grow your social media presence without the daily workload.</p>
+            <p className="muted text-sm mt-4 max-w-sm leading-relaxed">One connected system for brand strategy, AI-assisted content, team approvals and social publishing. Plan with context, execute with control, and learn from every cycle.</p>
           </div>
           {([
             ['Platform', [['Features', '/features'], ['How It Works', '/how-it-works'], ['Solutions', '/solutions'], ['Pricing', '/pricing']]],
@@ -80,7 +80,7 @@ export function PublicLayout() {
         <div className="border-t py-5" style={{ borderColor: 'var(--line2)' }}>
           <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-wrap justify-between gap-3 text-xs muted">
             <span>© {new Date().getFullYear()} PROMORA. All rights reserved.</span>
-            <span>Facebook &amp; Instagram integrations use official Meta OAuth and Graph APIs.</span>
+            <span>STRATEGY · CONTENT · APPROVAL · DISTRIBUTION · LEARNING</span>
           </div>
         </div>
       </footer>
