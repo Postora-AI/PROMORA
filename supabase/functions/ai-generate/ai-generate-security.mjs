@@ -22,7 +22,12 @@ export function isAllowedOrigin(origin, allowed) {
   if (!origin) return true;
   try {
     const parsed = new URL(origin);
-    return parsed.origin === origin && allowed.has(parsed.origin);
+    if (parsed.origin !== origin) return false;
+    if (allowed.has(parsed.origin)) return true;
+    // Cloudflare Pages creates immutable hash-based deployment hostnames.
+    // Trust only single-label HTTPS subdomains of this exact Pages project.
+    return parsed.protocol === "https:" &&
+      /^[a-z0-9-]+\\.promora-preview\\.pages\\.dev$/i.test(parsed.hostname);
   } catch {
     return false;
   }
