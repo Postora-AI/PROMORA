@@ -102,3 +102,32 @@ No real social account connection, model-generated result, payment, email delive
 
 ### Verification boundary
 The Edge Function deployment was verified active on the isolated test project. CI checks triggered by these commits were still running at the time this section was written; their final outcome must be read from the linked GitHub Actions runs before treating the batch as fully CI-verified. No production Supabase project or Cloudflare production deployment was modified.
+
+
+## Batch update — 7 December 2026: AI generation backend foundation
+
+### Implemented on Preview and isolated Supabase test project
+- Added migration 008: atomic, workspace-locked AI credit debits with per-request idempotency; Owner/Admin/Member may spend, Client and non-members are denied.
+- Added migration 009: the exposed public RPC is `SECURITY INVOKER`; the actual debit routine remains in the unexposed private schema. Supabase Security Advisor reports zero warning-level findings after this change.
+- Added migration 010: backend-only AI generation request records, one-refund-per-debit ledger constraint, and service-role-only idempotent credit reversal.
+- Applied migrations 008–010 to the isolated `postora-ai-rls-test` project (`nppeoxaamraysxxrgiak`). This is not Production.
+- Added and deployed the `ai-generate` Supabase Edge Function, version 1, with JWT verification enabled. It validates the caller's JWT, checks workspace membership and role, claims an idempotency key, debits 5 credits, calls Google's Gemini Interactions API with `store:false`, persists successful output for safe retries, and attempts an idempotent refund if provider generation or result persistence fails.
+- The model defaults to `gemini-3.8-flash` and can be overridden server-side with `GEMINI_MODEL`. The Gemini key is read only from the Edge Function secret `GEMINI_API_KEY`; it is never part of frontend code.
+- Added automated tests for request validation, CORS allowlisting, Gemini response parsing, private refund permissions, and refund idempotency.
+
+### Verification
+- GitHub Preview Checks run 98: PASS.
+- GitHub Preview Security run 123: PASS.
+- PostgreSQL security/RLS regression: 29/29 PASS.
+- Four-role RBAC and AI credit/refund regression: 29/29 PASS.
+- AI endpoint helper tests: 5/5 PASS.
+- Auth/security unit tests: 32 PASS, 0 FAIL, 4 SKIPPED.
+- TypeScript check and production build: PASS.
+- Supabase Security Advisor: 0 warning-level findings.
+- Hosted Auth lifecycle/RLS integration checks: 3 SKIPPED because the dedicated CI credentials and test users/workspaces are not configured. Skips are not passes.
+
+### Remaining verification boundary
+- The Edge Function is deployed to the isolated Supabase test project, but a successful Gemini generation has not been demonstrated end-to-end. A valid `GEMINI_API_KEY`, a test user, and a test workspace with provisioned credits are required.
+- The current Agent page still creates local planning-preview content and does not yet call this endpoint. The app's workspace selection/context must be connected before enabling real generation in the UI.
+- Image/video generation, Meta OAuth/token exchange, social publishing, Stripe checkout/webhooks, and subscription credit grants remain separate unfinished integrations.
+- No Production database, `main` branch, or Cloudflare Production deployment was changed by this batch.
