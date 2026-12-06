@@ -5,7 +5,7 @@ import {
   isSafeInviteRedirect,
   resolveAllowedOrigins,
   validateInvitePayload,
-} from "../_shared/invite-security.ts";
+} from "./invite-security.ts";
 
 const allowedOrigins = resolveAllowedOrigins(
   Deno.env.get("PROMORA_ALLOWED_ORIGINS"),
