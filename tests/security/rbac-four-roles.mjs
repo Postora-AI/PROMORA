@@ -10,6 +10,7 @@ const sql002 = migration('002_security_hardening.sql');
 const sql003 = migration('20261207010000_rls_helper_isolation.sql');
 const sql004 = migration('20261207020000_profile_role_guard_private_helper.sql');
 const sql005 = migration('20261207030000_workspace_four_role_rbac.sql');
+const sql006 = migration('20261207040000_workspace_rbac_fk_indexes.sql');
 
 const ids = {
   ownerA: '11111111-1111-1111-1111-111111111111',
@@ -84,7 +85,8 @@ async function main() {
   await db.exec(sql003);
   await db.exec(sql004);
   await db.exec(sql005);
-  await db.exec('GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;');
+  await db.exec(sql006);
+  await db.exec('GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;')
 
   await db.exec(`
     INSERT INTO public.workspace_members (workspace_id,user_id,role) VALUES
@@ -243,6 +245,8 @@ async function main() {
     roleNames);
   const platformRole = await db.query(`SELECT role FROM public.profiles WHERE id=$1`, [ids.adminA]);
   check('Workspace Admin remains separate from platform-level profiles.role', platformRole.rows[0]?.role === 'user');
+  const fkIndexes = await db.query(`SELECT indexname FROM pg_indexes WHERE schemaname='public' AND indexname IN ('client_content_assignments_content_fk_idx','client_content_assignments_assigned_by_idx','content_reviews_content_fk_idx')`);
+  check('RBAC assignment/review foreign keys have covering indexes', fkIndexes.rows.length === 3, `indexes=${fkIndexes.rows.length}/3`);
 
   console.log(`\nFour-role RBAC checks: ${passed} passed, ${failures.length} failed.`);
   if (failures.length) {
