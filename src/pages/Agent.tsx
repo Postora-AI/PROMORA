@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Bot, Send, Play, Pause, Trash2, RefreshCw, Pencil, Sparkles, Zap, ChevronRight } from 'lucide-react';
 import { PageHead, StatusBadge, DemoBadge, Field, Modal } from '../components/ui';
 import { useAuth } from '../lib/auth';
-import { supabase } from '../lib/supabase';
+import { supabase, config } from '../lib/supabase';
 import { useStore, uid, addDays, iso, generateCaption, hashtagsFor, type AgentTask, type Platform, type Post } from '../lib/store';
 
 const PIPELINE = ['Understand instruction', 'Analyse brand profile', 'Generate content strategy', 'Build monthly calendar', 'Create captions & hashtags', 'Prepare images & video assets', 'Select best publishing times', 'Schedule / publish', 'Monitor performance', 'Recommend improvements'];
@@ -62,7 +62,7 @@ export default function Agent() {
     setChatInput('');
     setInstruction(msg);
 
-    if (configured && user && workspaceId && supabase) {
+    if (config.aiGenerationEnabled && configured && user && workspaceId && supabase) {
       setChatBusy(true);
       const prompt = [
         'Business: ' + brand.name,
@@ -107,7 +107,7 @@ export default function Agent() {
       return;
     }
 
-    setTimeout(() => setChat(c => [...c, { from: 'agent', text: 'This session is in local planning-preview mode because no signed-in workspace is active. Your brief for ' + brand.name + ' is loaded into the task builder below. Live Gemini generation requires a real workspace and server-side provider configuration.' }]), 400);
+    setTimeout(() => setChat(c => [...c, { from: 'agent', text: 'This session is in local planning-preview mode because live AI is disabled here or no signed-in workspace is active. Your brief for ' + brand.name + ' is loaded into the task builder below. Live Gemini generation requires a real workspace and server-side provider configuration.' }]), 400);
   };
 
   const setStatus = (t: AgentTask, status: AgentTask['status'], msg: string) => { setTasks(prev => prev.map(x => x.id === t.id ? { ...x, status, progress: status === 'Completed' ? 100 : x.progress } : x)); toast(msg); log(msg); };
@@ -131,7 +131,7 @@ export default function Agent() {
         <div className="panel overflow-hidden flex flex-col">
           <div className="flex items-center gap-3 px-5 py-4 border-b" style={{ borderColor: 'var(--line2)' }}>
             <span className="w-11 h-11 rounded-xl border border-gold/30 bg-gold/10 text-gold flex items-center justify-center"><Bot size={20} /></span>
-            <div><p className="font-semibold">PROMORA Agent</p><p className="text-xs muted flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-emerald-300 pulse-dot" /> {configured && user && workspaceId ? 'Live AI · 5 credits per request' : 'Local planning preview'}</p></div>
+            <div><p className="font-semibold">PROMORA Agent</p><p className="text-xs muted flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-emerald-300 pulse-dot" /> {config.aiGenerationEnabled && configured && user && workspaceId ? 'Live AI · 5 credits per request' : 'Local planning preview'}</p></div>
             <span className="ml-auto text-xs muted hidden sm:block">{notifs.filter(n => !n.read).length} unread</span>
           </div>
           <div className="p-5 space-y-3.5 max-h-[380px] overflow-y-auto" aria-live="polite">
