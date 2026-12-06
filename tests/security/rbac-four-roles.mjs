@@ -268,7 +268,7 @@ async function main() {
   // New workspace creation automatically persists the initial Owner membership.
   const newWorkspace = 'abababab-abab-abab-abab-abababababab';
   await asUser(ids.ownerB);
-  const sessionSubject = await db.query(`SELECT auth.uid()::text AS uid, current_user AS db_role`);
+  const sessionSubject = await db.query(`SELECT current_setting('request.jwt.claim.sub', true) AS uid, current_user AS db_role`);
   const createWorkspace = await attempt(() => db.query(
     `INSERT INTO public.workspaces (id,name,owner_id) VALUES ($1,'Created by existing owner',$2) RETURNING id`,
     [newWorkspace,ids.ownerB]));
