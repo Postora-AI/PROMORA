@@ -18,3 +18,5 @@ Responsive dashboard, AI agent interaction shell, content studio, calendar, work
 Static frontend only. Authentication, tenant isolation, privileged admin operations and external publishing must be implemented server-side before production use.
 
 Preview branch: `preview/promora-rebuild`. Production deployment triggers are disabled in the dedicated `promora-preview` Pages project.
+
+Preview deploy trigger verified: only `preview/promora-rebuild` is included; production deployments are disabled and the production branch remains `main`.
