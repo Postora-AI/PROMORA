@@ -93,6 +93,17 @@ async function main() {
   await db.exec(sql008);
   await db.exec('GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;')
 
+  await asSuper();
+  const creditRpcAcl = await db.query(`
+    SELECT
+      has_function_privilege('anon', 'public.consume_workspace_ai_credits(uuid,integer,uuid,text)', 'EXECUTE') AS anon_exec,
+      has_function_privilege('authenticated', 'public.consume_workspace_ai_credits(uuid,integer,uuid,text)', 'EXECUTE') AS auth_exec,
+      has_function_privilege('authenticated', 'private.consume_workspace_ai_credits(uuid,integer,uuid,text)', 'EXECUTE') AS private_auth_exec
+  `);
+  check('AI credit RPC exposes only the guarded public wrapper',
+    !creditRpcAcl.rows[0].anon_exec && creditRpcAcl.rows[0].auth_exec && !creditRpcAcl.rows[0].private_auth_exec,
+    `anon public=${creditRpcAcl.rows[0].anon_exec}; authenticated public=${creditRpcAcl.rows[0].auth_exec}; authenticated private=${creditRpcAcl.rows[0].private_auth_exec}`);
+
   await db.exec(`
     INSERT INTO public.workspace_members (workspace_id,user_id,role) VALUES
       ('${wsA}','${ids.adminA}','workspace_admin'),
@@ -293,15 +304,15 @@ async function main() {
   const creditRequest = 'abababab-1111-4111-8111-111111111111';
   await asUser(ids.memberA);
   const memberDebit = await attempt(() => db.query(
-    `SELECT * FROM private.consume_workspace_ai_credits($1,25,$2,'agent_generation')`, [wsA,creditRequest]));
+    `SELECT * FROM public.consume_workspace_ai_credits($1,25,$2,'agent_generation')`, [wsA,creditRequest]));
   const retryDebit = await attempt(() => db.query(
-    `SELECT * FROM private.consume_workspace_ai_credits($1,25,$2,'agent_generation')`, [wsA,creditRequest]));
+    `SELECT * FROM public.consume_workspace_ai_credits($1,25,$2,'agent_generation')`, [wsA,creditRequest]));
   const reusedKey = await attempt(() => db.query(
-    `SELECT * FROM private.consume_workspace_ai_credits($1,26,$2,'agent_generation')`, [wsA,creditRequest]));
+    `SELECT * FROM public.consume_workspace_ai_credits($1,26,$2,'agent_generation')`, [wsA,creditRequest]));
   const overdraft = await attempt(() => db.query(
-    `SELECT * FROM private.consume_workspace_ai_credits($1,76,'abababab-2222-4222-8222-222222222222'::uuid,'agent_generation')`, [wsA]));
+    `SELECT * FROM public.consume_workspace_ai_credits($1,76,'abababab-2222-4222-8222-222222222222'::uuid,'agent_generation')`, [wsA]));
   const zeroDebit = await attempt(() => db.query(
-    `SELECT * FROM private.consume_workspace_ai_credits($1,0,'abababab-3333-4333-8333-333333333333'::uuid,'agent_generation')`, [wsA]));
+    `SELECT * FROM public.consume_workspace_ai_credits($1,0,'abababab-3333-4333-8333-333333333333'::uuid,'agent_generation')`, [wsA]));
   check('Member AI credit debit is atomic and retry-safe',
     memberDebit.ok && memberDebit.rows[0]?.balance_after === 75 &&
     retryDebit.ok && retryDebit.rows[0]?.transaction_id === memberDebit.rows[0]?.transaction_id &&
@@ -312,16 +323,16 @@ async function main() {
 
   await asUser(ids.clientA);
   const clientDebit = await attempt(() => db.query(
-    `SELECT * FROM private.consume_workspace_ai_credits($1,1,'abababab-4444-4444-8444-444444444444'::uuid,'agent_generation')`, [wsA]));
+    `SELECT * FROM public.consume_workspace_ai_credits($1,1,'abababab-4444-4444-8444-444444444444'::uuid,'agent_generation')`, [wsA]));
   await asUser(ids.ownerB);
   const outsiderDebit = await attempt(() => db.query(
-    `SELECT * FROM private.consume_workspace_ai_credits($1,1,'abababab-5555-4555-8555-555555555555'::uuid,'agent_generation')`, [wsA]));
+    `SELECT * FROM public.consume_workspace_ai_credits($1,1,'abababab-5555-4555-8555-555555555555'::uuid,'agent_generation')`, [wsA]));
   check('AI credit debit denies Client and users outside this workspace', !clientDebit.ok && !outsiderDebit.ok,
     `client denied=${!clientDebit.ok}; other-workspace owner denied=${!outsiderDebit.ok}`);
 
   await asUser(ids.adminA);
   const adminDebit = await attempt(() => db.query(
-    `SELECT * FROM private.consume_workspace_ai_credits($1,10,'abababab-6666-4666-8666-666666666666'::uuid,'agent_generation')`, [wsA]));
+    `SELECT * FROM public.consume_workspace_ai_credits($1,10,'abababab-6666-4666-8666-666666666666'::uuid,'agent_generation')`, [wsA]));
   await asSuper();
   const creditLedger = await db.query(
     `SELECT coalesce(sum(delta),0)::int AS balance, count(*)::int AS debit_count FROM public.ai_credit_transactions WHERE workspace_id=$1`, [wsA]);
