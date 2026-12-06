@@ -1,0 +1,25 @@
+name: PROMORA Preview Checks
+on:
+  push:
+    branches:
+      - preview/promora-rebuild
+  pull_request:
+    branches:
+      - preview/promora-rebuild
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check JavaScript syntax
+        run: node --check app.js
+      - name: Verify static entry points
+        run: |
+          test -s index.html
+          test -s styles.css
+          test -s app.js
+          grep -q 'styles.css' index.html
+          grep -q 'app.js' index.html
