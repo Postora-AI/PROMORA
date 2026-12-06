@@ -27,7 +27,7 @@ export function isAllowedOrigin(origin, allowed) {
     // Cloudflare Pages creates immutable hash-based deployment hostnames.
     // Trust only single-label HTTPS subdomains of this exact Pages project.
     return parsed.protocol === "https:" &&
-      /^[a-z0-9-]+\\.promora-preview\\.pages\\.dev$/i.test(parsed.hostname);
+      /^[a-z0-9-]+\.promora-preview\.pages\.dev$/i.test(parsed.hostname);
   } catch {
     return false;
   }
