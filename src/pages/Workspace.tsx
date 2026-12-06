@@ -182,7 +182,7 @@ const ROLE_LABEL: Record<WorkspaceRole, string> = {
 };
 
 export function Settings() {
-  const { brand, toast, resetDemo, theme, toggleTheme } = useStore();
+  const { brand, toast, resetDemo, theme, toggleTheme, workspaceId, setWorkspaceId } = useStore();
   const { configured, signOut, user } = useAuth();
   const navigate = useNavigate();
   const [wsName, setWsName] = useState(brand.name);
@@ -191,6 +191,7 @@ export function Settings() {
   const [twoFa, setTwoFa] = useState(false);
   const [workspaces, setWorkspaces] = useState<WorkspaceOption[]>([]);
   const [activeWorkspaceId, setActiveWorkspaceId] = useState('');
+  const [newWorkspaceName, setNewWorkspaceName] = useState('');
   const [teamMembers, setTeamMembers] = useState<WorkspaceMember[]>([]);
   const [teamLoading, setTeamLoading] = useState(false);
   const [teamError, setTeamError] = useState('');
@@ -219,7 +220,7 @@ export function Settings() {
       }
       const ids = [...new Set((memberships ?? []).map(row => row.workspace_id as string))];
       if (!ids.length) {
-        setWorkspaces([]); setTeamMembers([]); setActiveWorkspaceId(''); setTeamLoading(false); return;
+        setWorkspaces([]); setTeamMembers([]); setActiveWorkspaceId(''); setWorkspaceId(''); setTeamLoading(false); return;
       }
       const { data: rows, error: workspaceError } = await supabase
         .from('workspaces').select('id, name').in('id', ids);
@@ -232,7 +233,13 @@ export function Settings() {
         return { id: row.id as string, name: row.name as string, role: membership?.role as WorkspaceRole };
       }).filter(row => Boolean(row.role));
       setWorkspaces(next);
-      setActiveWorkspaceId(current => next.some(row => row.id === current) ? current : next[0]?.id ?? '');
+      let savedWorkspaceId = '';
+      try { savedWorkspaceId = localStorage.getItem('promora:active-workspace:' + user.id) ?? ''; } catch { /* storage unavailable */ }
+      const selected = savedWorkspaceId && next.some(row => row.id === savedWorkspaceId)
+        ? savedWorkspaceId
+        : next[0]?.id ?? '';
+      setActiveWorkspaceId(selected);
+      setWorkspaceId(selected);
       setTeamLoading(false);
     };
     void loadWorkspaces();
@@ -257,6 +264,12 @@ export function Settings() {
     void loadMembers();
     return () => { active = false; };
   }, [configured, activeWorkspaceId, teamReload]);
+
+  useEffect(() => {
+    if (workspaceId && workspaces.some(row => row.id === workspaceId) && activeWorkspaceId !== workspaceId) {
+      setActiveWorkspaceId(workspaceId);
+    }
+  }, [workspaceId, workspaces, activeWorkspaceId]);
 
   const currentWorkspace = workspaces.find(row => row.id === activeWorkspaceId);
   const currentRole = currentWorkspace?.role;
@@ -293,6 +306,35 @@ export function Settings() {
     setWsName(data.name);
     toast('Workspace name saved to the database.');
   };
+  const createWorkspace = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!configured || !supabase || !user) {
+      toast('Sign in with a configured Supabase account before creating a workspace.', 'err');
+      return;
+    }
+    const name = newWorkspaceName.trim();
+    if (name.length < 2 || name.length > 80) {
+      toast('Workspace name must be between 2 and 80 characters.', 'err');
+      return;
+    }
+    setTeamBusy('create-workspace');
+    const { data, error } = await supabase.from('workspaces')
+      .insert({ name, owner_id: user.id })
+      .select('id, name')
+      .single();
+    setTeamBusy('');
+    if (error || !data) {
+      toast(error?.message || 'Workspace could not be created.', 'err');
+      return;
+    }
+    setNewWorkspaceName('');
+    setActiveWorkspaceId(data.id);
+    setWorkspaceId(data.id);
+    setWorkspaces(current => [{ id: data.id, name: data.name, role: 'workspace_owner' }, ...current.filter(row => row.id !== data.id)]);
+    setTeamReload(value => value + 1);
+    toast('Workspace created. Your account is the Owner.');
+  };
+
   const isOwner = currentRole === 'workspace_owner';
   const canManageTeam = isOwner || currentRole === 'workspace_admin';
   const assignableRoles: WorkspaceRole[] = isOwner
@@ -365,10 +407,15 @@ export function Settings() {
             ) : teamError ? (
               <p className="text-sm text-red-300">{teamError}</p>
             ) : !workspaces.length ? (
-              <p className="text-sm muted">This account does not have a workspace membership yet.</p>
+              <form onSubmit={createWorkspace} className="rounded-xl p-4 space-y-3" style={{ background: 'var(--bg2)', border: '1px solid var(--line2)' }}>
+                <h4 className="font-semibold text-sm">Create your first workspace</h4>
+                <p className="text-xs muted">Your signed-in account becomes the Workspace Owner. The database creates the owner membership automatically.</p>
+                <Field label="Workspace name"><input className="input" value={newWorkspaceName} onChange={e => setNewWorkspaceName(e.target.value)} minLength={2} maxLength={80} placeholder="e.g. My Agency" required /></Field>
+                <button className="btn-gold px-4 py-2.5 text-sm" disabled={teamBusy === 'create-workspace'}>{teamBusy === 'create-workspace' ? 'Creating…' : 'Create Workspace'}</button>
+              </form>
             ) : (
               <>
-                {workspaces.length > 1 && <Field label="Active workspace"><select className="input" value={activeWorkspaceId} onChange={e => setActiveWorkspaceId(e.target.value)}>{workspaces.map(row => <option key={row.id} value={row.id}>{row.name} · {ROLE_LABEL[row.role]}</option>)}</select></Field>}
+                {workspaces.length > 1 && <Field label="Active workspace"><select className="input" value={activeWorkspaceId} onChange={e => { setActiveWorkspaceId(e.target.value); setWorkspaceId(e.target.value); }}>{workspaces.map(row => <option key={row.id} value={row.id}>{row.name} · {ROLE_LABEL[row.role]}</option>)}</select></Field>}
                 {currentWorkspace && <p className="text-sm muted mb-3">{currentWorkspace.name} · {teamMembers.length} visible member{teamMembers.length === 1 ? '' : 's'}</p>}
                 <div className="space-y-2">
                   {teamMembers.map(member => {
