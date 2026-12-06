@@ -49,7 +49,7 @@ export default function Agent() {
       setNotifs(prev => [{ id: uid(), title: 'AI task created', body: `“${instr.slice(0, 60)}…” is now running. First drafts are in your calendar.`, kind: 'task', read: false, time: 'Just now' }, ...prev]);
       log(`Agent task created: ${instr.slice(0, 60)}…`);
       toast('Task created — first planned drafts added to your calendar (local preview).');
-      setChat(c => [...c, { from: 'agent', text: `Done. I’ve planned ${dailyPosts} post(s) and ${dailyVideos} video(s) per day from ${start} to ${end} for ${platforms}, in ${mode === 'Automatic' ? 'fully automatic' : 'approval-required'} mode. I drafted the first items into your calendar and Content Studio queue. Backend AI execution activates once your AI provider is connected — everything here is a faithful local preview of that workflow.` }]);
+      setChat(c => [...c, { from: 'agent', text: `Done. I’ve planned ${dailyPosts} post(s) and ${dailyVideos} video(s) per day from ${start} to ${end} for ${platforms}, in ${mode === 'Automatic' ? 'fully automatic' : 'approval-required'} mode. I drafted the first items into your calendar and Content Studio queue. The task builder and calendar entries are still local planning previews; use the chat above for live text generation when this environment has AI enabled.` }]);
       setBusy(false);
     }, 900);
   };
@@ -122,7 +122,7 @@ export default function Agent() {
 
   return (
     <div>
-      <PageHead eyebrow="AI Agent" title="Brief it once. It does the month." sub="Generate real social copy with your workspace AI credits. Calendar planning and publishing controls remain preview-only until their backend workflows are connected.">
+      <PageHead eyebrow="AI Agent" title="Brief it once. It does the month." sub="Live Gemini text generation is opt-in for each environment. Calendar planning, scheduling and publishing controls remain preview-only.">
         <DemoBadge />
       </PageHead>
 
