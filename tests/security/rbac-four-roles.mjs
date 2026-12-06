@@ -1,5 +1,5 @@
 // Four-role workspace RBAC regression suite.
-// Runs migrations 001–008 in an isolated embedded PostgreSQL (PGlite) database.
+// Runs migrations 001–009 in an isolated embedded PostgreSQL (PGlite) database.
 // No hosted Supabase project or production data is accessed.
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
@@ -13,6 +13,7 @@ const sql005 = migration('20261207030000_workspace_four_role_rbac.sql');
 const sql006 = migration('20261207040000_workspace_rbac_fk_indexes.sql');
 const sql007 = migration('20261207050000_workspace_membership_authority.sql');
 const sql008 = migration('20261207060000_atomic_ai_credit_consumption.sql');
+const sql009 = migration('20261207070000_invoker_scoped_ai_credit_rpc.sql');
 
 const ids = {
   ownerA: '11111111-1111-1111-1111-111111111111',
@@ -91,6 +92,7 @@ async function main() {
   await db.exec(sql006);
   await db.exec(sql007);
   await db.exec(sql008);
+  await db.exec(sql009);
   await db.exec('GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;')
 
   await asSuper();
@@ -98,11 +100,12 @@ async function main() {
     SELECT
       has_function_privilege('anon', 'public.consume_workspace_ai_credits(uuid,integer,uuid,text)', 'EXECUTE') AS anon_exec,
       has_function_privilege('authenticated', 'public.consume_workspace_ai_credits(uuid,integer,uuid,text)', 'EXECUTE') AS auth_exec,
-      has_function_privilege('authenticated', 'private.consume_workspace_ai_credits(uuid,integer,uuid,text)', 'EXECUTE') AS private_auth_exec
+      has_function_privilege('authenticated', 'private.consume_workspace_ai_credits(uuid,integer,uuid,text)', 'EXECUTE') AS private_auth_exec,
+      (SELECT prosecdef FROM pg_proc WHERE oid='public.consume_workspace_ai_credits(uuid,integer,uuid,text)'::regprocedure) AS public_security_definer
   `);
-  check('AI credit RPC exposes only the guarded public wrapper',
-    !creditRpcAcl.rows[0].anon_exec && creditRpcAcl.rows[0].auth_exec && !creditRpcAcl.rows[0].private_auth_exec,
-    `anon public=${creditRpcAcl.rows[0].anon_exec}; authenticated public=${creditRpcAcl.rows[0].auth_exec}; authenticated private=${creditRpcAcl.rows[0].private_auth_exec}`);
+  check('AI credit RPC uses an invoker-scoped public wrapper and private debit routine',
+    !creditRpcAcl.rows[0].anon_exec && creditRpcAcl.rows[0].auth_exec && creditRpcAcl.rows[0].private_auth_exec && !creditRpcAcl.rows[0].public_security_definer,
+    `anon public=${creditRpcAcl.rows[0].anon_exec}; authenticated public=${creditRpcAcl.rows[0].auth_exec}; authenticated private=${creditRpcAcl.rows[0].private_auth_exec}; public SECURITY DEFINER=${creditRpcAcl.rows[0].public_security_definer}`);
 
   await db.exec(`
     INSERT INTO public.workspace_members (workspace_id,user_id,role) VALUES
