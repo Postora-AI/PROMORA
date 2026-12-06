@@ -29,7 +29,7 @@ export function SocialAccounts() {
 
   const attemptOAuth = () => {
     const appId = (import.meta.env.VITE_META_APP_ID as string | undefined);
-    if (!appId) { toast('Meta OAuth is not configured yet — add your Meta App ID server-side (see setup steps). No connection was made.', 'info'); return; }
+    if (!appId) { toast('Meta OAuth is not configured yet — set the public VITE_META_APP_ID in the Preview environment. No connection was made.', 'info'); return; }
     let state: string;
     try { state = generateOAuthState(); } catch { toast('Secure random generation (Web Crypto) is unavailable in this browser — Meta sign-in was NOT started.', 'err'); return; }
     if (!saveOAuthState(state)) { toast('Could not start secure Meta sign-in (browser storage unavailable).', 'err'); return; }
@@ -92,7 +92,7 @@ export function SocialAccounts() {
       <div className="panel p-7 flex gap-4">
         <ShieldCheck size={26} className="text-gold shrink-0 mt-0.5" />
         <div className="text-sm muted leading-relaxed space-y-2">
-          <p><b style={{ color: 'var(--text)' }}>Security commitments:</b> official Meta OAuth (no password handling), encrypted server-side token storage with refresh handling, minimum necessary permissions, expired/revoked token handling, and respect for platform publishing limits and policies. Connected Pages/accounts are manageable here at any time — disconnecting revokes PROMORA’s access immediately.</p>
+          <p><b style={{ color: 'var(--text)' }}>Production security requirements:</b> official Meta OAuth only (no password handling), server-side authorization-code exchange, encrypted token storage and refresh/revocation handling, minimum necessary permissions, and platform publishing-limit compliance. These backend steps are not implemented yet; this screen does not currently connect or disconnect real accounts.</p>
         </div>
       </div>
 
@@ -108,15 +108,15 @@ export function SocialAccounts() {
             </Field>
           )}
           <ol className="space-y-2 muted leading-relaxed list-decimal pl-5">
-            <li>Create a Meta app and add your App ID server-side (<code className="text-gold">META_APP_ID</code> / secret in your Worker).</li>
-            <li>Register the OAuth redirect URI for this domain and request the publishing permissions for review.</li>
-            <li>Press connect — tokens land encrypted on the server; this browser never stores them.</li>
+            <li>Create a Meta app and set its public App ID as <code className="text-gold">VITE_META_APP_ID</code> in the Preview environment. Keep <code className="text-gold">META_APP_SECRET</code> only in server-side secrets.</li>
+            <li>Register the exact redirect URI for this Preview domain and request the required publishing permissions for review.</li>
+            <li>This current flow only validates the OAuth callback state. Server-side code exchange, encrypted token storage, Page discovery and publishing must be completed before any account can be connected.</li>
           </ol>
           <div className="flex gap-2 pt-1">
             <button className="btn-gold flex-1 py-3 text-sm inline-flex items-center justify-center gap-2" onClick={attemptOAuth}><KeyRound size={15} /> Continue with Meta</button>
             <button className="btn-ghost px-5 text-sm" onClick={() => setPlatform(null)}>Cancel</button>
           </div>
-          <p className="text-xs muted flex items-center gap-1.5"><Settings2 size={13} className="text-gold" /> Until a Meta App ID is configured, this stays an honest “not connected” state — never a fake success.</p>
+          <p className="text-xs muted flex items-center gap-1.5"><Settings2 size={13} className="text-gold" /> OAuth preparation only: even with an App ID configured, no social account is connected until the server-side token flow is implemented and verified.</p>
         </div>
       </Modal>
     </div>
