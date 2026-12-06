@@ -167,6 +167,18 @@ async function main() {
     (selfPromote.rows.length === 0) && !addMember.ok,
     `promote rows=${selfPromote.rows.length}; insert ok=${addMember.ok} err=${addMember.error || '-'}`);
 
+  // === Extra RBAC: direct membership identifier tampering ==================
+  await asUser(MEMBER_A);
+  const swapUser = await attempt(() => db.query(
+    `UPDATE public.workspace_members SET user_id=$1 WHERE workspace_id=$2 AND user_id=$3 RETURNING user_id`,
+    [OUTSIDER, WS_A, MEMBER_A]));
+  const moveMembership = await attempt(() => db.query(
+    `UPDATE public.workspace_members SET workspace_id=$1 WHERE workspace_id=$2 AND user_id=$3 RETURNING user_id`,
+    [WS_B, WS_A, MEMBER_A]));
+  record('27. member cannot reassign membership user_id or workspace_id',
+    swapUser.rows.length === 0 && moveMembership.rows.length === 0,
+    `user reassignment rows=${swapUser.rows.length}; workspace reassignment rows=${moveMembership.rows.length}`);
+
   // === Test 4: member cannot delete workspace ==============================
   await asUser(MEMBER_A);
   r = await attempt(() => db.query(`DELETE FROM public.workspaces WHERE id=$1 RETURNING id`, [WS_A]));
@@ -234,6 +246,24 @@ async function main() {
   const demote = await attempt(() => db.query(
     `UPDATE public.workspace_members SET role='workspace_member' WHERE workspace_id=$1 AND user_id=$2 RETURNING user_id`, [WS_A, OWNER_A]));
   record('11. last owner cannot be demoted', !demote.ok, `ok=${demote.ok} err=${demote.error || '-'}`);
+
+  // === Extra RBAC: last owner cannot be deleted =============================
+  await asUser(OWNER_A);
+  const deleteLastOwner = await attempt(() => db.query(
+    `DELETE FROM public.workspace_members WHERE workspace_id=$1 AND user_id=$2 RETURNING user_id`, [WS_A, OWNER_A]));
+  record('28. last workspace owner cannot be deleted',
+    !deleteLastOwner.ok && deleteLastOwner.error.includes('cannot remove the last workspace owner'),
+    `ok=${deleteLastOwner.ok} error=${deleteLastOwner.error || '-'}`);
+
+  // === Extra RBAC: database currently supports only owner/member roles ======
+  await asUser(OWNER_A);
+  const adminRole = await attempt(() => db.query(
+    `INSERT INTO public.workspace_members (workspace_id,user_id,role) VALUES ($1,$2,'workspace_admin') RETURNING user_id`, [WS_A, OUTSIDER]));
+  const clientRole = await attempt(() => db.query(
+    `INSERT INTO public.workspace_members (workspace_id,user_id,role) VALUES ($1,$2,'workspace_client') RETURNING user_id`, [WS_A, NEWUSER]));
+  record('29. unsupported workspace admin/client roles are rejected by schema constraint',
+    !adminRole.ok && !clientRole.ok,
+    `admin role accepted=${adminRole.ok}; client role accepted=${clientRole.ok}`);
 
   // === Extra B: member positive paths (read/create content) ================
   await asUser(MEMBER_A);
