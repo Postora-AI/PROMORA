@@ -313,11 +313,11 @@ async function main() {
   await asUser(ids.clientA);
   const clientDebit = await attempt(() => db.query(
     `SELECT * FROM private.consume_workspace_ai_credits($1,1,'abababab-4444-4444-8444-444444444444'::uuid,'agent_generation')`, [wsA]));
-  await asUser(ids.outsider);
+  await asUser(ids.ownerB);
   const outsiderDebit = await attempt(() => db.query(
     `SELECT * FROM private.consume_workspace_ai_credits($1,1,'abababab-5555-4555-8555-555555555555'::uuid,'agent_generation')`, [wsA]));
-  check('AI credit debit denies Client and non-member roles', !clientDebit.ok && !outsiderDebit.ok,
-    `client denied=${!clientDebit.ok}; outsider denied=${!outsiderDebit.ok}`);
+  check('AI credit debit denies Client and users outside this workspace', !clientDebit.ok && !outsiderDebit.ok,
+    `client denied=${!clientDebit.ok}; other-workspace owner denied=${!outsiderDebit.ok}`);
 
   await asUser(ids.adminA);
   const adminDebit = await attempt(() => db.query(
