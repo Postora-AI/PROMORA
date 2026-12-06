@@ -1,0 +1,211 @@
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useState, type ReactNode } from 'react';
+import {
+  Menu, X, Sun, Moon, LayoutDashboard, Bot, Share2, PenSquare, Image as ImageIcon, Video, CalendarDays,
+  Clock3, Send, BarChart3, Hash, Building2, Bell, CreditCard, Settings, LifeBuoy, User,
+  ShieldCheck, Users, Layers, Wallet, Gauge, Plug2, ScrollText, HeartPulse, Inbox, Lock, LogOut, ChevronRight,
+} from 'lucide-react';
+import { Logo } from './ui';
+import { useStore } from '../lib/store';
+
+const PUBLIC_NAV = [
+  ['Features', '/features'], ['How It Works', '/how-it-works'], ['Solutions', '/solutions'],
+  ['Pricing', '/pricing'], ['About', '/about'], ['FAQ', '/faq'], ['Contact', '/contact'],
+];
+
+export function ThemeBtn() {
+  const { theme, toggleTheme } = useStore();
+  return (
+    <button onClick={toggleTheme} aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} className="btn-ghost p-2.5 !rounded-full" title="Toggle theme">
+      {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+    </button>
+  );
+}
+
+export function PublicLayout() {
+  const [open, setOpen] = useState(false);
+  const loc = useLocation();
+  return (
+    <div className="min-h-screen flex flex-col" style={{ background: 'var(--bg)' }}>
+      <header className="sticky top-0 z-50 border-b" style={{ borderColor: 'var(--line2)', background: 'color-mix(in srgb, var(--bg) 86%, transparent)', backdropFilter: 'blur(16px)' }}>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-[74px] flex items-center justify-between gap-4">
+          <Link to="/" aria-label="PROMORA home"><Logo /></Link>
+          <nav className="hidden lg:flex items-center gap-7 text-sm font-medium" aria-label="Primary">
+            {PUBLIC_NAV.map(([label, to]) => (
+              <NavLink key={to} to={to} className={({ isActive }) => `navlink ${isActive ? 'text-gold' : ''}`} style={{ color: 'inherit' }}>{label}</NavLink>
+            ))}
+          </nav>
+          <div className="flex items-center gap-2.5">
+            <ThemeBtn />
+            <Link to="/login" className="hidden sm:inline-flex btn-ghost px-4 py-2.5 text-sm">Log in</Link>
+            <Link to="/signup" className="hidden sm:inline-flex btn-gold px-4 py-2.5 text-sm">Start Free</Link>
+            <button className="lg:hidden btn-ghost p-2.5" aria-label="Open menu" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? <X size={19} /> : <Menu size={19} />}</button>
+          </div>
+        </div>
+        {open && (
+          <nav className="lg:hidden border-t px-4 py-4 flex flex-col gap-1 fade-up" style={{ borderColor: 'var(--line2)', background: 'var(--bg2)' }} aria-label="Mobile">
+            {PUBLIC_NAV.map(([label, to]) => (
+              <Link key={to} to={to} onClick={() => setOpen(false)} className={`flex justify-between items-center px-3 py-3 rounded-xl text-[.95rem] font-medium ${loc.pathname === to ? 'text-gold bg-gold/10' : ''}`}>{label}<ChevronRight size={16} className="muted" /></Link>
+            ))}
+            <div className="flex gap-2 mt-3">
+              <Link to="/login" onClick={() => setOpen(false)} className="btn-ghost flex-1 py-3 text-sm text-center">Log in</Link>
+              <Link to="/signup" onClick={() => setOpen(false)} className="btn-gold flex-1 py-3 text-sm text-center">Start Free</Link>
+            </div>
+          </nav>
+        )}
+      </header>
+      <main className="flex-1"><Outlet /></main>
+      <footer className="border-t mt-4" style={{ borderColor: 'var(--line2)', background: 'var(--bg2)' }}>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-14 grid gap-10 md:grid-cols-5">
+          <div className="md:col-span-2">
+            <Logo />
+            <p className="muted text-sm mt-4 max-w-sm leading-relaxed">Your intelligent AI marketing assistant. Create, schedule, publish, and grow your social media presence without the daily workload.</p>
+            <p className="font-display italic text-gold mt-4">“Intelligence. Automation. Growth.”</p>
+          </div>
+          {([
+            ['Platform', [['Features', '/features'], ['How It Works', '/how-it-works'], ['Solutions', '/solutions'], ['Pricing', '/pricing']]],
+            ['Company', [['About Us', '/about'], ['Contact', '/contact'], ['FAQ', '/faq'], ['Help Center', '/app/help']]],
+            ['Legal', [['Privacy Policy', '/privacy'], ['Terms of Service', '/terms'], ['Cookie Policy', '/cookies']]],
+          ] as [string, [string, string][]][]).map(([h, links]) => (
+            <nav key={h} aria-label={h}>
+              <h4 className="text-xs font-bold tracking-[.2em] uppercase text-gold mb-4">{h}</h4>
+              <ul className="space-y-2.5 text-sm">
+                {links.map(([l, t]) => <li key={t + l}><Link to={t} className="muted hover:text-gold transition">{l}</Link></li>)}
+              </ul>
+            </nav>
+          ))}
+        </div>
+        <div className="border-t py-5" style={{ borderColor: 'var(--line2)' }}>
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-wrap justify-between gap-3 text-xs muted">
+            <span>© {new Date().getFullYear()} PROMORA. All rights reserved.</span>
+            <span>Facebook &amp; Instagram integrations use official Meta OAuth and Graph APIs.</span>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}
+
+interface NavItem { to: string; label: string; icon: ReactNode; badge?: string }
+
+const APP_NAV: NavItem[] = [
+  { to: '/app', label: 'Overview', icon: <LayoutDashboard size={18} /> },
+  { to: '/app/agent', label: 'AI Agent', icon: <Bot size={18} /> },
+  { to: '/app/accounts', label: 'Social Accounts', icon: <Share2 size={18} /> },
+  { to: '/app/content', label: 'Content Studio', icon: <PenSquare size={18} /> },
+  { to: '/app/image', label: 'AI Image Studio', icon: <ImageIcon size={18} /> },
+  { to: '/app/video', label: 'Video Studio', icon: <Video size={18} /> },
+  { to: '/app/calendar', label: 'Content Calendar', icon: <CalendarDays size={18} /> },
+  { to: '/app/scheduled', label: 'Scheduled Posts', icon: <Clock3 size={18} /> },
+  { to: '/app/published', label: 'Published Posts', icon: <Send size={18} /> },
+  { to: '/app/analytics', label: 'Analytics', icon: <BarChart3 size={18} /> },
+  { to: '/app/seo', label: 'SEO & Hashtags', icon: <Hash size={18} /> },
+  { to: '/app/brand', label: 'Brand Profile', icon: <Building2 size={18} /> },
+  { to: '/app/notifications', label: 'Notifications', icon: <Bell size={18} /> },
+  { to: '/app/subscription', label: 'Subscription', icon: <CreditCard size={18} /> },
+  { to: '/app/settings', label: 'Settings', icon: <Settings size={18} /> },
+  { to: '/app/help', label: 'Help Center', icon: <LifeBuoy size={18} /> },
+];
+
+function Shell({ nav, base, title, admin = false }: { nav: NavItem[]; base: string; title: string; admin?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const { notifs, theme, toggleTheme, toast, brand } = useStore();
+  const navigate = useNavigate();
+  const unread = notifs.filter(n => !n.read).length;
+  const sidebar = (
+    <div className="flex flex-col h-full">
+      <div className="px-5 pt-6 pb-5 border-b" style={{ borderColor: 'var(--line2)' }}>
+        <Link to="/" onClick={() => setOpen(false)}><Logo size={38} /></Link>
+        <p className="text-[.65rem] tracking-[.25em] uppercase muted mt-4 font-bold">{admin ? 'Administration' : 'Workspace'}</p>
+        <p className="font-semibold text-sm mt-1 truncate">{admin ? 'PROMORA Admin' : brand.name}</p>
+        <span className="inline-flex mt-2 text-[.62rem] font-bold tracking-widest uppercase px-2 py-1 rounded-full border border-gold/40 text-gold bg-gold/10">Demo workspace</span>
+      </div>
+      <nav className="flex-1 overflow-y-auto p-3 space-y-1" aria-label={title}>
+        {nav.map(n => (
+          <NavLink key={n.to} to={n.to} end={n.to === base} onClick={() => setOpen(false)} className={({ isActive }) => `side-item ${isActive ? 'active' : ''}`}>
+            {n.icon}<span className="flex-1">{n.label}</span>
+            {n.badge && <span className="text-[.65rem] font-bold px-1.5 py-0.5 rounded-md bg-gold text-obsidian">{n.badge}</span>}
+          </NavLink>
+        ))}
+      </nav>
+      <div className="p-3 border-t space-y-1" style={{ borderColor: 'var(--line2)' }}>
+        {!admin && <NavLink to="/app/profile" onClick={() => setOpen(false)} className={({ isActive }) => `side-item ${isActive ? 'active' : ''}`}><User size={18} /> My Profile</NavLink>}
+        {admin && <NavLink to="/app" onClick={() => setOpen(false)} className="side-item"><LayoutDashboard size={18} /> Back to workspace</NavLink>}
+        <button className="side-item w-full text-left" onClick={() => { toast('You are viewing a labelled demo workspace. Real sign-out is available once authentication is connected.', 'info'); navigate('/'); }}><LogOut size={18} /> Log out</button>
+      </div>
+    </div>
+  );
+  return (
+    <div className="min-h-screen lg:flex" style={{ background: 'var(--bg)' }}>
+      <aside className="hidden lg:block w-[272px] shrink-0 sticky top-0 h-screen border-r" style={{ borderColor: 'var(--line2)', background: 'var(--bg2)' }}>{sidebar}</aside>
+      {open && (
+        <div className="fixed inset-0 z-[80] lg:hidden">
+          <button aria-label="Close menu" className="absolute inset-0 bg-black/70" onClick={() => setOpen(false)} />
+          <aside className="absolute left-0 top-0 h-full w-[284px] border-r fade-up" style={{ borderColor: 'var(--line2)', background: 'var(--bg2)' }}>{sidebar}</aside>
+        </div>
+      )}
+      <div className="flex-1 min-w-0">
+        <header className="sticky top-0 z-40 border-b px-4 sm:px-7 h-[68px] flex items-center gap-3" style={{ borderColor: 'var(--line2)', background: 'color-mix(in srgb, var(--bg) 88%, transparent)', backdropFilter: 'blur(14px)' }}>
+          <button className="lg:hidden btn-ghost p-2.5" aria-label="Open navigation" onClick={() => setOpen(true)}><Menu size={19} /></button>
+          <p className="font-display text-xl font-bold hidden sm:block">{title}</p>
+          <span className="hidden md:inline-flex text-[.62rem] font-bold tracking-widest uppercase px-2 py-1 rounded-full border border-gold/40 text-gold bg-gold/10">Demo</span>
+          <div className="ml-auto flex items-center gap-2.5">
+            <button onClick={toggleTheme} aria-label="Toggle theme" className="btn-ghost p-2.5 !rounded-full">{theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}</button>
+            <Link to="/app/notifications" aria-label={`Notifications, ${unread} unread`} className="btn-ghost p-2.5 !rounded-full relative">
+              <Bell size={17} />
+              {unread > 0 && <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full gold-grad text-obsidian text-[.65rem] font-bold flex items-center justify-center">{unread}</span>}
+            </Link>
+            <Link to="/app/profile" className="flex items-center gap-2.5 pl-1" aria-label="Your profile">
+              <span className="w-10 h-10 rounded-full gold-grad text-obsidian font-display font-bold flex items-center justify-center text-lg">P</span>
+              <span className="hidden md:block leading-tight text-left"><span className="block text-sm font-semibold">Demo User</span><span className="block text-xs muted">Workspace Owner</span></span>
+            </Link>
+          </div>
+        </header>
+        <main className="p-4 sm:p-7 max-w-[1400px] mx-auto"><Outlet /></main>
+      </div>
+    </div>
+  );
+}
+
+export function AppLayout() { return <Shell nav={APP_NAV} base="/app" title="Workspace" />; }
+
+const ADMIN_NAV: NavItem[] = [
+  { to: '/admin', label: 'Platform Overview', icon: <Gauge size={18} /> },
+  { to: '/admin/users', label: 'User Management', icon: <Users size={18} /> },
+  { to: '/admin/workspaces', label: 'Workspaces', icon: <Layers size={18} /> },
+  { to: '/admin/subscriptions', label: 'Subscriptions', icon: <Wallet size={18} /> },
+  { to: '/admin/plans', label: 'Plans & AI Credits', icon: <CreditCard size={18} /> },
+  { to: '/admin/usage', label: 'Usage Monitoring', icon: <BarChart3 size={18} /> },
+  { to: '/admin/integrations', label: 'Integration Monitoring', icon: <Plug2 size={18} /> },
+  { to: '/admin/logs', label: 'Automation Logs', icon: <ScrollText size={18} /> },
+  { to: '/admin/failed', label: 'Failed Jobs', icon: <Inbox size={18} /> },
+  { to: '/admin/health', label: 'System Health', icon: <HeartPulse size={18} /> },
+  { to: '/admin/support', label: 'Support', icon: <LifeBuoy size={18} /> },
+  { to: '/admin/audit', label: 'Audit Logs', icon: <ScrollText size={18} /> },
+  { to: '/admin/security', label: 'Security Settings', icon: <Lock size={18} /> },
+];
+export function AdminLayout() { return <Shell nav={ADMIN_NAV} base="/admin" title="Administration" admin />; }
+
+export function AdminGuard() {
+  const navigate = useNavigate();
+  const [role, setRole] = useState('');
+  const [err, setErr] = useState('');
+  return (
+    <div className="min-h-screen flex items-center justify-center p-4" style={{ background: 'var(--bg)' }}>
+      <div className="panel-gold p-8 max-w-md w-full fade-up text-center">
+        <span className="mx-auto w-16 h-16 rounded-2xl gold-grad text-obsidian flex items-center justify-center mb-5"><ShieldCheck size={30} /></span>
+        <p className="eyebrow mb-2">Restricted area</p>
+        <h1 className="font-display text-3xl font-bold mb-3">Admin access required</h1>
+        <p className="muted text-sm leading-relaxed mb-6">PROMORA administration is role-protected (Super Admin / Admin). In production this area is unreachable without a verified server-side role. For this frontend foundation, choose a demo admin role to preview the interface — no real admin data is exposed.</p>
+        <label className="block text-left mb-4"><span className="label">Demo admin role</span>
+          <select className="input" value={role} onChange={e => setRole(e.target.value)} aria-label="Demo admin role">
+            <option value="">Select a role…</option><option>Super Admin (demo)</option><option>Admin (demo)</option>
+          </select>
+        </label>
+        {err && <p role="alert" className="text-sm text-red-300 bg-burgundy/40 border border-red-300/30 rounded-xl px-4 py-3 mb-4">{err}</p>}
+        <button className="btn-gold w-full py-3 text-sm" onClick={() => { if (!role) { setErr('Please select a demo admin role to continue.'); return; } try { sessionStorage.setItem('promora:admin-demo', role); } catch { /* ignore */ } navigate('/admin'); }}>Enter admin demo</button>
+        <Link to="/app" className="inline-block mt-4 text-sm text-gold font-semibold">← Back to workspace</Link>
+      </div>
+    </div>
+  );
+}
