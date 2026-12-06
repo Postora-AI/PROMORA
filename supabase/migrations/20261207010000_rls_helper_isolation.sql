@@ -195,6 +195,10 @@ create policy subscriptions_select on public.subscriptions
     or (select private.is_platform_admin())
   );
 
+drop policy if exists notifications_insert on public.notifications;
+create policy notifications_insert on public.notifications
+  for insert with check ((select private.is_workspace_owner(workspace_id)));
+
 drop policy if exists notifications_select on public.notifications;
 create policy notifications_select on public.notifications
   for select using (
