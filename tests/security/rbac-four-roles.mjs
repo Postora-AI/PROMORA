@@ -54,10 +54,12 @@ async function main() {
   await db.exec(`
     CREATE SCHEMA auth;
     CREATE TABLE auth.users (id uuid PRIMARY KEY, email text, raw_user_meta_data jsonb NOT NULL DEFAULT '{}'::jsonb);
-    CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
+    CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $
       SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
-    $$;
+    $;
     CREATE ROLE anon NOLOGIN;
+    GRANT USAGE ON SCHEMA auth TO anon, authenticated;
+    GRANT EXECUTE ON FUNCTION auth.uid() TO anon, authenticated;
     CREATE ROLE authenticated NOLOGIN;
     CREATE ROLE service_role NOLOGIN BYPASSRLS;
   `);
