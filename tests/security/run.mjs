@@ -33,10 +33,10 @@ const OUTSIDER = '55555555-5555-5555-5555-555555555555';
 const NEWUSER = '66666666-6666-6666-6666-666666666666';
 
 async function asUser(uid) {
-  await db.exec(`SET ROLE authenticated; SELECT set_config('app.user_id', '${uid}', false);`);
+  await db.exec(`SET ROLE authenticated; SELECT set_config('request.jwt.claim.sub', '${uid}', false);`);
 }
 async function asService() {
-  await db.exec(`SET ROLE service_role; SELECT set_config('app.user_id', '', false);`);
+  await db.exec(`SET ROLE service_role; SELECT set_config('request.jwt.claim.sub', '', false);`);
 }
 async function asSuper() {
   await db.exec(`RESET ROLE; SELECT set_config('app.user_id', '', false);`);
@@ -52,7 +52,7 @@ async function main() {
     CREATE SCHEMA auth;
     CREATE TABLE auth.users (id uuid PRIMARY KEY, email text, raw_user_meta_data jsonb NOT NULL DEFAULT '{}'::jsonb);
     CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
-      SELECT nullif(current_setting('app.user_id', true), '')::uuid $$;
+      SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $;
     CREATE ROLE anon NOLOGIN;
     CREATE ROLE authenticated NOLOGIN;
     CREATE ROLE service_role NOLOGIN BYPASSRLS;
@@ -95,6 +95,20 @@ async function main() {
   await db.exec(sql002);
   await db.exec(sql003);
   await db.exec(`GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;`); // harness only
+  await db.exec(`
+    INSERT INTO public.social_accounts (id, workspace_id, platform, external_account_id, display_name)
+    VALUES ('77777777-7777-7777-7777-777777777777', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'instagram', 'ig-b', 'Workspace B IG');
+    INSERT INTO public.media_assets (id, workspace_id, kind, storage_key)
+    VALUES ('88888888-8888-8888-8888-888888888888', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'image', 'a/image.png'), ('99999999-9999-9999-9999-999999999999', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'image', 'b/private.png');
+    INSERT INTO public.publishing_jobs (id, workspace_id, content_id, social_account_id, status)
+    VALUES ('12121212-1212-1212-1212-121212121212', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'dddddddd-dddd-dddd-dddd-dddddddddddd', 'cccccccc-cccc-cccc-cccc-cccccccccccc', 'queued'), ('13131313-1313-1313-1313-131313131313', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', '77777777-7777-7777-7777-777777777777', 'queued');
+    INSERT INTO public.ai_tasks (id, workspace_id, instruction, status)
+    VALUES ('14141414-1414-1414-1414-141414141414', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'A private plan', 'planning'), ('15151515-1515-1515-1515-151515151515', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'B confidential plan', 'planning');
+    INSERT INTO public.ai_credit_transactions (workspace_id, delta, reason, balance_after) VALUES ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 100, 'B grant', 100);
+    INSERT INTO public.notifications (id, workspace_id, user_id, kind, title)
+    VALUES ('16161616-1616-1616-1616-161616161616', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '${MEMBER_A}', 'info', 'A notification'), ('17171717-1717-1717-1717-171717171717', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', '${OWNER_B}', 'info', 'B private notification');
+    INSERT INTO public.social_token_vault (social_account_id, workspace_id, encrypted_token) VALUES ('77777777-7777-7777-7777-777777777777', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'B-ENCRYPTED-SECRET');
+  `);
 
   // === Helper function exposure checks =====================================
   await asSuper();
@@ -248,6 +262,66 @@ async function main() {
   const outContent = await attempt(() => db.query(`SELECT id FROM public.content_items`));
   record('16. non-member sees no workspace/content rows', outRead.rows.length === 0 && outContent.rows.length === 0,
     `workspaces=${outRead.rows.length} content=${outContent.rows.length}`);
+
+
+  // === Extra G: cross-tenant coverage across every major workspace table ====
+  await asUser(MEMBER_A);
+  const otherSocial = await attempt(() => db.query(`SELECT id FROM public.social_accounts WHERE workspace_id=$1`, [WS_B]));
+  const otherMedia = await attempt(() => db.query(`SELECT id FROM public.media_assets WHERE workspace_id=$1`, [WS_B]));
+  const otherJobs = await attempt(() => db.query(`SELECT id FROM public.publishing_jobs WHERE workspace_id=$1`, [WS_B]));
+  const otherTasks = await attempt(() => db.query(`SELECT id FROM public.ai_tasks WHERE workspace_id=$1`, [WS_B]));
+  record('19. cross-workspace reads blocked for social/media/jobs/AI tasks',
+    [otherSocial, otherMedia, otherJobs, otherTasks].every(x => x.rows.length === 0),
+    `social/media/jobs/tasks=${otherSocial.rows.length}/${otherMedia.rows.length}/${otherJobs.rows.length}/${otherTasks.rows.length}`);
+
+  // === Extra H: direct-ID writes cannot cross workspace boundaries =========
+  const updSocial = await attempt(() => db.query(`UPDATE public.social_accounts SET display_name='hacked' WHERE workspace_id=$1 RETURNING id`, [WS_B]));
+  const updMedia = await attempt(() => db.query(`UPDATE public.media_assets SET storage_key='hacked' WHERE workspace_id=$1 RETURNING id`, [WS_B]));
+  const updJobs = await attempt(() => db.query(`UPDATE public.publishing_jobs SET status='failed' WHERE workspace_id=$1 RETURNING id`, [WS_B]));
+  const updTasks = await attempt(() => db.query(`UPDATE public.ai_tasks SET instruction='hacked' WHERE workspace_id=$1 RETURNING id`, [WS_B]));
+  record('20. cross-workspace updates blocked for social/media/jobs/AI tasks',
+    [updSocial, updMedia, updJobs, updTasks].every(x => x.rows.length === 0),
+    `updated rows=${updSocial.rows.length}/${updMedia.rows.length}/${updJobs.rows.length}/${updTasks.rows.length}`);
+
+  // === Extra I: a member cannot insert rows using another workspace ID ======
+  const crossContentInsert = await attempt(() => db.query(
+    `INSERT INTO public.content_items (workspace_id,title,status) VALUES ($1,'cross tenant','draft') RETURNING id`, [WS_B]));
+  const crossMediaInsert = await attempt(() => db.query(
+    `INSERT INTO public.media_assets (workspace_id,kind,storage_key) VALUES ($1,'image','attack.png') RETURNING id`, [WS_B]));
+  const crossTaskInsert = await attempt(() => db.query(
+    `INSERT INTO public.ai_tasks (workspace_id,instruction) VALUES ($1,'attack') RETURNING id`, [WS_B]));
+  record('21. cross-workspace inserts rejected by WITH CHECK policies',
+    !crossContentInsert.ok && !crossMediaInsert.ok && !crossTaskInsert.ok,
+    `content/media/task errors=${!crossContentInsert.ok}/${!crossMediaInsert.ok}/${!crossTaskInsert.ok}`);
+
+  // === Extra J: owner-only billing visibility and immutable credit ledger ====
+  const otherSub = await attempt(() => db.query(`SELECT plan FROM public.subscriptions WHERE workspace_id=$1`, [WS_B]));
+  const otherCredits = await attempt(() => db.query(`SELECT id FROM public.ai_credit_transactions WHERE workspace_id=$1`, [WS_B]));
+  const updateCredits = await attempt(() => db.query(`UPDATE public.ai_credit_transactions SET delta=999 WHERE workspace_id=$1 RETURNING id`, [WS_A]));
+  record('22. billing is tenant/owner scoped and credit ledger is append-only',
+    otherSub.rows.length === 0 && otherCredits.rows.length === 0 && !updateCredits.ok,
+    `other subscription/credits=${otherSub.rows.length}/${otherCredits.rows.length}; ledger update ok=${updateCredits.ok}`);
+
+  // === Extra K: notifications are recipient-scoped ==========================
+  const ownNotifications = await attempt(() => db.query(`SELECT id FROM public.notifications WHERE user_id=$1`, [MEMBER_A]));
+  const foreignNotifications = await attempt(() => db.query(`SELECT id FROM public.notifications WHERE user_id=$1`, [OWNER_B]));
+  record('23. notifications visible only to recipient or workspace owner',
+    ownNotifications.rows.length === 1 && foreignNotifications.rows.length === 0,
+    `own=${ownNotifications.rows.length} foreign=${foreignNotifications.rows.length}`);
+
+  // === Extra L: encrypted social tokens are not exposed to client roles =====
+  const vaultRead = await attempt(() => db.query(`SELECT encrypted_token FROM public.social_token_vault`));
+  record('24. social token vault cannot be queried by authenticated client',
+    !vaultRead.ok,
+    `client query permitted=${vaultRead.ok} error=${vaultRead.error || '-'}`);
+
+  // === Extra M: changing workspace_id is rejected even on owned row =========
+  const moveRow = await attempt(() => db.query(
+    `UPDATE public.content_items SET workspace_id=$1 WHERE id='dddddddd-dddd-dddd-dddd-dddddddddddd' RETURNING id`, [WS_B]));
+  const unchanged = await superRead(`SELECT workspace_id FROM public.content_items WHERE id='dddddddd-dddd-dddd-dddd-dddddddddddd'`);
+  record('25. tenant reassignment via direct row ID is blocked',
+    moveRow.rows.length === 0 && unchanged.rows[0].workspace_id === WS_A,
+    `updated=${moveRow.rows.length} workspace remains A=${unchanged.rows[0].workspace_id === WS_A}`);
 
   const failed = results.filter(r => !r.pass);
   console.log(`\n=== ${results.length - failed.length}/${results.length} security tests passed ===`);
