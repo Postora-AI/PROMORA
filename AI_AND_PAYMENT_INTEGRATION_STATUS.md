@@ -49,3 +49,32 @@
 ## 3. Summary
 
 AI: interface-complete, engine-absent (local templates). Payments: presentation-complete, rail-absent (disabled checkout). Both are honestly labelled in-product; neither must be represented as functional to customers or auditors until server-side integrations are built and verified end-to-end.
+
+
+## Addendum — 7 December 2026: server-side text generation
+
+The following changes supersede the earlier "AI provider not implemented" and "usage & credit accounting not implemented" rows above:
+
+| Capability | Updated status | Evidence / boundary |
+|---|---|---|
+| Gemini text generation endpoint | IMPLEMENTED IN STAGING | Supabase Edge Function ai-generate, version 1, active with JWT verification. Uses the Gemini Interactions API; GEMINI_API_KEY remains server-side. |
+| Workspace authorization | IMPLEMENTED | Validates Supabase user JWT and workspace membership; Owner/Admin/Member allowed; Client and non-members denied. The database debit RPC independently enforces role membership. |
+| Credit debit | IMPLEMENTED | 5 credits per text request, atomic workspace lock, request UUID idempotency, no overdraft. |
+| Refund / retry protection | IMPLEMENTED | Backend-only generation request ledger; successful results are cached for replay; service-role-only refund function reverses a debit at most once. |
+| Prompt privacy | IMPLEMENTED | Stores a SHA-256 prompt hash rather than raw prompt text; Gemini Interactions request uses store:false. |
+| Frontend Agent integration | NOT YET CONNECTED | Agent still creates local planning-preview content. Workspace context/selection and UI invocation need to be wired to the deployed function. |
+| Live Gemini verification | BLOCKED / NOT VERIFIED | Requires a valid GEMINI_API_KEY secret plus a staging test user, workspace membership, and provisioned credits. No successful live model call is claimed. |
+| Image/video generation | NOT IMPLEMENTED | Existing image briefs and video scripts remain previews. |
+| Payments | NOT IMPLEMENTED | Checkout and webhook flows remain disabled. |
+
+### Staging and CI evidence
+- Migrations 008–010 applied to isolated project postora-ai-rls-test (nppeoxaamraysxxrgiak), not Production.
+- Supabase Security Advisor: 0 warning-level findings after changing the public debit wrapper to SECURITY INVOKER.
+- PostgreSQL security/RLS: 29/29 passed.
+- Four-role RBAC + credit/refund: 29/29 passed.
+- AI endpoint validation/CORS/response parsing: 5/5 passed.
+- Auth/security unit tests: 32 passed, 0 failed, 4 skipped.
+- TypeScript and production build: passed.
+- Live hosted Auth tests remain skipped until CI staging credentials and test accounts/workspaces are provisioned.
+
+The endpoint uses Google's current Interactions API, which Google recommends for new Gemini integrations; its stateless request mode uses store:false. This does not make the whole Agent autonomous: there are no tool integrations, campaign scheduler, or social publishing side effects yet.
