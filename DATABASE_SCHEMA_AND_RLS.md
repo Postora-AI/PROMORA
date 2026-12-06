@@ -126,7 +126,7 @@ Permission model as intended vs as written: the *intent* (Owner > Member, admins
 ## REMEDIATION UPDATE — Migration 002_security_hardening.sql
 
 Forward-only corrective migration (001 preserved). Applied and tested via `tests/security/run.mjs`
-(PGlite disposable Postgres): **16/16 security tests passed**.
+(PGlite disposable Postgres): **18/18 security tests passed**.
 
 - **New table:** `social_token_vault` (social_account_id UNIQUE FK CASCADE, workspace_id FK, encrypted_token, timestamps) — RLS enabled, **no client policies or grants** (service-role only). Existing `social_accounts.token_ref` values are migrated into the vault and nulled.
 - **New helper:** `is_workspace_owner(uuid)` (SECURITY DEFINER, pinned search_path; EXECUTE granted to `authenticated`, revoked from PUBLIC/anon — same hardening applied to `is_workspace_member`/`is_platform_admin`).
