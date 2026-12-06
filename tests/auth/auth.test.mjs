@@ -2,10 +2,10 @@
 // EXECUTED logic: pure guard decisions, redirect sanitization, admin-role
 // predicate, and Meta OAuth state generation/validation (src/lib/pure.ts,
 // src/lib/metaOAuth.ts — imported directly, Node type-stripping).
-// BLOCKED (skipped, requires a live Supabase project + credentials):
-// session persistence across reload, token refresh on expiry, logout
-// revocation, Google OAuth callback, password-recovery session flow,
-// live admin-route restriction. These must be re-run against staging.
+// Hosted integration script covers storage-backed session restore, token refresh,
+// and global logout revocation when isolated Supabase test credentials are configured.
+// Remaining provider/browser cases (Google OAuth, password recovery, protected-route
+// browser enforcement, and live admin-role enforcement) remain explicitly skipped.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -118,9 +118,6 @@ test('validateMetaCallback rejects tampered/expired/missing state and provider e
 });
 
 // ---------- BLOCKED live-project behaviours (honest skips, not passes) ----------
-test('session persistence across reload (live Supabase)', { skip: 'BLOCKED: requires live Supabase project + credentials' }, () => {});
-test('expired session auto-refresh (live Supabase)', { skip: 'BLOCKED: requires live Supabase project + credentials' }, () => {});
-test('logout revokes refresh token (live Supabase)', { skip: 'BLOCKED: requires live Supabase project + credentials' }, () => {});
 test('unauthorized route access redirects with intended destination (live Supabase)', { skip: 'BLOCKED: requires live Supabase project; guard logic unit-tested above' }, () => {});
 test('Google OAuth callback establishes session (live Supabase)', { skip: 'BLOCKED: requires Google provider enabled in Supabase dashboard' }, () => {});
 test('password recovery callback + update (live Supabase)', { skip: 'BLOCKED: requires live Supabase project + mail delivery' }, () => {});
