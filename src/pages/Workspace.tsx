@@ -48,7 +48,7 @@ export function BrandProfile() {
       if (error) {
         toast('Brand profile could not be loaded from this workspace.', 'err');
       } else if (data) {
-        setForm({
+        const savedBrand: Brand = {
           name: data.business_name ?? '',
           website: data.website ?? '',
           industry: data.industry ?? 'Other',
@@ -61,7 +61,9 @@ export function BrandProfile() {
           products: data.products_services ?? '',
           objectives: data.marketing_objectives ?? '',
           preferences: data.content_preferences ?? '',
-        });
+        };
+        setForm(savedBrand);
+        setBrand(savedBrand);
       }
       setLoadingProfile(false);
     };
