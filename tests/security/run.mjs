@@ -20,10 +20,10 @@ function record(name, pass, detail = '') {
 }
 
 const stripExt = (sql) => sql.replace(/create extension if not exists pgcrypto;/gi, '-- (pgcrypto stripped for PGlite harness)');
-const sql001 = stripExt(readFileSync(new URL('../../supabase/migrations/001_initial_schema.sql', import.meta.url), 'utf8'));
-const sql002 = readFileSync(new URL('../../supabase/migrations/002_security_hardening.sql', import.meta.url), 'utf8');
-const sql003 = readFileSync(new URL('../../supabase/migrations/20261207010000_rls_helper_isolation.sql', import.meta.url), 'utf8');
-const sql004 = readFileSync(new URL('../../supabase/migrations/20261207020000_profile_role_guard_private_helper.sql', import.meta.url), 'utf8');
+const sql001 = stripExt(readFileSync(new URL('../../supabase/migrations/20261206200458_initial_schema.sql', import.meta.url), 'utf8'));
+const sql002 = readFileSync(new URL('../../supabase/migrations/20261206200502_security_hardening.sql', import.meta.url), 'utf8');
+const sql003 = readFileSync(new URL('../../supabase/migrations/20261206200548_rls_helper_isolation.sql', import.meta.url), 'utf8');
+const sql004 = readFileSync(new URL('../../supabase/migrations/20261206201316_profile_role_guard_private_helper.sql', import.meta.url), 'utf8');
 
 const db = new PGlite();
 const OWNER_A = '11111111-1111-1111-1111-111111111111';

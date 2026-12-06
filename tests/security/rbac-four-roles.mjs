@@ -5,8 +5,8 @@ import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
 
 const migration = (name) => readFileSync(new URL(`../../supabase/migrations/${name}`, import.meta.url), 'utf8');
-const sql001 = migration('001_initial_schema.sql').replace(/create extension if not exists pgcrypto;/gi, '-- pgcrypto supplied by PGlite');
-const sql002 = migration('002_security_hardening.sql');
+const sql001 = migration('20261206200458_initial_schema.sql').replace(/create extension if not exists pgcrypto;/gi, '-- pgcrypto supplied by PGlite');
+const sql002 = migration('20261206200502_security_hardening.sql');
 const sql003 = migration('20261206200548_rls_helper_isolation.sql');
 const sql004 = migration('20261206201316_profile_role_guard_private_helper.sql');
 const sql005 = migration('20261206203111_workspace_four_role_rbac.sql');
