@@ -58,10 +58,10 @@ async function main() {
       SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
     $;
     CREATE ROLE anon NOLOGIN;
-    GRANT USAGE ON SCHEMA auth TO anon, authenticated;
-    GRANT EXECUTE ON FUNCTION auth.uid() TO anon, authenticated;
     CREATE ROLE authenticated NOLOGIN;
     CREATE ROLE service_role NOLOGIN BYPASSRLS;
+    GRANT USAGE ON SCHEMA auth TO anon, authenticated;
+    GRANT EXECUTE ON FUNCTION auth.uid() TO anon, authenticated;
   `);
   await db.exec(sql001);
   await db.exec(`
