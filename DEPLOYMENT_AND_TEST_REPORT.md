@@ -122,3 +122,16 @@ Executed this phase (actual results, not carried over):
 | Production build | `npm run build` | **exit 0** (chunk-size warning only) |
 
 Skipped ≠ passed: the 7 live-project behaviours remain BLOCKED. Component-level React/DOM tests for the race and logout rendering paths are NOT IMPLEMENTED (no jsdom/testing-library deps) — the underlying pure predicates/logic they delegate to are unit-tested above.
+
+---
+
+## PHASE 2.2 ADDENDUM — Final regression execution
+
+| Suite | Command | Executed result |
+|---|---|---|
+| Auth tests | `npm run test:auth` | **26 passed / 0 failed / 7 skipped** — new: `.env.example` shipped-default assertion (demo=false + production prohibition), restoration-race predicate, deterministic event-before-restoration and account-switch simulations |
+| DB security tests | `npm run test:security` | **16/16 passed** |
+| Typecheck | `npm run typecheck` | **exit 0** |
+| Production build | `npm run build` | **exit 0** (chunk-size warning only) |
+
+Phase-2.1 fix regression review: (1) crypto fail-closed — covered by unchanged tests ✓; (2) demo opt-in — strengthened (shipped default now false, file-content test) ✓; (3) race conditions — role race unchanged + restoration race now guarded/tested ✓; (4) logout guarantees — signOutSafely tests unchanged ✓; (5) verification — this full battery ✓. The 7 live-Supabase tests remain explicitly **BLOCKED/skipped**, not passes.

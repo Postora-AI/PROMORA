@@ -129,3 +129,14 @@ Readiness unchanged at ~55% overall: the remaining blockers are unchanged and ex
 Supabase project to unblock the 7 skipped live tests and staging verification of migrations 001+002,
 the backend tier (Meta token exchange/publishing, AI proxy, payments), and unit/e2e/CI beyond the
 security suites. Phase 3 must not begin until the live-project verification is done. Not production-ready.
+
+---
+
+## PHASE 2.2 UPDATE — Final auth hardening batch
+
+- `.env.example` ships `VITE_ENABLE_DEMO_DATA=false` with an explicit production prohibition on demo mode; contradictory documentation corrected in `src/lib/supabase.ts`, README, and the env template. A file-content regression test guards the shipped default.
+- Session restoration is race-hardened: delayed `getSession()` snapshots can no longer overwrite newer auth events (sequence-guarded via `shouldApplyRestoredSession`), with deterministic event-before-restoration and account-switch regression tests.
+- Full final regression executed: auth **26✓ / 0✗ / 7 skipped-BLOCKED**, DB security **16/16**, typecheck ✓, build ✓. All five Phase-2.1 fixes re-verified without regression.
+
+Readiness unchanged at ~55%: the seven live-Supabase behaviours remain **BLOCKED** pending a staging
+project (apply 001+002, configure providers/mail, re-run skipped tests). Phase 3 not started. Not production-ready.

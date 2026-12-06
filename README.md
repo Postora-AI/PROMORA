@@ -38,12 +38,12 @@ mobile and social marks. A light “Ivory” theme toggle is available throughou
 
 ```bash
 npm install
-cp .env.example .env.local   # leave blank for demo mode
+cp .env.example .env.local   # production-safe defaults (demo OFF); set VITE_ENABLE_DEMO_DATA=true only for local demo exploration
 npm run dev                  # http://localhost:5173
 npm run build                # typecheck + production build
 ```
 
-No environment variables are required to explore the full product in demo mode.
+For local demo exploration only, explicitly opt in with `VITE_ENABLE_DEMO_DATA=true` in `.env.local`. With the shipped defaults (demo off, no Supabase config) workspace/admin access is blocked — production must configure Supabase and must never enable demo mode.
 
 ## What’s inside
 

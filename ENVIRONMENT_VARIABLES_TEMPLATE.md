@@ -53,7 +53,7 @@ VITE_PRICE_PRO_YEARLY=TBD
 VITE_PRICE_BUSINESS_MONTHLY=TBD
 VITE_PRICE_BUSINESS_YEARLY=TBD
 
-VITE_ENABLE_DEMO_DATA=true
+VITE_ENABLE_DEMO_DATA=false   # PROHIBITED in production; true = local dev demo opt-in only
 
 # --- SERVER-SIDE ONLY (never prefix with VITE_, never commit real values) ---
 # SUPABASE_SERVICE_ROLE_KEY=

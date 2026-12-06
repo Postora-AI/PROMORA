@@ -40,6 +40,16 @@ export function isAdminRole(role: string | null | undefined): boolean {
   return role === 'admin' || role === 'super_admin';
 }
 
+/**
+ * Session-restoration guard: a delayed getSession() response may only be
+ * applied when no onAuthStateChange event has arrived since the request
+ * started. Auth events (INITIAL_SESSION, SIGNED_IN, SIGNED_OUT, ...) are
+ * always newer than a pending restoration snapshot and must win.
+ */
+export function shouldApplyRestoredSession(requestSeq: number, latestSeq: number): boolean {
+  return requestSeq === latestSeq;
+}
+
 /** Explicit demo opt-in: only the exact string 'true' enables demo mode.
  *  Production deployments must leave VITE_ENABLE_DEMO_DATA unset/false. */
 export function isDemoEnabled(value: string | undefined | null): boolean {

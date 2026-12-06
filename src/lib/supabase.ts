@@ -1,8 +1,10 @@
 // Supabase client — official @supabase/supabase-js.
 // Sessions persist in localStorage (managed by supabase-js), tokens auto-refresh,
 // and OAuth/recovery callbacks in the URL are detected automatically.
-// When VITE_SUPABASE_* are unset the client is null and the app runs in its
-// clearly-labelled demo mode — authentication is never faked.
+// When VITE_SUPABASE_* are unset the client is null. Demo access is then
+// possible ONLY with the explicit VITE_ENABLE_DEMO_DATA=true opt-in (local
+// development); otherwise workspace/admin access is blocked. Production must
+// configure Supabase and must never enable demo mode. Auth is never faked.
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { isDemoEnabled } from './pure';
 

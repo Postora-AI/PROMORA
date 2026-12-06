@@ -8,7 +8,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useNavigate } from 'react-router-dom';
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase, supabaseConfigured, config } from './supabase';
-import { isAdminRole, sanitizeNextPath, shouldApplyRoleResponse, signOutSafely } from './pure';
+import { isAdminRole, sanitizeNextPath, shouldApplyRoleResponse, shouldApplyRestoredSession, signOutSafely } from './pure';
 
 interface AuthCtx {
   configured: boolean;
@@ -43,6 +43,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isRecovery, setIsRecovery] = useState(false);
   const mounted = useRef(true);
   const roleSeqRef = useRef(0);
+  const authSeqRef = useRef(0); // increments on every onAuthStateChange event
   const currentUserRef = useRef<string | null>(null);
 
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
@@ -72,22 +73,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!supabase) { setLoading(false); return; }
     let active = true;
+    // Session-restoration race guard: capture the auth-event sequence now.
+    // If any onAuthStateChange event arrives while getSession() is in flight,
+    // that event is newer and wins — the delayed snapshot must be discarded
+    // so it can never resurrect a signed-out or previous-account session.
+    const restoreSeq = authSeqRef.current;
     (async () => {
       try {
         const { data } = await supabase.auth.getSession();
         if (!active || !mounted.current) return;
+        if (!shouldApplyRestoredSession(restoreSeq, authSeqRef.current)) return; // stale — an event already won
         setSession(data.session);
         if (data.session?.user) void loadRole(data.session.user.id);
       } catch {
         // getSession rejected (network/storage failure): treat as signed out,
         // never leave the app stuck in a loading state.
-        if (active && mounted.current) setSession(null);
+        if (active && mounted.current && shouldApplyRestoredSession(restoreSeq, authSeqRef.current)) setSession(null);
       } finally {
-        if (active && mounted.current) setLoading(false);
+        if (active && mounted.current && shouldApplyRestoredSession(restoreSeq, authSeqRef.current)) setLoading(false);
       }
     })();
     const { data: sub } = supabase.auth.onAuthStateChange((event, sess) => {
       if (!active || !mounted.current) return;
+      authSeqRef.current++;
       setSession(sess);
       setLoading(false);
       if (event === 'PASSWORD_RECOVERY') {
@@ -131,6 +139,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (client) result = await signOutSafely(() => client.auth.signOut());
     } finally {
       roleSeqRef.current++;
+      authSeqRef.current++;
       currentUserRef.current = null;
       setSession(null); setRole(null); setRoleLoading(false); setIsRecovery(false);
     }

@@ -9,7 +9,8 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sanitizeNextPath, resolveGuard, isAdminRole, timingSafeEqual, isDemoEnabled, shouldApplyRoleResponse, signOutSafely } from '../../src/lib/pure.ts';
+import { sanitizeNextPath, resolveGuard, isAdminRole, timingSafeEqual, isDemoEnabled, shouldApplyRoleResponse, shouldApplyRestoredSession, signOutSafely } from '../../src/lib/pure.ts';
+import { readFileSync } from 'node:fs';
 import {
   generateOAuthState, isStateFresh, buildMetaAuthUrl,
   parseMetaCallback, validateMetaCallback, META_STATE_TTL_MS,
@@ -198,4 +199,65 @@ test('signOutSafely: network failure resolves with error instead of throwing', a
   assert.equal(remoteError.error, 'server 500');
   const ok = await signOutSafely(async () => ({ error: null }));
   assert.equal(ok.error, null);
+});
+
+// ---------- Phase 2.2 regressions ----------
+
+test('shipped .env.example defaults demo OFF and prohibits production demo mode', () => {
+  const env = readFileSync(new URL('../../.env.example', import.meta.url), 'utf8');
+  assert.match(env, /^VITE_ENABLE_DEMO_DATA=false$/m);
+  assert.doesNotMatch(env, /^VITE_ENABLE_DEMO_DATA=true$/m);
+  assert.match(env, /PROHIBITED IN PRODUCTION/i);
+});
+
+test('shouldApplyRestoredSession: only an undisturbed sequence may apply', () => {
+  assert.equal(shouldApplyRestoredSession(0, 0), true);
+  assert.equal(shouldApplyRestoredSession(0, 1), false);
+  assert.equal(shouldApplyRestoredSession(5, 9), false);
+});
+
+test('restoration race: auth event before delayed getSession() wins (deterministic)', async () => {
+  // Simulates AuthProvider logic: restore captures seq, event increments seq,
+  // delayed getSession resolves afterwards and must be discarded.
+  let latestSeq = 0;
+  let applied = 'initial';
+  const restoreSeq = latestSeq;
+  let resolveGetSession;
+  const pending = new Promise((res) => { resolveGetSession = res; });
+  const restorePromise = pending.then((snapshot) => {
+    if (shouldApplyRestoredSession(restoreSeq, latestSeq)) applied = snapshot;
+  });
+  // Auth event arrives first (e.g. INITIAL_SESSION / SIGNED_OUT):
+  latestSeq++;
+  applied = 'from-event';
+  // Delayed getSession snapshot (stale) resolves now:
+  resolveGetSession('stale-snapshot');
+  await restorePromise;
+  assert.equal(applied, 'from-event');
+});
+
+test('restoration race: account switch during restore discards previous account snapshot', async () => {
+  let latestSeq = 0;
+  let appliedUser = null;
+  const restoreSeq = latestSeq;
+  let resolveGetSession;
+  const pending = new Promise((res) => { resolveGetSession = res; });
+  const restorePromise = pending.then((snapshotUser) => {
+    if (shouldApplyRestoredSession(restoreSeq, latestSeq)) appliedUser = snapshotUser;
+  });
+  // Account switch event (B signs in) before A's restoration resolves:
+  latestSeq++;
+  appliedUser = 'user-b';
+  resolveGetSession('user-a-stale');
+  await restorePromise;
+  assert.equal(appliedUser, 'user-b');
+});
+
+test('restoration without intervening events applies the snapshot', async () => {
+  let latestSeq = 0;
+  let applied = null;
+  const restoreSeq = latestSeq;
+  const snapshot = await Promise.resolve('restored-session');
+  if (shouldApplyRestoredSession(restoreSeq, latestSeq)) applied = snapshot;
+  assert.equal(applied, 'restored-session');
 });
