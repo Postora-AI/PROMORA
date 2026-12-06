@@ -62,7 +62,7 @@ The following changes supersede the earlier "AI provider not implemented" and "u
 | Credit debit | IMPLEMENTED | 5 credits per text request, atomic workspace lock, request UUID idempotency, no overdraft. |
 | Refund / retry protection | IMPLEMENTED | Backend-only generation request ledger; successful results are cached for replay; service-role-only refund function reverses a debit at most once. |
 | Prompt privacy | IMPLEMENTED | Stores a SHA-256 prompt hash rather than raw prompt text; Gemini Interactions request uses store:false. |
-| Frontend Agent integration | NOT YET CONNECTED | Agent still creates local planning-preview content. Workspace context/selection and UI invocation need to be wired to the deployed function. |
+| Frontend Agent integration | WIRED BUT GATED | Agent chat invokes ai-generate when VITE_ENABLE_AI_GENERATION=true and a signed-in active workspace exists. Settings now creates/selects workspaces; the flag defaults false until Preview's Supabase target and Gemini secret are verified. Task/calendar/publishing remain preview-only. |
 | Live Gemini verification | BLOCKED / NOT VERIFIED | Requires a valid GEMINI_API_KEY secret plus a staging test user, workspace membership, and provisioned credits. No successful live model call is claimed. |
 | Image/video generation | NOT IMPLEMENTED | Existing image briefs and video scripts remain previews. |
 | Payments | NOT IMPLEMENTED | Checkout and webhook flows remain disabled. |
