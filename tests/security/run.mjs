@@ -1,4 +1,4 @@
-// PROMORA security test suite — runs migrations 001 + 002 + 003 against a disposable
+// PROMORA security test suite — runs migrations 001–004 against a disposable
 // embedded Postgres (PGlite/WASM) with a stubbed Supabase `auth` schema.
 // This executes REAL PostgreSQL RLS/trigger/grant enforcement. It does NOT touch
 // any hosted Supabase project. Exit code 0 = all tests passed, 1 = failures.
@@ -40,7 +40,7 @@ async function asService() {
   await db.exec(`SET ROLE service_role; SELECT set_config('request.jwt.claim.sub', '', false);`);
 }
 async function asSuper() {
-  await db.exec(`RESET ROLE; SELECT set_config('app.user_id', '', false);`);
+  await db.exec(`RESET ROLE; SELECT set_config('request.jwt.claim.sub', '', false);`);
 }
 async function attempt(fn) {
   try { const r = await fn(); return { ok: true, rows: r.rows ?? [], error: null }; }
