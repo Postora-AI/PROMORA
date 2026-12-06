@@ -27,7 +27,7 @@ jobs:
           node --check tests/integration/supabase-auth-rls.mjs
           npm run test:integration:supabase
       - name: Package Preview source archive
-        run: git archive --format=zip --output "PROMORA-Preview-${GITHUB_SHA::7}.zip" HEAD
+        run: git archive --format=zip --output "PROMORA-Preview-${GITHUB_SHA}.zip" HEAD
       - name: Upload Preview source archive
         uses: actions/upload-artifact@v4
         with:
