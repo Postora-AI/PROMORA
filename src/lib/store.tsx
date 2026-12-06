@@ -1,4 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useAuth } from './auth';
+import { supabase } from './supabase';
 
 export type Platform = 'Facebook' | 'Instagram' | 'Both';
 export type PostStatus = 'draft' | 'scheduled' | 'pending-approval' | 'published' | 'failed';
@@ -66,6 +68,7 @@ interface Ctx {
   toasts: Toast[]; toast: (msg: string, kind?: Toast['kind']) => void;
   theme: string; toggleTheme: () => void;
   creditsUsed: number; creditsTotal: number;
+  workspaceId: string; setWorkspaceId: (id: string) => void;
   media: string[]; setMedia: (f: (m: string[]) => string[]) => void;
   activity: string[]; log: (s: string) => void;
   resetDemo: () => void;
@@ -74,7 +77,9 @@ const StoreCtx = createContext<Ctx>(null as unknown as Ctx);
 export const useStore = () => useContext(StoreCtx);
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [posts, setPostsState] = useState<Post[]>(() => load('posts', seedPosts));
+  const { configured, user } = useAuth();
+  const [workspaceId, setWorkspaceIdState] = useState('');
+  const [posts, setPostsState = useState<Post[]>(() => load('posts', seedPosts));
   const [tasks, setTasksState] = useState<AgentTask[]>(() => load('tasks', seedTasks));
   const [notifs, setNotifsState] = useState<Notif[]>(() => load('notifs', seedNotifs));
   const [brand, setBrandState] = useState<Brand>(() => load('brand', defaultBrand));
@@ -82,6 +87,43 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [activity, setActivity] = useState<string[]>(() => load('activity', ['AI Agent planned December campaign (demo)', 'Post “Morning ritual” published (demo)', 'Approval requested for reel (demo)']));
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [theme, setTheme] = useState(() => load('theme', 'dark'));
+
+  // Share the selected database workspace with every protected page.
+  useEffect(() => {
+    let active = true;
+    const loadWorkspace = async () => {
+      if (!configured || !supabase || !user) {
+        setWorkspaceIdState('');
+        return;
+      }
+      const { data: memberships, error } = await supabase
+        .from('workspace_members')
+        .select('workspace_id, created_at')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: true });
+      if (!active) return;
+      if (error || !memberships?.length) {
+        setWorkspaceIdState('');
+        return;
+      }
+      const ids = [...new Set(memberships.map(row => row.workspace_id as string))];
+      const { data: workspaces, error: workspaceError } = await supabase
+        .from('workspaces')
+        .select('id')
+        .in('id', ids);
+      if (!active) return;
+      if (workspaceError || !workspaces?.length) {
+        setWorkspaceIdState('');
+        return;
+      }
+      const available = new Set(workspaces.map(row => row.id as string));
+      let saved = '';
+      try { saved = localStorage.getItem('promora:active-workspace:' + user.id) ?? ''; } catch { /* storage unavailable */ }
+      setWorkspaceIdState(saved && available.has(saved) ? saved : workspaces[0].id);
+    };
+    void loadWorkspace();
+    return () => { active = false; };
+  }, [configured, user?.id]);
 
   useEffect(() => { document.documentElement.classList.toggle('light', theme === 'light'); save('theme', theme); }, [theme]);
   useEffect(() => save('posts', posts), [posts]);
@@ -102,8 +144,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setBrand: b => { setBrandState(b); save('brand', b); }, setMedia: f => setMediaState(f),
     toast, log, toggleTheme: () => setTheme(t => t === 'dark' ? 'light' : 'dark'),
     creditsUsed: 140 + tasks.reduce((a, t) => a + t.creditsUsed, 0), creditsTotal: 1000,
+    workspaceId,
+    setWorkspaceId: id => {
+      setWorkspaceIdState(id);
+      if (user?.id) {
+        try {
+          if (id) localStorage.setItem('promora:active-workspace:' + user.id, id);
+          else localStorage.removeItem('promora:active-workspace:' + user.id);
+        } catch { /* storage unavailable */ }
+      }
+    },
     resetDemo: () => { localStorage.removeItem('promora:posts'); localStorage.removeItem('promora:tasks'); localStorage.removeItem('promora:notifs'); window.location.reload(); },
-  }), [posts, tasks, notifs, brand, media, activity, toasts, theme]);
+  }), [posts, tasks, notifs, brand, media, activity, toasts, theme, workspaceId, user?.id]);
 
   return (
     <StoreCtx.Provider value={value}>
