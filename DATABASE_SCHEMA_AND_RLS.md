@@ -176,3 +176,21 @@ The disposable PGlite/PostgreSQL suite now runs migrations 001–004 and contain
 - Private helper ACLs and the profile role-guard dependency on the private helper
 
 The harness now sets request.jwt.claim.sub, matching Supabase's standard JWT subject claim consumed by auth.uid(). It still uses a local PostgreSQL harness and does not verify cryptographic JWT signatures, hosted Auth sessions, or live PostgREST requests. Seven live-auth/browser/provider integration cases remain intentionally skipped until staging credentials and provider setup are available.
+
+## 11. RBAC boundary audit — December 2026
+
+The current database-backed workspace role model is **Owner / Member only**:
+`workspace_members.role` has a CHECK constraint allowing only `workspace_owner` and `workspace_member`. The separate `profiles.role` field is platform-level (`super_admin`, `admin`, `user`) and must not be treated as a workspace Admin or Client role.
+
+Consequences:
+- Workspace Owner and Member access is enforced by RLS and the membership triggers.
+- Workspace Admin and Workspace Client are **not yet implemented as persisted workspace roles**. The UI's team panel currently describes Owner / Member invites; do not advertise four fully enforced workspace roles yet.
+- Platform Admin is a separate global role and does not grant a workspace-specific client role.
+- Workspace Owner controls membership and billing visibility; client-side subscription writes remain denied.
+
+New regression coverage added in `tests/security/run.mjs`:
+- A normal member cannot rewrite their membership `user_id` or move a membership row to another workspace by direct ID update.
+- The final workspace owner cannot be deleted (in addition to the existing last-owner demotion test).
+- The database rejects unsupported `workspace_admin` and `workspace_client` values rather than silently accepting unimplemented roles.
+
+These tests intentionally document the current boundary; they do not claim that the four-role agency model is complete. A future migration must define the permission matrix for Owner, Admin, Member, and Client before adding those role values, then add positive and negative RLS tests for each role. In particular, an Admin must not appoint another Admin, Client access should be read/review scoped, and billing/subscription management must remain Owner-only.
