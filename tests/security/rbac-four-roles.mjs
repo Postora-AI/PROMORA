@@ -12,6 +12,7 @@ const sql004 = migration('20261207020000_profile_role_guard_private_helper.sql')
 const sql005 = migration('20261207030000_workspace_four_role_rbac.sql');
 const sql006 = migration('20261207040000_workspace_rbac_fk_indexes.sql');
 const sql007 = migration('20261207050000_workspace_membership_authority.sql');
+const sql008 = migration('20261207060000_atomic_ai_credit_consumption.sql');
 
 const ids = {
   ownerA: '11111111-1111-1111-1111-111111111111',
@@ -89,6 +90,7 @@ async function main() {
   await db.exec(sql005);
   await db.exec(sql006);
   await db.exec(sql007);
+  await db.exec(sql008);
   await db.exec('GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;')
 
   await db.exec(`
@@ -286,6 +288,47 @@ async function main() {
   check('workspace insert trigger automatically seeds an Owner membership',
     createWorkspace.rows.length === 1 && autoOwner.rows[0]?.role === 'workspace_owner',
     `subject=${sessionSubject.rows[0]?.uid}; matches=${sessionSubject.rows[0]?.subject_matches}; dbRole=${sessionSubject.rows[0]?.db_role}; owner=${ids.ownerB}; created=${createWorkspace.rows.length}; createError=${createWorkspace.error}; membershipError=${autoOwner.error}; role=${autoOwner.rows[0]?.role ?? 'none'}`);
+
+  // Atomic AI credit accounting: staff-only, idempotent, and never overdrafts.
+  const creditRequest = 'abababab-1111-4111-8111-111111111111';
+  await asUser(ids.memberA);
+  const memberDebit = await attempt(() => db.query(
+    `SELECT * FROM private.consume_workspace_ai_credits($1,25,$2,'agent_generation')`, [wsA,creditRequest]));
+  const retryDebit = await attempt(() => db.query(
+    `SELECT * FROM private.consume_workspace_ai_credits($1,25,$2,'agent_generation')`, [wsA,creditRequest]));
+  const reusedKey = await attempt(() => db.query(
+    `SELECT * FROM private.consume_workspace_ai_credits($1,26,$2,'agent_generation')`, [wsA,creditRequest]));
+  const overdraft = await attempt(() => db.query(
+    `SELECT * FROM private.consume_workspace_ai_credits($1,76,'abababab-2222-4222-8222-222222222222'::uuid,'agent_generation')`, [wsA]));
+  const zeroDebit = await attempt(() => db.query(
+    `SELECT * FROM private.consume_workspace_ai_credits($1,0,'abababab-3333-4333-8333-333333333333'::uuid,'agent_generation')`, [wsA]));
+  check('Member AI credit debit is atomic and retry-safe',
+    memberDebit.ok && memberDebit.rows[0]?.balance_after === 75 &&
+    retryDebit.ok && retryDebit.rows[0]?.transaction_id === memberDebit.rows[0]?.transaction_id &&
+    retryDebit.rows[0]?.balance_after === 75 && !reusedKey.ok,
+    `first=${memberDebit.rows[0]?.balance_after}; retry same transaction=${retryDebit.rows[0]?.transaction_id === memberDebit.rows[0]?.transaction_id}; key-reuse rejected=${!reusedKey.ok}`);
+  check('AI credit debit rejects overdraft and invalid amounts', !overdraft.ok && !zeroDebit.ok,
+    `overdraft rejected=${!overdraft.ok}; zero rejected=${!zeroDebit.ok}`);
+
+  await asUser(ids.clientA);
+  const clientDebit = await attempt(() => db.query(
+    `SELECT * FROM private.consume_workspace_ai_credits($1,1,'abababab-4444-4444-8444-444444444444'::uuid,'agent_generation')`, [wsA]));
+  await asUser(ids.outsider);
+  const outsiderDebit = await attempt(() => db.query(
+    `SELECT * FROM private.consume_workspace_ai_credits($1,1,'abababab-5555-4555-8555-555555555555'::uuid,'agent_generation')`, [wsA]));
+  check('AI credit debit denies Client and non-member roles', !clientDebit.ok && !outsiderDebit.ok,
+    `client denied=${!clientDebit.ok}; outsider denied=${!outsiderDebit.ok}`);
+
+  await asUser(ids.adminA);
+  const adminDebit = await attempt(() => db.query(
+    `SELECT * FROM private.consume_workspace_ai_credits($1,10,'abababab-6666-4666-8666-666666666666'::uuid,'agent_generation')`, [wsA]));
+  await asSuper();
+  const creditLedger = await db.query(
+    `SELECT coalesce(sum(delta),0)::int AS balance, count(*)::int AS debit_count FROM public.ai_credit_transactions WHERE workspace_id=$1`, [wsA]);
+  check('Workspace Admin can debit credits; ledger balance remains consistent',
+    adminDebit.ok && adminDebit.rows[0]?.balance_after === 65 &&
+    creditLedger.rows[0]?.balance === 65 && creditLedger.rows[0]?.debit_count === 3,
+    `admin debit balance=${adminDebit.rows[0]?.balance_after}; ledger balance=${creditLedger.rows[0]?.balance}; rows=${creditLedger.rows[0]?.debit_count}`);
 
   console.log(`\nFour-role RBAC checks: ${passed} passed, ${failures.length} failed.`);
   if (failures.length) {
