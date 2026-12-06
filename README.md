@@ -194,3 +194,8 @@ AI Agent → create a task → Calendar → Content Studio → Admin (via Settin
 ## Preview deployment
 
 The full React + TypeScript experience is restored on `preview/promora-rebuild`. The Cloudflare Pages preview project builds with `npm run build` and publishes `dist/`. Production deployments remain disabled for this preview project.
+
+
+## Preview-only demo access
+
+The Cloudflare Pages preview environment sets `VITE_ENABLE_DEMO_DATA=true` so reviewers can explore the workspace and admin interface using browser-local sample data while Supabase is not connected. This flag is configured only for the Pages preview environment; the production environment remains unset/disabled. No real accounts, social publishing, billing, or persistent multi-user data are enabled by this demo mode.
