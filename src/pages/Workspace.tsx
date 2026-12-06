@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
+import { supabase } from '../lib/supabase';
 import { Building2, Bell, CreditCard, Settings as SettingsIcon, LifeBuoy, User, Check, Send, AlertTriangle, ShieldCheck, LogOut, ChevronDown, ArrowRight, Upload } from 'lucide-react';
 import { PageHead, DemoBadge, Field, Modal, Toggle, EmptyState } from '../components/ui';
 import { PLANS, priceLabel } from '../lib/plans';
@@ -169,14 +170,140 @@ export function Subscription() {
   );
 }
 
+type WorkspaceRole = 'workspace_owner' | 'workspace_admin' | 'workspace_member' | 'workspace_client';
+type WorkspaceOption = { id: string; name: string; role: WorkspaceRole };
+type WorkspaceMember = { workspace_id: string; user_id: string; role: WorkspaceRole; created_at: string };
+
+const ROLE_LABEL: Record<WorkspaceRole, string> = {
+  workspace_owner: 'Owner',
+  workspace_admin: 'Admin',
+  workspace_member: 'Member',
+  workspace_client: 'Client',
+};
+
 export function Settings() {
   const { brand, toast, resetDemo, theme, toggleTheme } = useStore();
-  const { configured, signOut } = useAuth();
+  const { configured, signOut, user } = useAuth();
   const navigate = useNavigate();
   const [wsName, setWsName] = useState(brand.name);
   const [defMode, setDefMode] = useState('Automatic'); const [tz, setTz] = useState('Asia/Dhaka (UTC+06:00)');
   const [confirmReset, setConfirmReset] = useState(false);
   const [twoFa, setTwoFa] = useState(false);
+  const [workspaces, setWorkspaces] = useState<WorkspaceOption[]>([]);
+  const [activeWorkspaceId, setActiveWorkspaceId] = useState('');
+  const [teamMembers, setTeamMembers] = useState<WorkspaceMember[]>([]);
+  const [teamLoading, setTeamLoading] = useState(false);
+  const [teamError, setTeamError] = useState('');
+  const [teamReload, setTeamReload] = useState(0);
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteRole, setInviteRole] = useState<WorkspaceRole>('workspace_member');
+  const [teamBusy, setTeamBusy] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    const loadWorkspaces = async () => {
+      if (!configured || !supabase || !user) {
+        setWorkspaces([]); setTeamMembers([]); setTeamError('');
+        setTeamLoading(false);
+        return;
+      }
+      setTeamLoading(true); setTeamError('');
+      const { data: memberships, error: memberError } = await supabase
+        .from('workspace_members')
+        .select('workspace_id, role')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: true });
+      if (!active) return;
+      if (memberError) {
+        setTeamError(memberError.message); setTeamLoading(false); return;
+      }
+      const ids = [...new Set((memberships ?? []).map(row => row.workspace_id as string))];
+      if (!ids.length) {
+        setWorkspaces([]); setTeamMembers([]); setActiveWorkspaceId(''); setTeamLoading(false); return;
+      }
+      const { data: rows, error: workspaceError } = await supabase
+        .from('workspaces').select('id, name').in('id', ids);
+      if (!active) return;
+      if (workspaceError) {
+        setTeamError(workspaceError.message); setTeamLoading(false); return;
+      }
+      const next = (rows ?? []).map(row => {
+        const membership = memberships?.find(item => item.workspace_id === row.id);
+        return { id: row.id as string, name: row.name as string, role: membership?.role as WorkspaceRole };
+      }).filter(row => Boolean(row.role));
+      setWorkspaces(next);
+      setActiveWorkspaceId(current => next.some(row => row.id === current) ? current : next[0]?.id ?? '');
+      setTeamLoading(false);
+    };
+    void loadWorkspaces();
+    return () => { active = false; };
+  }, [configured, user?.id, teamReload]);
+
+  useEffect(() => {
+    let active = true;
+    const loadMembers = async () => {
+      if (!configured || !supabase || !activeWorkspaceId) { setTeamMembers([]); return; }
+      setTeamLoading(true);
+      const { data, error } = await supabase
+        .from('workspace_members')
+        .select('workspace_id, user_id, role, created_at')
+        .eq('workspace_id', activeWorkspaceId)
+        .order('created_at', { ascending: true });
+      if (!active) return;
+      if (error) setTeamError(error.message);
+      else { setTeamError(''); setTeamMembers((data ?? []) as WorkspaceMember[]); }
+      setTeamLoading(false);
+    };
+    void loadMembers();
+    return () => { active = false; };
+  }, [configured, activeWorkspaceId, teamReload]);
+
+  const currentWorkspace = workspaces.find(row => row.id === activeWorkspaceId);
+  const currentRole = currentWorkspace?.role;
+  const isOwner = currentRole === 'workspace_owner';
+  const canManageTeam = isOwner || currentRole === 'workspace_admin';
+  const assignableRoles: WorkspaceRole[] = isOwner
+    ? ['workspace_owner', 'workspace_admin', 'workspace_member', 'workspace_client']
+    : ['workspace_member', 'workspace_client'];
+
+  const changeMemberRole = async (member: WorkspaceMember, role: WorkspaceRole) => {
+    if (!supabase || !activeWorkspaceId) return;
+    setTeamBusy(member.user_id);
+    const { error } = await supabase.from('workspace_members')
+      .update({ role }).eq('workspace_id', activeWorkspaceId).eq('user_id', member.user_id);
+    setTeamBusy('');
+    if (error) toast(error.message, 'err');
+    else { toast('Workspace role updated.'); setTeamReload(value => value + 1); }
+  };
+
+  const removeMember = async (member: WorkspaceMember) => {
+    if (!supabase || !activeWorkspaceId) return;
+    if (!window.confirm('Remove this person from the workspace?')) return;
+    setTeamBusy(member.user_id);
+    const { error } = await supabase.from('workspace_members')
+      .delete().eq('workspace_id', activeWorkspaceId).eq('user_id', member.user_id);
+    setTeamBusy('');
+    if (error) toast(error.message, 'err');
+    else { toast('Workspace membership removed.'); setTeamReload(value => value + 1); }
+  };
+
+  const inviteMember = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!supabase || !activeWorkspaceId || !inviteEmail.trim()) return;
+    setTeamBusy('invite');
+    const { data, error } = await supabase.functions.invoke('workspace-invite', {
+      body: { workspace_id: activeWorkspaceId, email: inviteEmail.trim(), role: inviteRole },
+    });
+    setTeamBusy('');
+    if (error || data?.error) {
+      toast(data?.message || data?.error || error?.message || 'Invitation failed.', 'err');
+      return;
+    }
+    setInviteEmail('');
+    toast('Invitation sent and workspace role assigned.');
+    setTeamReload(value => value + 1);
+  };
+
   return (
     <div>
       <PageHead eyebrow="Workspace" title="Settings" sub="Workspace defaults, publishing behaviour and account safety." />
@@ -193,17 +320,52 @@ export function Settings() {
             <button className="btn-gold px-6 py-3 text-sm">Save Settings</button>
           </form>
           <div className="panel p-7">
-            <h3 className="font-display text-2xl font-bold mb-4">Team & roles</h3>
-            <div className="space-y-3 text-sm">
-              {[['Demo User', 'Workspace Owner', 'You'], ['Team Member', 'Workspace Member', 'Invite pending']].map(([n, r, s]) => (
-                <div key={n} className="flex items-center gap-3 rounded-xl px-4 py-3" style={{ background: 'var(--bg2)', border: '1px solid var(--line2)' }}>
-                  <span className="w-9 h-9 rounded-full gold-grad text-obsidian font-display font-bold flex items-center justify-center shrink-0">{n.charAt(0)}</span>
-                  <span className="flex-1"><b>{n}</b><span className="block text-xs muted">{r}</span></span>
-                  <span className="text-xs muted">{s}</span>
-                </div>
-              ))}
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <div><h3 className="font-display text-2xl font-bold">Team & roles</h3><p className="text-xs muted mt-1">Database-backed workspace membership and access controls</p></div>
+              {currentRole && <span className="text-xs font-bold px-3 py-1.5 rounded-full border border-gold/40 text-gold">{ROLE_LABEL[currentRole]}</span>}
             </div>
-            <button className="btn-ghost px-4 py-2.5 text-sm mt-4" onClick={() => toast('Team invites activate with real accounts (Business plan). Roles: Workspace Owner / Member.', 'info')}>Invite member</button>
+            {!configured || !supabase ? (
+              <p className="text-sm muted leading-relaxed">Connect Supabase Auth to load real workspace members. Demo users and sample roles are not presented as real memberships.</p>
+            ) : teamLoading && !workspaces.length ? (
+              <p className="text-sm muted">Loading workspace memberships…</p>
+            ) : teamError ? (
+              <p className="text-sm text-red-300">{teamError}</p>
+            ) : !workspaces.length ? (
+              <p className="text-sm muted">This account does not have a workspace membership yet.</p>
+            ) : (
+              <>
+                {workspaces.length > 1 && <Field label="Active workspace"><select className="input" value={activeWorkspaceId} onChange={e => setActiveWorkspaceId(e.target.value)}>{workspaces.map(row => <option key={row.id} value={row.id}>{row.name} · {ROLE_LABEL[row.role]}</option>)}</select></Field>}
+                {currentWorkspace && <p className="text-sm muted mb-3">{currentWorkspace.name} · {teamMembers.length} visible member{teamMembers.length === 1 ? '' : 's'}</p>}
+                <div className="space-y-2">
+                  {teamMembers.map(member => {
+                    const self = member.user_id === user?.id;
+                    const canEditThisMember = canManageTeam && (isOwner || ['workspace_member', 'workspace_client'].includes(member.role));
+                    return (
+                      <div key={member.user_id} className="flex flex-wrap items-center gap-3 rounded-xl px-3 py-3" style={{ background: 'var(--bg2)', border: '1px solid var(--line2)' }}>
+                        <span className="w-9 h-9 rounded-full gold-grad text-obsidian font-display font-bold flex items-center justify-center shrink-0">{self ? 'Y' : member.user_id.slice(0, 1).toUpperCase()}</span>
+                        <span className="flex-1 min-w-[110px]"><b className="text-sm">{self ? 'You' : `Member ${member.user_id.slice(0, 8)}`}</b><span className="block text-xs muted">{ROLE_LABEL[member.role] ?? member.role}</span></span>
+                        {canEditThisMember ? (
+                          <select aria-label={`Role for ${member.user_id}`} className="input !w-auto min-w-[125px] !py-2 text-xs" value={member.role} disabled={teamBusy === member.user_id} onChange={e => void changeMemberRole(member, e.target.value as WorkspaceRole)}>
+                            {assignableRoles.map(role => <option key={role} value={role}>{ROLE_LABEL[role]}</option>)}
+                          </select>
+                        ) : <span className="text-xs muted">{self ? 'Current account' : 'Protected role'}</span>}
+                        {canEditThisMember && !self && <button className="btn-ghost px-3 py-2 text-xs text-red-300" disabled={teamBusy === member.user_id} onClick={() => void removeMember(member)}>Remove</button>}
+                      </div>
+                    );
+                  })}
+                  {!teamMembers.length && !teamLoading && <p className="text-sm muted">No visible team members.</p>}
+                </div>
+                {canManageTeam && (
+                  <form onSubmit={inviteMember} className="mt-5 pt-5 border-t space-y-3" style={{ borderColor: 'var(--line2)' }}>
+                    <h4 className="font-semibold text-sm">Invite by email</h4>
+                    <Field label="Email address"><input className="input" type="email" value={inviteEmail} onChange={e => setInviteEmail(e.target.value)} placeholder="teammate@company.com" required /></Field>
+                    <Field label="Workspace role"><select className="input" value={inviteRole} onChange={e => setInviteRole(e.target.value as WorkspaceRole)}>{assignableRoles.map(role => <option key={role} value={role}>{ROLE_LABEL[role]}</option>)}</select></Field>
+                    <button className="btn-gold px-4 py-2.5 text-sm" disabled={teamBusy === 'invite'}>{teamBusy === 'invite' ? 'Sending invitation…' : 'Send invitation'}</button>
+                    <p className="text-xs muted">Owner can assign all four roles. Admin can invite Members and Clients only. Database RLS checks these permissions again.</p>
+                  </form>
+                )}
+              </>
+            )}
           </div>
         </div>
         <div className="space-y-5">
@@ -230,7 +392,6 @@ export function Settings() {
     </div>
   );
 }
-
 export function Profile() {
   const { toast } = useStore();
   const { configured, signIn, updatePassword } = useAuth();
