@@ -8,16 +8,110 @@ import { PLANS, priceLabel } from '../lib/plans';
 import { useStore, type Brand } from '../lib/store';
 
 export function BrandProfile() {
-  const { brand, setBrand, toast, log } = useStore();
+  const { brand, setBrand, toast, log, workspaceId } = useStore();
+  const { configured, user } = useAuth();
   const [form, setForm] = useState<Brand>(brand);
   const [logoName, setLogoName] = useState('');
-  const set = (k: keyof Brand) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setForm({ ...form, [k]: e.target.value });
-  const save = (e: FormEvent) => { e.preventDefault(); setBrand(form); toast('Brand profile saved — your agent now writes in this voice.'); log(`Brand profile updated: ${form.name}`); };
+  const [loadingProfile, setLoadingProfile] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [canManageProfile, setCanManageProfile] = useState(false);
+  useEffect(() => {
+    let active = true;
+    const loadProfile = async () => {
+      if (!configured || !supabase || !user || !workspaceId) {
+        setCanManageProfile(false);
+        setLoadingProfile(false);
+        return;
+      }
+      setLoadingProfile(true);
+      const { data: membership, error: membershipError } = await supabase
+        .from('workspace_members')
+        .select('role')
+        .eq('workspace_id', workspaceId)
+        .eq('user_id', user.id)
+        .maybeSingle();
+      if (!active) return;
+      if (membershipError || !membership) {
+        setCanManageProfile(false);
+        setLoadingProfile(false);
+        toast('Workspace membership could not be verified. Brand profile remains read-only.', 'err');
+        return;
+      }
+      const canManage = ['workspace_owner', 'workspace_admin'].includes(membership.role);
+      setCanManageProfile(canManage);
+      const { data, error } = await supabase
+        .from('brand_profiles')
+        .select('business_name,website,industry,description,target_audience,location,preferred_language,brand_tone,brand_colors,products_services,marketing_objectives,content_preferences')
+        .eq('workspace_id', workspaceId)
+        .maybeSingle();
+      if (!active) return;
+      if (error) {
+        toast('Brand profile could not be loaded from this workspace.', 'err');
+      } else if (data) {
+        setForm({
+          name: data.business_name ?? '',
+          website: data.website ?? '',
+          industry: data.industry ?? 'Other',
+          description: data.description ?? '',
+          audience: data.target_audience ?? '',
+          location: data.location ?? '',
+          language: data.preferred_language ?? 'English',
+          tone: data.brand_tone ?? 'Luxury & warm',
+          colors: data.brand_colors ?? '#C9A961, #08090C',
+          products: data.products_services ?? '',
+          objectives: data.marketing_objectives ?? '',
+          preferences: data.content_preferences ?? '',
+        });
+      }
+      setLoadingProfile(false);
+    };
+    void loadProfile();
+    return () => { active = false; };
+  }, [configured, user?.id, workspaceId, toast]);
+  const set = (k: keyof Brand) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setForm(current => ({ ...current, [k]: e.target.value }));
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    if (configured && supabase && user && workspaceId) {
+      if (!canManageProfile) {
+        toast('Only Workspace Owners and Admins can change brand settings.', 'err');
+        return;
+      }
+      setSavingProfile(true);
+      const { error } = await supabase.from('brand_profiles').upsert({
+        workspace_id: workspaceId,
+        business_name: form.name.trim(),
+        website: form.website.trim() || null,
+        industry: form.industry,
+        description: form.description,
+        target_audience: form.audience,
+        location: form.location,
+        preferred_language: form.language,
+        brand_tone: form.tone,
+        brand_colors: form.colors,
+        products_services: form.products,
+        marketing_objectives: form.objectives,
+        content_preferences: form.preferences,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: 'workspace_id' });
+      setSavingProfile(false);
+      if (error) {
+        toast('Brand profile was not saved. Check workspace permissions and database access.', 'err');
+        return;
+      }
+      setBrand(form);
+      toast('Brand profile saved to this workspace.');
+      log(`Workspace brand profile updated: ${form.name}`);
+      return;
+    }
+    setBrand(form);
+    toast('Brand profile saved locally in demo mode.');
+    log(`Demo brand profile updated: ${form.name}`);
+  };
   const tones = ['Luxury & warm', 'Friendly & casual', 'Bold & energetic', 'Minimal & elegant', 'Playful & youthful', 'Professional & trustworthy'];
   const industries = ['Restaurant & Hospitality', 'Retail & E-commerce', 'Beauty & Wellness', 'Health & Clinics', 'Education & Coaching', 'Real Estate', 'Professional Services', 'Other'];
   return (
     <div>
-      <PageHead eyebrow="Workspace" title="Brand profile" sub="This is the knowledge base behind every caption, image brief and schedule your agent creates. Stored locally in demo mode; syncs to your workspace in production." />
+      <PageHead eyebrow="Workspace" title="Brand profile" sub={configured ? "Brand knowledge is stored in the active workspace. Owners and Admins can edit it; Members have read-only access." : "This is your local demo brand profile. Connect a Supabase workspace to save it across sessions and team members."} />
       <form onSubmit={save} className="grid xl:grid-cols-[1.6fr_1fr] gap-5 items-start">
         <div className="panel p-7 space-y-4">
           <div className="grid sm:grid-cols-2 gap-4">
@@ -35,7 +129,7 @@ export function BrandProfile() {
             <Field label="Marketing objectives"><textarea className="input min-h-[76px]" value={form.objectives} onChange={set('objectives')} /></Field>
           </div>
           <Field label="Content preferences"><textarea className="input min-h-[70px]" value={form.preferences} onChange={set('preferences')} /></Field>
-          <button className="btn-gold px-6 py-3 text-sm">Save Brand Profile</button>
+          <button className="btn-gold px-6 py-3 text-sm" disabled={loadingProfile || savingProfile || (configured && !canManageProfile)}>{loadingProfile ? 'Loading workspace…' : savingProfile ? 'Saving…' : configured && !canManageProfile ? 'Owner/Admin access required' : 'Save Brand Profile'}</button>
         </div>
         <div className="space-y-5">
           <div className="panel-gold p-6">
