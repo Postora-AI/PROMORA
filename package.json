@@ -11,7 +11,8 @@
     "test:security": "node tests/security/run.mjs && node tests/security/rbac-four-roles.mjs",
     "test:auth": "node --test tests/auth/auth.test.mjs tests/auth/invite-security.test.mjs",
     "test": "npm run test:security && npm run test:auth",
-    "test:integration:supabase": "node tests/integration/supabase-auth-rls.mjs"
+    "test:integration:supabase": "npm run test:integration:auth && node tests/integration/supabase-auth-rls.mjs",
+    "test:integration:auth": "node --test tests/integration/supabase-auth-lifecycle.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
