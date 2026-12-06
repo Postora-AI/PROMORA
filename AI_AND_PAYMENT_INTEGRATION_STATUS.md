@@ -78,3 +78,11 @@ The following changes supersede the earlier "AI provider not implemented" and "u
 - Live hosted Auth tests remain skipped until CI staging credentials and test accounts/workspaces are provisioned.
 
 The endpoint uses Google's current Interactions API, which Google recommends for new Gemini integrations; its stateless request mode uses store:false. This does not make the whole Agent autonomous: there are no tool integrations, campaign scheduler, or social publishing side effects yet.
+
+
+### Addendum — 7 December 2026: workspace brand persistence and Preview CORS
+
+- Brand Profile now reads and upserts `public.brand_profiles` for the active workspace. The UI checks membership role and only allows Owner/Admin edits; Member/Client access is read-only. Demo mode remains local-only.
+- AI generation and invitation Edge Function CORS now accept secure immutable/hash Preview subdomains belonging only to `promora-preview.pages.dev`. The invitation redirect default now uses the stable project hostname. Both functions were redeployed to the isolated Supabase project at version 4 with JWT verification enabled.
+- CI for Preview commit `f230d80be7559ccb34df25c0b6a38b8c77a61b95`: TypeScript/build passed; PostgreSQL security/RLS 29/29; Four-role RBAC 29/29; AI helper 5/5; Auth/security 32 passed, 4 skipped; live integration 3 skipped.
+- A read-only Staging database check confirms the workspace-owner membership trigger is active. No users/workspaces/credit entries/social accounts/AI requests exist yet, so live Gemini and Meta OAuth cannot be end-to-end tested.
