@@ -128,6 +128,7 @@ The Edge Function deployment was verified active on the isolated test project. C
 - Hosted Auth lifecycle/RLS integration checks: 3 SKIPPED because the dedicated CI credentials and test users/workspaces are not configured. Skips are not passes.
 
 ### Remaining verification boundary
+- Cloudflare Pages `promora-preview` is deployed from the Preview branch, but its current Preview environment contains only `VITE_ENABLE_DEMO_DATA=true`; `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are absent. Production environment variables are also unset. I left these settings untouched rather than routing the Preview site into staging before Auth redirect allowlisting and a test account are verified.
 - The Edge Function is deployed to the isolated Supabase test project, but a successful Gemini generation has not been demonstrated end-to-end. A valid `GEMINI_API_KEY`, a test user, and a test workspace with provisioned credits are required.
 - Agent chat is now wired to call ai-generate when VITE_ENABLE_AI_GENERATION=true, a signed-in user, and an active workspace are present. Workspace selection is shared across pages, and Settings can create the first workspace. The flag defaults false in .env.example and has not been enabled on Cloudflare Preview because its Supabase target and server-side Gemini secret are not verified. Task creation, calendar scheduling, and publishing remain local previews.
 - Image/video generation, Meta OAuth/token exchange, social publishing, Stripe checkout/webhooks, and subscription credit grants remain separate unfinished integrations.
