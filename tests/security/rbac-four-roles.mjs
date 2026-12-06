@@ -269,7 +269,7 @@ async function main() {
   // New workspace creation automatically persists the initial Owner membership.
   const newWorkspace = 'abababab-abab-abab-abab-abababababab';
   await asUser(ids.ownerB);
-  const sessionSubject = await db.query(`SELECT current_setting('request.jwt.claim.sub', true) AS uid, current_user AS db_role`);
+  const sessionSubject = await db.query(`SELECT auth.uid()::text AS uid, (auth.uid() = $1::uuid) AS subject_matches, current_user AS db_role`, [ids.ownerB]);
   const createWorkspace = await attempt(() => db.query(
     `INSERT INTO public.workspaces (id,name,owner_id) VALUES ($1,'Created by existing owner',$2) RETURNING id`,
     [newWorkspace,ids.ownerB]));
@@ -278,7 +278,7 @@ async function main() {
     [newWorkspace,ids.ownerB]));
   check('new workspace automatically receives an Owner membership',
     createWorkspace.rows.length === 1 && autoOwner.rows[0]?.role === 'workspace_owner',
-    `subject=${sessionSubject.rows[0]?.uid}; dbRole=${sessionSubject.rows[0]?.db_role}; owner=${ids.ownerB}; created=${createWorkspace.rows.length}; createError=${createWorkspace.error}; membershipError=${autoOwner.error}; role=${autoOwner.rows[0]?.role ?? 'none'}`);
+    `subject=${sessionSubject.rows[0]?.uid}; matches=${sessionSubject.rows[0]?.subject_matches}; dbRole=${sessionSubject.rows[0]?.db_role}; owner=${ids.ownerB}; created=${createWorkspace.rows.length}; createError=${createWorkspace.error}; membershipError=${autoOwner.error}; role=${autoOwner.rows[0]?.role ?? 'none'}`);
 
   console.log(`\nFour-role RBAC checks: ${passed} passed, ${failures.length} failed.`);
   if (failures.length) {
