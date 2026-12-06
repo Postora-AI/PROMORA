@@ -8,10 +8,6 @@
 import { createClient } from '@supabase/supabase-js';
 
 const enabled = process.env.SUPABASE_INTEGRATION_TESTS === 'true';
-if (!enabled) {
-  console.log('SKIP Supabase live integration: set SUPABASE_INTEGRATION_TESTS=true to opt in.');
-  process.exit(0);
-}
 
 const required = [
   'SUPABASE_URL', 'SUPABASE_ANON_KEY', 'SUPABASE_EXPECTED_PROJECT_REF',
@@ -20,8 +16,15 @@ const required = [
   'SUPABASE_WORKSPACE_A_ID', 'SUPABASE_WORKSPACE_B_ID',
 ];
 const missing = required.filter((key) => !process.env[key]);
+if (!enabled) {
+  console.log('SKIP Supabase live integration: CI opt-in is false or required staging secrets are not configured.');
+  console.log(missing.length
+    ? `Missing environment variables (names only): ${missing.join(', ')}`
+    : 'All required variables are present; set SUPABASE_INTEGRATION_TESTS=true to execute.');
+  process.exit(0);
+}
 if (missing.length) {
-  console.error(`Missing required staging variables: ${missing.join(', ')}`);
+  console.error(`Refusing live integration run; missing variables: ${missing.join(', ')}`);
   process.exit(2);
 }
 
