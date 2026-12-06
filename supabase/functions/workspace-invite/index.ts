@@ -10,7 +10,7 @@ import {
 const allowedOrigins = resolveAllowedOrigins(
   Deno.env.get("PROMORA_ALLOWED_ORIGINS"),
   [
-    "https://preview-promora-rebuild.promora-preview.pages.dev",
+    "https://promora-preview.pages.dev",
     "http://localhost:5173",
   ],
 );
@@ -106,7 +106,7 @@ Deno.serve(async (request: Request) => {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const configuredRedirect = Deno.env.get("PROMORA_INVITE_REDIRECT_URL") ??
-    "https://preview-promora-rebuild.promora-preview.pages.dev/login";
+    "https://promora-preview.pages.dev/login";
   if (!isSafeInviteRedirect(configuredRedirect, allowedOrigins)) {
     return json({ error: "invite_redirect_not_allowed" }, 503, origin);
   }
