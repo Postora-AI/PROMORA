@@ -57,7 +57,7 @@ The following changes supersede the earlier "AI provider not implemented" and "u
 
 | Capability | Updated status | Evidence / boundary |
 |---|---|---|
-| Gemini text generation endpoint | IMPLEMENTED IN STAGING | Supabase Edge Function ai-generate, version 1, active with JWT verification. Uses the Gemini Interactions API; GEMINI_API_KEY remains server-side. |
+| Gemini text generation endpoint | IMPLEMENTED IN STAGING | Supabase Edge Function ai-generate, version 2, active with JWT verification. Uses the Gemini Interactions API; GEMINI_API_KEY remains server-side. |
 | Workspace authorization | IMPLEMENTED | Validates Supabase user JWT and workspace membership; Owner/Admin/Member allowed; Client and non-members denied. The database debit RPC independently enforces role membership. |
 | Credit debit | IMPLEMENTED | 5 credits per text request, atomic workspace lock, request UUID idempotency, no overdraft. |
 | Refund / retry protection | IMPLEMENTED | Backend-only generation request ledger; successful results are cached for replay; service-role-only refund function reverses a debit at most once. |
