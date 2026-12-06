@@ -48,7 +48,7 @@ async function signedInClient(storage = memoryStorage()) {
   return { client, storage, session: data.session };
 }
 
-test('session persistence across client reload using durable storage adapter', { skip: !enabled ? `requires isolated Supabase test secrets; missing: ${missing.join(', ')}` : false }, async () => {
+test('session restore after client reinitialization using shared storage adapter', { skip: !enabled ? `requires isolated Supabase test secrets; missing: ${missing.join(', ')}` : false }, async () => {
   const { session, storage } = await signedInClient();
   const reloadedClient = makeClient(storage);
   const { data, error } = await reloadedClient.auth.getSession();
