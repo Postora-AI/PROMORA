@@ -1,23 +1,55 @@
-import { Component, type ReactNode } from 'react';
+import { Component, Suspense, lazy, type ReactNode } from 'react';
 import { Routes, Route, Link, Outlet, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from './lib/auth';
 import { resolveGuard } from './lib/pure';
 import { Loader2 } from 'lucide-react';
 import { PublicLayout, AppLayout, AdminLayout, AdminGate } from './components/layouts';
 import { Logo, GoldLink } from './components/ui';
-import Home from './pages/Home';
-import { Features, HowItWorks, Solutions, Pricing, About, Contact, Faq, Legal } from './pages/Public';
-import { Login, Signup, ForgotPassword, ResetPassword, VerifyEmail } from './pages/Auth';
-import { Overview, ScheduledPosts, PublishedPosts } from './pages/Dashboard';
-import Agent from './pages/Agent';
-import { ContentStudio, ImageStudio, VideoStudio } from './pages/Studios';
-import CalendarPage from './pages/Calendar';
-import { SocialAccounts, Analytics, SeoHub } from './pages/AccountsAnalytics';
-import { BrandProfile, Notifications, Subscription, Settings, Profile, HelpCenter } from './pages/Workspace';
-import {
-  AdminOverview, AdminUsers, AdminWorkspaces, AdminSubscriptions, AdminPlans, AdminUsage,
-  AdminIntegrations, AdminLogs, AdminFailed, AdminHealth, AdminSupport, AdminAudit, AdminSecurity,
-} from './pages/Admin';
+
+const Home = lazy(() => import('./pages/Home'));
+const Features = lazy(() => import('./pages/Public').then(m => ({ default: m.Features })));
+const HowItWorks = lazy(() => import('./pages/Public').then(m => ({ default: m.HowItWorks })));
+const Solutions = lazy(() => import('./pages/Public').then(m => ({ default: m.Solutions })));
+const Pricing = lazy(() => import('./pages/Public').then(m => ({ default: m.Pricing })));
+const About = lazy(() => import('./pages/Public').then(m => ({ default: m.About })));
+const Contact = lazy(() => import('./pages/Public').then(m => ({ default: m.Contact })));
+const Faq = lazy(() => import('./pages/Public').then(m => ({ default: m.Faq })));
+const Legal = lazy(() => import('./pages/Public').then(m => ({ default: m.Legal })));
+const Login = lazy(() => import('./pages/Auth').then(m => ({ default: m.Login })));
+const Signup = lazy(() => import('./pages/Auth').then(m => ({ default: m.Signup })));
+const ForgotPassword = lazy(() => import('./pages/Auth').then(m => ({ default: m.ForgotPassword })));
+const ResetPassword = lazy(() => import('./pages/Auth').then(m => ({ default: m.ResetPassword })));
+const VerifyEmail = lazy(() => import('./pages/Auth').then(m => ({ default: m.VerifyEmail })));
+const Overview = lazy(() => import('./pages/Dashboard').then(m => ({ default: m.Overview })));
+const ScheduledPosts = lazy(() => import('./pages/Dashboard').then(m => ({ default: m.ScheduledPosts })));
+const PublishedPosts = lazy(() => import('./pages/Dashboard').then(m => ({ default: m.PublishedPosts })));
+const Agent = lazy(() => import('./pages/Agent'));
+const ContentStudio = lazy(() => import('./pages/Studios').then(m => ({ default: m.ContentStudio })));
+const ImageStudio = lazy(() => import('./pages/Studios').then(m => ({ default: m.ImageStudio })));
+const VideoStudio = lazy(() => import('./pages/Studios').then(m => ({ default: m.VideoStudio })));
+const CalendarPage = lazy(() => import('./pages/Calendar'));
+const SocialAccounts = lazy(() => import('./pages/AccountsAnalytics').then(m => ({ default: m.SocialAccounts })));
+const Analytics = lazy(() => import('./pages/AccountsAnalytics').then(m => ({ default: m.Analytics })));
+const SeoHub = lazy(() => import('./pages/AccountsAnalytics').then(m => ({ default: m.SeoHub })));
+const BrandProfile = lazy(() => import('./pages/Workspace').then(m => ({ default: m.BrandProfile })));
+const Notifications = lazy(() => import('./pages/Workspace').then(m => ({ default: m.Notifications })));
+const Subscription = lazy(() => import('./pages/Workspace').then(m => ({ default: m.Subscription })));
+const Settings = lazy(() => import('./pages/Workspace').then(m => ({ default: m.Settings })));
+const Profile = lazy(() => import('./pages/Workspace').then(m => ({ default: m.Profile })));
+const HelpCenter = lazy(() => import('./pages/Workspace').then(m => ({ default: m.HelpCenter })));
+const AdminOverview = lazy(() => import('./pages/Admin').then(m => ({ default: m.AdminOverview })));
+const AdminUsers = lazy(() => import('./pages/Admin').then(m => ({ default: m.AdminUsers })));
+const AdminWorkspaces = lazy(() => import('./pages/Admin').then(m => ({ default: m.AdminWorkspaces })));
+const AdminSubscriptions = lazy(() => import('./pages/Admin').then(m => ({ default: m.AdminSubscriptions })));
+const AdminPlans = lazy(() => import('./pages/Admin').then(m => ({ default: m.AdminPlans })));
+const AdminUsage = lazy(() => import('./pages/Admin').then(m => ({ default: m.AdminUsage })));
+const AdminIntegrations = lazy(() => import('./pages/Admin').then(m => ({ default: m.AdminIntegrations })));
+const AdminLogs = lazy(() => import('./pages/Admin').then(m => ({ default: m.AdminLogs })));
+const AdminFailed = lazy(() => import('./pages/Admin').then(m => ({ default: m.AdminFailed })));
+const AdminHealth = lazy(() => import('./pages/Admin').then(m => ({ default: m.AdminHealth })));
+const AdminSupport = lazy(() => import('./pages/Admin').then(m => ({ default: m.AdminSupport })));
+const AdminAudit = lazy(() => import('./pages/Admin').then(m => ({ default: m.AdminAudit })));
+const AdminSecurity = lazy(() => import('./pages/Admin').then(m => ({ default: m.AdminSecurity })));
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
   state = { hasError: false };
@@ -80,6 +112,7 @@ function NotFound() {
 export default function App() {
   return (
     <ErrorBoundary>
+      <Suspense fallback={<div className="min-h-screen flex items-center justify-center gap-3 muted" role="status"><Loader2 size={22} className="animate-spin text-gold" /> Loading PROMORA…</div>}>
       <Routes>
         {/* Public */}
         <Route element={<PublicLayout />}>
@@ -147,6 +180,7 @@ export default function App() {
           </Route>
         </Route>
       </Routes>
+      </Suspense>
     </ErrorBoundary>
   );
 }
