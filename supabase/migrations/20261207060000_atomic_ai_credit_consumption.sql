@@ -55,6 +55,16 @@ begin
     pg_catalog.hashtextextended(p_workspace_id::text, 0)
   );
 
+  -- Recheck authority after waiting for the workspace lock.
+  select m.role into actor_role
+  from public.workspace_members m
+  where m.workspace_id = p_workspace_id
+    and m.user_id = (select auth.uid());
+
+  if actor_role is null or actor_role not in ('workspace_owner', 'workspace_admin', 'workspace_member') then
+    raise exception 'workspace_ai_permission_denied' using errcode = '42501';
+  end if;
+
   -- Return the original debit on retry; reject reuse of the key for another amount.
   select t.id, t.delta, t.balance_after
     into existing_id, existing_delta, existing_balance
@@ -78,6 +88,9 @@ begin
   if current_balance < p_amount then
     raise exception 'insufficient_ai_credits' using errcode = 'P0001';
   end if;
+  if current_balance - p_amount > 2147483647 then
+    raise exception 'credit_balance_out_of_range' using errcode = '22003';
+  end if;
 
   insert into public.ai_credit_transactions (
     workspace_id, delta, reason, balance_after, request_id
@@ -95,7 +108,7 @@ end;
 $$;
 
 revoke all on function private.consume_workspace_ai_credits(uuid, integer, uuid, text) from public, anon;
-grant usage on schema private to authenticated;
+grant usage on schema private to authenticated, service_role;
 grant execute on function private.consume_workspace_ai_credits(uuid, integer, uuid, text) to authenticated, service_role;
 
 comment on function private.consume_workspace_ai_credits(uuid, integer, uuid, text) is
