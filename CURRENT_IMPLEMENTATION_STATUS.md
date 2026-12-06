@@ -75,3 +75,30 @@ No real social account connection, model-generated result, payment, email delive
 3. Implement Meta server-side OAuth/token lifecycle and publishing only after staging secrets and a test Page/Instagram account are available.
 4. Build the AI provider and durable scheduling services behind server-side endpoints.
 5. Add payment integration last, with verified webhook and reconciliation tests before enabling checkout.
+
+
+## Batch update — 7 December 2026
+
+### Workspace invitation hardening
+- Fixed a stateless Edge Function authentication issue by explicitly validating the incoming bearer token with `auth.getUser(accessToken)`. The function no longer relies on a persisted session inside its request-scoped client.
+- CORS now uses an exact origin allowlist. Untrusted origins are rejected; the function no longer substitutes the Preview origin into a response for an untrusted caller.
+- Added strict JSON shape, UUID, email, and role validation; rejected unknown fields and oversized request bodies.
+- Removed provider/database error details from invitation responses.
+- The caller's JWT is still used for the membership insert so PostgreSQL RLS independently checks the Owner/Admin role hierarchy.
+- Added automated regression coverage for origin parsing, exact-origin CORS, payload normalization, invalid IDs/emails, role escalation attempts, unknown fields, and redirect allowlisting.
+- Updated the standard Auth test command so these tests run as part of `npm test`.
+
+### Isolated Supabase test environment
+- Project `postora-ai-rls-test` is `ACTIVE_HEALTHY` in `ap-south-1`.
+- Seven migrations are recorded through workspace membership authority.
+- Supabase Security, Performance, and Health issue checks are complete with no warning-level issues returned.
+- `workspace-invite` Edge Function is active at version 2 with JWT verification enabled.
+- This is an isolated RLS test project, not a production/staging customer environment. No real invitation email or hosted sign-in was sent as part of this verification.
+
+### Meta integration UI accuracy
+- Corrected setup instructions: `VITE_META_APP_ID` is a public App ID; `META_APP_SECRET` must remain server-side.
+- The UI now explicitly says the current Meta flow validates the OAuth callback state only. It does not exchange the code, persist tokens, discover Pages, or connect/publish to accounts.
+- The previous wording that implied tokens already land encrypted on the server has been removed.
+
+### Verification boundary
+The Edge Function deployment was verified active on the isolated test project. CI checks triggered by these commits were still running at the time this section was written; their final outcome must be read from the linked GitHub Actions runs before treating the batch as fully CI-verified. No production Supabase project or Cloudflare production deployment was modified.
