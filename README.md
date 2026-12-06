@@ -16,3 +16,5 @@ Responsive dashboard, AI agent interaction shell, content studio, calendar, work
 
 ## Security notes
 Static frontend only. Authentication, tenant isolation, privileged admin operations and external publishing must be implemented server-side before production use.
+
+Preview branch: `preview/promora-rebuild`. Production deployment triggers are disabled in the dedicated `promora-preview` Pages project.
