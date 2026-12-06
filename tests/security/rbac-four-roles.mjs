@@ -7,14 +7,14 @@ import { readFileSync } from 'node:fs';
 const migration = (name) => readFileSync(new URL(`../../supabase/migrations/${name}`, import.meta.url), 'utf8');
 const sql001 = migration('001_initial_schema.sql').replace(/create extension if not exists pgcrypto;/gi, '-- pgcrypto supplied by PGlite');
 const sql002 = migration('002_security_hardening.sql');
-const sql003 = migration('20261207010000_rls_helper_isolation.sql');
-const sql004 = migration('20261207020000_profile_role_guard_private_helper.sql');
-const sql005 = migration('20261207030000_workspace_four_role_rbac.sql');
-const sql006 = migration('20261207040000_workspace_rbac_fk_indexes.sql');
-const sql007 = migration('20261207050000_workspace_membership_authority.sql');
-const sql008 = migration('20261207060000_atomic_ai_credit_consumption.sql');
-const sql009 = migration('20261207070000_invoker_scoped_ai_credit_rpc.sql');
-const sql010 = migration('20261207080000_ai_generation_requests_and_refunds.sql');
+const sql003 = migration('20261206200548_rls_helper_isolation.sql');
+const sql004 = migration('20261206201316_profile_role_guard_private_helper.sql');
+const sql005 = migration('20261206203111_workspace_four_role_rbac.sql');
+const sql006 = migration('20261206203503_workspace_rbac_fk_indexes.sql');
+const sql007 = migration('20261206203851_workspace_membership_authority.sql');
+const sql008 = migration('20261206215629_atomic_ai_credit_consumption.sql');
+const sql009 = migration('20261206215700_invoker_scoped_ai_credit_rpc.sql');
+const sql010 = migration('20261206215905_ai_generation_requests_and_refunds.sql');
 
 const ids = {
   ownerA: '11111111-1111-1111-1111-111111111111',
