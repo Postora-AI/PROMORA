@@ -239,3 +239,18 @@ html.light .home-hero{background:#101113}
 html.light .trust-section{background:#101113}
 html.light .section-title span{color:#8a6d2f}
 html.light .showcase-kicker,html.light .text-link,html.light .pricing-link{color:#8a6d2f}
+
+/* Refined hero motion: purposeful, restrained and accessible. */
+.hero-copy{animation:heroEnter .7s cubic-bezier(.2,.7,.2,1) both}
+.hero-system{animation:heroEnter .9s .12s cubic-bezier(.2,.7,.2,1) both}
+.hero-title span{display:inline-block;animation:heroAccent .85s .25s both}
+.workflow-node{animation:nodeEnter .55s cubic-bezier(.2,.7,.2,1) both}
+.workflow-node:nth-child(1){animation-delay:.18s}
+.workflow-node:nth-child(2){animation-delay:.28s}
+.workflow-node:nth-child(3){animation-delay:.38s}
+.workflow-node:nth-child(4){animation-delay:.48s}
+.workflow-origin,.workflow-output{animation:nodeEnter .65s .12s both}
+@keyframes heroEnter{from{opacity:0;transform:translateY(15px)}to{opacity:1;transform:translateY(0)}}
+@keyframes heroAccent{from{opacity:.25;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@keyframes nodeEnter{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.hero-copy,.hero-system,.hero-title span,.workflow-node,.workflow-origin,.workflow-output{animation:none!important}}
