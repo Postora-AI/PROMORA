@@ -236,3 +236,17 @@ Migration `20261207050000_workspace_membership_authority.sql` closes that incons
 - Keeps `workspaces.owner_id` as creator/legacy metadata, not an authorization grant.
 
 The PGlite RBAC suite now tests both Owner demotion with a second Owner present and automatic Owner membership creation for a new workspace. This prevents stale owner_id metadata from retaining privileges.
+
+
+## 15. Workspace invitation API and Settings UI
+
+`supabase/functions/workspace-invite/index.ts` implements the invitation flow:
+- Requires a valid Supabase JWT (`verify_jwt=true`) and independently resolves the caller with `auth.getUser()`.
+- Checks the caller's persisted workspace membership before inviting.
+- Allows Owner to assign any of the four roles; Admin can invite only Member/Client.
+- Uses the service-role client only for Auth email invitation. The actual `workspace_members` INSERT is made with the caller's JWT, so the database RLS policy re-checks authorization instead of bypassing it.
+- Uses a configurable CORS allowlist and invite redirect URL.
+
+Workspace Settings now reads the signed-in user's real memberships, loads the team roster under RLS, and exposes role changes/removal only where the current Owner/Admin permissions allow. Demo mode no longer displays fabricated team members as real accounts.
+
+The function is deployed only to the isolated `postora-ai-rls-test` Supabase project for validation. The Cloudflare Preview app still requires its own Supabase URL/public key and the corresponding function deployment before browser-based invitation flows can run end-to-end.
