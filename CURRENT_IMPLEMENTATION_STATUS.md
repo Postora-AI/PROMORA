@@ -133,3 +133,33 @@ The Edge Function deployment was verified active on the isolated test project. C
 - Agent chat is now wired to call ai-generate when VITE_ENABLE_AI_GENERATION=true, a signed-in user, and an active workspace are present. Workspace selection is shared across pages, and Settings can create the first workspace. The flag defaults false in .env.example and has not been enabled on Cloudflare Preview because its Supabase target and server-side Gemini secret are not verified. Task creation, calendar scheduling, and publishing remain local previews.
 - Image/video generation, Meta OAuth/token exchange, social publishing, Stripe checkout/webhooks, and subscription credit grants remain separate unfinished integrations.
 - No Production database, `main` branch, or Cloudflare Production deployment was changed by this batch.
+
+
+## Batch update — 7 December 2026: Preview CORS and workspace brand persistence
+
+### CORS / invitation deployment correction
+- The immutable Cloudflare Pages deployment hostname changes on each Preview deploy. The original exact-origin default only covered an obsolete branch hostname, so browser requests from the current hash-based Preview URL could fail preflight.
+- Updated both AI generation and workspace invitation origin checks to allow HTTPS hash/branch subdomains of the exact `promora-preview.pages.dev` project, while rejecting nested subdomains, lookalike domains, insecure remote origins, and all other unconfigured origins.
+- Updated the invitation redirect default to the stable project hostname and kept the explicit `PROMORA_ALLOWED_ORIGINS` configuration as an override.
+- Redeployed `ai-generate` and `workspace-invite` to isolated Supabase project `nppeoxaamraysxxrgiak`, both active at version 4 with JWT verification enabled.
+
+### Workspace brand profile
+- Replaced the previous local-only save path for configured accounts with real workspace-scoped `brand_profiles` reads and upserts.
+- Membership role is checked before editing. Workspace Owners/Admins can save; Members and Clients are read-only according to database policy.
+- Demo mode remains local-only and is explicitly labelled. Logo upload remains a filename-only preview and is not represented as stored media.
+
+### Verification
+- Preview Checks run 129: PASS.
+- Preview Security run 178: PASS.
+- PostgreSQL security/RLS regression: 29/29 PASS.
+- Four-role RBAC and credit/refund regression: 29 passed, 0 failed.
+- AI endpoint helper tests: 5/5 PASS, including the dynamic Preview hostname allowlist.
+- Auth/security tests: 32 passed, 0 failed, 4 skipped; 3 live Supabase integration checks skipped due absent staging credentials/users.
+- TypeScript check and production build: PASS.
+- Supabase Security issue check: complete, zero warning-level findings.
+- Staging database read-only verification: owner-membership trigger exists; Auth users, workspaces, memberships, credit transactions, social accounts, and AI requests are currently all zero.
+
+### Remaining boundary
+- Cloudflare Pages Preview environment still lacks `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`; live AI remains disabled by default. Do not enable the frontend feature flag until Preview is configured to the isolated test project and Auth redirect allowlisting is completed.
+- Meta OAuth code exchange/token encryption, social publishing, image/video generation, durable scheduling, Stripe checkout/webhooks and subscription credit grants remain unfinished.
+- No Production database, GitHub `main`, or Cloudflare Production deployment was changed.
