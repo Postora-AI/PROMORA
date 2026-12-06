@@ -1,4 +1,4 @@
-// PROMORA security test suite — runs migrations 001 + 002 against a disposable
+// PROMORA security test suite — runs migrations 001 + 002 + 003 against a disposable
 // embedded Postgres (PGlite/WASM) with a stubbed Supabase `auth` schema.
 // This executes REAL PostgreSQL RLS/trigger/grant enforcement. It does NOT touch
 // any hosted Supabase project. Exit code 0 = all tests passed, 1 = failures.
@@ -6,7 +6,7 @@
 // Harness-only accommodations (documented, do not ship to a real project):
 //  - `create extension pgcrypto` is stripped (PGlite already provides gen_random_uuid()).
 //  - auth.users/auth.uid()/roles are stubbed to mirror Supabase (auth.uid() reads
-//    the `app.user_id` GUC; service_role has BYPASSRLS like real Supabase).
+//    the `request.jwt.claim.sub` GUC (the standard Supabase JWT subject claim); service_role has BYPASSRLS like real Supabase).
 //  - Seed data is inserted between 001 and 002 (before the role-guard trigger exists),
 //    exactly as pre-existing production data would already exist before 002 runs.
 
