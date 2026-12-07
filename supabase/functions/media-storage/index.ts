@@ -82,6 +82,28 @@ Deno.serve(async (req: Request) => {
   const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
 
   if (action === "create_upload") {
+    const bucketOptions = {
+      public: false,
+      fileSizeLimit: MAX_FILE_BYTES,
+      allowedMimeTypes: ["image/jpeg", "image/png", "image/webp", "image/gif", "video/mp4", "video/quicktime", "application/pdf"],
+    };
+    const { data: existingBucket, error: bucketLookupError } = await admin.storage.getBucket(BUCKET);
+    if (!existingBucket) {
+      const notFound = bucketLookupError?.status === 404 || bucketLookupError?.statusCode === "404";
+      if (!notFound) return response({ error: "media_bucket_check_failed" }, 503, origin);
+      const { error: createBucketError } = await admin.storage.createBucket(BUCKET, bucketOptions);
+      if (createBucketError) {
+        const { data: retryBucket } = await admin.storage.getBucket(BUCKET);
+        if (!retryBucket) return response({ error: "media_bucket_provision_failed" }, 503, origin);
+      }
+    }
+    const { data: verifiedBucket, error: verifyBucketError } = await admin.storage.getBucket(BUCKET);
+    const exactMimes = Array.isArray(verifiedBucket?.allowed_mime_types)
+      && [...verifiedBucket.allowed_mime_types].sort().join(",") === [...bucketOptions.allowedMimeTypes].sort().join(",");
+    if (verifyBucketError || !verifiedBucket || verifiedBucket.public !== false
+      || verifiedBucket.file_size_limit !== MAX_FILE_BYTES || !exactMimes) {
+      return response({ error: "media_bucket_configuration_mismatch" }, 409, origin);
+    }
     const kind = body.kind;
     const mime = body.content_type;
     if (typeof kind !== "string" || !MIME_BY_KIND[kind] || typeof mime !== "string" || !MIME_BY_KIND[kind].includes(mime)) {
