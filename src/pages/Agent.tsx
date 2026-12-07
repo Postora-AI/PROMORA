@@ -31,7 +31,7 @@ export default function Agent() {
     setTimeout(() => {
       const task: AgentTask = {
         id: uid(), instruction: instr.trim(), start, end, dailyPosts, dailyVideos, platforms, mode,
-        status: 'Running', progress: 12, createdAt: iso(new Date()), creditsUsed: dailyPosts * 5 + dailyVideos * 12,
+        status: 'Planning', progress: 0, createdAt: iso(new Date()), creditsUsed: 0,
       };
       setTasks(prev => [task, ...prev]);
       // Generate a first week of planned drafts from the brief (local planning preview)
@@ -42,14 +42,14 @@ export default function Agent() {
         return {
           id: uid(), title: topic, caption: generateCaption(topic, brand, platforms), hashtags: hashtagsFor(topic, brand),
           platform: platforms, date: iso(d), time: i % 2 ? '18:00' : '12:30', type: (i >= dailyPosts ? 'Reel' : 'Post') as Post['type'],
-          status: (mode === 'Approval required' ? 'pending-approval' : 'scheduled') as Post['status'], mode, media: i >= dailyPosts ? 'Video asset' : 'Image brief',
+          status: 'draft' as Post['status'], mode, media: i >= dailyPosts ? 'Video asset' : 'Image brief',
         };
       });
       setPosts(prev => [...newPosts, ...prev]);
-      setNotifs(prev => [{ id: uid(), title: 'AI task created', body: `“${instr.slice(0, 60)}…” is now running. First drafts are in your calendar.`, kind: 'task', read: false, time: 'Just now' }, ...prev]);
+      setNotifs(prev => [{ id: uid(), title: 'AI task plan created', body: `“${instr.slice(0, 60)}…” was saved as a local planning preview. No publishing job or credit debit was created.`, kind: 'task', read: false, time: 'Just now' }, ...prev]);
       log(`Agent task created: ${instr.slice(0, 60)}…`);
-      toast('Task created — first planned drafts added to your calendar (local preview).');
-      setChat(c => [...c, { from: 'agent', text: `Done. I’ve planned ${dailyPosts} post(s) and ${dailyVideos} video(s) per day from ${start} to ${end} for ${platforms}, in ${mode === 'Automatic' ? 'fully automatic' : 'approval-required'} mode. I drafted the first items into your calendar and Content Studio queue. The task builder and calendar entries are still local planning previews; use the chat above for live text generation when this environment has AI enabled.` }]);
+      toast('Planning preview created. Drafts are local only; no publishing or credit usage occurred.', 'info');
+      setChat(c => [...c, { from: 'agent', text: `I created a local planning preview for ${dailyPosts} post(s) and ${dailyVideos} video(s) per day from ${start} to ${end} for ${platforms}. These entries are saved as drafts only: no live AI task, publishing schedule, approval request, provider API call, or credit debit was created.` }]);
       setBusy(false);
     }, 900);
   };
