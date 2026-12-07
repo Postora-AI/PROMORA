@@ -9,6 +9,7 @@ const imageEndpoint = readFileSync(new URL('../../supabase/functions/ai-image-ge
 const videoEndpoint = readFileSync(new URL('../../supabase/functions/ai-video-generate/index.ts', import.meta.url), 'utf8');
 const publishingEndpoint = readFileSync(new URL('../../supabase/functions/publishing-worker/index.ts', import.meta.url), 'utf8');
 const userEntitlementsMigration = readFileSync(new URL('../../supabase/migrations/20261208024000_user_entitlements_admin_lookup.sql', import.meta.url), 'utf8');
+const userCreditMigration = readFileSync(new URL('../../supabase/migrations/20261208025000_user_unlimited_credit_consumption.sql', import.meta.url), 'utf8');
 
 test('workspace entitlement overrides are RLS protected and cannot be written by clients', () => {
   assert.match(migration, /enable row level security/i);
@@ -38,9 +39,9 @@ test('feature overrides accept boolean grants and denials only', () => {
 });
 
 test('AI text, image, and video endpoints enforce explicit admin feature blocks before spending credits', () => {
-  assert.match(textEndpoint, /feature_overrides\.ai_content === false/);
-  assert.match(imageEndpoint, /feature_overrides\.ai_image === false/);
-  assert.match(videoEndpoint, /feature_overrides\.ai_video === false/);
+  assert.match(textEndpoint, /userFeature === false/);
+  assert.match(imageEndpoint, /userFeature === false/);
+  assert.match(videoEndpoint, /userFeature === false/);
   for (const source of [textEndpoint, imageEndpoint, videoEndpoint]) {
     assert.match(source, /feature_entitlement_check_failed/);
     assert.match(source, /feature_not_enabled/);
@@ -68,4 +69,17 @@ test('AI generation and social publishing enforce feature blocks', () => {
   assert.match(videoEndpoint, /feature_not_enabled/);
   assert.match(publishingEndpoint, /social_publishing === false/);
   assert.match(publishingEndpoint, /feature_entitlement_check_failed/);
+});
+
+
+test('user unlimited credits are enforced by the atomic credit-consumption RPC', () => {
+  assert.match(userCreditMigration, /public\.user_entitlements/);
+  assert.match(userCreditMigration, /ue\.unlimited_credits/);
+  assert.match(userCreditMigration, /charged_delta := case when unlimited then 0 else -p_amount end/);
+});
+
+test('admin UI supports email lookup and individual user controls', () => {
+  assert.match(page, /admin_find_user_by_email/);
+  assert.match(page, /admin_set_user_entitlements/);
+  assert.match(page, /Save user overrides/);
 });
