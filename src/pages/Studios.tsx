@@ -78,7 +78,7 @@ export function ContentStudio() {
 
   return (
     <div>
-      <PageHead eyebrow="Content Studio" title="Write once. Publish everywhere." sub={`Brand voice: ${brand.tone} · ${brand.name}. Live Gemini generation is available only when the Preview AI integration is enabled and configured.`}><DemoBadge /></PageHead>
+      <PageHead eyebrow="Content Studio" title="Write once. Publish everywhere." sub={`Brand voice: ${brand.tone} · ${brand.name}. Live Gemini generation is available only when the Preview AI integration is enabled and configured.`} />
       <div className="grid xl:grid-cols-[1fr_1.15fr] gap-5 items-start">
         <div className="space-y-5">
           <form className="panel-gold p-6 space-y-4" onSubmit={generate}>
