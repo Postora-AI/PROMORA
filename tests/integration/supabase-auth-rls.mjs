@@ -139,7 +139,7 @@ async function main() {
   }
 
   const [ownMemberA, foreignMemberA, ownMemberB, foreignMemberB] = await Promise.all([
-    a.supabase.from('workspace_members').select('workspace_id,user_id')
+    a.supabase.from('workspace_members').select('workspace_id,user_id,role')
       .eq('workspace_id', process.env.SUPABASE_WORKSPACE_A_ID).eq('user_id', userA).maybeSingle(),
     a.supabase.from('workspace_members').select('workspace_id,user_id')
       .eq('workspace_id', process.env.SUPABASE_WORKSPACE_B_ID).eq('user_id', userA).maybeSingle(),
@@ -149,11 +149,11 @@ async function main() {
       .eq('workspace_id', process.env.SUPABASE_WORKSPACE_A_ID).eq('user_id', userB).maybeSingle(),
   ]);
   record('07. both membership lookups are scoped to the authenticated user',
-    !ownMemberA.error && ownMemberA.data?.user_id === userA &&
+    !ownMemberA.error && ownMemberA.data?.user_id === userA && ownMemberA.data?.role === 'workspace_owner' &&
     !foreignMemberA.error && foreignMemberA.data === null &&
-    !ownMemberB.error && ownMemberB.data?.user_id === userB &&
+    !ownMemberB.error && ownMemberB.data?.user_id === userB && ownMemberB.data?.role === 'workspace_owner' &&
     !foreignMemberB.error && foreignMemberB.data === null,
-    `A-own=${Boolean(ownMemberA.data)} A-foreign=${Boolean(foreignMemberA.data)} B-own=${Boolean(ownMemberB.data)} B-foreign=${Boolean(foreignMemberB.data)}`);
+    `A-own-role=${ownMemberA.data?.role ?? 'missing'} A-foreign=${Boolean(foreignMemberA.data)} B-own-role=${ownMemberB.data?.role ?? 'missing'} B-foreign=${Boolean(foreignMemberB.data)}`);
 
   const { data: vault, error: vaultError } = await a.supabase.from('social_token_vault')
     .select('social_account_id').limit(1);
