@@ -68,19 +68,22 @@ Deno.serve(async (request:Request) => {
     return json({error:insufficient?"insufficient_credits":"credit_debit_failed"},insufficient?402:403,origin);
   }
   const model=Deno.env.get("GEMINI_VIDEO_MODEL")||"gemini-omni-1.2-flash";
+  let uploadedStorageKey:string|null=null;
+  let generatedMediaId:string|null=null;
   try{
     const provider=await fetch("https://generativelanguage.googleapis.com/v1beta/interactions",{
       method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":apiKey},
       body:JSON.stringify({
         model,
         input:[{type:"text",text:"Generate a single polished 6-second marketing video clip. No subtitles, logos, watermarks, prices or unsupported factual claims unless explicitly requested.\n\n"+prompt}],
-        response_format:{type:"video",duration:"6s",resolution:"720p",aspect_ratio:aspectRatio},
+        response_format:{type:"video",duration:"6s",resolution:"720p",aspect_ratio:aspectRatio,delivery:"inline"},
         store:false,
       }),
       signal:AbortSignal.timeout(180000),
     });
     if(!provider.ok)throw new Error("provider_request_failed");
     const data=await provider.json();
+    if(data.status!=="completed")throw new Error("provider_incomplete");
     const content:Record<string,unknown>[]=Array.isArray(data?.steps)?data.steps.filter((step:Record<string,unknown>)=>step.type==="model_output"&&Array.isArray(step.content)).flatMap((step:Record<string,unknown>)=>(step.content as unknown[]).filter((part):part is Record<string,unknown>=>!!part&&typeof part==="object")):[];
     const videoPart=content.find((part)=>part&&typeof part==="object"&&part.type==="video"&&typeof part.data==="string");
     const videoData=videoPart?.data;
@@ -89,13 +92,30 @@ Deno.serve(async (request:Request) => {
     const binary=atob(videoData);
     const bytes=Uint8Array.from(binary,ch=>ch.charCodeAt(0));
     if(!isValidMp4Bytes(bytes)||bytes.length>15_000_000)throw new Error("provider_video_signature_invalid");
-    const metadata={kind:"video",model,mime_type:mimeType,size_bytes:bytes.length,duration:"6s",aspect_ratio:aspectRatio};
-    const {error:saveError}=await admin.from("ai_generation_requests").update({status:"succeeded",result:metadata,credit_transaction_id:debit.transaction_id,error_code:null,updated_at:new Date().toISOString()}).eq("workspace_id",workspaceId).eq("request_id",requestId);
+    const mediaId=crypto.randomUUID();
+    const storageKey=`${workspaceId}/${mediaId}/generated-${requestId}.mp4`;
+    const {error:uploadError}=await admin.storage.from("workspace-media").upload(storageKey,bytes,{contentType:"video/mp4",cacheControl:"3600",upsert:false});
+    if(uploadError)throw new Error("media_storage_upload_failed");
+    uploadedStorageKey=storageKey;generatedMediaId=mediaId;
+    const {error:mediaError}=await admin.from("media_assets").insert({id:mediaId,workspace_id:workspaceId,kind:"video",storage_key:storageKey,prompt});
+    if(mediaError)throw new Error("media_asset_record_failed");
+    const now=new Date().toISOString();
+    const {error:inspectionError}=await admin.from("media_asset_inspections").insert({media_id:mediaId,workspace_id:workspaceId,expected_content_type:"video/mp4",expected_size_bytes:bytes.length,validation_status:"validated",detected_content_type:"video/mp4",actual_size_bytes:bytes.length,validated_at:now});
+    if(inspectionError)throw new Error("media_inspection_record_failed");
+    const metadata={kind:"video",model,mime_type:mimeType,size_bytes:bytes.length,duration:"6s",aspect_ratio:aspectRatio,media_id:mediaId,storage_bucket:"workspace-media",storage_key:storageKey};
+    const {error:saveError}=await admin.from("ai_generation_requests").update({status:"succeeded",result:metadata,credit_transaction_id:debit.transaction_id,error_code:null,updated_at:now}).eq("workspace_id",workspaceId).eq("request_id",requestId);
     if(saveError)throw new Error("result_save_failed");
-    return json({video_data:videoData,mime_type:mimeType,model,request_id:requestId,credits_balance:debit.balance_after,size_bytes:bytes.length,duration:"6s",aspect_ratio:aspectRatio,persistence:"temporary_response_only"},200,origin);
+    const {data:signed,error:signedError}=await admin.storage.from("workspace-media").createSignedUrl(storageKey,3600);
+    if(signedError||!signed?.signedUrl)throw new Error("media_signed_url_failed");
+    return json({video_data:videoData,mime_type:mimeType,model,request_id:requestId,credits_balance:debit.balance_after,size_bytes:bytes.length,duration:"6s",aspect_ratio:aspectRatio,media_id:mediaId,storage_key:storageKey,signed_url:signed.signedUrl,persistence:"supabase_storage"},200,origin);
   }catch{
-    const refund=await admin.rpc("refund_workspace_ai_credits",{p_debit_transaction_id:debit.transaction_id,p_reason:"ai_video_generation_provider_failure"});
-    await admin.from("ai_generation_requests").update({status:"failed",credit_transaction_id:debit.transaction_id,error_code:refund.error?"provider_failure_refund_pending":"provider_failure_refunded",updated_at:new Date().toISOString()}).eq("workspace_id",workspaceId).eq("request_id",requestId);
+    if(uploadedStorageKey)await admin.storage.from("workspace-media").remove([uploadedStorageKey]);
+    if(generatedMediaId){
+      await admin.from("media_asset_inspections").delete().eq("media_id",generatedMediaId).eq("workspace_id",workspaceId);
+      await admin.from("media_assets").delete().eq("id",generatedMediaId).eq("workspace_id",workspaceId);
+    }
+    const refund=await admin.rpc("refund_workspace_ai_credits",{p_debit_transaction_id:debit.transaction_id,p_reason:"ai_video_generation_failure"});
+    await admin.from("ai_generation_requests").update({status:"failed",credit_transaction_id:debit.transaction_id,error_code:refund.error?"generation_failure_refund_pending":"generation_failure_refunded",updated_at:new Date().toISOString()}).eq("workspace_id",workspaceId).eq("request_id",requestId);
     return json({error:refund.error?"generation_failed_refund_pending":"generation_failed_credit_refunded"},502,origin);
   }
 });

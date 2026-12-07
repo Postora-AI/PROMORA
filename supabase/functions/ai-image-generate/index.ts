@@ -103,6 +103,8 @@ Deno.serve(async (request: Request) => {
   }
 
   const model = Deno.env.get("GEMINI_IMAGE_MODEL") || "gemini-3.1-flash-image";
+  let uploadedStorageKey: string | null = null;
+  let generatedMediaId: string | null = null;
   try {
     const provider = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: "POST",
@@ -125,24 +127,50 @@ Deno.serve(async (request: Request) => {
     const binary = atob(imageData);
     const bytes = Uint8Array.from(binary, ch => ch.charCodeAt(0));
     if (bytes.length < 128 || bytes.length > 6_000_000 || !isValidImageBytes(bytes, mimeType)) throw new Error("provider_image_signature_invalid");
-    const metadata = { kind: "image", model, mime_type: mimeType, size_bytes: bytes.length, aspect_ratio: aspectRatio };
+    const extension = mimeType === "image/png" ? "png" : mimeType === "image/jpeg" ? "jpg" : "webp";
+    const mediaId = crypto.randomUUID();
+    const storageKey = `${workspaceId}/${mediaId}/generated-${requestId}.${extension}`;
+    const { error: uploadError } = await admin.storage.from("workspace-media").upload(storageKey, bytes, {
+      contentType: mimeType, cacheControl: "3600", upsert: false,
+    });
+    if (uploadError) throw new Error("media_storage_upload_failed");
+    uploadedStorageKey = storageKey;
+    generatedMediaId = mediaId;
+    const { error: mediaError } = await admin.from("media_assets").insert({
+      id: mediaId, workspace_id: workspaceId, kind: "image", storage_key: storageKey, prompt,
+    });
+    if (mediaError) throw new Error("media_asset_record_failed");
+    const now = new Date().toISOString();
+    const { error: inspectionError } = await admin.from("media_asset_inspections").insert({
+      media_id: mediaId, workspace_id: workspaceId, expected_content_type: mimeType,
+      expected_size_bytes: bytes.length, validation_status: "validated",
+      detected_content_type: mimeType, actual_size_bytes: bytes.length, validated_at: now,
+    });
+    if (inspectionError) throw new Error("media_inspection_record_failed");
+    const metadata = { kind: "image", model, mime_type: mimeType, size_bytes: bytes.length, aspect_ratio: aspectRatio,
+      media_id: mediaId, storage_bucket: "workspace-media", storage_key: storageKey };
     const { error: saveError } = await admin.from("ai_generation_requests").update({
       status: "succeeded", result: metadata, credit_transaction_id: debit.transaction_id, error_code: null,
-      updated_at: new Date().toISOString(),
+      updated_at: now,
     }).eq("workspace_id", workspaceId).eq("request_id", requestId);
     if (saveError) throw new Error("result_save_failed");
-    return json({
-      image_data: imageData, mime_type: mimeType, model, request_id: requestId,
+    const { data: signed, error: signedError } = await admin.storage.from("workspace-media").createSignedUrl(storageKey, 3600);
+    if (signedError || !signed?.signedUrl) throw new Error("media_signed_url_failed");
+    return json({ image_data: imageData, mime_type: mimeType, model, request_id: requestId,
       credits_balance: debit.balance_after, size_bytes: bytes.length, aspect_ratio: aspectRatio,
-      persistence: "temporary_response_only",
-    }, 200, origin);
+      media_id: mediaId, storage_key: storageKey, signed_url: signed.signedUrl, persistence: "supabase_storage" }, 200, origin);
   } catch {
+    if (uploadedStorageKey) await admin.storage.from("workspace-media").remove([uploadedStorageKey]);
+    if (generatedMediaId) {
+      await admin.from("media_asset_inspections").delete().eq("media_id", generatedMediaId).eq("workspace_id", workspaceId);
+      await admin.from("media_assets").delete().eq("id", generatedMediaId).eq("workspace_id", workspaceId);
+    }
     const refund = await admin.rpc("refund_workspace_ai_credits", {
-      p_debit_transaction_id: debit.transaction_id, p_reason: "ai_image_generation_provider_failure",
+      p_debit_transaction_id: debit.transaction_id, p_reason: "ai_image_generation_failure",
     });
     await admin.from("ai_generation_requests").update({
       status: "failed", credit_transaction_id: debit.transaction_id,
-      error_code: refund.error ? "provider_failure_refund_pending" : "provider_failure_refunded",
+      error_code: refund.error ? "generation_failure_refund_pending" : "generation_failure_refunded",
       updated_at: new Date().toISOString(),
     }).eq("workspace_id", workspaceId).eq("request_id", requestId);
     return json({ error: refund.error ? "generation_failed_refund_pending" : "generation_failed_credit_refunded" }, 502, origin);
