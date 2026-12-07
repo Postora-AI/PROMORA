@@ -57,7 +57,26 @@ using (
   bucket_id = 'workspace-media'
   and cardinality(storage.foldername(name)) = 2
   and (storage.foldername(name))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-  and (storage.foldername(name))[2] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+  and (storage.foldername(name))[2] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(((storage.foldername(name))[1])::uuid)
+  and not private.is_workspace_client(((storage.foldername(name))[1])::uuid)
+  and private.is_media_content_validated(
+    ((storage.foldername(name))[1])::uuid,
+    ((storage.foldername(name))[2])::uuid
+  )
+);
+
+commit;
+
+  and storage.filename(name) ~ '^[A-Za-z0-9][A-Za-z0-9._-]{15,159}(((storage.foldername(name))[1])::uuid)
+  and not private.is_workspace_client(((storage.foldername(name))[1])::uuid)
+  and private.is_media_content_validated(
+    ((storage.foldername(name))[1])::uuid,
+    ((storage.foldername(name))[2])::uuid
+  )
+);
+
+commit;
+
   and private.is_workspace_member(((storage.foldername(name))[1])::uuid)
   and not private.is_workspace_client(((storage.foldername(name))[1])::uuid)
   and private.is_media_content_validated(
