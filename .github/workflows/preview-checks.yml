@@ -26,10 +26,29 @@ jobs:
         run: npm run build
       - name: Security and authentication tests
         run: npm test
-      - name: Verify live Supabase integration is safely opt-in
-        run: |
-          node --check tests/integration/supabase-auth-rls.mjs
-          npm run test:integration:supabase
+      - name: Hosted Supabase Auth lifecycle tests
+        env:
+          SUPABASE_INTEGRATION_TESTS: ${{ secrets.SUPABASE_STAGING_URL != '' && secrets.SUPABASE_STAGING_ANON_KEY != '' && secrets.SUPABASE_TEST_USER_A_EMAIL != '' && secrets.SUPABASE_TEST_USER_A_PASSWORD != '' && 'true' || 'false' }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_STAGING_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_STAGING_ANON_KEY }}
+          SUPABASE_EXPECTED_PROJECT_REF: nppeoxaamraysxxrgiak
+          SUPABASE_USER_A_EMAIL: ${{ secrets.SUPABASE_TEST_USER_A_EMAIL }}
+          SUPABASE_USER_A_PASSWORD: ${{ secrets.SUPABASE_TEST_USER_A_PASSWORD }}
+        run: npm run test:integration:auth
+      - name: Hosted cross-tenant Supabase RLS tests
+        env:
+          SUPABASE_INTEGRATION_TESTS: ${{ secrets.SUPABASE_STAGING_URL != '' && secrets.SUPABASE_STAGING_ANON_KEY != '' && secrets.SUPABASE_PRODUCTION_PROJECT_REF != '' && secrets.SUPABASE_TEST_USER_A_EMAIL != '' && secrets.SUPABASE_TEST_USER_A_PASSWORD != '' && secrets.SUPABASE_TEST_USER_B_EMAIL != '' && secrets.SUPABASE_TEST_USER_B_PASSWORD != '' && secrets.SUPABASE_TEST_WORKSPACE_A_ID != '' && secrets.SUPABASE_TEST_WORKSPACE_B_ID != '' && 'true' || 'false' }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_STAGING_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_STAGING_ANON_KEY }}
+          SUPABASE_EXPECTED_PROJECT_REF: nppeoxaamraysxxrgiak
+          SUPABASE_PRODUCTION_PROJECT_REF: ${{ secrets.SUPABASE_PRODUCTION_PROJECT_REF }}
+          SUPABASE_USER_A_EMAIL: ${{ secrets.SUPABASE_TEST_USER_A_EMAIL }}
+          SUPABASE_USER_A_PASSWORD: ${{ secrets.SUPABASE_TEST_USER_A_PASSWORD }}
+          SUPABASE_USER_B_EMAIL: ${{ secrets.SUPABASE_TEST_USER_B_EMAIL }}
+          SUPABASE_USER_B_PASSWORD: ${{ secrets.SUPABASE_TEST_USER_B_PASSWORD }}
+          SUPABASE_WORKSPACE_A_ID: ${{ secrets.SUPABASE_TEST_WORKSPACE_A_ID }}
+          SUPABASE_WORKSPACE_B_ID: ${{ secrets.SUPABASE_TEST_WORKSPACE_B_ID }}
+        run: node tests/integration/supabase-auth-rls.mjs
       - name: Package Preview source archive
         run: git archive --format=zip --output "PROMORA-Preview-${GITHUB_SHA}.zip" HEAD
       - name: Upload Preview source archive
