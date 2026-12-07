@@ -109,6 +109,10 @@ async function publishFacebook(account: Record<string, unknown>, token: string, 
   const caption = captionFor(content);
   if (media?.kind === "image" && media.mime.startsWith("image/")) {
     const result = await graphPost(`${id}/photos`, { url: media.url, caption, access_token: token });
+    return { id: String(result.post_id ?? result.id), permalink: null };
+  }
+  if (media?.kind === "video" && media.mime === "video/mp4") {
+    const result = await graphPost(`${id}/videos`, { file_url: media.url, description: caption, access_token: token });
     return { id: String(result.id), permalink: null };
   }
   if (media) throw new Error("media_rejected");
