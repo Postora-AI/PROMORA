@@ -170,14 +170,55 @@ const IMAGE_STYLES = [
 ];
 
 export function ImageStudio() {
-  const { toast, log, media, setMedia, brand, setPosts } = useStore();
+  const { toast, log, media, setMedia, brand, setPosts, workspaceId } = useStore();
   const [prompt, setPrompt] = useState(`Signature dish on a dark slate plate, ${brand.name}, cinematic`);
   const [style, setStyle] = useState(IMAGE_STYLES[1].name);
   const [ratio, setRatio] = useState('4:5');
   const [showSetup, setShowSetup] = useState(false);
   const [seed, setSeed] = useState(1);
+  const [generating, setGenerating] = useState(false);
+  const [generatedImage, setGeneratedImage] = useState('');
   const sel = IMAGE_STYLES.find(s => s.name === style) || IMAGE_STYLES[0];
   const enhanced = useMemo(() => `${prompt.trim() || 'Premium marketing visual'} — ${sel.hint}, ${ratio} composition, ultra-detailed, brand palette of obsidian black and royal gold.`, [prompt, sel, ratio]);
+
+  const generateImage = () => {
+    if (!config.aiGenerationEnabled || !supabase || !workspaceId) {
+      setShowSetup(true);
+      return;
+    }
+    if (prompt.trim().length < 8) { toast('Describe the image in at least 8 characters.', 'err'); return; }
+    setGenerating(true);
+    void (async () => {
+      try {
+        const { data, error } = await supabase!.functions.invoke('ai-image-generate', {
+          body: {
+            workspace_id: workspaceId,
+            request_id: crypto.randomUUID(),
+            prompt: enhanced,
+            aspect_ratio: ratio === '4:5' ? '3:4' : ratio,
+          },
+        });
+        if (error || typeof data?.image_data !== 'string' || typeof data?.mime_type !== 'string') {
+          const reason = typeof data?.error === 'string' ? data.error : 'image_generation_failed';
+          throw new Error(reason);
+        }
+        setGeneratedImage('data:' + data.mime_type + ';base64,' + data.image_data);
+        toast('AI image generated successfully. Download it to keep a copy.');
+        log('AI image generated with Gemini');
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : 'image_generation_failed';
+        toast(reason.includes('insufficient_credits') ? 'Not enough AI credits to generate this image.' : 'Image generation failed. Check Gemini setup and Preview deployment.', 'err');
+      } finally { setGenerating(false); }
+    })();
+  };
+
+  const downloadImage = () => {
+    if (!generatedImage) return;
+    const link = document.createElement('a');
+    link.href = generatedImage;
+    link.download = 'promora-ai-image.png';
+    link.click();
+  };
 
   const attachToPost = () => {
     setPosts(prev => [{
@@ -190,13 +231,13 @@ export function ImageStudio() {
 
   return (
     <div>
-      <PageHead eyebrow="AI Image Studio" title="Visuals worthy of your brand." sub="Prompt, style and format your marketing imagery. Actual generation runs through your configured image provider — until then, this studio prepares production-ready briefs and manages your library." />
+      <PageHead eyebrow="AI Image Studio" title="Visuals worthy of your brand." sub="Prompt, style and format your marketing imagery. Generate original images with the configured Gemini image model. Generated files are temporary in this Preview stage; download them before leaving the page." />
       <div className="grid xl:grid-cols-[1fr_1.1fr] gap-5 items-start">
         <div className="panel-gold p-6 space-y-4">
           <h3 className="font-display text-2xl font-bold flex items-center gap-2"><ImageIcon size={19} className="text-gold" /> Text-to-image</h3>
           <div className="rounded-xl border border-gold/30 bg-gold/10 px-4 py-3.5 text-sm flex gap-3" role="note">
             <AlertTriangle size={18} className="text-gold shrink-0 mt-0.5" />
-            <p className="leading-relaxed">Image generation provider not connected. <button className="text-gold font-bold underline underline-offset-2" onClick={() => setShowSetup(true)}>View setup steps</button> — your prompts, styles and library work now; rendered images arrive with the API.</p>
+            <p className="leading-relaxed">Gemini image generation uses 20 workspace AI credits per image. Generated output is held temporarily in this browser session; persistent media-library storage is the next integration step.</p>
           </div>
           <Field label="Prompt"><textarea className="input min-h-[96px]" value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="Describe the image you want…" /></Field>
           <Field label="Enhanced prompt (sent to provider)"><div className="input !cursor-default text-[.82rem] leading-relaxed muted min-h-[64px]">{enhanced}</div></Field>
@@ -207,7 +248,8 @@ export function ImageStudio() {
             <div className="flex gap-2 flex-wrap">{['1:1', '4:5', '16:9', '9:16'].map(r => <button type="button" key={r} onClick={() => setRatio(r)} className={`chip ${ratio === r ? 'active' : ''}`}>{r}</button>)}</div>
           </Field>
           <div className="flex flex-wrap gap-2">
-            <button className="btn-gold px-5 py-3 text-sm inline-flex items-center gap-2" onClick={() => { setShowSetup(true); }}><Wand2 size={16} /> Generate Image</button>
+            <button disabled={generating} className="btn-gold px-5 py-3 text-sm inline-flex items-center gap-2 disabled:opacity-60" onClick={generateImage}><Wand2 size={16} /> {generating ? "Generating…" : "Generate Image"}</button>
+            {generatedImage && <button className="btn-ghost px-4 py-3 text-sm inline-flex items-center gap-2" onClick={downloadImage}><Download size={15} /> Download Image</button>}
             <button className="btn-ghost px-4 py-3 text-sm inline-flex items-center gap-2" onClick={() => { setSeed(s => s + 1); toast('Prompt variation created — same brief, fresh composition seed.'); }}><RefreshCw size={15} /> Regenerate Brief</button>
             <button className="btn-ghost px-4 py-3 text-sm inline-flex items-center gap-2" onClick={attachToPost}><Check size={15} /> Attach to Post Draft</button>
           </div>
@@ -219,13 +261,15 @@ export function ImageStudio() {
         <div className="space-y-5">
           <div className="panel p-6">
             <div className="flex items-center justify-between mb-4"><h3 className="font-display text-2xl font-bold">Preview</h3><span className="text-xs muted">Style frame · {style} · {ratio} · v{seed}</span></div>
-            <div className="rounded-xl flex items-center justify-center text-center px-6 transition-all" style={{ background: sel.grad, aspectRatio: ratio === '9:16' ? '9/10' : ratio === '16:9' ? '16/8' : ratio === '1:1' ? '1/1' : '4/4.2' }}>
-              <div>
-                <p className="font-display text-xl sm:text-2xl text-white/95 max-w-md leading-snug">“{prompt.trim() || 'Your image prompt'}”</p>
-                <p className="text-white/60 text-xs mt-3 tracking-widest uppercase font-bold">{brand.name} · {style}</p>
-                <p className="text-white/45 text-[.68rem] mt-2">Style preview — rendered image appears here once your image provider is connected.</p>
+            {generatedImage ? <img src={generatedImage} alt="AI-generated PROMORA marketing creative" className="w-full rounded-xl object-contain" /> : (
+              <div className="rounded-xl flex items-center justify-center text-center px-6 transition-all" style={{ background: sel.grad, aspectRatio: ratio === '9:16' ? '9/10' : ratio === '16:9' ? '16/8' : ratio === '1:1' ? '1/1' : '4/4.2' }}>
+                <div>
+                  <p className="font-display text-xl sm:text-2xl text-white/95 max-w-md leading-snug">“{prompt.trim() || 'Your image prompt'}”</p>
+                  <p className="text-white/60 text-xs mt-3 tracking-widest uppercase font-bold">{brand.name} · {style}</p>
+                  <p className="text-white/45 text-[.68rem] mt-2">Prompt style preview — generate to render the actual image.</p>
+                </div>
               </div>
-            </div>
+            )}
             <div className="flex gap-2 mt-4 flex-wrap">
               <label className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2 cursor-pointer">
                 <Upload size={15} /> Upload to Library
@@ -244,11 +288,11 @@ export function ImageStudio() {
       </div>
       <Modal open={showSetup} onClose={() => setShowSetup(false)} title="Connect an image provider">
         <div className="space-y-3 text-sm muted leading-relaxed">
-          <p>To render real images, PROMORA needs a server-side image API key (never in browser code):</p>
+          <p>To render real images, PROMORA needs the Gemini API key stored only in Supabase Edge Function secrets:</p>
           <ol className="list-decimal pl-5 space-y-2">
-            <li>Choose a provider (e.g. Gemini image generation or another configured service).</li>
-            <li>Store its key as a server secret — <code className="text-gold">IMAGE_PROVIDER_API_KEY</code> on your Worker/Edge backend.</li>
-            <li>Point the backend media endpoint at the provider; the studio then renders into the preview above and stores files in Cloudflare R2.</li>
+            <li>Store <code className="text-gold">GEMINI_API_KEY</code> in Supabase Edge Function secrets.</li>
+            <li>Set the Preview Pages environment variable <code className="text-gold">VITE_ENABLE_AI_GENERATION=true</code> and redeploy Preview.</li>
+            <li>The image endpoint debits 20 workspace credits and returns a validated image for immediate preview/download. Persistent storage is not enabled yet.</li>
           </ol>
           <p>Until then, briefs you save here are production-ready and attach to posts as image briefs.</p>
           <button className="btn-gold w-full py-3 text-sm mt-2" onClick={() => setShowSetup(false)}>Got it</button>
