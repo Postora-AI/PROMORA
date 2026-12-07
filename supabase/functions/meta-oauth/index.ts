@@ -1,18 +1,120 @@
-create table if not exists private.meta_oauth_sessions (
-  id uuid primary key default gen_random_uuid(),
-  state_hash text not null unique check (state_hash ~ '^[0-9a-f]{64}$'),
-  actor_id uuid not null references auth.users(id) on delete cascade,
-  workspace_id uuid not null references public.workspaces(id) on delete cascade,
-  platform text not null check (platform in ('facebook', 'instagram')),
-  candidates_ciphertext text,
-  expires_at timestamptz not null,
-  consumed_at timestamptz,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-);
-create index if not exists meta_oauth_sessions_actor_workspace_idx on private.meta_oauth_sessions (actor_id, workspace_id, created_at desc);
-create index if not exists meta_oauth_sessions_expiry_idx on private.meta_oauth_sessions (expires_at);
-alter table private.meta_oauth_sessions enable row level security;
-revoke all on table private.meta_oauth_sessions from public, anon, authenticated;
-grant usage on schema private to service_role;
-grant select, insert, update, delete on table private.meta_oauth_sessions to service_role;
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "npm:@supabase/supabase-js@2";
+import { decryptMetaToken, encryptMetaToken, extractMetaCandidates, generateOAuthState, hashOAuthState, isSafeMetaCallbackUri, isSafeMetaRedirectUri, isValidCandidateSelection, isValidMetaGraphVersion, validateMetaStartPayload } from "./meta-security.mjs";
+
+const env = (k: string) => Deno.env.get(k) ?? "";
+const origins = new Set((env("PROMORA_ALLOWED_ORIGINS") || "https://promora-preview.pages.dev").split(",").map(v=>v.trim()).filter(Boolean));
+const response = (body: unknown, status: number, origin: string | null) => {
+  const h: Record<string,string> = {"Content-Type":"application/json","Cache-Control":"no-store","Pragma":"no-cache","Referrer-Policy":"no-referrer","Vary":"Origin","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS"};
+  if (origin && origins.has(origin)) h["Access-Control-Allow-Origin"] = origin;
+  return new Response(JSON.stringify(body),{status,headers:h});
+};
+const redirect = (status: string, session?: string) => {
+  const u = new URL(env("META_FRONTEND_RETURN_URL"));
+  u.searchParams.set("meta_oauth",status);
+  if (session) u.searchParams.set("meta_session",session);
+  return new Response(null,{status:303,headers:{Location:u.toString(),"Cache-Control":"no-store","Referrer-Policy":"no-referrer"}});
+};
+const admin = () => createClient(env("SUPABASE_URL"),env("SUPABASE_SERVICE_ROLE_KEY"),{auth:{persistSession:false,autoRefreshToken:false}});
+const user = (token:string) => createClient(env("SUPABASE_URL"),env("SUPABASE_ANON_KEY"),{global:{headers:{Authorization:"Bearer "+token}},auth:{persistSession:false,autoRefreshToken:false}});
+const bearer = (r:Request) => r.headers.get("Authorization")?.match(/^Bearer\s+([^\s]+)$/i)?.[1] ?? null;
+const configured = () => ["SUPABASE_URL","SUPABASE_ANON_KEY","SUPABASE_SERVICE_ROLE_KEY","META_APP_ID","META_APP_SECRET","META_GRAPH_API_VERSION","META_REDIRECT_URI","META_FRONTEND_RETURN_URL","META_TOKEN_ENCRYPTION_KEY"].every(k=>!!env(k)) && isValidMetaGraphVersion(env("META_GRAPH_API_VERSION")) && isSafeMetaCallbackUri(env("META_REDIRECT_URI"),env("SUPABASE_URL")) && isSafeMetaRedirectUri(env("META_FRONTEND_RETURN_URL"),origins);
+async function authUser(token:string) {
+  const {data,error}=await user(token).auth.getUser(token);
+  return error ? null : data.user;
+}
+async function canManage(token:string,workspace:string,userId:string) {
+  const {data,error}=await user(token).from("workspace_members").select("role").eq("workspace_id",workspace).eq("user_id",userId).maybeSingle();
+  return !error && !!data && ["workspace_owner","workspace_admin"].includes(data.role);
+}
+async function graph(path:string,params:Record<string,string>) {
+  const u=new URL("https://graph.facebook.com/"+env("META_GRAPH_API_VERSION")+"/"+path);
+  for(const [k,v] of Object.entries(params))u.searchParams.set(k,v);
+  const r=await fetch(u,{signal:AbortSignal.timeout(15000)});
+  const d=await r.json().catch(()=>null);
+  if(!r.ok || !d || d.error)throw new Error("provider_error");
+  return d;
+}
+async function start(r:Request,p:unknown) {
+  const token=bearer(r); if(!token)return response({error:"unauthorized"},401,r.headers.get("origin"));
+  const v=validateMetaStartPayload(p); if(!v.ok)return response({error:v.reason},400,r.headers.get("origin"));
+  const actor=await authUser(token); if(!actor)return response({error:"unauthorized"},401,r.headers.get("origin"));
+  if(!await canManage(token,v.value.workspace_id,actor.id))return response({error:"workspace_admin_permission_required"},403,r.headers.get("origin"));
+  const state=generateOAuthState(), stateHash=await hashOAuthState(state);
+  const {error}=await admin().from("meta_oauth_sessions").insert({state_hash:stateHash,actor_id:actor.id,workspace_id:v.value.workspace_id,platform:v.value.platform,expires_at:new Date(Date.now()+600000).toISOString()});
+  if(error)return response({error:"oauth_session_create_failed"},503,r.headers.get("origin"));
+  const scopes=v.value.platform==="instagram"?["pages_show_list","pages_read_engagement","instagram_basic","instagram_content_publish"]:["pages_show_list","pages_read_engagement","pages_manage_posts"];
+  const u=new URL("https://www.facebook.com/"+env("META_GRAPH_API_VERSION")+"/dialog/oauth");
+  u.searchParams.set("client_id",env("META_APP_ID"));u.searchParams.set("redirect_uri",env("META_REDIRECT_URI"));u.searchParams.set("state",state);u.searchParams.set("response_type","code");u.searchParams.set("scope",scopes.join(","));
+  return response({authorization_url:u.toString()},200,r.headers.get("origin"));
+}
+async function callback(r:Request) {
+  const u=new URL(r.url), state=u.searchParams.get("state")??"", code=u.searchParams.get("code")??"";
+  if(!state || !code || u.searchParams.has("error"))return redirect("denied");
+  if(!configured())return redirect("not_configured");
+  let hash:string;try{hash=await hashOAuthState(state)}catch{return redirect("invalid_state")}
+  const db=admin();
+  const {data:s}=await db.from("meta_oauth_sessions").select("id,actor_id,workspace_id,platform,expires_at,consumed_at").eq("state_hash",hash).maybeSingle();
+  if(!s || s.consumed_at || new Date(s.expires_at).getTime()<=Date.now())return redirect("invalid_state");
+  const {data:claimed,error:claimError}=await db.from("meta_oauth_sessions").update({consumed_at:new Date().toISOString(),expires_at:new Date(Date.now()+600000).toISOString()}).eq("id",s.id).is("consumed_at",null).gt("expires_at",new Date().toISOString()).select("id").maybeSingle();
+  if(claimError || !claimed)return redirect("invalid_state");
+  try {
+    const short=await graph("oauth/access_token",{client_id:env("META_APP_ID"),client_secret:env("META_APP_SECRET"),redirect_uri:env("META_REDIRECT_URI"),code});
+    if(typeof short.access_token!=="string")throw new Error("bad_token");
+    const long=await graph("oauth/access_token",{grant_type:"fb_exchange_token",client_id:env("META_APP_ID"),client_secret:env("META_APP_SECRET"),fb_exchange_token:short.access_token});
+    const userToken=typeof long.access_token==="string"?long.access_token:short.access_token;
+    const pages=await graph("me/accounts",{fields:"id,name,access_token,instagram_business_account{id,username}",access_token:userToken,limit:"100"});
+    const candidates=extractMetaCandidates(pages,s.platform);
+    if(!candidates.length)return redirect("no_accounts");
+    const ciphertext=await encryptMetaToken(JSON.stringify(candidates),env("META_TOKEN_ENCRYPTION_KEY"));
+    const {error}=await db.from("meta_oauth_sessions").update({candidates_ciphertext:ciphertext}).eq("id",s.id);
+    if(error)throw new Error("candidate_store_failed");
+    return redirect("select_account",s.id);
+  } catch { return redirect("provider_error"); }
+}
+async function candidates(r:Request,p:Record<string,unknown>) {
+  const token=bearer(r);if(!token || typeof p.session_id!=="string")return response({error:"invalid_request"},400,r.headers.get("origin"));
+  const actor=await authUser(token);if(!actor)return response({error:"unauthorized"},401,r.headers.get("origin"));
+  const {data:s}=await admin().from("meta_oauth_sessions").select("id,actor_id,workspace_id,expires_at,consumed_at,candidates_ciphertext").eq("id",p.session_id).maybeSingle();
+  if(!s || s.actor_id!==actor.id || !s.consumed_at || new Date(s.expires_at).getTime()<=Date.now() || !s.candidates_ciphertext)return response({error:"oauth_session_expired"},404,r.headers.get("origin"));
+  if(!await canManage(token,s.workspace_id,actor.id))return response({error:"workspace_access_denied"},403,r.headers.get("origin"));
+  try {
+    const list=JSON.parse(await decryptMetaToken(s.candidates_ciphertext,env("META_TOKEN_ENCRYPTION_KEY")));
+    return response({candidates:list.map((x:Record<string,string>)=>({candidate_id:x.candidate_id,platform:x.platform,external_account_id:x.external_account_id,display_name:x.display_name,page_id:x.page_id}))},200,r.headers.get("origin"));
+  } catch{return response({error:"candidate_data_unavailable"},503,r.headers.get("origin"))}
+}
+async function select(r:Request,p:unknown) {
+  const token=bearer(r);if(!token || !isValidCandidateSelection(p))return response({error:"invalid_request"},400,r.headers.get("origin"));
+  const actor=await authUser(token);if(!actor)return response({error:"unauthorized"},401,r.headers.get("origin"));
+  const db=admin();
+  const {data:s}=await db.from("meta_oauth_sessions").select("id,actor_id,workspace_id,platform,expires_at,consumed_at,candidates_ciphertext").eq("id",p.session_id).maybeSingle();
+  if(!s || s.actor_id!==actor.id || !s.consumed_at || new Date(s.expires_at).getTime()<=Date.now() || !s.candidates_ciphertext)return response({error:"oauth_session_expired"},404,r.headers.get("origin"));
+  if(!await canManage(token,s.workspace_id,actor.id))return response({error:"workspace_access_denied"},403,r.headers.get("origin"));
+  let list:Record<string,string>[];try{list=JSON.parse(await decryptMetaToken(s.candidates_ciphertext,env("META_TOKEN_ENCRYPTION_KEY")))}catch{return response({error:"candidate_data_unavailable"},503,r.headers.get("origin"))}
+  const item=list.find(x=>x.candidate_id===p.candidate_id && x.platform===s.platform);
+  if(!item)return response({error:"candidate_not_found"},404,r.headers.get("origin"));
+  const encrypted=await encryptMetaToken(item.access_token,env("META_TOKEN_ENCRYPTION_KEY"));
+  const {data:account,error:ae}=await db.from("social_accounts").upsert({workspace_id:s.workspace_id,platform:item.platform,external_account_id:item.external_account_id,display_name:item.display_name,publishing_mode:"approval_required",status:"connected"},{onConflict:"workspace_id,platform,external_account_id"}).select("id").single();
+  if(ae || !account)return response({error:"account_save_failed"},503,r.headers.get("origin"));
+  const {data:vault,error:ve}=await db.from("social_token_vault").upsert({social_account_id:account.id,workspace_id:s.workspace_id,encrypted_token:encrypted},{onConflict:"social_account_id"}).select("id").single();
+  if(ve || !vault)return response({error:"token_vault_save_failed"},503,r.headers.get("origin"));
+  const {error:re}=await db.from("social_accounts").update({token_ref:vault.id}).eq("id",account.id).eq("workspace_id",s.workspace_id);
+  if(re)return response({error:"account_finalize_failed"},503,r.headers.get("origin"));
+  await db.from("meta_oauth_sessions").update({candidates_ciphertext:null,expires_at:new Date().toISOString()}).eq("id",s.id);
+  return response({connected:true,account:{id:account.id,platform:item.platform,display_name:item.display_name,external_account_id:item.external_account_id}},200,r.headers.get("origin"));
+}
+Deno.serve(async r=>{
+  const origin=r.headers.get("origin");
+  if(origin && !origins.has(origin) && !/^https:\/\/[a-z0-9-]+\.promora-preview\.pages\.dev$/i.test(origin))return response({error:"origin_not_allowed"},403,null);
+  if(r.method==="OPTIONS")return new Response(null,{status:204,headers:{"Access-Control-Allow-Origin":origin??"","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Vary":"Origin"}});
+  if(r.method==="GET" && new URL(r.url).pathname.endsWith("/callback"))return await callback(r);
+  if(r.method!=="POST")return response({error:"method_not_allowed"},405,origin);
+  if(!configured())return response({error:"meta_oauth_not_configured"},503,origin);
+  const len=Number(r.headers.get("content-length")??"0");if(Number.isFinite(len)&&len>4096)return response({error:"payload_too_large"},413,origin);
+  let p:unknown;try{p=await r.json()}catch{return response({error:"invalid_json"},400,origin)}
+  if(new TextEncoder().encode(JSON.stringify(p)).length>4096)return response({error:"payload_too_large"},413,origin);
+  if(p && typeof p==="object" && (p as Record<string,unknown>).action==="start")return await start(r,p);
+  if(p && typeof p==="object" && (p as Record<string,unknown>).action==="candidates")return await candidates(r,p as Record<string,unknown>);
+  if(p && typeof p==="object" && (p as Record<string,unknown>).action==="select")return await select(r,p);
+  return response({error:"invalid_action"},400,origin);
+});
