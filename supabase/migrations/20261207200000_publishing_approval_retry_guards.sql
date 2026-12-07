@@ -26,6 +26,20 @@ begin
      and j.lease_expires_at < pg_catalog.now()
      and j.attempts >= 5;
 
+  -- Keep the content state consistent when its final worker lease expires.
+  update public.content_items as c
+     set status = 'failed',
+         updated_at = pg_catalog.now()
+   where c.status in ('scheduled', 'publishing')
+     and exists (
+       select 1
+         from public.publishing_jobs as j
+        where j.content_id = c.id
+          and j.workspace_id = c.workspace_id
+          and j.status = 'failed'
+          and j.error_detail = 'retry_limit_exceeded'
+     );
+
   return query
   with candidates as (
     select j.id
