@@ -25,3 +25,6 @@ Never place app secret or encryption key in Vite/public environment variables.
 ## Limits
 
 This is Facebook Login with Page-linked Instagram Professional account discovery. Meta App review, business verification, exact callback registration, approved permissions, and server secrets remain external prerequisites. Token refresh, provider revocation, disconnect UI, and publishing remain future work. A deployed function is not proof of a live Meta connection.
+
+## Meta account disconnect
+The Edge Function accepts a strict `disconnect` action containing only a UUID social-account id. It authenticates the caller, loads the account's workspace from the database, enforces Owner/Admin membership, and calls a service-role-only SECURITY INVOKER RPC. The RPC marks only Facebook/Instagram accounts revoked and deletes the encrypted token-vault row in the same transaction. Direct authenticated execution is revoked. This is a local PROMORA disconnect; provider-side app-permission revocation is not implemented.
