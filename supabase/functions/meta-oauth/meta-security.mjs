@@ -80,3 +80,14 @@ export async function decryptMetaToken(envelope, keyText, cryptoApi = globalThis
   try { return decoder.decode(await cryptoApi.subtle.decrypt({name:"AES-GCM",iv,tagLength:128},key,ciphertext)); }
   catch { throw new Error("token_authentication_failed"); }
 }
+
+export function resolveMetaReturnUrl(value, origins) {
+  if (isSafeMetaRedirectUri(value, origins)) return value;
+  const fallbackOrigin = origins instanceof Set
+    ? [...origins].find(origin => {
+        try { const u = new URL(origin); return u.protocol === "https:" && u.origin === origin; }
+        catch { return false; }
+      })
+    : null;
+  return new URL("/app/accounts", fallbackOrigin || "https://promora-preview.pages.dev").toString();
+}
