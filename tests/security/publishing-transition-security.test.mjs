@@ -30,7 +30,8 @@ test("failure transition only stores sanitized allowlisted error codes", () => {
 test("retry transition is bounded and restricted to transient provider failures", () => {
   assert.match(migration, /j\.attempts < 5/i);
   assert.match(migration, /greatest\(15, least\(p_retry_after_seconds, 3600\)\)/i);
-  assert.match(migration, /v_safe_error in \('provider_rate_limited', 'provider_temporary', 'provider_timeout_ambiguous'\)/i);
+  assert.match(migration, /v_safe_error in \('provider_rate_limited', 'provider_temporary'\)/i);
+  assert.doesNotMatch(migration, /v_safe_error in \([^)]*provider_timeout_ambiguous/i);
   assert.match(migration, /else 'failed'/i);
 });
 
