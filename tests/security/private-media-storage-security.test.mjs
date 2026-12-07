@@ -67,7 +67,7 @@ test('live Storage tests cover four roles and cross-tenant access', () => {
   ]) assert.ok(integration.includes(marker));
 });
 
-const mediaFunction = readFileSync(
+const supabaseConfig = readFileSync(\n  new URL('../../supabase/config.toml', import.meta.url),\n  'utf8',\n);\n\nconst mediaFunction = readFileSync(
   new URL('../../supabase/functions/media-storage/index.ts', import.meta.url),
   'utf8',
 );
@@ -79,7 +79,7 @@ test('media Edge Function verifies caller identity and denies Client role', () =
   }
   assert.doesNotMatch(mediaFunction, /workspace_client.*createSigned/);
   assert.match(mediaFunction, /media_permission_denied/);
-  assert.match(mediaFunction, /verify_jwt=true|verify_jwt/);
+  assert.match(supabaseConfig, /\[functions\.media-storage\][\s\S]*?verify_jwt\s*=\s*true/);
 });
 
 test('media upload URL is scoped to a server-generated tenant/media key', () => {
