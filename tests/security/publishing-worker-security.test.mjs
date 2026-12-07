@@ -1,0 +1,27 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+const source = await readFile(new URL("../../supabase/functions/publishing-worker/index.ts", import.meta.url), "utf8");
+describe("publishing worker safety contract", () => {
+  it("uses atomic database claim and lease-guarded completion", () => {
+    assert.match(source, /claim_due_publishing_jobs/);
+    assert.match(source, /p_lease_token:\\s*leaseToken/);
+    assert.match(source, /complete_publishing_job/);
+    assert.match(source, /fail_publishing_job/);
+  });
+  it("checks current approval and workspace scope before publishing", () => {
+    assert.match(source, /content_reviews/);
+    assert.match(source, /eq\\("workspace_id", workspaceId\\)/);
+    assert.match(source, /approval_revoked/);
+  });
+  it("decrypts provider tokens server-side and never returns them", () => {
+    assert.match(source, /decryptMetaToken/);
+    assert.match(source, /social_token_vault/);
+    assert.doesNotMatch(source, /console\\.log\\([^\\n]*(token|access_token)/i);
+  });
+  it("uses private signed media URLs and restricts supported media", () => {
+    assert.match(source, /createSignedUrl/);
+    assert.match(source, /media_not_validated/);
+    assert.match(source, /media\\.mime !== "video\\/mp4"/);
+  });
+});
