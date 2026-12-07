@@ -186,7 +186,7 @@ export function SocialAccounts() {
       <div className="panel p-7 flex gap-4">
         <ShieldCheck size={26} className="text-gold shrink-0 mt-0.5" />
         <div className="text-sm muted leading-relaxed space-y-2">
-          <p><b style={{ color: 'var(--text)' }}>Production security requirements:</b> official Meta OAuth only (no password handling), server-side authorization-code exchange, encrypted token storage and refresh/revocation handling, minimum necessary permissions, and platform publishing-limit compliance. These backend steps are not implemented yet; this screen does not currently connect or disconnect real accounts.</p>
+          <p><b style={{ color: 'var(--text)' }}>Production security requirements:</b> Meta OAuth now uses server-side authorization-code exchange, encrypted token storage and Owner/Admin checks. A live connection still depends on configured Supabase secrets, Meta app setup and approved permissions. Automatic publishing, token refresh and provider-side permission revocation are not enabled; Disconnect removes the local PROMORA token and account link.</p>
         </div>
       </div>
 
