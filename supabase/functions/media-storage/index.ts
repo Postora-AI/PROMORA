@@ -143,8 +143,8 @@ Deno.serve(async (req: Request) => {
       await admin.from("media_asset_inspections").update({ validation_status: "rejected", detected_content_type: detected, actual_size_bytes: file.size, failure_reason: "content_signature_mismatch" }).eq("media_id", mediaId).eq("workspace_id", workspaceId);
       return response({ error: "uploaded_media_content_invalid" }, 415, origin);
     }
-    const { error: updateError } = await admin.from("media_asset_inspections").update({ validation_status: "validated", detected_content_type: detected, actual_size_bytes: file.size, validated_at: new Date().toISOString(), failure_reason: null }).eq("media_id", mediaId).eq("workspace_id", workspaceId).eq("validation_status", "pending");
-    if (updateError) return response({ error: "media_validation_update_failed" }, 503, origin);
+    const { data: validatedRow, error: updateError } = await admin.from("media_asset_inspections").update({ validation_status: "validated", detected_content_type: detected, actual_size_bytes: file.size, validated_at: new Date().toISOString(), failure_reason: null }).eq("media_id", mediaId).eq("workspace_id", workspaceId).eq("validation_status", "pending").select("media_id").maybeSingle();
+    if (updateError || !validatedRow) return response({ error: "media_validation_update_failed" }, 409, origin);
     return response({ media_id: mediaId, validation_status: "validated", detected_content_type: detected, size_bytes: file.size }, 200, origin);
   }
   if (inspection.validation_status !== "validated") return response({ error: "media_not_validated" }, 409, origin);
