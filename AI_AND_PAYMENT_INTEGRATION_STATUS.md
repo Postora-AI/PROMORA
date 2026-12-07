@@ -86,3 +86,25 @@ The endpoint uses Google's current Interactions API, which Google recommends for
 - AI generation and invitation Edge Function CORS now accept secure immutable/hash Preview subdomains belonging only to `promora-preview.pages.dev`. The invitation redirect default now uses the stable project hostname. Both functions were redeployed to the isolated Supabase project at version 4 with JWT verification enabled.
 - CI for Preview commit `f230d80be7559ccb34df25c0b6a38b8c77a61b95`: TypeScript/build passed; PostgreSQL security/RLS 29/29; Four-role RBAC 29/29; AI helper 5/5; Auth/security 32 passed, 4 skipped; live integration 3 skipped.
 - A read-only Staging database check confirms the workspace-owner membership trigger is active. No users/workspaces/credit entries/social accounts/AI requests exist yet, so live Gemini and Meta OAuth cannot be end-to-end tested.
+
+
+## Addendum — 7 December 2026: Meta OAuth backend
+
+Meta is no longer only a browser-side OAuth preparation stub on the latest Preview branch. A server-side integration foundation has been implemented and deployed to the isolated Supabase staging project.
+
+| Capability | Updated status | Evidence / boundary |
+|---|---|---|
+| OAuth start and one-time state | IMPLEMENTED IN STAGING | Owner/Admin-bound workspace session, 256-bit random state, SHA-256 stored hash, expiry and atomic consumption. |
+| Server-side code exchange | IMPLEMENTED IN CODE | Meta app secret stays in Edge Function secrets; authorization code and long-lived user token exchange happen server-side. Live provider call not verified. |
+| Facebook Page discovery | IMPLEMENTED IN CODE | Fetches authorized Pages; browser receives only safe metadata. Requires Meta app permissions and real test user. |
+| Instagram Professional discovery | IMPLEMENTED IN CODE | Discovers linked Instagram Professional accounts through the Facebook Login / Page-linked account route. Instagram Login is not implemented. |
+| Token encryption | IMPLEMENTED IN STAGING | AES-256-GCM with random 96-bit IV; selected account token stored encrypted. |
+| Account persistence | IMPLEMENTED IN STAGING | Service-role-only SECURITY INVOKER RPC saves social account metadata and encrypted token in one transaction. |
+| Browser account selection | WIRED IN PREVIEW CODE | Social Accounts UI calls start/list/select endpoints and reads connected account metadata. Current Pages Preview is demo-mode because its Supabase URL/publishable key are not configured. |
+| Token refresh / disconnect / provider revocation | NOT IMPLEMENTED | Requires expiry lifecycle, secure refresh job and revocation flow. |
+| Automatic publishing / insights | NOT IMPLEMENTED | No publish worker, durable scheduler or metrics ingestion yet. |
+| Live Meta OAuth verification | BLOCKED / NOT VERIFIED | Meta App ID/secret, Graph API version, exact callback/return URLs, encryption key, approved permissions and a test Page/IG account remain external prerequisites. |
+
+The Supabase Edge Function is active at Version 4 on the isolated staging project. The OAuth state table is RLS-enabled and inaccessible to anon/authenticated roles; only service_role has table privileges. The account-save RPC is executable by service_role and not by authenticated. These checks do not prove a real Meta login or publishing operation.
+
+Payments remain disabled and are not affected by this batch.
