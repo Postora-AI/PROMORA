@@ -67,7 +67,12 @@ test('live Storage tests cover four roles and cross-tenant access', () => {
   ]) assert.ok(integration.includes(marker));
 });
 
-const supabaseConfig = readFileSync(\n  new URL('../../supabase/config.toml', import.meta.url),\n  'utf8',\n);\n\nconst mediaFunction = readFileSync(
+const supabaseConfig = readFileSync(
+  new URL('../../supabase/config.toml', import.meta.url),
+  'utf8',
+);
+
+const mediaFunction = readFileSync(
   new URL('../../supabase/functions/media-storage/index.ts', import.meta.url),
   'utf8',
 );
