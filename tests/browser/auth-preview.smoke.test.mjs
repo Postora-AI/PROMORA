@@ -11,8 +11,8 @@ const enabled = Boolean(baseURL && email && password);
 
 if (enabled) {
   const parsed = new URL(baseURL);
-  if (parsed.protocol !== 'https:' || !parsed.hostname.endsWith('.pages.dev')) {
-    throw new Error('Refusing browser smoke tests: PROMORA_E2E_BASE_URL must be an HTTPS Cloudflare Pages Preview URL.');
+  if (parsed.protocol !== 'https:' || !(parsed.hostname === 'promora-preview.pages.dev' || parsed.hostname.endsWith('.promora-preview.pages.dev'))) {
+    throw new Error('Refusing browser smoke tests: PROMORA_E2E_BASE_URL must belong to the promora-preview Cloudflare Pages project.');
   }
 }
 
