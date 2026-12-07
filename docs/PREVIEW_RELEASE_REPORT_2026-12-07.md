@@ -3,34 +3,34 @@
 ## Release state
 
 - Target branch: `preview/promora-rebuild`
-- Latest verified commit: `e0575b1e51b6aa8b4a3cfcba3a08b0807ab7270f`
+- Verified baseline commit: `52d625c604204c33fcb181357d125ce1f57ba2f5`
 - Cloudflare Pages project: `promora-preview`
-- Latest verified Preview deployment: https://d595fc2a.promora-preview.pages.dev
-- Deployment ID: `d595fc2a-6e9d-4338-94f7-0d097d0256dc`
-- Cloudflare build and deploy stages: SUCCESS
-- Production branch: `main` — unchanged by this work
+- Latest verified Preview URL: https://6d7464fa.promora-preview.pages.dev
+- Latest deployment ID: `6d7464fa-0566-4b9a-97e6-accaa65cb4b3`
+- Cloudflare Preview build and deploy: SUCCESS
+- Production branch: `main` — unchanged; no Production deployment initiated
 
 ## Dependency security
 
-Validated in an isolated upgrade branch before promoting to Preview:
+Validated on an isolated upgrade branch before promotion to Preview:
 
 - Vite: `8.4.1`
 - `@vitejs/plugin-react`: `6.3.1`
 - `react-router-dom`: `7.18.7`
-- `package-lock.json`: regenerated and committed to Preview
-- `npm ci`: PASS
-- `npm run build`: PASS
-- `npm audit`: 0 vulnerabilities (0 info, 0 low, 0 moderate, 0 high, 0 critical)
+- `package-lock.json`: synchronized with `package.json`
+- Clean install (`npm ci`): PASS
+- TypeScript + production build: PASS
+- `npm audit`: 0 vulnerabilities
 
-The first Cloudflare attempt failed because package.json and package-lock.json were out of sync. The lockfile was then regenerated, clean-install/build/audit verified, committed to Preview, and a subsequent Cloudflare build/deploy completed successfully.
+The initial Cloudflare build exposed a package-lock mismatch. The lockfile was regenerated, clean install/build/audit were verified, and the synchronized lockfile was committed to Preview. The subsequent Preview deployment succeeded.
 
-## CI evidence
+## Latest CI evidence
 
-- Preview Checks run 182: PASS — https://github.com/Postora-AI/PROMORA/actions/runs/47830120713
-- Preview Security run 264: PASS — https://github.com/Postora-AI/PROMORA/actions/runs/47830120786
-- Isolated dependency upgrade run 2: PASS — https://github.com/Postora-AI/PROMORA/actions/runs/47829385062
+- Preview Checks run #183: SUCCESS — https://github.com/Postora-AI/PROMORA/actions/runs/47830469778
+- Preview Security run #266: SUCCESS — https://github.com/Postora-AI/PROMORA/actions/runs/47830469652
+- Isolated dependency-upgrade run: SUCCESS — https://github.com/Postora-AI/PROMORA/actions/runs/47829385062
 
-Verified regression results:
+Verified results:
 
 | Suite | Result |
 |---|---:|
@@ -42,38 +42,38 @@ Verified regression results:
 | TypeScript + production build | PASS |
 | npm audit | 0 vulnerabilities |
 
-Skipped tests are not counted as passes.
+The four skipped Auth tests are not counted as passes. The hosted Auth lifecycle and hosted cross-tenant RLS suites also remain skipped until isolated staging credentials and fixtures are supplied.
 
 ## Supabase staging state
 
-Project `postora-ai-rls-test` (`nppeoxaamraysxxrgiak`) is `ACTIVE_HEALTHY` in `ap-south-1`.
-
+- Project ref: `nppeoxaamraysxxrgiak`
+- Project status: `ACTIVE_HEALTHY`
+- Region: `ap-south-1`
 - Applied migrations: 15
-- Security issue checks: 0 findings
-- Security advisor lints: 0
-- Auth users: 0
-- Profiles: 0
-- Workspaces: 0
-- Workspace memberships: 0
+- Supabase security issue checks: 0 findings
+- Supabase security advisor findings: 0
+- Auth users / profiles / workspaces / memberships: 0 / 0 / 0 / 0
 
-Because the isolated project currently has no Auth users or workspace fixtures, the following hosted tests remain skipped:
+The following live checks remain blocked by missing dedicated staging fixtures and/or provider setup:
 
-- 3 hosted Auth lifecycle tests (session restore, refresh-token rotation, global logout revocation)
-- Cross-tenant hosted RLS smoke test
-- 4 browser/provider checks (protected route, Google OAuth callback, password recovery callback/update, real profile-role admin restriction)
+- 3 hosted Auth lifecycle checks: session restore, refresh-token rotation, global logout revocation
+- Hosted cross-tenant RLS smoke test
+- 4 browser/provider checks: protected-route session enforcement, Google OAuth callback session, password recovery callback/update, and real `profiles.role` admin restriction
 
-The workflow reports missing secret names only. Required GitHub Actions secrets are documented in `docs/LIVE_AUTH_TEST_SETUP.md`. Credentials must be stored in GitHub Actions secrets, never in chat or source control. Dedicated staging users and two separate workspaces must be created before these tests can run.
+The four browser/provider cases currently appear as explicit skipped placeholders in `tests/auth/auth.test.mjs`; they are not implemented browser automation yet. Google OAuth requires provider configuration. Password recovery requires a working email delivery route and accessible test inbox.
+
+Required GitHub Actions secret names and safe fixture requirements are documented in `docs/LIVE_AUTH_TEST_SETUP.md`. Credentials must be stored only in GitHub Actions repository secrets, never in chat or source control. Use two disposable staging users and two distinct staging workspaces; do not use Production accounts or IDs.
 
 ## Remaining implementation work
 
-1. Configure staging Auth fixtures and secrets; run all hosted lifecycle and cross-tenant RLS tests.
-2. Configure Google OAuth provider and email delivery; implement/execute real browser callback tests.
-3. Complete Meta provider verification with a dedicated test Page/Instagram account; publishing, token refresh/revocation, and webhooks must be verified end-to-end before being described as live.
-4. Complete durable scheduling/job execution, retry/idempotency, and publish integration.
-5. Complete real AI provider usage/credit metering and image/video provider delivery checks.
+1. Provision the isolated staging Auth users/workspaces and repository secrets; run the 3 hosted lifecycle checks and cross-tenant RLS suite.
+2. Implement real browser automation for protected-route, Google OAuth, password recovery, and profile-role admin checks; configure the required providers/email delivery.
+3. Verify Meta OAuth, Page/Instagram connection, token refresh/revocation, publishing, and webhooks end-to-end with dedicated test assets.
+4. Complete durable scheduling/job execution, retries, idempotency, and real publishing integration.
+5. Complete real AI provider usage/credit metering and image/video provider delivery verification.
 6. Implement payment checkout, signature-verified webhooks, subscription reconciliation, and invoice lifecycle before enabling checkout.
-7. Perform final external security review and operational readiness checks before Production.
+7. Complete external security review and operational readiness checks before any Production release.
 
 ## Release boundary
 
-No changes were made to `main`, and no Production deployment was initiated. The Preview upgrade is not a Production release approval.
+This report describes Preview validation only. The `main` branch was not changed and no Production deployment was initiated. A successful Preview build is not Production release approval.
