@@ -97,23 +97,34 @@ async function main() {
     !foreignWorkspaceB.error && foreignWorkspaceB.data === null,
     `A-own=${Boolean(ownWorkspaceA.data)} A-foreign=${Boolean(foreignWorkspaceA.data)} B-own=${Boolean(ownWorkspaceB.data)} B-foreign=${Boolean(foreignWorkspaceB.data)}`);
 
+  // Every table below must have a fixture row in BOTH workspaces. Checking only
+  // that the foreign query returns zero would be a false positive on empty tables.
+  // Both test users must own their isolated workspace so owner-scoped rows are visible.
+  // audit_logs is intentionally excluded: its SELECT policy is platform-admin-only.
   const clientReadableTables = [
     'workspace_members', 'brand_profiles', 'content_items', 'media_assets',
     'publishing_jobs', 'ai_tasks', 'ai_credit_transactions', 'subscriptions',
-    'notifications', 'audit_logs', 'client_content_assignments', 'content_reviews',
+    'notifications', 'client_content_assignments', 'content_reviews',
   ];
   const backendOnlyTables = [
     'social_accounts', 'ai_generation_requests', 'meta_oauth_sessions',
   ];
-  for (const [label, user, foreignWorkspaceId] of [
-    ['A', a, process.env.SUPABASE_WORKSPACE_B_ID],
-    ['B', b, process.env.SUPABASE_WORKSPACE_A_ID],
+  for (const [label, user, ownWorkspaceId, foreignWorkspaceId] of [
+    ['A', a, process.env.SUPABASE_WORKSPACE_A_ID, process.env.SUPABASE_WORKSPACE_B_ID],
+    ['B', b, process.env.SUPABASE_WORKSPACE_B_ID, process.env.SUPABASE_WORKSPACE_A_ID],
   ]) {
     for (const table of clientReadableTables) {
+      const { data: ownData, error: ownError } = await user.supabase.from(table).select('workspace_id')
+        .eq('workspace_id', ownWorkspaceId).limit(1);
+      const ownFixtureVisible = !ownError && (ownData?.length ?? 0) > 0;
+      record(`04. user ${label} can read its own tenant's ${table} fixture`,
+        ownFixtureVisible,
+        ownError ? `own-tenant query error code=${ownError.code ?? 'unknown'} ${ownError.message}` : `rows=${ownData?.length ?? 0}`);
+
       const { data, error } = await user.supabase.from(table).select('workspace_id')
         .eq('workspace_id', foreignWorkspaceId).limit(1);
       const isolated = !error && (data?.length ?? 0) === 0;
-      record(`04. user ${label} RLS hides the other tenant's ${table}`,
+      record(`05. user ${label} RLS hides the other tenant's ${table}`,
         isolated,
         error ? `unexpected query error code=${error.code ?? 'unknown'} ${error.message}` : `rows=${data?.length ?? 0}`);
     }
@@ -121,7 +132,7 @@ async function main() {
       const { data, error } = await user.supabase.from(table).select('workspace_id')
         .eq('workspace_id', foreignWorkspaceId).limit(1);
       const deniedByPrivileges = error?.code === '42501' && !data;
-      record(`04. user ${label} has no direct SELECT privilege on backend-only ${table}`,
+      record(`06. user ${label} has no direct SELECT privilege on backend-only ${table}`,
         deniedByPrivileges,
         error ? `code=${error.code} access denied as expected` : 'unexpected client SELECT access');
     }
@@ -146,9 +157,9 @@ async function main() {
 
   const { data: vault, error: vaultError } = await a.supabase.from('social_token_vault')
     .select('social_account_id').limit(1);
-  record('06. client cannot read the service-role-only token vault',
-    Boolean(vaultError) && !vault,
-    vaultError ? 'access denied as expected' : 'unexpected client read access');
+  record('07. client cannot read the service-role-only token vault',
+    vaultError?.code === '42501' && !vault,
+    vaultError ? `code=${vaultError.code} access denied as expected` : 'unexpected client read access');
 
   await Promise.all([a.supabase.auth.signOut(), b.supabase.auth.signOut()]);
   const failed = results.filter((r) => !r.pass);
