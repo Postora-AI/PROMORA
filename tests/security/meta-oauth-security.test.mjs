@@ -34,7 +34,7 @@ test("Meta token ciphertext rejects tampering, wrong keys and malformed envelope
   const otherKey = Buffer.alloc(32, 8).toString("base64");
   await assert.rejects(() => decryptMetaToken(envelope, otherKey, webcrypto), /token_authentication_failed/);
   const [version, iv, ciphertext] = envelope.split(".");
-  const changed = ciphertext.slice(0, -1) + (ciphertext.endsWith("A") ? "B" : "A");
+  const changed = (ciphertext.startsWith("A") ? "B" : "A") + ciphertext.slice(1);
   await assert.rejects(() => decryptMetaToken([version, iv, changed].join("."), key, webcrypto));
   await assert.rejects(() => decryptMetaToken("plaintext-token", key, webcrypto), /unsupported_ciphertext_version/);
   await assert.rejects(() => encryptMetaToken("secret", "not-a-key", webcrypto), /invalid_encryption_key/);
