@@ -50,3 +50,13 @@ Do not represent a connected account or a published post as real until the corre
 - The image function is deployed to Supabase staging as version 1. It uses `GEMINI_API_KEY`, checks workspace membership, consumes 20 credits, validates returned image signatures and refunds provider failures.
 - Image output is temporary in the browser session. Persistent private media storage remains pending; the bucket and validation ledger are not deployed.
 - The Preview deployment flag and server-side Gemini secret availability have not been confirmed, so successful live provider generation is not claimed.
+
+
+### 8 December 2026 — AI generation backend rollout
+
+- Gemini AI text generation is wired into Content Studio and Video Studio idea/script creation.
+- The Gemini image endpoint is deployed to staging (v1); the Gemini Omni video endpoint is deployed to staging (v2). Both require a valid user JWT, workspace membership, AI credits and a configured server-side `GEMINI_API_KEY`.
+- Preview-only `VITE_ENABLE_AI_GENERATION=true` has been configured. Demo data remains disabled. Production settings are unchanged.
+- Meta OAuth start/callback/account selection/disconnect remain implemented in the staging backend, but live account connection still requires configured Meta secrets and approved app permissions.
+- Neither generated image/video is persisted to the workspace media library yet. Storage bucket/migration rollout and real media upload validation remain pending.
+- No automatic Facebook/Instagram publishing, token refresh, provider webhook, or real Insights ingestion is claimed.
