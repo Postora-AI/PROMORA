@@ -130,14 +130,15 @@ export function AdminEntitlements() {
             <h3 className="font-semibold mb-3">Individual feature access</h3>
             <div className="grid sm:grid-cols-2 gap-3">
               {FEATURES.map(([key, label]) => (
-                <label key={key} className="flex items-center gap-3 p-3 rounded-xl border cursor-pointer" style={{ borderColor: 'var(--line2)' }}>
-                  <input type="checkbox" checked={features[key] === true} onChange={e => setFeatures(prev => ({ ...prev, [key]: e.target.checked }))} className="w-4 h-4 accent-emerald-400" />
-                  <span className="text-sm">{label}</span>
-                  <span className="ml-auto text-[.65rem] muted">{features[key] === true ? 'Granted' : features[key] === false ? 'Blocked' : 'Plan default'}</span>
-                </label>
+                <div key={key} className="flex items-center gap-3 p-3 rounded-xl border" style={{ borderColor: 'var(--line2)' }}>
+                  <input aria-label={`Grant ${label}`} type="checkbox" checked={features[key] === true} onChange={e => setFeatures(prev => ({ ...prev, [key]: e.target.checked }))} className="w-4 h-4 accent-emerald-400" />
+                  <span className="text-sm flex-1">{label}</span>
+                  <span className="text-[.65rem] muted">{features[key] === true ? 'Granted' : features[key] === false ? 'Blocked' : 'Plan default'}</span>
+                  {Object.prototype.hasOwnProperty.call(features, key) && <button type="button" className="text-[.65rem] text-gold underline" onClick={() => setFeatures(prev => { const next = { ...prev }; delete next[key]; return next; })}>Reset</button>}
+                </div>
               ))}
             </div>
-            <p className="text-xs muted mt-3">Checked = explicitly grant. Unchecked existing overrides remain blocked; remove a key to return to plan defaults (ask support until the reset control is added).</p>
+            <p className="text-xs muted mt-3">Grant or block a feature explicitly, or use Reset to inherit the subscription plan default.</p>
           </div>
           <div className="flex flex-wrap gap-3">
             <button type="button" className="btn-gold px-5 py-3 text-sm inline-flex items-center gap-2" disabled={busy} onClick={saveEntitlements}><Save size={16} /> Save overrides</button>
