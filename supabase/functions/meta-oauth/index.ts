@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { decryptMetaToken, encryptMetaToken, extractMetaCandidates, generateOAuthState, hashOAuthState, isSafeMetaCallbackUri, isSafeMetaRedirectUri, isValidCandidateSelection, isValidMetaGraphVersion, resolveMetaReturnUrl, validateMetaStartPayload } from "./meta-security.mjs";
+import { decryptMetaToken, encryptMetaToken, extractMetaCandidates, generateOAuthState, hashOAuthState, isSafeMetaCallbackUri, isSafeMetaRedirectUri, isValidCandidateSelection, isValidMetaDisconnectPayload, isValidMetaGraphVersion, resolveMetaReturnUrl, validateMetaStartPayload } from "./meta-security.mjs";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
 const origins = new Set((env("PROMORA_ALLOWED_ORIGINS") || "https://promora-preview.pages.dev").split(",").map(v=>v.trim()).filter(Boolean));
@@ -84,6 +84,24 @@ async function candidates(r:Request,p:Record<string,unknown>) {
     return response({candidates:list.map((x:Record<string,string>)=>({candidate_id:x.candidate_id,platform:x.platform,external_account_id:x.external_account_id,display_name:x.display_name,page_id:x.page_id}))},200,r.headers.get("origin"));
   } catch{return response({error:"candidate_data_unavailable"},503,r.headers.get("origin"))}
 }
+async function disconnect(r:Request,p:unknown) {
+  const token=bearer(r);
+  if(!token || !isValidMetaDisconnectPayload(p))return response({error:"invalid_request"},400,r.headers.get("origin"));
+  const actor=await authUser(token);
+  if(!actor)return response({error:"unauthorized"},401,r.headers.get("origin"));
+  const db=admin();
+  const {data:account,error:lookupError}=await db.from("social_accounts")
+    .select("id,workspace_id,platform").eq("id",p.social_account_id).maybeSingle();
+  if(lookupError || !account || !["facebook","instagram"].includes(account.platform))
+    return response({error:"social_account_not_found"},404,r.headers.get("origin"));
+  if(!await canManage(token,account.workspace_id,actor.id))
+    return response({error:"workspace_admin_permission_required"},403,r.headers.get("origin"));
+  const {data:disconnected,error}=await db.rpc("disconnect_meta_social_account",{
+    p_workspace_id:account.workspace_id,p_social_account_id:account.id,
+  });
+  if(error || disconnected!==true)return response({error:"disconnect_failed"},503,r.headers.get("origin"));
+  return response({disconnected:true,account:{id:account.id,platform:account.platform}},200,r.headers.get("origin"));
+}
 async function select(r:Request,p:unknown) {
   const token=bearer(r);if(!token || !isValidCandidateSelection(p))return response({error:"invalid_request"},400,r.headers.get("origin"));
   const actor=await authUser(token);if(!actor)return response({error:"unauthorized"},401,r.headers.get("origin"));
@@ -116,5 +134,6 @@ Deno.serve(async r=>{
   if(p && typeof p==="object" && (p as Record<string,unknown>).action==="start")return await start(r,p);
   if(p && typeof p==="object" && (p as Record<string,unknown>).action==="candidates")return await candidates(r,p as Record<string,unknown>);
   if(p && typeof p==="object" && (p as Record<string,unknown>).action==="select")return await select(r,p);
+  if(p && typeof p==="object" && (p as Record<string,unknown>).action==="disconnect")return await disconnect(r,p);
   return response({error:"invalid_action"},400,origin);
 });
