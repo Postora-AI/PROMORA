@@ -317,7 +317,8 @@ export function VideoStudio() {
   const [sceneIdx, setSceneIdx] = useState(0);
   const [busy, setBusy] = useState(false);
   const [rendering, setRendering] = useState(false);
-  const [renderedVideo, setRenderedVideo] = useState('');\n  const [renderedMediaId, setRenderedMediaId] = useState<string | null>(null);
+  const [renderedVideo, setRenderedVideo] = useState('');
+  const [renderedMediaId, setRenderedMediaId] = useState<string | null>(null);
 
   const invokeTextAI = async (prompt: string) => {
     if (!config.aiGenerationEnabled || !supabase || !workspaceId) {
@@ -394,7 +395,7 @@ export function VideoStudio() {
       return;
     }
     if (!scenes.length) { toast('Generate a video script before rendering.', 'err'); return; }
-    setRendering(true);
+    setRenderedVideo('');\n    setRenderedMediaId(null);\n    setRendering(true);
     void (async () => {
       try {
         const prompt = [
