@@ -13,6 +13,7 @@ const userCreditMigration = readFileSync(new URL('../../supabase/migrations/2026
 const individualCreditMigration = readFileSync(new URL('../../supabase/migrations/20261208027000_individual_user_credit_ledger.sql', import.meta.url), 'utf8');
 const userCreditSummaryMigration = readFileSync(new URL('../../supabase/migrations/20261208028000_admin_user_credit_summary.sql', import.meta.url), 'utf8');
 const workspaceSummaryMigration = readFileSync(new URL('../../supabase/migrations/20261208030000_isolate_workspace_credit_summary.sql', import.meta.url), 'utf8');
+const userCreditRlsMigration = readFileSync(new URL('../../supabase/migrations/20261208031000_private_user_credit_ledger_rows.sql', import.meta.url), 'utf8');
 
 test('workspace entitlement overrides are RLS protected and cannot be written by clients', () => {
   assert.match(migration, /enable row level security/i);
@@ -106,4 +107,10 @@ test('admin panel exposes individual credit adjustments', () => {
 
 test('workspace credit summaries exclude individual-user ledger entries', () => {
   assert.match(workspaceSummaryMigration, /subject_user_id is null/);
+});
+
+
+test('individual user credit ledger rows are not visible to other workspace members', () => {
+  assert.match(userCreditRlsMigration, /subject_user_id = \(select auth\.uid\(\)\)/);
+  assert.match(userCreditRlsMigration, /private\.is_platform_admin\(\)/);
 });
