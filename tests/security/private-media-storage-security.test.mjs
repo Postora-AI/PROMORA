@@ -10,6 +10,10 @@ const bucketScript = readFileSync(
   new URL('../../scripts/create-private-media-bucket.mjs', import.meta.url),
   'utf8',
 );
+const integration = readFileSync(
+  new URL('../integration/supabase-storage-rls.mjs', import.meta.url),
+  'utf8',
+);
 
 test('private bucket is provisioned only through the Storage API with bounded restrictions', () => {
   assert.match(bucketScript, /storage\.createBucket\(bucketName, bucketOptions\)/);
@@ -41,4 +45,24 @@ test('authenticated users receive no object delete policy', () => {
 test('upsert has both select and update policy coverage', () => {
   assert.match(migration, /create policy workspace_media_select[\s\S]+create policy workspace_media_update/);
   assert.match(migration, /for update[\s\S]+with check/i);
+});
+
+test('live Storage tests require explicit opt-in and reject Production', () => {
+  assert.match(integration, /PROMORA_STORAGE_INTEGRATION_TESTS !== 'true'/);
+  assert.match(integration, /nppeoxaamraysxxrgiak/);
+  assert.match(integration, /projectRef === process\.env\.SUPABASE_STORAGE_PRODUCTION_PROJECT_REF/);
+  assert.match(integration, /finally/);
+  assert.match(integration, /service\.storage\.from\(bucket\)\.remove/);
+});
+
+test('live Storage tests cover four roles and cross-tenant access', () => {
+  for (const role of ['workspace_owner', 'workspace_admin', 'workspace_member', 'workspace_client']) {
+    assert.ok(integration.includes(role));
+  }
+  for (const marker of [
+    'another workspace owner cannot download',
+    'workspace Client cannot upload',
+    'malformed workspace path is rejected',
+    'short-lived signed URL',
+  ]) assert.ok(integration.includes(marker));
 });
