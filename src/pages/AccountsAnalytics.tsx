@@ -17,7 +17,8 @@ export function SocialAccounts() {
   const [candidates, setCandidates] = useState<Array<{ candidate_id: string; platform: string; display_name: string; external_account_id: string }>>([]);
   const [connecting, setConnecting] = useState(false);
   const [selecting, setSelecting] = useState('');
-  const [connectedAccounts, setConnectedAccounts] = useState<Array<{ platform: string; display_name: string; status: string }>>([]);
+  const [connectedAccounts, setConnectedAccounts] = useState<Array<{ id: string; platform: string; display_name: string; status: string }>>([]);
+  const [disconnecting, setDisconnecting] = useState('');
 
   const connectClick = (p: 'Facebook' | 'Instagram') => setPlatform(p);
   // The server handles Meta's callback, code exchange and token storage.
@@ -56,11 +57,11 @@ export function SocialAccounts() {
         return;
       }
       const { data, error } = await supabase.from('social_accounts')
-        .select('platform,display_name,status')
+        .select('id,platform,display_name,status')
         .eq('workspace_id', workspaceId);
       if (!active) return;
       if (error) { setConnectedAccounts([]); return; }
-      setConnectedAccounts((data || []) as Array<{ platform: string; display_name: string; status: string }>);
+      setConnectedAccounts((data || []) as Array<{ id: string; platform: string; display_name: string; status: string }>);
     };
     void loadConnected();
     return () => { active = false; };
@@ -89,6 +90,22 @@ export function SocialAccounts() {
     }
   };
 
+  const disconnectMetaAccount = async (accountId: string, displayName: string) => {
+    if (!supabase) return;
+    setDisconnecting(accountId);
+    try {
+      const { data, error } = await supabase.functions.invoke('meta-oauth', {
+        body: { action: 'disconnect', social_account_id: accountId },
+      });
+      if (error || !data?.disconnected) { toast('Could not remove the social connection. No local changes were confirmed.', 'err'); return; }
+      setConnectedAccounts(current => current.filter(item => item.id !== accountId));
+      toast(`${displayName} disconnected from PROMORA. Meta app access may remain until revoked in Facebook settings.`, 'info');
+      log(`Removed PROMORA connection: ${displayName}`);
+    } catch {
+      toast('Disconnect failed. Please retry.', 'err');
+    } finally { setDisconnecting(''); }
+  };
+
   const chooseMetaAccount = async (candidateId: string) => {
     if (!supabase || !metaSession) return;
     setSelecting(candidateId);
@@ -98,7 +115,7 @@ export function SocialAccounts() {
       });
       if (error || !data?.connected) { toast('Account could not be saved securely. Please retry Meta connection.', 'err'); return; }
       setCandidates(current => current.filter(item => item.candidate_id !== candidateId));
-      setConnectedAccounts(current => [...current.filter(item => item.platform !== data.account.platform || item.display_name !== data.account.display_name), { platform: data.account.platform, display_name: data.account.display_name, status: 'connected' }]);
+      setConnectedAccounts(current => [...current.filter(item => item.id !== data.account.id), { id: data.account.id, platform: data.account.platform, display_name: data.account.display_name, status: 'connected' }]);
       if (!candidates.some(item => item.candidate_id !== candidateId)) setMetaSession('');
       toast(`${data.account.display_name} connected successfully.`);
       log(`Connected ${data.account.platform} account: ${data.account.display_name}`);
@@ -129,8 +146,20 @@ export function SocialAccounts() {
             <p className="text-xs muted mb-4">Minimum permissions: {c.perms.map(p => <code key={p} className="text-gold/90">{p} </code>)}</p>
             <div className="flex flex-wrap gap-2">
               <button className="btn-gold px-5 py-2.5 text-sm inline-flex items-center gap-2" onClick={() => connectClick(c.name)}><KeyRound size={15} /> Connect {c.name}</button>
-              <button className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2" onClick={() => toast('Disconnect and provider-token revocation are not implemented yet.', 'info')}><Unplug size={15} /> Disconnect</button>
+
             </div>
+            {connectedAccounts.filter(a => a.platform === c.name.toLowerCase() && a.status === 'connected').length > 0 && (
+              <div className="mt-4 space-y-2">
+                {connectedAccounts.filter(a => a.platform === c.name.toLowerCase() && a.status === 'connected').map(account => (
+                  <div key={account.id} className="flex items-center justify-between gap-3 rounded-lg px-3 py-2" style={{ background: 'var(--bg2)' }}>
+                    <span className="text-sm font-medium truncate">{account.display_name}</span>
+                    <button className="btn-ghost px-3 py-1.5 text-xs inline-flex items-center gap-1.5" disabled={!!disconnecting} onClick={() => void disconnectMetaAccount(account.id, account.display_name)}>
+                      <Unplug size={13} /> {disconnecting === account.id ? 'Removing…' : 'Disconnect'}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
             <div className="mt-6 pt-5 border-t" style={{ borderColor: 'var(--line2)' }}>
               <label className="flex items-center justify-between gap-3 text-sm"><span className="font-semibold">Publishing mode<span className="block text-xs muted font-normal mt-0.5">Applies per account once connected</span></span>
                 <select className="input !w-auto !py-2 text-xs font-bold" value={modes[c.name]} onChange={e => { setModes({ ...modes, [c.name]: e.target.value }); toast(`${c.name} publishing mode: ${e.target.value}.`); log(`${c.name} mode set to ${e.target.value}`); }} aria-label={`${c.name} publishing mode`}>
