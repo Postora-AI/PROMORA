@@ -110,3 +110,12 @@ The Supabase Edge Function is active at Version 4 on the isolated staging projec
 Payments remain disabled and are not affected by this batch.
 
 | Local Meta disconnect | IMPLEMENTED IN STAGING | Owner/Admin-only endpoint marks the selected Meta account revoked and deletes the encrypted token row atomically. This does not revoke the app grant from Meta itself. |
+
+
+### Addendum — 8 December 2026: Content Studio AI wiring
+
+- `src/pages/Studios.tsx` now invokes the authenticated `ai-generate` Edge Function for Content Studio caption/hashtag generation.
+- The request is scoped to the active workspace, uses a fresh UUID idempotency key, and is charged through the existing server-side AI credit ledger (5 credits per request).
+- Provider errors do not silently fall back to local templates; the UI reports failure instead of presenting simulated output as AI.
+- The feature remains gated by `VITE_ENABLE_AI_GENERATION=true`, a configured Preview Supabase client, an active workspace, and the server-side `GEMINI_API_KEY`.
+- GitHub Actions run #240 passed TypeScript/production build and security/authentication checks for commit `e2c2c365c4f740cf969b7db0a003d3f9c37dc77b`. A successful live Gemini request is not yet claimed.
