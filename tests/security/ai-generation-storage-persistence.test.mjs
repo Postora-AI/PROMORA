@@ -33,3 +33,11 @@ test("Studios consumes the server-persisted media result without uploading a dup
   assert.match(studios, /data\?\.signed_url/);
   assert.match(studios, /data\?\.persistence !== 'supabase_storage'/);
 });
+
+const unlimitedRefundMigration = await readFile(new URL("../../supabase/migrations/20261208000100_unlimited_credit_generation_refund_noop.sql", import.meta.url), "utf8");
+
+test("unlimited-credit generation failures use a no-op refund instead of a false refund error", () => {
+  assert.match(unlimitedRefundMigration, /debit_delta\s*=\s*0[\s\S]*?debit_reason\s+like\s+'unlimited_usage:%'/i);
+  assert.match(unlimitedRefundMigration, /return\s+query\s+select\s+p_debit_transaction_id\s*,\s*debit_balance/i);
+  assert.match(unlimitedRefundMigration, /if\s+debit_delta\s*>=\s*0\s+then[\s\S]*?refundable_debit_not_found/i);
+});
