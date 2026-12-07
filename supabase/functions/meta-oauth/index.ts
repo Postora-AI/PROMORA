@@ -10,7 +10,12 @@ const response = (body: unknown, status: number, origin: string | null) => {
   return new Response(JSON.stringify(body),{status,headers:h});
 };
 const redirect = (status: string, session?: string) => {
-  const u = new URL(env("META_FRONTEND_RETURN_URL"));
+  const configuredReturn = env("META_FRONTEND_RETURN_URL");
+  const fallbackOrigin = [...origins][0] || "https://promora-preview.pages.dev";
+  const returnUrl = isSafeMetaRedirectUri(configuredReturn, origins)
+    ? configuredReturn
+    : new URL("/app/accounts", fallbackOrigin).toString();
+  const u = new URL(returnUrl);
   u.searchParams.set("meta_oauth",status);
   if (session) u.searchParams.set("meta_session",session);
   return new Response(null,{status:303,headers:{Location:u.toString(),"Cache-Control":"no-store","Referrer-Policy":"no-referrer"}});
