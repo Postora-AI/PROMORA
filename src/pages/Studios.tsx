@@ -7,6 +7,31 @@ import { supabase, config } from '../lib/supabase';
 
 const PLATFORM_CHIPS: Platform[] = ['Facebook', 'Instagram', 'Both'];
 
+async function persistGeneratedMedia(kind: 'image' | 'video', base64: string, mimeType: string, workspaceId: string) {
+  if (!supabase) throw new Error('storage_not_configured');
+  const binary = atob(base64);
+  const bytes = Uint8Array.from(binary, ch => ch.charCodeAt(0));
+  const blob = new Blob([bytes], { type: mimeType });
+  const { data: upload, error: requestError } = await supabase.functions.invoke('media-storage', {
+    body: { action: 'create_upload', workspace_id: workspaceId, kind, content_type: mimeType, size_bytes: blob.size },
+  });
+  if (requestError || typeof upload?.media_id !== 'string' || typeof upload?.storage_key !== 'string' || typeof upload?.token !== 'string' || typeof upload?.bucket !== 'string') {
+    throw new Error(typeof upload?.error === 'string' ? upload.error : 'media_upload_url_failed');
+  }
+  const { error: uploadError } = await supabase.storage.from(upload.bucket).uploadToSignedUrl(
+    upload.storage_key, upload.token, blob, { contentType: mimeType, upsert: false },
+  );
+  if (uploadError) throw new Error('media_binary_upload_failed');
+  const { data: completed, error: completeError } = await supabase.functions.invoke('media-storage', {
+    body: { action: 'complete_upload', workspace_id: workspaceId, media_id: upload.media_id },
+  });
+  if (completeError || completed?.validation_status !== 'validated') {
+    throw new Error(typeof completed?.error === 'string' ? completed.error : 'media_validation_failed');
+  }
+  return upload.media_id as string;
+}
+
+
 function PlatformChips({ value, onChange }: { value: Platform; onChange: (p: Platform) => void }) {
   return <div className="flex gap-2 flex-wrap">{PLATFORM_CHIPS.map(p => <button type="button" key={p} onClick={() => onChange(p)} className={`chip ${value === p ? 'active' : ''}`}>{p === 'Both' ? 'Both platforms' : p}</button>)}</div>;
 }
@@ -203,7 +228,13 @@ export function ImageStudio() {
           throw new Error(reason);
         }
         setGeneratedImage('data:' + data.mime_type + ';base64,' + data.image_data);
-        toast('AI image generated successfully. Download it to keep a copy.');
+        try {
+          const mediaId = await persistGeneratedMedia('image', data.image_data, data.mime_type, workspaceId!);
+          setMedia(items => [`Saved image · ${mediaId.slice(0, 8)}`, ...items]);
+          toast('AI image generated and saved to private Workspace Storage.');
+        } catch {
+          toast('Image generated, but Workspace Storage could not save it. Download a local copy.', 'err');
+        }
         log('AI image generated with Gemini');
       } catch (error) {
         const reason = error instanceof Error ? error.message : 'image_generation_failed';
@@ -231,13 +262,13 @@ export function ImageStudio() {
 
   return (
     <div>
-      <PageHead eyebrow="AI Image Studio" title="Visuals worthy of your brand." sub="Prompt, style and format your marketing imagery. Generate original images with the configured Gemini image model. Generated files are temporary in this Preview stage; download them before leaving the page." />
+      <PageHead eyebrow="AI Image Studio" title="Visuals worthy of your brand." sub="Prompt, style and format your marketing imagery. Generate original images with the configured Gemini image model. Generated images are automatically saved to private Workspace Storage when the storage service is available." />
       <div className="grid xl:grid-cols-[1fr_1.1fr] gap-5 items-start">
         <div className="panel-gold p-6 space-y-4">
           <h3 className="font-display text-2xl font-bold flex items-center gap-2"><ImageIcon size={19} className="text-gold" /> Text-to-image</h3>
           <div className="rounded-xl border border-gold/30 bg-gold/10 px-4 py-3.5 text-sm flex gap-3" role="note">
             <AlertTriangle size={18} className="text-gold shrink-0 mt-0.5" />
-            <p className="leading-relaxed">Gemini image generation uses 20 workspace AI credits per image. Generated output is held temporarily in this browser session; persistent media-library storage is the next integration step.</p>
+            <p className="leading-relaxed">Gemini image generation uses 20 workspace AI credits per image. Generated output is saved to private Workspace Storage after server-side file validation.</p>
           </div>
           <Field label="Prompt"><textarea className="input min-h-[96px]" value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="Describe the image you want…" /></Field>
           <Field label="Enhanced prompt (sent to provider)"><div className="input !cursor-default text-[.82rem] leading-relaxed muted min-h-[64px]">{enhanced}</div></Field>
@@ -410,7 +441,12 @@ export function VideoStudio() {
           throw new Error(reason);
         }
         setRenderedVideo('data:video/mp4;base64,' + data.video_data);
-        toast('AI video rendered. Download it before leaving this page.');
+        try {
+          const mediaId = await persistGeneratedMedia('video', data.video_data, 'video/mp4', workspaceId!);
+          toast(`AI video rendered and saved to Workspace Storage (${mediaId.slice(0, 8)}).`);
+        } catch {
+          toast('Video rendered, but Workspace Storage could not save it. Download a local copy.', 'err');
+        }
         log('AI video generated with Gemini Omni');
       } catch (error) {
         const reason = error instanceof Error ? error.message : 'video_generation_failed';
@@ -487,7 +523,7 @@ export function VideoStudio() {
 
         <div className="panel p-6">
           <div className="flex items-center justify-between mb-4"><h3 className="font-display text-2xl font-bold">9:16 preview</h3><span className="text-xs muted">Reel / Facebook video</span></div>
-          {renderedVideo && <div className="space-y-2 mb-4"><video src={renderedVideo} controls playsInline className="w-full rounded-xl bg-black" /><button className="btn-ghost w-full py-2.5 text-sm inline-flex items-center justify-center gap-2" onClick={downloadVideo}><Download size={15} /> Download MP4</button><p className="text-xs muted text-center">Temporary browser-session video. Persistent workspace media storage is not yet enabled.</p></div>}
+          {renderedVideo && <div className="space-y-2 mb-4"><video src={renderedVideo} controls playsInline className="w-full rounded-xl bg-black" /><button className="btn-ghost w-full py-2.5 text-sm inline-flex items-center justify-center gap-2" onClick={downloadVideo}><Download size={15} /> Download MP4</button><p className="text-xs muted text-center">Generated video is saved to private Workspace Storage after server-side file validation.</p></div>}
           <div className="mx-auto max-w-[320px] rounded-[28px] overflow-hidden border relative" style={{ borderColor: 'var(--line)', aspectRatio: '9/16', background: 'linear-gradient(170deg,#521D2A,#101D36 55%,#08090C)' }}>
             <div className="absolute inset-0 pattern opacity-20" aria-hidden />
             <div className="relative h-full flex flex-col items-center justify-center px-6 text-center">
