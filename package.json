@@ -11,8 +11,9 @@
     "test:security": "node tests/security/run.mjs && node tests/security/rbac-four-roles.mjs && node --test tests/security/ai-generate-security.test.mjs && npm run test:meta-security && node --test tests/security/publishing-queue-security.test.mjs && node --test tests/security/publishing-transition-security.test.mjs && node --test tests/security/publishing-provider-result-security.test.mjs && node --test tests/security/private-media-storage-security.test.mjs",
     "test:auth": "node --test tests/auth/auth.test.mjs tests/auth/invite-security.test.mjs",
     "test": "npm run test:security && npm run test:auth",
-    "test:integration:supabase": "npm run test:integration:auth && node tests/integration/supabase-auth-rls.mjs",
+    "test:integration:supabase": "npm run test:integration:auth && node tests/integration/supabase-auth-rls.mjs && npm run test:integration:storage",
     "test:integration:auth": "node --test tests/integration/supabase-auth-lifecycle.mjs",
+    "test:integration:storage": "node tests/integration/supabase-storage-rls.mjs",
     "test:meta-security": "node --test tests/security/meta-oauth-security.test.mjs"
   },
   "dependencies": {
