@@ -107,7 +107,7 @@ export function SocialAccounts() {
             <p className="text-xs muted mb-4">Minimum permissions: {c.perms.map(p => <code key={p} className="text-gold/90">{p} </code>)}</p>
             <div className="flex flex-wrap gap-2">
               <button className="btn-gold px-5 py-2.5 text-sm inline-flex items-center gap-2" onClick={() => connectClick(c.name)}><KeyRound size={15} /> Connect {c.name}</button>
-              <button className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2" onClick={() => toast('Disconnect appears here once an account is authorised. Tokens are revoked server-side on disconnect.')}><Unplug size={15} /> Disconnect</button>
+              <button className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2" onClick={() => toast('Disconnect and provider-token revocation are not implemented yet.', 'info')}><Unplug size={15} /> Disconnect</button>
             </div>
             <div className="mt-6 pt-5 border-t" style={{ borderColor: 'var(--line2)' }}>
               <label className="flex items-center justify-between gap-3 text-sm"><span className="font-semibold">Publishing mode<span className="block text-xs muted font-normal mt-0.5">Applies per account once connected</span></span>
@@ -142,14 +142,6 @@ export function SocialAccounts() {
       <Modal open={!!platform} onClose={() => setPlatform(null)} title={`Connect ${platform || ''}`}>
         <div className="space-y-4 text-sm">
           <p className="muted leading-relaxed">You’ll be redirected to Meta to sign in and choose exactly which {platform === 'Facebook' ? 'Pages' : 'Professional account'} PROMORA may manage. We request only the permissions listed on the account card.</p>
-          {platform === 'Facebook' && (
-            <Field label="Facebook Pages to authorise (after sign-in)">
-              <select className="input" value={pageChoice} onChange={e => setPageChoice(e.target.value)}>
-                <option value="">Choose after Meta sign-in…</option><option>All authorised Pages</option><option>Select specific Pages</option>
-              </select>
-              <span className="block text-xs muted mt-1.5">Page selection happens inside Meta’s dialog — PROMORA only receives the Pages you approve.</span>
-            </Field>
-          )}
           <ol className="space-y-2 muted leading-relaxed list-decimal pl-5">
             <li>Configure Meta App ID, App Secret, Graph API version, callback URL, Preview return URL and encryption key as Supabase Edge Function secrets.</li>
             <li>Register the exact Supabase Edge Function callback URL in the Meta developer dashboard and request approval for the permissions required by your use case.</li>
