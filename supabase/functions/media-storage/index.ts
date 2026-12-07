@@ -61,7 +61,7 @@ Deno.serve(async (req: Request) => {
   const workspaceId = body.workspace_id;
   const action = body.action;
   if (typeof workspaceId !== "string" || !UUID.test(workspaceId)) return response({ error: "invalid_workspace_id" }, 400, origin);
-  if (action !== "create_upload" && action !== "create_download") return response({ error: "invalid_action" }, 400, origin);
+  if (action !== "create_upload" && action !== "complete_upload" && action !== "create_download") return response({ error: "invalid_action" }, 400, origin);
 
   const userClient = createClient(url, anon, {
     global: { headers: { Authorization: auth } },
@@ -96,6 +96,8 @@ Deno.serve(async (req: Request) => {
       id: mediaId, workspace_id: workspaceId, kind, storage_key: storageKey,
     });
     if (insertError) return response({ error: "media_record_create_failed" }, 403, origin);
+    const { error: inspectionError } = await admin.from("media_asset_inspections").insert({ media_id: mediaId, workspace_id: workspaceId, expected_content_type: mime, expected_size_bytes: body.size_bytes, validation_status: "pending" });
+    if (inspectionError) { await admin.from("media_assets").delete().eq("id", mediaId).eq("workspace_id", workspaceId); return response({ error: "media_validation_record_create_failed" }, 503, origin); }
     const { data, error } = await admin.storage.from(BUCKET).createSignedUploadUrl(storageKey, { upsert: false });
     if (error || !data?.signedUrl || !data?.token) {
       await admin.from("media_assets").delete().eq("id", mediaId).eq("workspace_id", workspaceId);
@@ -111,14 +113,41 @@ Deno.serve(async (req: Request) => {
 
   const mediaId = body.media_id;
   if (typeof mediaId !== "string" || !UUID.test(mediaId)) return response({ error: "invalid_media_id" }, 400, origin);
-  const { data: media, error: mediaError } = await userClient.from("media_assets")
-    .select("id,workspace_id,storage_key").eq("id", mediaId)
-    .eq("workspace_id", workspaceId).maybeSingle();
+  const { data: media, error: mediaError } = await userClient.from("media_assets").select("id,workspace_id,kind,storage_key").eq("id", mediaId).eq("workspace_id", workspaceId).maybeSingle();
   if (mediaError || !media || typeof media.storage_key !== "string") return response({ error: "media_not_found" }, 404, origin);
   const expectedPrefix = `${workspaceId}/${mediaId}/`;
-  if (!media.storage_key.startsWith(expectedPrefix) || media.storage_key.length > 512) {
-    return response({ error: "invalid_media_reference" }, 403, origin);
+  if (!media.storage_key.startsWith(expectedPrefix) || media.storage_key.length > 512) return response({ error: "invalid_media_reference" }, 403, origin);
+  const { data: inspection, error: inspectionError } = await admin.from("media_asset_inspections").select("expected_content_type,expected_size_bytes,validation_status").eq("media_id", mediaId).eq("workspace_id", workspaceId).maybeSingle();
+  if (inspectionError || !inspection) return response({ error: "media_validation_record_missing" }, 409, origin);
+  if (action === "complete_upload") {
+    if (inspection.validation_status !== "pending") return response({ error: "media_upload_not_pending" }, 409, origin);
+    const { data: file, error: downloadError } = await admin.storage.from(BUCKET).download(media.storage_key);
+    if (downloadError || !file) return response({ error: "uploaded_media_not_found" }, 404, origin);
+    if (file.size < 1 || file.size > MAX_FILE_BYTES || file.size !== inspection.expected_size_bytes) {
+      await admin.storage.from(BUCKET).remove([media.storage_key]);
+      await admin.from("media_asset_inspections").update({ validation_status: "rejected", failure_reason: "size_mismatch_or_limit" }).eq("media_id", mediaId).eq("workspace_id", workspaceId);
+      return response({ error: "uploaded_media_size_invalid" }, 415, origin);
+    }
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const ascii = (a: number, b: number) => String.fromCharCode(...bytes.slice(a, b));
+    let detected: string | null = null;
+    if (bytes.length >= 8 && bytes[0] === 0x89 && ascii(1, 4) === "PNG" && bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a) detected = "image/png";
+    else if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) detected = "image/jpeg";
+    else if (bytes.length >= 6 && ["GIF87a", "GIF89a"].includes(ascii(0, 6))) detected = "image/gif";
+    else if (bytes.length >= 12 && ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") detected = "image/webp";
+    else if (bytes.length >= 12 && ascii(4, 8) === "ftyp") { const brand = ascii(8, 12); if (["qt  ", "isom", "iso2", "mp41", "mp42", "avc1", "M4V "].includes(brand)) detected = brand === "qt  " ? "video/quicktime" : "video/mp4"; }
+    else if (bytes.length >= 5 && ascii(0, 5) === "%PDF-") detected = "application/pdf";
+    const allowed = MIME_BY_KIND[media.kind] ?? [];
+    if (!detected || detected !== inspection.expected_content_type || !allowed.includes(detected)) {
+      await admin.storage.from(BUCKET).remove([media.storage_key]);
+      await admin.from("media_asset_inspections").update({ validation_status: "rejected", detected_content_type: detected, actual_size_bytes: file.size, failure_reason: "content_signature_mismatch" }).eq("media_id", mediaId).eq("workspace_id", workspaceId);
+      return response({ error: "uploaded_media_content_invalid" }, 415, origin);
+    }
+    const { error: updateError } = await admin.from("media_asset_inspections").update({ validation_status: "validated", detected_content_type: detected, actual_size_bytes: file.size, validated_at: new Date().toISOString(), failure_reason: null }).eq("media_id", mediaId).eq("workspace_id", workspaceId).eq("validation_status", "pending");
+    if (updateError) return response({ error: "media_validation_update_failed" }, 503, origin);
+    return response({ media_id: mediaId, validation_status: "validated", detected_content_type: detected, size_bytes: file.size }, 200, origin);
   }
+  if (inspection.validation_status !== "validated") return response({ error: "media_not_validated" }, 409, origin);
   const { data, error } = await admin.storage.from(BUCKET).createSignedUrl(media.storage_key, 60);
   if (error || !data?.signedUrl) return response({ error: "download_url_unavailable" }, 404, origin);
   return response({ media_id: mediaId, signed_url: data.signedUrl, expires_in_seconds: 60 }, 200, origin);
