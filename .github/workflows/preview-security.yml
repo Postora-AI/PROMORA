@@ -4,6 +4,7 @@ on:
     branches:
       - preview/promora-rebuild
       - feature/preview-auth-browser-smoke
+      - feature/admin-unlimited-entitlements
   pull_request:
     branches:
       - main
