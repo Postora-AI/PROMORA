@@ -66,7 +66,21 @@ Required GitHub Actions secret names and safe fixture requirements are documente
 
 ## Browser automation added on the Preview feature branch
 
-A separate feature branch, `feature/preview-auth-browser-smoke`, now contains an opt-in Playwright/Chromium browser suite and a Preview CI step. The suite covers anonymous protected-route redirect with intended destination, real Supabase password login/session persistence across reload, and denial of `/admin` to a normal non-admin account. It is deliberately gated by three GitHub Actions secrets documented in `docs/PREVIEW_BROWSER_TEST_SETUP.md`. No credentials are committed. These tests have not yet executed against the hosted Preview because the secrets and dedicated test account have not been verified. This feature branch has not been merged into Preview.
+A separate feature branch, `feature/preview-auth-browser-smoke`, contains an opt-in Playwright/Chromium browser suite and a Preview CI step. It covers anonymous protected-route redirect with intended destination, real Supabase password login/session persistence across reload, and denial of `/admin` to a normal non-admin account. It is gated by three GitHub Actions secrets documented in `docs/PREVIEW_BROWSER_TEST_SETUP.md`; no credentials are committed.
+
+Latest PR validation:
+- Draft PR #5: https://github.com/Postora-AI/PROMORA/pull/5
+- GitHub Actions run #189: SUCCESS — https://github.com/Postora-AI/PROMORA/actions/runs/47836493981
+- Clean dependency install: PASS
+- `npm audit`: 0 vulnerabilities
+- TypeScript + Vite production build: PASS
+- Auth/security unit suite: 32 PASS, 0 FAIL, 4 SKIPPED
+- Hosted Auth lifecycle: 3 SKIPPED (staging credentials absent)
+- Hosted cross-tenant RLS: SKIPPED (staging credentials and workspace fixtures absent)
+- New Playwright browser suite: 3 SKIPPED (E2E secrets absent); Playwright/Chromium installation was skipped by the secret gate
+- Preview source artifact uploaded: https://github.com/Postora-AI/PROMORA/actions/runs/47836493981/artifacts/16067650998 (260,421 bytes; SHA-256 `9fb56dfbb85f31b20c1ac435fc6e9761a841276e347e82ce3a96b53457b48142`)
+
+The workflow secret condition was corrected and revalidated by run #189. PR #5 remains Draft and unmerged; the browser tests have not executed against the hosted Preview.
 
 ## Remaining implementation work
 
