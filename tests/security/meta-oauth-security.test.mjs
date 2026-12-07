@@ -25,3 +25,14 @@ test("Meta disconnect requires a UUID account id and rejects extra fields",()=>{
   assert.equal(isValidMetaDisconnectPayload({action:"disconnect",social_account_id:"not-a-uuid"}),false);
   assert.equal(isValidMetaDisconnectPayload({action:"disconnect",social_account_id:id,workspace_id:id}),false);
 });
+
+test("Meta account selection is atomically one-time and rejects session replay",()=>{
+  const { readFileSync } = await import("node:fs");
+  const source = readFileSync(new URL("../../supabase/functions/meta-oauth/index.ts", import.meta.url), "utf8");
+  const migration = fs.readFileSync(new URL("../../supabase/migrations/20261207180000_meta_oauth_selection_once.sql", import.meta.url), "utf8");
+  assert.match(migration, /selection_claimed_at timestamptz/i);
+  assert.match(source, /\.is\("selection_claimed_at",null\)/);
+  assert.match(source, /selection_claimed_at:new Date\(\)\.toISOString\(\)/);
+  assert.match(source, /oauth_selection_already_used/);
+  assert.match(source, /account_save_failed_reconnect_required/);
+});
