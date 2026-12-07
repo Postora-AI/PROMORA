@@ -129,6 +129,10 @@ async function publishFacebook(account: Record<string, unknown>, token: string, 
 async function processJob(db: ReturnType<typeof createClient>, job: Record<string, unknown>) {
   const workspaceId = String(job.workspace_id), jobId = String(job.id), leaseToken = String(job.lease_token);
   try {
+    const { data: entitlement, error: entitlementError } = await db.from("workspace_entitlements")
+      .select("feature_overrides").eq("workspace_id", workspaceId).maybeSingle();
+    if (entitlementError) throw new Error("feature_entitlement_check_failed");
+    if (entitlement?.feature_overrides?.social_publishing === false) throw new Error("feature_not_enabled");
     const { data: content, error: contentError } = await db.from("content_items").select("id,workspace_id,title,caption,hashtags,platform,content_type,status,media_asset_id,publishing_mode").eq("id", job.content_id).eq("workspace_id", workspaceId).maybeSingle();
     if (contentError || !content || content.status !== "scheduled") throw new Error("content_unavailable");
     const { data: account, error: accountError } = await db.from("social_accounts").select("id,workspace_id,platform,external_account_id,token_ref,publishing_mode,status").eq("id", job.social_account_id).eq("workspace_id", workspaceId).maybeSingle();
@@ -153,7 +157,7 @@ async function processJob(db: ReturnType<typeof createClient>, job: Record<strin
     return "published";
   } catch (error) {
     const code = error instanceof Error ? error.message : "provider_error";
-    const safeCode = ["token_expired","token_missing","media_missing","media_not_validated","media_url_unavailable","media_rejected","approval_revoked","content_unavailable","account_unavailable","platform_mismatch","platform_unsupported","provider_rate_limited","provider_temporary","provider_permanent","provider_timeout_ambiguous"].includes(code) ? code : "provider_error";
+    const safeCode = ["token_expired","token_missing","media_missing","media_not_validated","media_url_unavailable","media_rejected","approval_revoked","feature_not_enabled","feature_entitlement_check_failed","content_unavailable","account_unavailable","platform_mismatch","platform_unsupported","provider_rate_limited","provider_temporary","provider_permanent","provider_timeout_ambiguous"].includes(code) ? code : "provider_error";
     const retry = safeCode === "provider_rate_limited" ? 120 : safeCode === "provider_temporary" ? 60 : null;
     await db.rpc("fail_publishing_job", {
       p_job_id: jobId, p_workspace_id: workspaceId, p_lease_token: leaseToken,
