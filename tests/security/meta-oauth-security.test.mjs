@@ -29,7 +29,7 @@ test("Meta disconnect requires a UUID account id and rejects extra fields",()=>{
 
 test("Meta account selection is atomically one-time and rejects session replay",()=>{
   const source = readFileSync(new URL("../../supabase/functions/meta-oauth/index.ts", import.meta.url), "utf8");
-  const migration = fs.readFileSync(new URL("../../supabase/migrations/20261207180000_meta_oauth_selection_once.sql", import.meta.url), "utf8");
+  const migration = readFileSync(new URL("../../supabase/migrations/20261207180000_meta_oauth_selection_once.sql", import.meta.url), "utf8");
   assert.match(migration, /selection_claimed_at timestamptz/i);
   assert.match(source, /\.is\("selection_claimed_at",null\)/);
   assert.match(source, /selection_claimed_at:new Date\(\)\.toISOString\(\)/);
