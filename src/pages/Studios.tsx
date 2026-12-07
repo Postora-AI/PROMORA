@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { PenSquare, Image as ImageIcon, Video, Sparkles, Save, CalendarDays, Check, Upload, RefreshCw, Download, Play, Pause, Wand2, Facebook, Instagram, Clock3, AlertTriangle } from 'lucide-react';
 import { PageHead, StatusBadge, DemoBadge, Field, Modal, EmptyState } from '../components/ui';
 import { useStore, uid, addDays, generateCaption, hashtagsFor, cap, type Platform, type Post } from '../lib/store';
+import { supabase, config } from '../lib/supabase';
 
 const PLATFORM_CHIPS: Platform[] = ['Facebook', 'Instagram', 'Both'];
 
@@ -11,7 +12,7 @@ function PlatformChips({ value, onChange }: { value: Platform; onChange: (p: Pla
 }
 
 export function ContentStudio() {
-  const { brand, posts, setPosts, toast, log, media } = useStore();
+  const { brand, posts, setPosts, toast, log, media, workspaceId } = useStore();
   const [topic, setTopic] = useState('Our new seasonal menu is here');
   const [platform, setPlatform] = useState<Platform>('Both');
   const [caption, setCaption] = useState(() => generateCaption('Our new seasonal menu is here', brand, 'Both'));
@@ -24,12 +25,42 @@ export function ContentStudio() {
   const generate = (e: FormEvent) => {
     e.preventDefault();
     if (topic.trim().length < 4) { toast('Add a topic first — e.g. “Weekend special” or “New menu launch”.', 'err'); return; }
+    if (!config.aiGenerationEnabled || !supabase || !workspaceId) {
+      toast('Live AI is not enabled for this Preview workspace yet. Configure the Preview AI flag, Supabase workspace and Gemini secret first.', 'info');
+      return;
+    }
     setBusy(true);
-    setTimeout(() => {
-      setCaption(generateCaption(topic, brand, platform));
-      setTags(hashtagsFor(topic, brand));
-      setBusy(false); toast('Caption & hashtags generated from your brand voice (local preview).');
-    }, 700);
+    void (async () => {
+      try {
+        const { data, error } = await supabase!.functions.invoke('ai-generate', {
+          body: {
+            workspace_id: workspaceId,
+            request_id: crypto.randomUUID(),
+            prompt: [
+              'Create a ready-to-publish social media post for the selected platform(s).',
+              'Return exactly two sections: CAPTION: followed by the caption, then HASHTAGS: followed by 5-10 relevant hashtags.',
+              'Do not invent prices, discounts, addresses, product claims or business facts.',
+              `Brand: ${brand.name}. Industry: ${brand.industry}. Brand voice: ${brand.tone}.`,
+              `Audience: ${brand.audience}. Products: ${brand.products}. Location: ${brand.location}.`,
+              `Platform: ${platform}. Topic: ${topic.trim()}.`,
+            ].join('\\n'),
+          },
+        });
+        if (error || !data || typeof data.text !== 'string') throw new Error('AI generation failed');
+        const generated = data.text as string;
+        const captionPart = generated.match(/CAPTION:\\s*([\\s\\S]*?)(?=HASHTAGS:|$)/i)?.[1]?.trim();
+        const hashtagPart = generated.match(/HASHTAGS:\\s*([\\s\\S]*)$/i)?.[1]?.trim();
+        if (!captionPart) throw new Error('AI returned an invalid content format');
+        setCaption(captionPart);
+        setTags(hashtagPart || hashtagsFor(topic, brand));
+        toast('AI caption and hashtags generated successfully.');
+        log(`AI content generated for ${platform}`);
+      } catch {
+        toast('AI generation failed. No demo content was substituted; check provider setup and available credits.', 'err');
+      } finally {
+        setBusy(false);
+      }
+    })();
   };
   const save = (status: Post['status']) => {
     const post: Post = {
@@ -47,7 +78,7 @@ export function ContentStudio() {
 
   return (
     <div>
-      <PageHead eyebrow="Content Studio" title="Write once. Publish everywhere." sub={`Brand voice: ${brand.tone} · ${brand.name}. Generation below is a local planning preview — live AI runs server-side once your provider is connected.`}><DemoBadge /></PageHead>
+      <PageHead eyebrow="Content Studio" title="Write once. Publish everywhere." sub={`Brand voice: ${brand.tone} · ${brand.name}. Live Gemini generation is available only when the Preview AI integration is enabled and configured.`}><DemoBadge /></PageHead>
       <div className="grid xl:grid-cols-[1fr_1.15fr] gap-5 items-start">
         <div className="space-y-5">
           <form className="panel-gold p-6 space-y-4" onSubmit={generate}>
