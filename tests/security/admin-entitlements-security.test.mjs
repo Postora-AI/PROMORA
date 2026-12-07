@@ -12,6 +12,7 @@ const userEntitlementsMigration = readFileSync(new URL('../../supabase/migration
 const userCreditMigration = readFileSync(new URL('../../supabase/migrations/20261208025000_user_unlimited_credit_consumption.sql', import.meta.url), 'utf8');
 const individualCreditMigration = readFileSync(new URL('../../supabase/migrations/20261208027000_individual_user_credit_ledger.sql', import.meta.url), 'utf8');
 const userCreditSummaryMigration = readFileSync(new URL('../../supabase/migrations/20261208028000_admin_user_credit_summary.sql', import.meta.url), 'utf8');
+const workspaceSummaryMigration = readFileSync(new URL('../../supabase/migrations/20261208030000_isolate_workspace_credit_summary.sql', import.meta.url), 'utf8');
 
 test('workspace entitlement overrides are RLS protected and cannot be written by clients', () => {
   assert.match(migration, /enable row level security/i);
@@ -100,4 +101,9 @@ test('admin panel exposes individual credit adjustments', () => {
   assert.match(page, /admin_adjust_user_credits/);
   assert.match(page, /admin_get_user_credit_balance/);
   assert.match(page, /Apply user credits/);
+});
+
+
+test('workspace credit summaries exclude individual-user ledger entries', () => {
+  assert.match(workspaceSummaryMigration, /subject_user_id is null/);
 });
