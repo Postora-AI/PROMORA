@@ -5,7 +5,7 @@ import { useAuth } from '../lib/auth';
 import { supabase, config } from '../lib/supabase';
 import { useStore, addDays, iso, type AgentTask, type Platform } from '../lib/store';
 
-type AgentTaskRow = { id: string; instruction: string; start_date: string | null; end_date: string | null; daily_posts: number | null; daily_videos: number | null; platforms: string | null; publishing_mode: string | null; status: string | null; progress: number | null; created_at: string; credits_used: number | null };\n\nconst PIPELINE = ['Understand instruction', 'Analyse brand profile', 'Generate content strategy', 'Build monthly calendar', 'Create captions & hashtags', 'Prepare images & video assets', 'Select best publishing times', 'Schedule / publish', 'Monitor performance', 'Recommend improvements'];
+type AgentTaskRow = { id: string; actor_id: string | null; instruction: string; start_date: string | null; end_date: string | null; daily_posts: number | null; daily_videos: number | null; platforms: string | null; publishing_mode: string | null; status: string | null; progress: number | null; created_at: string; credits_used: number | null };\n\nconst PIPELINE = ['Understand instruction', 'Analyse brand profile', 'Generate content strategy', 'Build monthly calendar', 'Create captions & hashtags', 'Prepare images & video assets', 'Select best publishing times', 'Schedule / publish', 'Monitor performance', 'Recommend improvements'];
 
 export default function Agent() {
   const { tasks, setTasks, brand, toast, log, creditsUsed, creditsTotal, notifs, workspaceId } = useStore();
@@ -22,7 +22,7 @@ export default function Agent() {
   const [editTask, setEditTask] = useState<AgentTask | null>(null);
   const [editText, setEditText] = useState('');
   const [busy, setBusy] = useState(false);
-  const [chatBusy, setChatBusy] = useState(false);
+  const [chatBusy, setChatBusy] = useState(false);\n  const [canManageTasks, setCanManageTasks] = useState(false);
 
   useEffect(() => {
     if (!configured || !user || !workspaceId || !supabase) return;
@@ -31,7 +31,7 @@ export default function Agent() {
       .then(({ data, error }) => {
         if (!active || error || !data) return;
         setTasks((data as AgentTaskRow[]).map((row) => ({
-          id: row.id, instruction: row.instruction, start: row.start_date ?? addDays(0), end: row.end_date ?? addDays(0),
+          id: row.id, actorId: row.actor_id ?? undefined, instruction: row.instruction, start: row.start_date ?? addDays(0), end: row.end_date ?? addDays(0),
           dailyPosts: row.daily_posts ?? 0, dailyVideos: row.daily_videos ?? 0,
           platforms: row.platforms === 'facebook' ? 'Facebook' : row.platforms === 'instagram' ? 'Instagram' : 'Both',
           mode: row.publishing_mode === 'approval_required' ? 'Approval required' : 'Automatic',
@@ -69,7 +69,7 @@ export default function Agent() {
         return;
       }
       const task: AgentTask = {
-        id: data.task_id, instruction: instr.trim(), start, end, dailyPosts, dailyVideos, platforms, mode,
+        id: data.task_id, actorId: user.id, instruction: instr.trim(), start, end, dailyPosts, dailyVideos, platforms, mode,
         status: 'Planning', progress: 35, createdAt: iso(new Date()), creditsUsed: 20,
       };
       setTasks(prev => [task, ...prev.filter(item => item.id !== task.id)]);
@@ -240,8 +240,8 @@ export default function Agent() {
               <p className="text-xs muted mb-4">{t.progress}% complete · Step {Math.min(PIPELINE.length, Math.max(1, Math.ceil(t.progress / 10)))} of {PIPELINE.length}: {PIPELINE[Math.min(PIPELINE.length - 1, Math.max(0, Math.floor(t.progress / 10)))]}</p>
               <div className="flex flex-wrap gap-2">
                 <p className="text-xs muted w-full">Campaign plan and drafts are persisted. Autonomous task execution, video asset rendering and publishing are not yet connected to this task.</p>
-                <button className="btn-ghost px-3.5 py-2 text-xs inline-flex items-center gap-1.5" onClick={() => { setEditTask(t); setEditText(t.instruction); }}><Pencil size={13} /> Edit draft instructions</button>
-                <button className="btn-danger px-3.5 py-2 text-xs inline-flex items-center gap-1.5" onClick={() => del(t)}><Trash2 size={13} /> Delete</button>
+                {t.actorId === user?.id && <button className="btn-ghost px-3.5 py-2 text-xs inline-flex items-center gap-1.5" onClick={() => { setEditTask(t); setEditText(t.instruction); }}><Pencil size={13} /> Edit draft instructions</button>}
+                {canManageTasks && <button className="btn-danger px-3.5 py-2 text-xs inline-flex items-center gap-1.5" onClick={() => del(t)}><Trash2 size={13} /> Delete</button>}
               </div>
             </article>
           ))}
