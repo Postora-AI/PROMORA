@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { buildMetaAuthUrl, consumeOAuthState, generateOAuthState, parseMetaCallback, saveOAuthState, validateMetaCallback } from '../lib/metaOAuth';
+import { supabase } from '../lib/supabase';
+import { useAuth } from '../lib/auth';
 import { Facebook, Instagram, ShieldCheck, KeyRound, Unplug, Settings2, Download, TrendingUp, Hash, Sparkles, Clock3, Users, Swords } from 'lucide-react';
 import { ResponsiveContainer, LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from 'recharts';
 import { PageHead, StatCard, DemoBadge, Field, Modal, Toggle } from '../components/ui';
@@ -8,40 +9,82 @@ import { useStore, hashtagsFor, BEST_TIMES } from '../lib/store';
 const FUTURE = ['YouTube', 'TikTok', 'LinkedIn', 'Pinterest'];
 
 export function SocialAccounts() {
-  const { toast, log } = useStore();
+  const { toast, log, workspaceId } = useStore();
+  const { session, configured } = useAuth();
   const [platform, setPlatform] = useState<'Facebook' | 'Instagram' | null>(null);
   const [modes, setModes] = useState({ Facebook: 'Automatic', Instagram: 'Automatic' } as Record<'Facebook' | 'Instagram', string>);
-  const [pageChoice, setPageChoice] = useState('');
+  const [metaSession, setMetaSession] = useState('');
+  const [candidates, setCandidates] = useState<Array<{ candidate_id: string; platform: string; display_name: string; external_account_id: string }>>([]);
+  const [connecting, setConnecting] = useState(false);
+  const [selecting, setSelecting] = useState('');
 
   const connectClick = (p: 'Facebook' | 'Instagram') => setPlatform(p);
-  // Handle Meta redirect back: validate CSRF state, strip params, NEVER store
-  // the authorization code or any token in browser storage. Token exchange is
-  // a server-side step (META_APP_SECRET) that does not exist yet.
+  // The server handles Meta's callback, code exchange and token storage.
+  // The browser receives only an opaque, short-lived session identifier.
   useEffect(() => {
-    const cb = parseMetaCallback(window.location.search);
-    if (!cb.code && !cb.error && !cb.state) return;
-    const stored = consumeOAuthState();
-    const verdict = validateMetaCallback(cb, stored?.state ?? null, stored?.issuedAt ?? null);
+    const params = new URLSearchParams(window.location.search);
+    const status = params.get('meta_oauth');
+    const sessionId = params.get('meta_session');
+    if (!status && !sessionId) return;
     window.history.replaceState({}, '', window.location.pathname);
-    if (verdict.ok) toast('Meta authorization received (state verified). Server-side token exchange is still required to finish connecting — no token was stored in this browser.', 'info');
-    else if (verdict.reason !== 'no-callback') toast(`Meta sign-in did not complete: ${verdict.reason === 'provider-error' ? (cb.errorReason || cb.error || 'provider error') : verdict.reason}. No connection was made.`, 'err');
+    if (status === 'select_account' && sessionId) {
+      setMetaSession(sessionId);
+      if (!supabase) { toast('Supabase is not configured. No account was connected.', 'err'); return; }
+      void supabase.functions.invoke('meta-oauth', { body: { action: 'candidates', session_id: sessionId } }).then(({ data, error }) => {
+        if (error || !Array.isArray(data?.candidates)) { toast('Could not load authorised Meta accounts. Please restart connection.', 'err'); return; }
+        setCandidates(data.candidates);
+        toast('Meta authorisation received. Choose the account to connect.', 'info');
+      });
+    } else {
+      const messages: Record<string, string> = {
+        denied: 'Meta authorisation was cancelled.',
+        not_configured: 'Meta server credentials are not configured yet.',
+        invalid_state: 'Meta security state was invalid or expired. Please restart.',
+        no_accounts: 'No authorised Page or linked Professional Instagram account was found.',
+        provider_error: 'Meta could not complete account discovery. Please check app permissions.',
+      };
+      toast(messages[status || ''] || 'Meta connection could not be completed.', 'err');
+    }
   }, [toast]);
 
-  const attemptOAuth = () => {
-    const appId = (import.meta.env.VITE_META_APP_ID as string | undefined);
-    if (!appId) { toast('Meta OAuth is not configured yet — set the public VITE_META_APP_ID in the Preview environment. No connection was made.', 'info'); return; }
-    let state: string;
-    try { state = generateOAuthState(); } catch { toast('Secure random generation (Web Crypto) is unavailable in this browser — Meta sign-in was NOT started.', 'err'); return; }
-    if (!saveOAuthState(state)) { toast('Could not start secure Meta sign-in (browser storage unavailable).', 'err'); return; }
-    const scopes = platform === 'Instagram'
-      ? ['instagram_basic', 'instagram_content_publish', 'pages_show_list']
-      : ['pages_show_list', 'pages_manage_posts', 'publish_video'];
-    window.location.href = buildMetaAuthUrl({
-      appId,
-      redirectUri: `${window.location.origin}/app/accounts`,
-      scopes,
-      state,
-    });
+  const attemptOAuth = async () => {
+    if (!supabase || !configured || !session?.access_token || !workspaceId || !platform) {
+      toast('Sign in and select an active workspace before connecting Meta.', 'err'); return;
+    }
+    setConnecting(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('meta-oauth', {
+        body: { action: 'start', workspace_id: workspaceId, platform: platform.toLowerCase() },
+      });
+      if (error || typeof data?.authorization_url !== 'string') {
+        toast(data?.error === 'meta_oauth_not_configured'
+          ? 'Meta server credentials are not configured. No connection was made.'
+          : 'Could not start secure Meta connection. No account was connected.', 'err');
+        return;
+      }
+      window.location.assign(data.authorization_url);
+    } catch {
+      toast('Meta connection could not be started. No account was connected.', 'err');
+    } finally {
+      setConnecting(false);
+    }
+  };
+
+  const chooseMetaAccount = async (candidateId: string) => {
+    if (!supabase || !metaSession) return;
+    setSelecting(candidateId);
+    try {
+      const { data, error } = await supabase.functions.invoke('meta-oauth', {
+        body: { action: 'select', session_id: metaSession, candidate_id: candidateId },
+      });
+      if (error || !data?.connected) { toast('Account could not be saved securely. Please retry Meta connection.', 'err'); return; }
+      setCandidates(current => current.filter(item => item.candidate_id !== candidateId));
+      if (!candidates.some(item => item.candidate_id !== candidateId)) setMetaSession('');
+      toast(`${data.account.display_name} connected successfully.`);
+      log(`Connected ${data.account.platform} account: ${data.account.display_name}`);
+    } catch {
+      toast('Account connection failed. No success was recorded.', 'err');
+    } finally { setSelecting(''); }
   };
 
   const cards = [
@@ -108,15 +151,15 @@ export function SocialAccounts() {
             </Field>
           )}
           <ol className="space-y-2 muted leading-relaxed list-decimal pl-5">
-            <li>Create a Meta app and set its public App ID as <code className="text-gold">VITE_META_APP_ID</code> in the Preview environment. Keep <code className="text-gold">META_APP_SECRET</code> only in server-side secrets.</li>
-            <li>Register the exact redirect URI for this Preview domain and request the required publishing permissions for review.</li>
-            <li>This current flow only validates the OAuth callback state. Server-side code exchange, encrypted token storage, Page discovery and publishing must be completed before any account can be connected.</li>
+            <li>Configure Meta App ID, App Secret, Graph API version, callback URL, Preview return URL and encryption key as Supabase Edge Function secrets.</li>
+            <li>Register the exact Supabase Edge Function callback URL in the Meta developer dashboard and request approval for the permissions required by your use case.</li>
+            <li>After Meta authorises access, choose a Page or linked Professional Instagram account. The server encrypts the selected token before saving it.</li>
           </ol>
           <div className="flex gap-2 pt-1">
-            <button className="btn-gold flex-1 py-3 text-sm inline-flex items-center justify-center gap-2" onClick={attemptOAuth}><KeyRound size={15} /> Continue with Meta</button>
+            <button className="btn-gold flex-1 py-3 text-sm inline-flex items-center justify-center gap-2" onClick={() => void attemptOAuth()} disabled={connecting}><KeyRound size={15} /> {connecting ? 'Starting…' : 'Continue with Meta'}</button>
             <button className="btn-ghost px-5 text-sm" onClick={() => setPlatform(null)}>Cancel</button>
           </div>
-          <p className="text-xs muted flex items-center gap-1.5"><Settings2 size={13} className="text-gold" /> OAuth preparation only: even with an App ID configured, no social account is connected until the server-side token flow is implemented and verified.</p>
+          <p className="text-xs muted flex items-center gap-1.5"><Settings2 size={13} className="text-gold" /> Meta OAuth uses a server-side flow. Live connection still requires the Meta app, approved permissions and server secrets to be configured.</p>
         </div>
       </Modal>
     </div>
