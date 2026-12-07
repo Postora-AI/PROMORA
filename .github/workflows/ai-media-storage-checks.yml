@@ -1,0 +1,24 @@
+name: PROMORA AI Media Storage Checks
+on:
+  push:
+    branches:
+      - feature/ai-generation-storage-persistence
+  pull_request:
+    branches:
+      - feature/admin-unlimited-entitlements
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: TypeScript check and production build
+        run: npm run build
+      - name: Security and AI media persistence tests
+        run: npm test
