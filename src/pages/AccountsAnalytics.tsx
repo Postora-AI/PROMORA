@@ -125,8 +125,8 @@ export function SocialAccounts() {
   };
 
   const cards = [
-    { name: 'Facebook' as const, icon: <Facebook size={24} />, title: 'Facebook Pages', desc: 'Publish posts and videos to the Pages you authorise. PROMORA selects only Pages you pick — never your personal password.', perms: ['pages_show_list', 'pages_manage_posts', 'publish_video'] },
-    { name: 'Instagram' as const, icon: <Instagram size={24} />, title: 'Instagram Professional Accounts', desc: 'Connect a Professional (Business/Creator) account linked to your Facebook Page to publish feed posts and Reels.', perms: ['instagram_basic', 'instagram_content_publish'] },
+    { name: 'Facebook' as const, icon: <Facebook size={24} />, title: 'Facebook Pages', desc: 'Publish posts and videos to the Pages you authorise. PROMORA selects only Pages you pick — never your personal password.', perms: ['pages_show_list', 'pages_read_engagement', 'pages_manage_posts'] },
+    { name: 'Instagram' as const, icon: <Instagram size={24} />, title: 'Instagram Professional Accounts', desc: 'Connect a Professional (Business/Creator) account linked to your Facebook Page to publish feed posts and Reels.', perms: ['pages_show_list', 'pages_read_engagement', 'instagram_basic', 'instagram_content_publish'] },
   ];
 
   return (
