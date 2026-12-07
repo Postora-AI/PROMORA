@@ -5,3 +5,6 @@ verify_jwt = true
 
 [functions.ai-image-generate]
 verify_jwt = true
+
+[functions.ai-video-generate]
+verify_jwt = true
