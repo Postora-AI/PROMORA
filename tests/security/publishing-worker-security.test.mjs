@@ -5,7 +5,7 @@ const source = await readFile(new URL("../../supabase/functions/publishing-worke
 describe("publishing worker safety contract", () => {
   it("uses atomic database claim and lease-guarded completion", () => {
     assert.match(source, /claim_due_publishing_jobs/);
-    assert.match(source, /PUBLISHING_WORKER_SECRET/);
+    assert.match(source, /get_publishing_worker_secret/);
     assert.match(source, /x-publishing-worker-secret/);
     assert.match(source, /p_lease_token:\s*leaseToken/);
     assert.match(source, /complete_publishing_job/);
