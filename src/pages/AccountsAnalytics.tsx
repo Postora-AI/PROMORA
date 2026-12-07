@@ -17,6 +17,7 @@ export function SocialAccounts() {
   const [candidates, setCandidates] = useState<Array<{ candidate_id: string; platform: string; display_name: string; external_account_id: string }>>([]);
   const [connecting, setConnecting] = useState(false);
   const [selecting, setSelecting] = useState('');
+  const [connectedAccounts, setConnectedAccounts] = useState<Array<{ platform: string; display_name: string; status: string }>>([]);
 
   const connectClick = (p: 'Facebook' | 'Instagram') => setPlatform(p);
   // The server handles Meta's callback, code exchange and token storage.
@@ -46,6 +47,24 @@ export function SocialAccounts() {
       toast(messages[status || ''] || 'Meta connection could not be completed.', 'err');
     }
   }, [toast]);
+
+  useEffect(() => {
+    let active = true;
+    const loadConnected = async () => {
+      if (!supabase || !configured || !workspaceId || !session?.user.id) {
+        setConnectedAccounts([]);
+        return;
+      }
+      const { data, error } = await supabase.from('social_accounts')
+        .select('platform,display_name,status')
+        .eq('workspace_id', workspaceId);
+      if (!active) return;
+      if (error) { setConnectedAccounts([]); return; }
+      setConnectedAccounts((data || []) as Array<{ platform: string; display_name: string; status: string }>);
+    };
+    void loadConnected();
+    return () => { active = false; };
+  }, [configured, workspaceId, session?.user.id]);
 
   const attemptOAuth = async () => {
     if (!supabase || !configured || !session?.access_token || !workspaceId || !platform) {
@@ -79,6 +98,7 @@ export function SocialAccounts() {
       });
       if (error || !data?.connected) { toast('Account could not be saved securely. Please retry Meta connection.', 'err'); return; }
       setCandidates(current => current.filter(item => item.candidate_id !== candidateId));
+      setConnectedAccounts(current => [...current.filter(item => item.platform !== data.account.platform || item.display_name !== data.account.display_name), { platform: data.account.platform, display_name: data.account.display_name, status: 'connected' }]);
       if (!candidates.some(item => item.candidate_id !== candidateId)) setMetaSession('');
       toast(`${data.account.display_name} connected successfully.`);
       log(`Connected ${data.account.platform} account: ${data.account.display_name}`);
@@ -100,7 +120,9 @@ export function SocialAccounts() {
           <div key={c.name} className="panel-gold p-7">
             <div className="flex items-start justify-between gap-3 mb-4">
               <span className="w-13 h-13 min-w-[52px] min-h-[52px] rounded-xl border border-gold/30 bg-gold/10 text-gold flex items-center justify-center">{c.icon}</span>
-              <span className="inline-flex items-center gap-1.5 text-[.68rem] font-bold tracking-widest uppercase px-2.5 py-1.5 rounded-full border border-white/15 muted"><span className="w-1.5 h-1.5 rounded-full bg-zinc-400" /> Not connected</span>
+              {connectedAccounts.some(a => a.platform === c.name.toLowerCase() && a.status === 'connected')
+                ? <span className="inline-flex items-center gap-1.5 text-[.68rem] font-bold tracking-widest uppercase px-2.5 py-1.5 rounded-full border border-emerald-400/30 text-emerald-300"><span className="w-1.5 h-1.5 rounded-full bg-emerald-400" /> Connected</span>
+                : <span className="inline-flex items-center gap-1.5 text-[.68rem] font-bold tracking-widest uppercase px-2.5 py-1.5 rounded-full border border-white/15 muted"><span className="w-1.5 h-1.5 rounded-full bg-zinc-400" /> Not connected</span>}
             </div>
             <h3 className="font-display text-2xl font-bold mb-2">{c.title}</h3>
             <p className="muted text-sm leading-relaxed mb-4">{c.desc}</p>
