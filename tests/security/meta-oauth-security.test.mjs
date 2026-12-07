@@ -36,3 +36,13 @@ test("Meta account selection is atomically one-time and rejects session replay",
   assert.match(source, /oauth_selection_already_used/);
   assert.match(source, /account_save_failed_reconnect_required/);
 });
+
+
+test("Meta disconnect remains available when OAuth provider settings are unavailable",()=>{
+  const source = readFileSync(new URL("../../supabase/functions/meta-oauth/index.ts", import.meta.url), "utf8");
+  assert.match(source, /const supabaseConfigured = \(\) =>/);
+  assert.match(source, /action===\"disconnect\"\) \{\s*if\(!supabaseConfigured\(\)\)/);
+  assert.match(source, /action===\"candidates\"\) \{\s*if\(!tokenCryptoConfigured\(\)\)/);
+  assert.match(source, /action===\"start\"\) \{\s*if\(!configured\(\)\)/);
+  assert.doesNotMatch(source, /if\(!configured\(\)\)return response\(\{error:\"meta_oauth_not_configured\"\},503,origin\);\s*const len=/);
+});
