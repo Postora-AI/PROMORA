@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import '../promora-landing.css';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight, ArrowUpRight, Activity, Bot, CalendarDays, Check, ChevronDown,
