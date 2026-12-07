@@ -6,7 +6,11 @@ const migration = readFileSync(
   new URL('../../supabase/migrations/20261207230000_private_workspace_media_storage.sql', import.meta.url),
   'utf8',
 );
-const validationMigration = readFileSync(\n  new URL('../../supabase/migrations/20261208000000_media_content_validation.sql', import.meta.url),\n  'utf8',\n);\nconst bucketScript = readFileSync(
+const validationMigration = readFileSync(
+  new URL('../../supabase/migrations/20261208000000_media_content_validation.sql', import.meta.url),
+  'utf8',
+);
+const bucketScript = readFileSync(
   new URL('../../scripts/create-private-media-bucket.mjs', import.meta.url),
   'utf8',
 );
