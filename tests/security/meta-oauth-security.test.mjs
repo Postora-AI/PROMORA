@@ -56,3 +56,4 @@ test("Meta redirect URI must be HTTPS, credential-free and on an exact allowlist
   assert.equal(isSafeMetaRedirectUri("https://user:pass@promora-preview.pages.dev/app/accounts", allowed), false);
   assert.equal(isSafeMetaRedirectUri("https://promora-preview.pages.dev/app/accounts?next=x", allowed), false);
 });
+
