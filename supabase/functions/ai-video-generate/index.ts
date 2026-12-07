@@ -37,6 +37,17 @@ Deno.serve(async (request:Request) => {
   if(membershipError||!membership)return json({error:"workspace_access_denied"},403,origin);
   if(!["workspace_owner","workspace_admin","workspace_member"].includes(membership.role))return json({error:"workspace_ai_permission_denied"},403,origin);
   const admin=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
+  const [{ data: userEntitlement, error: userEntitlementError }, { data: workspaceEntitlement, error: workspaceEntitlementError }] = await Promise.all([
+    admin.from("user_entitlements").select("feature_overrides").eq("user_id", authData.user.id).maybeSingle(),
+    admin.from("workspace_entitlements").select("feature_overrides").eq("workspace_id", workspaceId).maybeSingle(),
+  ]);
+  if (userEntitlementError || workspaceEntitlementError) return json({ error: "feature_entitlement_check_failed" }, 503, origin);
+  const userFeature = userEntitlement?.feature_overrides?.ai_video;
+  const workspaceFeature = workspaceEntitlement?.feature_overrides?.ai_video;
+  if (userFeature === false || (userFeature !== true && workspaceFeature === false)) return json({ error: "feature_not_enabled" }, 403, origin);
+  if (userFeature !== true && workspaceFeature !== true && userFeature !== false && workspaceFeature !== false) {
+    // No explicit override: subscription plan defaults remain authoritative.
+  }
   const promptHash=await sha256(prompt);
   const {error:claimError}=await admin.from("ai_generation_requests").insert({workspace_id:workspaceId,request_id:requestId,actor_id:authData.user.id,prompt_hash:promptHash,status:"pending"});
   if(claimError){
