@@ -8,6 +8,14 @@ const MAX_JOBS = 5;
 const LEASE_SECONDS = 180;
 const ALLOWED_ORIGINS = new Set((env("PROMORA_ALLOWED_ORIGINS") || "https://promora-preview.pages.dev").split(",").map(v => v.trim()).filter(Boolean));
 
+function secretMatches(actual: string | null, expected: string) {
+  if (!actual || !expected) return false;
+  const a = new TextEncoder().encode(actual), b = new TextEncoder().encode(expected);
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+  return diff === 0;
+}
 function json(body: unknown, status = 200, origin: string | null = null) {
   const headers = new Headers({ "Content-Type": "application/json", "Cache-Control": "no-store", "Vary": "Origin" });
   if (origin && ALLOWED_ORIGINS.has(origin)) headers.set("Access-Control-Allow-Origin", origin);
@@ -149,6 +157,7 @@ Deno.serve(async (request: Request) => {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: { "Access-Control-Allow-Origin": origin ?? "", "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "authorization, apikey, content-type", "Vary": "Origin" } });
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405, origin);
   const auth = request.headers.get("Authorization") ?? "";
+  if (!secretMatches(request.headers.get("x-publishing-worker-secret"), env("PUBLISHING_WORKER_SECRET"))) return json({ error: "worker_forbidden" }, 403, origin);
   const token = auth.match(/^Bearer\s+([^\s]+)$/i)?.[1];
   if (!token || !env("SUPABASE_URL") || !env("SUPABASE_SERVICE_ROLE_KEY")) return json({ error: "unauthorized" }, 401, origin);
   const db = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false, autoRefreshToken: false } });
