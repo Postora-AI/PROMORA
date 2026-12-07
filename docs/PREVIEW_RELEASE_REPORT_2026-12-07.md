@@ -64,10 +64,14 @@ The four browser/provider cases currently appear as explicit skipped placeholder
 
 Required GitHub Actions secret names and safe fixture requirements are documented in `docs/LIVE_AUTH_TEST_SETUP.md`. Credentials must be stored only in GitHub Actions repository secrets, never in chat or source control. Use two disposable staging users and two distinct staging workspaces; do not use Production accounts or IDs.
 
+## Browser automation added on the Preview feature branch
+
+A separate feature branch, `feature/preview-auth-browser-smoke`, now contains an opt-in Playwright/Chromium browser suite and a Preview CI step. The suite covers anonymous protected-route redirect with intended destination, real Supabase password login/session persistence across reload, and denial of `/admin` to a normal non-admin account. It is deliberately gated by three GitHub Actions secrets documented in `docs/PREVIEW_BROWSER_TEST_SETUP.md`. No credentials are committed. These tests have not yet executed against the hosted Preview because the secrets and dedicated test account have not been verified. This feature branch has not been merged into Preview.
+
 ## Remaining implementation work
 
 1. Provision the isolated staging Auth users/workspaces and repository secrets; run the 3 hosted lifecycle checks and cross-tenant RLS suite.
-2. Implement real browser automation for protected-route, Google OAuth, password recovery, and profile-role admin checks; configure the required providers/email delivery.
+2. Configure the Playwright Preview secrets and run the three new browser smoke tests; then implement Google OAuth callback and password recovery email-link browser coverage.
 3. Verify Meta OAuth, Page/Instagram connection, token refresh/revocation, publishing, and webhooks end-to-end with dedicated test assets.
 4. Complete durable scheduling/job execution, retries, idempotency, and real publishing integration.
 5. Complete real AI provider usage/credit metering and image/video provider delivery verification.
