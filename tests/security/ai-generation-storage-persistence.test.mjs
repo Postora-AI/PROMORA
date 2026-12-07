@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 
 const image = await readFile(new URL("../../supabase/functions/ai-image-generate/index.ts", import.meta.url), "utf8");
 const video = await readFile(new URL("../../supabase/functions/ai-video-generate/index.ts", import.meta.url), "utf8");
+const studios = await readFile(new URL("../../src/pages/Studios.tsx", import.meta.url), "utf8");
 
 for (const [kind, source] of [["image", image], ["video", video]]) {
   test(`${kind} generation persists validated output in private workspace storage`, () => {
@@ -25,3 +26,10 @@ for (const [kind, source] of [["image", image], ["video", video]]) {
     assert.doesNotMatch(source, /persistence:\s*"temporary_response_only"/);
   });
 }
+
+test("Studios consumes the server-persisted media result without uploading a duplicate", () => {
+  assert.doesNotMatch(studios, /persistGeneratedMedia/);
+  assert.match(studios, /data\?\.media_id/);
+  assert.match(studios, /data\?\.signed_url/);
+  assert.match(studios, /data\?\.persistence !== 'supabase_storage'/);
+});
