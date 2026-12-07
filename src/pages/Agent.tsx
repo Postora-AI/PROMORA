@@ -76,7 +76,7 @@ export default function Agent() {
       const result = data as { items_created?: number; credits_balance?: number; summary?: string };
       toast('AI campaign plan saved. ' + (result.items_created ?? 0) + ' drafts created; nothing was published.');
       log('Live AI Agent campaign planned: ' + task.id);
-      setChat(items => [...items, { from: 'agent', text: (result.summary ?? 'Campaign plan generated.') + '\\n\\n' + (result.items_created ?? 0) + ' content drafts saved to the workspace. 20 credits used. No social posts were published.' }]);
+      setChat(items => [...items, { from: 'agent', text: (result.summary ?? 'Campaign plan generated.') + '\n\n' + (result.items_created ?? 0) + ' content drafts saved to the workspace. 20 credits used. No social posts were published.' }]);
     } catch {
       toast('AI Agent service unavailable. No local task was created.', 'err');
     } finally {
