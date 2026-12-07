@@ -44,7 +44,8 @@ if (existing) {
   }
   process.stdout.write('workspace-media exists and matches the required private configuration\n');
 } else {
-  if (!lookupError || lookupError.status !== 404) {
+  const isNotFound = lookupError?.status === 404 || lookupError?.statusCode === '404';
+  if (!isNotFound) {
     throw new Error('Could not safely verify whether workspace-media exists');
   }
   const { error: createError } = await admin.storage.createBucket(bucketName, bucketOptions);
