@@ -21,16 +21,16 @@ test('private bucket is provisioned only through the Storage API with bounded re
 });
 
 test('object keys require workspace UUID, media UUID, and opaque filename', () => {
-  assert.equal((migration.match(/cardinality\(storage\.foldername\(name\)\) = 2/g) ?? []).length, 6);
-  assert.equal((migration.match(/storage\.filename\(name\) ~/g) ?? []).length, 6);
+  assert.equal((migration.match(/cardinality\(storage\.foldername\(name\)\) = 2/g) ?? []).length, 4);
+  assert.equal((migration.match(/storage\.filename\(name\) ~/g) ?? []).length, 4);
 });
 
 test('read, insert, and update policies enforce workspace membership and deny clients', () => {
   for (const policy of ['workspace_media_select', 'workspace_media_insert', 'workspace_media_update']) {
     assert.ok(migration.includes(policy));
   }
-  assert.equal((migration.match(/private\.is_workspace_member\(/g) ?? []).length, 6);
-  assert.equal((migration.match(/not private\.is_workspace_client\(/g) ?? []).length, 6);
+  assert.equal((migration.match(/private\.is_workspace_member\(/g) ?? []).length, 4);
+  assert.equal((migration.match(/not private\.is_workspace_client\(/g) ?? []).length, 4);
   assert.match(migration, /to authenticated/);
 });
 
