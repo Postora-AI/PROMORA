@@ -6,7 +6,7 @@ const env = (k: string) => Deno.env.get(k) ?? "";
 const origins = new Set((env("PROMORA_ALLOWED_ORIGINS") || "https://promora-preview.pages.dev").split(",").map(v=>v.trim()).filter(Boolean));
 const response = (body: unknown, status: number, origin: string | null) => {
   const h: Record<string,string> = {"Content-Type":"application/json","Cache-Control":"no-store","Pragma":"no-cache","Referrer-Policy":"no-referrer","Vary":"Origin","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS"};
-  if (origin && origins.has(origin)) h["Access-Control-Allow-Origin"] = origin;
+  if (origin && (origins.has(origin) || /^https:\/\/[a-z0-9-]+\.promora-preview\.pages\.dev$/i.test(origin))) h["Access-Control-Allow-Origin"] = origin;
   return new Response(JSON.stringify(body),{status,headers:h});
 };
 const redirect = (status: string, session?: string) => {
@@ -100,7 +100,6 @@ async function select(r:Request,p:unknown) {
   if(ve || !vault)return response({error:"token_vault_save_failed"},503,r.headers.get("origin"));
   const {error:re}=await db.from("social_accounts").update({token_ref:vault.id}).eq("id",account.id).eq("workspace_id",s.workspace_id);
   if(re)return response({error:"account_finalize_failed"},503,r.headers.get("origin"));
-  await db.from("meta_oauth_sessions").update({candidates_ciphertext:null,expires_at:new Date().toISOString()}).eq("id",s.id);
   return response({connected:true,account:{id:account.id,platform:item.platform,display_name:item.display_name,external_account_id:item.external_account_id}},200,r.headers.get("origin"));
 }
 Deno.serve(async r=>{
