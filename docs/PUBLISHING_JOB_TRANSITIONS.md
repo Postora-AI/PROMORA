@@ -8,3 +8,14 @@ The database owns state transitions; worker code must never update publishing_jo
 - Never pass provider response bodies, access tokens, request headers, exception messages or stack traces as error codes.
 - A provider timeout after request submission is ambiguous. Reconcile by provider-side object lookup/idempotency before deciding to retry; the SQL helper does not make provider publishing exactly-once.
 - All functions are service-role-only. They are not deployed or applied by this commit.
+
+
+## Safety correction — 7 December 2026
+
+- An expired lease at the five-attempt ceiling now marks both the publishing job and its scheduled/publishing content item as failed; the content record no longer remains indefinitely scheduled after its job is terminal.
+- `provider_timeout_ambiguous` is recorded as a sanitized error but is deliberately excluded from automatic retry. The worker must reconcile the provider-side post before any retry decision; this avoids duplicate posts after an uncertain network outcome.
+- The timeout error code remains allowlisted for diagnostics, but only `provider_rate_limited` and `provider_temporary` can enter the bounded automatic retry path.
+
+## Validation note — GitHub Actions run #209
+
+The workflow concluded SUCCESS for executed steps, including locked dependency install, `npm audit` (0 vulnerabilities), TypeScript/production build, and 29/29 security tests. Hosted Auth lifecycle (3), hosted cross-tenant RLS, and Preview browser tests (3) were skipped because staging/E2E secrets and `PROMORA_E2E_ENABLED` were not configured. The browser test step's green status is therefore not evidence of live browser execution.
