@@ -20,12 +20,51 @@ type Summary = { credit_balance: number; unlimited_credits: boolean; feature_ove
 export function AdminEntitlements() {
   const { toast, log } = useStore();
   const [workspaceId, setWorkspaceId] = useState('');
+  const [userEmail, setUserEmail] = useState('');
+  const [selectedUser, setSelectedUser] = useState<{ user_id: string; email: string; full_name: string | null; primary_workspace_id: string | null } | null>(null);
+  const [userUnlimited, setUserUnlimited] = useState(false);
+  const [userFeatures, setUserFeatures] = useState<Record<string, boolean>>({});
   const [delta, setDelta] = useState('1000');
   const [reason, setReason] = useState('Admin credit adjustment');
   const [summary, setSummary] = useState<Summary | null>(null);
   const [unlimited, setUnlimited] = useState(false);
   const [features, setFeatures] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
+
+  const findUser = async () => {
+    if (!supabase || !userEmail.trim()) { toast('Enter the user email address.', 'err'); return; }
+    setBusy(true);
+    try {
+      const { data, error } = await supabase.rpc('admin_find_user_by_email', { p_email: userEmail.trim() });
+      if (error) throw error;
+      const row = Array.isArray(data) ? data[0] : data;
+      if (!row) throw new Error('No user found with that email.');
+      setSelectedUser(row);
+      if (row.primary_workspace_id) setWorkspaceId(row.primary_workspace_id);
+      const { data: ent, error: entError } = await supabase.from('user_entitlements').select('unlimited_credits,feature_overrides').eq('user_id', row.user_id).maybeSingle();
+      if (entError) throw entError;
+      setUserUnlimited(Boolean(ent?.unlimited_credits));
+      setUserFeatures(ent?.feature_overrides ?? {});
+      toast('User found. Individual feature overrides loaded.');
+    } catch (e) {
+      setSelectedUser(null);
+      toast(e instanceof Error ? e.message : 'User lookup failed.', 'err');
+    } finally { setBusy(false); }
+  };
+
+  const saveUserEntitlements = async () => {
+    if (!supabase || !selectedUser) return;
+    setBusy(true);
+    try {
+      const { error } = await supabase.rpc('admin_set_user_entitlements', {
+        p_user_id: selectedUser.user_id, p_unlimited_credits: userUnlimited, p_feature_overrides: userFeatures,
+      });
+      if (error) throw error;
+      toast('Individual user entitlements saved.');
+      log(`Admin updated individual entitlements for ${selectedUser.user_id}.`);
+    } catch (e) { toast(e instanceof Error ? e.message : 'User entitlement update failed.', 'err'); }
+    finally { setBusy(false); }
+  };
 
   const load = async () => {
     if (!supabase || !workspaceId.trim()) { toast('Enter a workspace UUID and ensure Supabase is configured.', 'err'); return; }
@@ -89,6 +128,38 @@ export function AdminEntitlements() {
       <PageHead eyebrow="Platform controls" title="Credits & feature access" sub="Override plan limits for any workspace. Changes are checked by protected database functions; no browser-side admin claims are trusted.">
         <span className="inline-flex items-center gap-2 text-xs text-emerald-300"><ShieldCheck size={15} /> Server-authorised</span>
       </PageHead>
+
+      <section className="panel p-5 sm:p-6 space-y-4">
+        <div>
+          <h2 className="font-display text-xl font-bold">Find an individual user</h2>
+          <p className="text-xs muted mt-1">Search by exact email. Individual overrides take priority over workspace overrides.</p>
+        </div>
+        <div className="flex flex-col sm:flex-row gap-3">
+          <div className="flex-1"><Field label="User email"><input className="input" type="email" value={userEmail} onChange={e => setUserEmail(e.target.value)} placeholder="user@example.com" /></Field></div>
+          <button type="button" className="btn-gold px-5 py-3 text-sm self-end inline-flex items-center gap-2" disabled={busy} onClick={findUser}><Search size={16} /> Find user</button>
+        </div>
+        {selectedUser && <>
+          <div className="rounded-xl border p-3 text-sm" style={{ borderColor: 'var(--line2)' }}>
+            <div className="font-semibold">{selectedUser.full_name || selectedUser.email}</div>
+            <div className="text-xs muted">{selectedUser.email}</div>
+            <div className="text-xs muted mt-1">User ID: {selectedUser.user_id}</div>
+            {selectedUser.primary_workspace_id && <div className="text-xs muted">Primary workspace: {selectedUser.primary_workspace_id}</div>}
+          </div>
+          <label className="flex items-center gap-3 rounded-xl border p-4" style={{ borderColor: 'var(--line2)' }}>
+            <input type="checkbox" checked={userUnlimited} onChange={e => setUserUnlimited(e.target.checked)} className="w-4 h-4 accent-emerald-400" />
+            <span className="text-sm font-semibold">Unlimited AI credits for this user</span>
+          </label>
+          <div className="grid sm:grid-cols-2 gap-3">
+            {FEATURES.map(([key, label]) => <div key={key} className="flex flex-wrap items-center gap-2 p-3 rounded-xl border" style={{ borderColor: 'var(--line2)' }}>
+              <span className="text-sm flex-1 min-w-32">{label}</span>
+              <button type="button" className={`text-xs px-3 py-2 rounded-lg border ${userFeatures[key] === true ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setUserFeatures(prev => ({ ...prev, [key]: true }))}>Grant</button>
+              <button type="button" className={`text-xs px-3 py-2 rounded-lg border ${userFeatures[key] === false ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setUserFeatures(prev => ({ ...prev, [key]: false }))}>Block</button>
+              <button type="button" className="text-xs text-gold underline" onClick={() => setUserFeatures(prev => { const next = { ...prev }; delete next[key]; return next; })}>Plan default</button>
+            </div>)}
+          </div>
+          <button type="button" className="btn-gold px-5 py-3 text-sm inline-flex items-center gap-2" disabled={busy} onClick={saveUserEntitlements}><Save size={16} /> Save user overrides</button>
+        </>}
+      </section>
 
       <section className="panel p-5 sm:p-6 space-y-4">
         <div>
