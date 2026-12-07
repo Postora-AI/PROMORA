@@ -42,6 +42,7 @@ const AdminUsers = lazy(() => import('./pages/Admin').then(m => ({ default: m.Ad
 const AdminWorkspaces = lazy(() => import('./pages/Admin').then(m => ({ default: m.AdminWorkspaces })));
 const AdminSubscriptions = lazy(() => import('./pages/Admin').then(m => ({ default: m.AdminSubscriptions })));
 const AdminPlans = lazy(() => import('./pages/Admin').then(m => ({ default: m.AdminPlans })));
+const AdminEntitlements = lazy(() => import('./pages/AdminEntitlements').then(m => ({ default: m.AdminEntitlements })));
 const AdminUsage = lazy(() => import('./pages/Admin').then(m => ({ default: m.AdminUsage })));
 const AdminIntegrations = lazy(() => import('./pages/Admin').then(m => ({ default: m.AdminIntegrations })));
 const AdminLogs = lazy(() => import('./pages/Admin').then(m => ({ default: m.AdminLogs })));
@@ -169,6 +170,7 @@ export default function App() {
             <Route path="/admin/workspaces" element={<AdminWorkspaces />} />
             <Route path="/admin/subscriptions" element={<AdminSubscriptions />} />
             <Route path="/admin/plans" element={<AdminPlans />} />
+            <Route path="/admin/entitlements" element={<AdminEntitlements />} />
             <Route path="/admin/usage" element={<AdminUsage />} />
             <Route path="/admin/integrations" element={<AdminIntegrations />} />
             <Route path="/admin/logs" element={<AdminLogs />} />
