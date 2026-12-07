@@ -11,7 +11,7 @@ export default function Agent() {
   const { tasks, setTasks, brand, toast, log, creditsUsed, creditsTotal, notifs, workspaceId } = useStore();
   const { configured, user } = useAuth();
   const [instruction, setInstruction] = useState('From December 1 to December 30, create one image post and two short videos every day about my restaurant, its food, promotions, and special offers. Publish the content on Facebook and Instagram at the best available times.');
-  const [start, setStart] = useState(addDays(1)); const [end, setEnd] = useState(addDays(30));
+  const [start, setStart] = useState(addDays(1)); const [end, setEnd] = useState(addDays(20));
   const [dailyPosts, setDailyPosts] = useState(1); const [dailyVideos, setDailyVideos] = useState(2);
   const [platforms, setPlatforms] = useState<Platform>('Both');
   const [mode, setMode] = useState<AgentTask['mode']>('Automatic');
