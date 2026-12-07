@@ -6,11 +6,18 @@ const migration = readFileSync(
   new URL('../../supabase/migrations/20261207230000_private_workspace_media_storage.sql', import.meta.url),
   'utf8',
 );
+const bucketScript = readFileSync(
+  new URL('../../scripts/create-private-media-bucket.mjs', import.meta.url),
+  'utf8',
+);
 
-test('workspace media bucket is private and has bounded upload constraints', () => {
-  assert.match(migration, /'workspace-media'\s*,\s*'workspace-media'\s*,\s*false/s);
-  assert.match(migration, /52428800/);
-  assert.match(migration, /allowed_mime_types/);
+test('private bucket is provisioned only through the Storage API with bounded restrictions', () => {
+  assert.match(bucketScript, /storage\.createBucket\(bucketName, bucketOptions\)/);
+  assert.match(bucketScript, /public: false/);
+  assert.match(bucketScript, /fileSizeLimit: 52_428_800/);
+  assert.match(bucketScript, /allowedMimeTypes/);
+  assert.match(migration, /direct SQL writes to storage\.buckets\/storage\.objects are not supported/);
+  assert.doesNotMatch(migration, /insert into storage\.buckets/i);
 });
 
 test('object keys require workspace UUID, media UUID, and opaque filename', () => {
