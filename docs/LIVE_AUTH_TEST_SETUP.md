@@ -6,38 +6,48 @@ This checklist is for the isolated Supabase test project only:
 - Project name: `postora-ai-rls-test`
 - Production project and the GitHub `main` branch must not be used for test fixtures.
 
-## GitHub Actions secrets required for the hosted integration smoke test
+## GitHub Actions repository secrets
 
 Add these repository Actions secrets (Settings → Secrets and variables → Actions → Repository secrets):
 
 | Secret | Purpose |
 |---|---|
 | `SUPABASE_STAGING_URL` | URL for the isolated test project |
-| `SUPABASE_STAGING_ANON_KEY` | Publishable/legacy anon key for client-side RLS checks |
+| `SUPABASE_STAGING_ANON_KEY` | Publishable/legacy anon key for client-side checks |
 | `SUPABASE_PRODUCTION_PROJECT_REF` | Production project ref; used only as a deny-list guard |
 | `SUPABASE_TEST_USER_A_EMAIL` | Existing, dedicated test account A |
 | `SUPABASE_TEST_USER_A_PASSWORD` | Password for test account A |
 | `SUPABASE_TEST_USER_B_EMAIL` | Existing, separate test account B |
 | `SUPABASE_TEST_USER_B_PASSWORD` | Password for test account B |
-| `SUPABASE_TEST_WORKSPACE_A_ID` | Existing workspace owned/membered by account A |
-| `SUPABASE_TEST_WORKSPACE_B_ID` | Existing workspace owned/membered by account B |
+| `SUPABASE_TEST_WORKSPACE_A_ID` | Existing workspace for account A |
+| `SUPABASE_TEST_WORKSPACE_B_ID` | Existing workspace for account B |
+
+The Preview workflow now maps these repository secrets into the exact environment variable names consumed by the test scripts. The lifecycle and RLS suites have separate opt-in gates:
+
+- Auth lifecycle runs when the staging URL, publishable key, and User A credentials are present.
+- Cross-tenant RLS runs only when both users, both workspaces, the staging credentials, and the production-ref deny-list are present.
+
+No secret values are printed in CI logs. Missing values are reported by variable name only. The workflow hard-codes the expected isolated project ref and each script verifies that the URL points to it; the RLS script also refuses to run if it matches the configured production ref.
 
 The two test accounts must be different and each must be able to sign in with email/password. Each workspace must exist and have the matching user as a member. Do not reuse real customer accounts or production workspace IDs.
 
-The workflow sets `SUPABASE_EXPECTED_PROJECT_REF` to the isolated project ref itself. The test runner refuses to execute if the URL points at a different project or matches the configured production ref.
+## Extra configuration for the four browser/provider cases
 
-## Extra configuration for the seven browser/Auth cases
+The four remaining live checks are explicit skips in `tests/auth/auth.test.mjs`:
 
-The seven original live checks have been split into executable hosted suites. Session restore after client reinitialization using a shared storage adapter, refresh-token rotation, and global logout revocation now run from `tests/integration/supabase-auth-lifecycle.mjs` when the isolated test credentials are configured. The other four browser/provider checks remain in `tests/auth/auth.test.mjs` as explicit skips. The RLS smoke test remains separate in `tests/integration/supabase-auth-rls.mjs`.
+- Protected-route authorization with a real hosted Supabase session.
+- Google OAuth callback establishing a session.
+- Password recovery callback and password update.
+- Admin route restriction using a real `profiles.role`.
 
-- Session restore, refresh, and logout lifecycle use test account A. Route authorization and real profile-role checks require dedicated browser test identities and an application origin.
-- Google OAuth callback requires Google to be enabled in the isolated Supabase project's Auth providers, valid Google OAuth client configuration, and an end-to-end browser callback. A successful OAuth URL-generation check alone does not prove a session was established.
-- Password recovery requires a working email delivery path and an accessible test inbox so the actual recovery link can be consumed. A successful `resetPasswordForEmail` response alone does not prove the callback and password update work.
+These require an accessible browser/application origin and dedicated staging identities. Google OAuth additionally requires Google to be enabled in the isolated Supabase Auth providers with valid OAuth client configuration. Password recovery requires a working email delivery path and an accessible test inbox so the actual recovery link can be consumed. A successful OAuth URL-generation or recovery-request response alone does not prove the callback established a session or updated a password.
 
-Until those prerequisites exist, only the three lifecycle tests can run automatically after the secrets are configured; the remaining four browser/provider cases must stay reported as skipped/blocked. Do not convert them to passing unit tests or mark the integration step green as proof of live Auth.
+The three hosted lifecycle checks (session restore, refresh-token rotation, and global logout revocation) run separately and do not prove the four browser/provider cases. The cross-tenant RLS smoke test is a separate read-only suite. Do not convert skipped integration cases to passing unit tests or mark them green as proof of live Auth.
 
 ## Current observed state (7 December 2026)
 
-The isolated project is healthy, but it currently contains zero Auth users, zero workspaces, and zero workspace memberships. The latest inspected GitHub Actions run had empty values for the staging URL, anon key, and service-role secret, and the integration script printed a skip message. The workflow has now been wired to the exact test fixture secret names and reports missing variable names without printing secret values.
+The isolated project was previously inspected with zero Auth users, zero workspaces, and zero workspace memberships. The repository therefore still needs dedicated disposable test fixtures and the secrets above before hosted lifecycle and RLS tests can run. The RLS smoke script is read-only and does not create accounts, workspaces, send emails, or modify passwords. A service-role key is intentionally not required by this read-only script.
 
-The RLS smoke script is read-only and does not create accounts, workspaces, send emails, or modify user passwords. The service-role key is intentionally not required by this read-only script.
+## Safe fixture requirements
+
+Create two dedicated test Auth users in the isolated project only, confirm email/password sign-in works, and create two separate workspaces with the corresponding user as a member. Keep the account-to-workspace pairing distinct (A only in workspace A; B only in workspace B). Store credentials only in GitHub Actions repository secrets. Never paste passwords, service-role keys, or provider secrets into source files, commits, issue comments, or chat.
