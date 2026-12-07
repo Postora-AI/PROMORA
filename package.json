@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview --host 0.0.0.0 --port 5173",
     "typecheck": "tsc -b --noEmit",
-    "test:security": "node tests/security/run.mjs && node tests/security/rbac-four-roles.mjs && node --test tests/security/ai-generate-security.test.mjs && npm run test:meta-security && node --test tests/security/publishing-queue-security.test.mjs",
+    "test:security": "node tests/security/run.mjs && node tests/security/rbac-four-roles.mjs && node --test tests/security/ai-generate-security.test.mjs && npm run test:meta-security && node --test tests/security/publishing-queue-security.test.mjs && node --test tests/security/publishing-transition-security.test.mjs",
     "test:auth": "node --test tests/auth/auth.test.mjs tests/auth/invite-security.test.mjs",
     "test": "npm run test:security && npm run test:auth",
     "test:integration:supabase": "npm run test:integration:auth && node tests/integration/supabase-auth-rls.mjs",
