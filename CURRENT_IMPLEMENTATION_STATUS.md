@@ -197,3 +197,11 @@ The Edge Function deployment was verified active on the isolated test project. C
 - A dedicated Meta developer app, approved permissions, business verification and a test Facebook Page / linked Professional Instagram account are still required.
 - Token refresh, provider revocation/disconnect, automatic publishing, insights ingestion and scheduled publishing remain future work.
 - The isolated staging deployment is not a production integration. No changes were made to main or production.
+
+### Additional batch — Meta account removal (7 December 2026)
+- Added a workspace Owner/Admin-only `disconnect` action to the Meta Edge Function.
+- The disconnect operation marks the selected Facebook/Instagram account as revoked, clears its token reference, and deletes its encrypted token-vault row atomically through a service-role-only SECURITY INVOKER RPC.
+- The Social Accounts UI now lists each connected Page/Instagram account separately and provides an individual Disconnect action.
+- Disconnect removes the credential from PROMORA; it does **not** revoke the app grant at Meta. The user may also need to remove PROMORA from Facebook Business Integrations / app settings.
+- The RPC is recorded in staging migration history. Service role can execute it; authenticated cannot.
+- The Edge Function is active at Version 7. Live disconnect is not exercised because staging currently has no authenticated test users or connected social accounts.
