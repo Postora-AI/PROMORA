@@ -10,6 +10,8 @@ const videoEndpoint = readFileSync(new URL('../../supabase/functions/ai-video-ge
 const publishingEndpoint = readFileSync(new URL('../../supabase/functions/publishing-worker/index.ts', import.meta.url), 'utf8');
 const userEntitlementsMigration = readFileSync(new URL('../../supabase/migrations/20261208024000_user_entitlements_admin_lookup.sql', import.meta.url), 'utf8');
 const userCreditMigration = readFileSync(new URL('../../supabase/migrations/20261208025000_user_unlimited_credit_consumption.sql', import.meta.url), 'utf8');
+const individualCreditMigration = readFileSync(new URL('../../supabase/migrations/20261208027000_individual_user_credit_ledger.sql', import.meta.url), 'utf8');
+const userCreditSummaryMigration = readFileSync(new URL('../../supabase/migrations/20261208028000_admin_user_credit_summary.sql', import.meta.url), 'utf8');
 
 test('workspace entitlement overrides are RLS protected and cannot be written by clients', () => {
   assert.match(migration, /enable row level security/i);
@@ -82,4 +84,20 @@ test('admin UI supports email lookup and individual user controls', () => {
   assert.match(page, /admin_find_user_by_email/);
   assert.match(page, /admin_set_user_entitlements/);
   assert.match(page, /Save user overrides/);
+});
+
+
+test('individual user credits are isolated, adjustable by admins, and refundable to the same user ledger', () => {
+  assert.match(individualCreditMigration, /subject_user_id/);
+  assert.match(individualCreditMigration, /admin_adjust_user_credits/);
+  assert.match(individualCreditMigration, /user_credit_balance_cannot_be_negative/);
+  assert.match(individualCreditMigration, /subject_user_id is not distinct from debit_user/);
+  assert.match(userCreditSummaryMigration, /private\.is_platform_admin\(\)/);
+  assert.match(userCreditSummaryMigration, /admin_get_user_credit_balance/);
+});
+
+test('admin panel exposes individual credit adjustments', () => {
+  assert.match(page, /admin_adjust_user_credits/);
+  assert.match(page, /admin_get_user_credit_balance/);
+  assert.match(page, /Apply user credits/);
 });
