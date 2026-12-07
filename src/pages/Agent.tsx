@@ -116,7 +116,7 @@ export default function Agent() {
   const advance = (t: AgentTask) => {
     const next = Math.min(100, t.progress + 22);
     setTasks(prev => prev.map(x => x.id === t.id ? { ...x, progress: next, status: next >= 100 ? 'Completed' : 'Running' } : x));
-    toast(next >= 100 ? 'Task completed (demo run).' : `Agent advanced to ${next}%.`);
+    toast(next >= 100 ? 'Local preview marked complete.' : `Agent advanced to ${next}%.`);
     if (next >= 100) log(`Agent task completed: ${t.instruction.slice(0, 50)}…`);
   };
 
@@ -177,7 +177,7 @@ export default function Agent() {
 
       {/* WORKFLOW */}
       <div className="panel p-6 mb-6 overflow-x-auto">
-        <h3 className="font-display text-2xl font-bold mb-4">Autonomous workflow</h3>
+        <h3 className="font-display text-2xl font-bold mb-4">Planned workflow preview</h3>
         <div className="flex gap-2 min-w-[760px]">
           {PIPELINE.map((s, i) => (
             <div key={s} className="flex-1 flex items-center gap-2">
@@ -210,11 +210,8 @@ export default function Agent() {
               </div>
               <p className="text-xs muted mb-4">{t.progress}% complete · Step {Math.min(PIPELINE.length, Math.max(1, Math.ceil(t.progress / 10)))} of {PIPELINE.length}: {PIPELINE[Math.min(PIPELINE.length - 1, Math.max(0, Math.floor(t.progress / 10)))]}</p>
               <div className="flex flex-wrap gap-2">
-                {t.status === 'Running' && <button className="btn-ghost px-3.5 py-2 text-xs inline-flex items-center gap-1.5" onClick={() => setStatus(t, 'Paused', 'Task paused. Scheduled items already published are unaffected.')}><Pause size={13} /> Pause</button>}
-                {t.status === 'Paused' && <button className="btn-gold px-3.5 py-2 text-xs inline-flex items-center gap-1.5" onClick={() => setStatus(t, 'Running', 'Task resumed.')}><Play size={13} /> Resume</button>}
-                {t.status !== 'Completed' && <button className="btn-ghost px-3.5 py-2 text-xs inline-flex items-center gap-1.5" onClick={() => advance(t)}><ChevronRight size={13} /> Advance step (demo)</button>}
-                <button className="btn-ghost px-3.5 py-2 text-xs inline-flex items-center gap-1.5" onClick={() => retry(t)}><RefreshCw size={13} /> Retry</button>
-                <button className="btn-ghost px-3.5 py-2 text-xs inline-flex items-center gap-1.5" onClick={() => { setEditTask(t); setEditText(t.instruction); }}><Pencil size={13} /> Edit instructions</button>
+                <p className="text-xs muted w-full">Execution controls are unavailable in preview: no backend agent runner or publishing worker is connected to this task.</p>
+                <button className="btn-ghost px-3.5 py-2 text-xs inline-flex items-center gap-1.5" onClick={() => { setEditTask(t); setEditText(t.instruction); }}><Pencil size={13} /> Edit draft instructions</button>
                 <button className="btn-danger px-3.5 py-2 text-xs inline-flex items-center gap-1.5" onClick={() => del(t)}><Trash2 size={13} /> Delete</button>
               </div>
             </article>
