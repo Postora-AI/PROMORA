@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Bot, Send, Play, Pause, Trash2, RefreshCw, Pencil, Sparkles, Zap, ChevronRight } from 'lucide-react';
 import { PageHead, StatusBadge, DemoBadge, Field, Modal } from '../components/ui';
 import { useAuth } from '../lib/auth';
@@ -8,7 +8,7 @@ import { useStore, uid, addDays, iso, generateCaption, hashtagsFor, type AgentTa
 const PIPELINE = ['Understand instruction', 'Analyse brand profile', 'Generate content strategy', 'Build monthly calendar', 'Create captions & hashtags', 'Prepare images & video assets', 'Select best publishing times', 'Schedule / publish', 'Monitor performance', 'Recommend improvements'];
 
 export default function Agent() {
-  const { tasks, setTasks, posts, setPosts, brand, toast, log, creditsUsed, creditsTotal, notifs, setNotifs, workspaceId } = useStore();
+  const { tasks, setTasks, brand, toast, log, creditsUsed, creditsTotal, notifs, workspaceId } = useStore();
   const { configured, user } = useAuth();
   const [instruction, setInstruction] = useState('From December 1 to December 30, create one image post and two short videos every day about my restaurant, its food, promotions, and special offers. Publish the content on Facebook and Instagram at the best available times.');
   const [start, setStart] = useState(addDays(1)); const [end, setEnd] = useState(addDays(30));
@@ -24,34 +24,64 @@ export default function Agent() {
   const [busy, setBusy] = useState(false);
   const [chatBusy, setChatBusy] = useState(false);
 
-  const createTask = (instr: string) => {
+  useEffect(() => {
+    if (!configured || !user || !workspaceId || !supabase) return;
+    let active = true;
+    void supabase.from('ai_tasks').select('*').eq('workspace_id', workspaceId).order('created_at', { ascending: false }).limit(50)
+      .then(({ data, error }) => {
+        if (!active || error || !data) return;
+        setTasks(data.map((row: any) => ({
+          id: row.id, instruction: row.instruction, start: row.start_date ?? addDays(0), end: row.end_date ?? addDays(0),
+          dailyPosts: row.daily_posts ?? 0, dailyVideos: row.daily_videos ?? 0,
+          platforms: row.platforms === 'facebook' ? 'Facebook' : row.platforms === 'instagram' ? 'Instagram' : 'Both',
+          mode: row.publishing_mode === 'approval_required' ? 'Approval required' : 'Automatic',
+          status: row.status === 'completed' ? 'Completed' : row.status === 'paused' ? 'Paused' : row.status === 'needs_attention' ? 'Needs attention' : row.status === 'running' ? 'Running' : 'Planning',
+          progress: row.progress ?? 0, createdAt: row.created_at, creditsUsed: row.credits_used ?? 0,
+        })));
+      });
+    return () => { active = false; };
+  }, [configured, user?.id, workspaceId]);
+
+  const createTask = async (instr: string) => {
     if (instr.trim().length < 12) { toast('Please describe your campaign in a little more detail.', 'err'); return; }
     if (end < start) { toast('End date must be after the start date.', 'err'); return; }
+    if (!configured || !user || !workspaceId || !supabase || !config.aiGenerationEnabled) {
+      toast('Live AI Agent requires a signed-in workspace and enabled server-side AI.', 'err');
+      return;
+    }
     setBusy(true);
-    setTimeout(() => {
-      const task: AgentTask = {
-        id: uid(), instruction: instr.trim(), start, end, dailyPosts, dailyVideos, platforms, mode,
-        status: 'Planning', progress: 0, createdAt: iso(new Date()), creditsUsed: 0,
-      };
-      setTasks(prev => [task, ...prev]);
-      // Generate a first week of planned drafts from the brief (local planning preview)
-      const topics = ['Signature dish showcase', 'Weekend special announcement', 'Chef story — short video', 'Seasonal menu reveal', 'Morning ritual', 'Behind the counter — reel', 'Customer favourite moment'];
-      const newPosts = Array.from({ length: Math.min(7, dailyPosts + dailyVideos) }, (_, i) => {
-        const topic = topics[i % topics.length];
-        const d = new Date(start + 'T12:00:00'); d.setDate(d.getDate() + i);
-        return {
-          id: uid(), title: topic, caption: generateCaption(topic, brand, platforms), hashtags: hashtagsFor(topic, brand),
-          platform: platforms, date: iso(d), time: i % 2 ? '18:00' : '12:30', type: (i >= dailyPosts ? 'Reel' : 'Post') as Post['type'],
-          status: 'draft' as Post['status'], mode, media: i >= dailyPosts ? 'Video asset' : 'Image brief',
-        };
+    try {
+      const { data, error } = await supabase.functions.invoke('ai-agent', {
+        body: {
+          workspace_id: workspaceId, request_id: crypto.randomUUID(), instruction: instr.trim(),
+          start_date: start, end_date: end, daily_posts: dailyPosts, daily_videos: dailyVideos,
+          platforms: platforms.toLowerCase(), publishing_mode: mode === 'Approval required' ? 'approval_required' : 'automatic',
+          brand: { name: brand.name, industry: brand.industry, tone: brand.tone, audience: brand.audience, location: brand.location, products: brand.products, description: brand.description, language: brand.language, objectives: brand.objectives },
+        },
       });
-      setPosts(prev => [...newPosts, ...prev]);
-      setNotifs(prev => [{ id: uid(), title: 'AI task plan created', body: `“${instr.slice(0, 60)}…” was saved as a local planning preview. No publishing job or credit debit was created.`, kind: 'task', read: false, time: 'Just now' }, ...prev]);
-      log(`Agent task created: ${instr.slice(0, 60)}…`);
-      toast('Planning preview created. Drafts are local only; no publishing or credit usage occurred.', 'info');
-      setChat(c => [...c, { from: 'agent', text: `I created a local planning preview for ${dailyPosts} post(s) and ${dailyVideos} video(s) per day from ${start} to ${end} for ${platforms}. These entries are saved as drafts only: no live AI task, publishing schedule, approval request, provider API call, or credit debit was created.` }]);
+      let message = (data as { error?: string } | null)?.error ?? error?.message ?? '';
+      if (error && error.context && typeof (error.context as Response).clone === 'function') {
+        try { message = ((await (error.context as Response).clone().json()) as { error?: string }).error ?? message; } catch { /* keep SDK message */ }
+      }
+      if (error || !data?.task_id) {
+        toast('AI Agent could not create the campaign: ' + (message || 'unknown_error'), 'err');
+        setChat(items => [...items, { from: 'agent', text: 'The live campaign could not be created. No local preview was substituted for a real task.' }]);
+        return;
+      }
+      const task: AgentTask = {
+        id: data.task_id, instruction: instr.trim(), start, end, dailyPosts, dailyVideos, platforms, mode,
+        status: 'Planning', progress: 35, createdAt: iso(new Date()), creditsUsed: 20,
+      };
+      setTasks(prev => [task, ...prev.filter(item => item.id !== task.id)]);
+      const result = data as { items_created?: number; credits_balance?: number; summary?: string };
+      toast('AI campaign plan saved. ' + (result.items_created ?? 0) + ' drafts created; nothing was published.');
+      log('Live AI Agent campaign planned: ' + task.id);
+      setChat(items => [...items, { from: 'agent', text: (result.summary ?? 'Campaign plan generated.') + '\\n\\n' + (result.items_created ?? 0) + ' content drafts saved to the workspace. 20 credits used. No social posts were published.' }]);
+    } catch {
+      toast('AI Agent service unavailable. No local task was created.', 'err');
+    } finally {
       setBusy(false);
-    }, 900);
+    }
   };
 
   const sendChat = async (e: FormEvent) => {
