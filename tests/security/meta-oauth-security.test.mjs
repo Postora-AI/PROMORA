@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
+import { readFileSync } from "node:fs";
 import {decryptMetaToken,encryptMetaToken,extractMetaCandidates,generateOAuthState,hashOAuthState,isSafeMetaCallbackUri,isSafeMetaRedirectUri,isValidCandidateSelection,isValidMetaDisconnectPayload,isValidMetaGraphVersion,resolveMetaReturnUrl,validateMetaStartPayload} from "../../supabase/functions/meta-oauth/meta-security.mjs";
 const key=Buffer.alloc(32,7).toString("base64");
 test("OAuth state is random and SHA-256 hashed",async()=>{const s=generateOAuthState(webcrypto);assert.match(s,/^[A-Za-z0-9_-]{43}$/);assert.equal(await hashOAuthState(s,webcrypto),await hashOAuthState(s,webcrypto));await assert.rejects(()=>hashOAuthState("weak",webcrypto));});
@@ -24,4 +25,24 @@ test("Meta disconnect requires a UUID account id and rejects extra fields",()=>{
   assert.equal(isValidMetaDisconnectPayload({action:"disconnect",social_account_id:id}),true);
   assert.equal(isValidMetaDisconnectPayload({action:"disconnect",social_account_id:"not-a-uuid"}),false);
   assert.equal(isValidMetaDisconnectPayload({action:"disconnect",social_account_id:id,workspace_id:id}),false);
+});
+
+test("Meta account selection is atomically one-time and rejects session replay",()=>{
+  const source = readFileSync(new URL("../../supabase/functions/meta-oauth/index.ts", import.meta.url), "utf8");
+  const migration = readFileSync(new URL("../../supabase/migrations/20261207180000_meta_oauth_selection_once.sql", import.meta.url), "utf8");
+  assert.match(migration, /selection_claimed_at timestamptz/i);
+  assert.match(source, /\.is\("selection_claimed_at",null\)/);
+  assert.match(source, /selection_claimed_at:new Date\(\)\.toISOString\(\)/);
+  assert.match(source, /oauth_selection_already_used/);
+  assert.match(source, /account_save_failed_reconnect_required/);
+});
+
+
+test("Meta disconnect remains available when OAuth provider settings are unavailable",()=>{
+  const source = readFileSync(new URL("../../supabase/functions/meta-oauth/index.ts", import.meta.url), "utf8");
+  assert.match(source, /const supabaseConfigured = \(\) =>/);
+  assert.match(source, /action===\"disconnect\"\) \{\s*if\(!supabaseConfigured\(\)\)/);
+  assert.match(source, /action===\"candidates\"\) \{\s*if\(!tokenCryptoConfigured\(\)\)/);
+  assert.match(source, /action===\"start\"\) \{\s*if\(!configured\(\)\)/);
+  assert.doesNotMatch(source, /if\(!configured\(\)\)return response\(\{error:\"meta_oauth_not_configured\"\},503,origin\);\s*const len=/);
 });

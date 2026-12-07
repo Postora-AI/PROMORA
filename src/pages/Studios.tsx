@@ -3,15 +3,41 @@ import { Link } from 'react-router-dom';
 import { PenSquare, Image as ImageIcon, Video, Sparkles, Save, CalendarDays, Check, Upload, RefreshCw, Download, Play, Pause, Wand2, Facebook, Instagram, Clock3, AlertTriangle } from 'lucide-react';
 import { PageHead, StatusBadge, DemoBadge, Field, Modal, EmptyState } from '../components/ui';
 import { useStore, uid, addDays, generateCaption, hashtagsFor, cap, type Platform, type Post } from '../lib/store';
+import { supabase, config } from '../lib/supabase';
 
 const PLATFORM_CHIPS: Platform[] = ['Facebook', 'Instagram', 'Both'];
+
+async function persistGeneratedMedia(kind: 'image' | 'video', base64: string, mimeType: string, workspaceId: string) {
+  if (!supabase) throw new Error('storage_not_configured');
+  const binary = atob(base64);
+  const bytes = Uint8Array.from(binary, ch => ch.charCodeAt(0));
+  const blob = new Blob([bytes], { type: mimeType });
+  const { data: upload, error: requestError } = await supabase.functions.invoke('media-storage', {
+    body: { action: 'create_upload', workspace_id: workspaceId, kind, content_type: mimeType, size_bytes: blob.size },
+  });
+  if (requestError || typeof upload?.media_id !== 'string' || typeof upload?.storage_key !== 'string' || typeof upload?.token !== 'string' || typeof upload?.bucket !== 'string') {
+    throw new Error(typeof upload?.error === 'string' ? upload.error : 'media_upload_url_failed');
+  }
+  const { error: uploadError } = await supabase.storage.from(upload.bucket).uploadToSignedUrl(
+    upload.storage_key, upload.token, blob, { contentType: mimeType, upsert: false },
+  );
+  if (uploadError) throw new Error('media_binary_upload_failed');
+  const { data: completed, error: completeError } = await supabase.functions.invoke('media-storage', {
+    body: { action: 'complete_upload', workspace_id: workspaceId, media_id: upload.media_id },
+  });
+  if (completeError || completed?.validation_status !== 'validated') {
+    throw new Error(typeof completed?.error === 'string' ? completed.error : 'media_validation_failed');
+  }
+  return upload.media_id as string;
+}
+
 
 function PlatformChips({ value, onChange }: { value: Platform; onChange: (p: Platform) => void }) {
   return <div className="flex gap-2 flex-wrap">{PLATFORM_CHIPS.map(p => <button type="button" key={p} onClick={() => onChange(p)} className={`chip ${value === p ? 'active' : ''}`}>{p === 'Both' ? 'Both platforms' : p}</button>)}</div>;
 }
 
 export function ContentStudio() {
-  const { brand, posts, setPosts, toast, log, media } = useStore();
+  const { brand, posts, setPosts, toast, log, media, workspaceId } = useStore();
   const [topic, setTopic] = useState('Our new seasonal menu is here');
   const [platform, setPlatform] = useState<Platform>('Both');
   const [caption, setCaption] = useState(() => generateCaption('Our new seasonal menu is here', brand, 'Both'));
@@ -24,12 +50,42 @@ export function ContentStudio() {
   const generate = (e: FormEvent) => {
     e.preventDefault();
     if (topic.trim().length < 4) { toast('Add a topic first — e.g. “Weekend special” or “New menu launch”.', 'err'); return; }
+    if (!config.aiGenerationEnabled || !supabase || !workspaceId) {
+      toast('Live AI is not enabled for this Preview workspace yet. Configure the Preview AI flag, Supabase workspace and Gemini secret first.', 'info');
+      return;
+    }
     setBusy(true);
-    setTimeout(() => {
-      setCaption(generateCaption(topic, brand, platform));
-      setTags(hashtagsFor(topic, brand));
-      setBusy(false); toast('Caption & hashtags generated from your brand voice (local preview).');
-    }, 700);
+    void (async () => {
+      try {
+        const { data, error } = await supabase!.functions.invoke('ai-generate', {
+          body: {
+            workspace_id: workspaceId,
+            request_id: crypto.randomUUID(),
+            prompt: [
+              'Create a ready-to-publish social media post for the selected platform(s).',
+              'Return exactly two sections: CAPTION: followed by the caption, then HASHTAGS: followed by 5-10 relevant hashtags.',
+              'Do not invent prices, discounts, addresses, product claims or business facts.',
+              `Brand: ${brand.name}. Industry: ${brand.industry}. Brand voice: ${brand.tone}.`,
+              `Audience: ${brand.audience}. Products: ${brand.products}. Location: ${brand.location}.`,
+              `Platform: ${platform}. Topic: ${topic.trim()}.`,
+            ].join('\n'),
+          },
+        });
+        if (error || !data || typeof data.text !== 'string') throw new Error('AI generation failed');
+        const generated = data.text as string;
+        const captionPart = generated.match(/CAPTION:\s*([\s\S]*?)(?=HASHTAGS:|$)/i)?.[1]?.trim();
+        const hashtagPart = generated.match(/HASHTAGS:\s*([\s\S]*)$/i)?.[1]?.trim();
+        if (!captionPart) throw new Error('AI returned an invalid content format');
+        setCaption(captionPart);
+        setTags(hashtagPart || hashtagsFor(topic, brand));
+        toast('AI caption and hashtags generated successfully.');
+        log(`AI content generated for ${platform}`);
+      } catch {
+        toast('AI generation failed. No demo content was substituted; check provider setup and available credits.', 'err');
+      } finally {
+        setBusy(false);
+      }
+    })();
   };
   const save = (status: Post['status']) => {
     const post: Post = {
@@ -47,7 +103,7 @@ export function ContentStudio() {
 
   return (
     <div>
-      <PageHead eyebrow="Content Studio" title="Write once. Publish everywhere." sub={`Brand voice: ${brand.tone} · ${brand.name}. Generation below is a local planning preview — live AI runs server-side once your provider is connected.`}><DemoBadge /></PageHead>
+      <PageHead eyebrow="Content Studio" title="Write once. Publish everywhere." sub={`Brand voice: ${brand.tone} · ${brand.name}. Live Gemini generation is available only when the Preview AI integration is enabled and configured.`} />
       <div className="grid xl:grid-cols-[1fr_1.15fr] gap-5 items-start">
         <div className="space-y-5">
           <form className="panel-gold p-6 space-y-4" onSubmit={generate}>
@@ -139,14 +195,61 @@ const IMAGE_STYLES = [
 ];
 
 export function ImageStudio() {
-  const { toast, log, media, setMedia, brand, setPosts } = useStore();
+  const { toast, log, media, setMedia, brand, setPosts, workspaceId } = useStore();
   const [prompt, setPrompt] = useState(`Signature dish on a dark slate plate, ${brand.name}, cinematic`);
   const [style, setStyle] = useState(IMAGE_STYLES[1].name);
   const [ratio, setRatio] = useState('4:5');
   const [showSetup, setShowSetup] = useState(false);
   const [seed, setSeed] = useState(1);
+  const [generating, setGenerating] = useState(false);
+  const [generatedImage, setGeneratedImage] = useState('');
   const sel = IMAGE_STYLES.find(s => s.name === style) || IMAGE_STYLES[0];
   const enhanced = useMemo(() => `${prompt.trim() || 'Premium marketing visual'} — ${sel.hint}, ${ratio} composition, ultra-detailed, brand palette of obsidian black and royal gold.`, [prompt, sel, ratio]);
+
+  const generateImage = () => {
+    if (!config.aiGenerationEnabled || !supabase || !workspaceId) {
+      setShowSetup(true);
+      return;
+    }
+    if (prompt.trim().length < 8) { toast('Describe the image in at least 8 characters.', 'err'); return; }
+    setGenerating(true);
+    void (async () => {
+      try {
+        const { data, error } = await supabase!.functions.invoke('ai-image-generate', {
+          body: {
+            workspace_id: workspaceId,
+            request_id: crypto.randomUUID(),
+            prompt: enhanced,
+            aspect_ratio: ratio === '4:5' ? '3:4' : ratio,
+          },
+        });
+        if (error || typeof data?.image_data !== 'string' || typeof data?.mime_type !== 'string') {
+          const reason = typeof data?.error === 'string' ? data.error : 'image_generation_failed';
+          throw new Error(reason);
+        }
+        setGeneratedImage('data:' + data.mime_type + ';base64,' + data.image_data);
+        try {
+          const mediaId = await persistGeneratedMedia('image', data.image_data, data.mime_type, workspaceId!);
+          setMedia(items => [`Saved image · ${mediaId.slice(0, 8)}`, ...items]);
+          toast('AI image generated and saved to private Workspace Storage.');
+        } catch {
+          toast('Image generated, but Workspace Storage could not save it. Download a local copy.', 'err');
+        }
+        log('AI image generated with Gemini');
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : 'image_generation_failed';
+        toast(reason.includes('insufficient_credits') ? 'Not enough AI credits to generate this image.' : 'Image generation failed. Check Gemini setup and Preview deployment.', 'err');
+      } finally { setGenerating(false); }
+    })();
+  };
+
+  const downloadImage = () => {
+    if (!generatedImage) return;
+    const link = document.createElement('a');
+    link.href = generatedImage;
+    link.download = 'promora-ai-image.png';
+    link.click();
+  };
 
   const attachToPost = () => {
     setPosts(prev => [{
@@ -159,13 +262,13 @@ export function ImageStudio() {
 
   return (
     <div>
-      <PageHead eyebrow="AI Image Studio" title="Visuals worthy of your brand." sub="Prompt, style and format your marketing imagery. Actual generation runs through your configured image provider — until then, this studio prepares production-ready briefs and manages your library." />
+      <PageHead eyebrow="AI Image Studio" title="Visuals worthy of your brand." sub="Prompt, style and format your marketing imagery. Generate original images with the configured Gemini image model. Generated images are automatically saved to private Workspace Storage when the storage service is available." />
       <div className="grid xl:grid-cols-[1fr_1.1fr] gap-5 items-start">
         <div className="panel-gold p-6 space-y-4">
           <h3 className="font-display text-2xl font-bold flex items-center gap-2"><ImageIcon size={19} className="text-gold" /> Text-to-image</h3>
           <div className="rounded-xl border border-gold/30 bg-gold/10 px-4 py-3.5 text-sm flex gap-3" role="note">
             <AlertTriangle size={18} className="text-gold shrink-0 mt-0.5" />
-            <p className="leading-relaxed">Image generation provider not connected. <button className="text-gold font-bold underline underline-offset-2" onClick={() => setShowSetup(true)}>View setup steps</button> — your prompts, styles and library work now; rendered images arrive with the API.</p>
+            <p className="leading-relaxed">Gemini image generation uses 20 workspace AI credits per image. Generated output is saved to private Workspace Storage after server-side file validation.</p>
           </div>
           <Field label="Prompt"><textarea className="input min-h-[96px]" value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="Describe the image you want…" /></Field>
           <Field label="Enhanced prompt (sent to provider)"><div className="input !cursor-default text-[.82rem] leading-relaxed muted min-h-[64px]">{enhanced}</div></Field>
@@ -176,7 +279,8 @@ export function ImageStudio() {
             <div className="flex gap-2 flex-wrap">{['1:1', '4:5', '16:9', '9:16'].map(r => <button type="button" key={r} onClick={() => setRatio(r)} className={`chip ${ratio === r ? 'active' : ''}`}>{r}</button>)}</div>
           </Field>
           <div className="flex flex-wrap gap-2">
-            <button className="btn-gold px-5 py-3 text-sm inline-flex items-center gap-2" onClick={() => { setShowSetup(true); }}><Wand2 size={16} /> Generate Image</button>
+            <button disabled={generating} className="btn-gold px-5 py-3 text-sm inline-flex items-center gap-2 disabled:opacity-60" onClick={generateImage}><Wand2 size={16} /> {generating ? "Generating…" : "Generate Image"}</button>
+            {generatedImage && <button className="btn-ghost px-4 py-3 text-sm inline-flex items-center gap-2" onClick={downloadImage}><Download size={15} /> Download Image</button>}
             <button className="btn-ghost px-4 py-3 text-sm inline-flex items-center gap-2" onClick={() => { setSeed(s => s + 1); toast('Prompt variation created — same brief, fresh composition seed.'); }}><RefreshCw size={15} /> Regenerate Brief</button>
             <button className="btn-ghost px-4 py-3 text-sm inline-flex items-center gap-2" onClick={attachToPost}><Check size={15} /> Attach to Post Draft</button>
           </div>
@@ -188,13 +292,15 @@ export function ImageStudio() {
         <div className="space-y-5">
           <div className="panel p-6">
             <div className="flex items-center justify-between mb-4"><h3 className="font-display text-2xl font-bold">Preview</h3><span className="text-xs muted">Style frame · {style} · {ratio} · v{seed}</span></div>
-            <div className="rounded-xl flex items-center justify-center text-center px-6 transition-all" style={{ background: sel.grad, aspectRatio: ratio === '9:16' ? '9/10' : ratio === '16:9' ? '16/8' : ratio === '1:1' ? '1/1' : '4/4.2' }}>
-              <div>
-                <p className="font-display text-xl sm:text-2xl text-white/95 max-w-md leading-snug">“{prompt.trim() || 'Your image prompt'}”</p>
-                <p className="text-white/60 text-xs mt-3 tracking-widest uppercase font-bold">{brand.name} · {style}</p>
-                <p className="text-white/45 text-[.68rem] mt-2">Style preview — rendered image appears here once your image provider is connected.</p>
+            {generatedImage ? <img src={generatedImage} alt="AI-generated PROMORA marketing creative" className="w-full rounded-xl object-contain" /> : (
+              <div className="rounded-xl flex items-center justify-center text-center px-6 transition-all" style={{ background: sel.grad, aspectRatio: ratio === '9:16' ? '9/10' : ratio === '16:9' ? '16/8' : ratio === '1:1' ? '1/1' : '4/4.2' }}>
+                <div>
+                  <p className="font-display text-xl sm:text-2xl text-white/95 max-w-md leading-snug">“{prompt.trim() || 'Your image prompt'}”</p>
+                  <p className="text-white/60 text-xs mt-3 tracking-widest uppercase font-bold">{brand.name} · {style}</p>
+                  <p className="text-white/45 text-[.68rem] mt-2">Prompt style preview — generate to render the actual image.</p>
+                </div>
               </div>
-            </div>
+            )}
             <div className="flex gap-2 mt-4 flex-wrap">
               <label className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2 cursor-pointer">
                 <Upload size={15} /> Upload to Library
@@ -213,11 +319,11 @@ export function ImageStudio() {
       </div>
       <Modal open={showSetup} onClose={() => setShowSetup(false)} title="Connect an image provider">
         <div className="space-y-3 text-sm muted leading-relaxed">
-          <p>To render real images, PROMORA needs a server-side image API key (never in browser code):</p>
+          <p>To render real images, PROMORA needs the Gemini API key stored only in Supabase Edge Function secrets:</p>
           <ol className="list-decimal pl-5 space-y-2">
-            <li>Choose a provider (e.g. Gemini image generation or another configured service).</li>
-            <li>Store its key as a server secret — <code className="text-gold">IMAGE_PROVIDER_API_KEY</code> on your Worker/Edge backend.</li>
-            <li>Point the backend media endpoint at the provider; the studio then renders into the preview above and stores files in Cloudflare R2.</li>
+            <li>Store <code className="text-gold">GEMINI_API_KEY</code> in Supabase Edge Function secrets.</li>
+            <li>Set the Preview Pages environment variable <code className="text-gold">VITE_ENABLE_AI_GENERATION=true</code> and redeploy Preview.</li>
+            <li>The image endpoint debits 20 workspace credits and returns a validated image for immediate preview/download. Persistent storage is not enabled yet.</li>
           </ol>
           <p>Until then, briefs you save here are production-ready and attach to posts as image briefs.</p>
           <button className="btn-gold w-full py-3 text-sm mt-2" onClick={() => setShowSetup(false)}>Got it</button>
@@ -230,33 +336,134 @@ export function ImageStudio() {
 interface Scene { time: string; visual: string; vo: string; subtitle: string }
 
 export function VideoStudio() {
-  const { brand, toast, log, setPosts } = useStore();
+  const { brand, toast, log, setPosts, workspaceId } = useStore();
   const [topic, setTopic] = useState('Inside our kitchen — from prep to plate in 15 seconds');
   const [goal, setGoal] = useState('Bookings & visits');
   const [ideas, setIdeas] = useState<string[]>([]);
   const [scenes, setScenes] = useState<Scene[]>([]);
   const [playing, setPlaying] = useState(false);
   const [sceneIdx, setSceneIdx] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [rendering, setRendering] = useState(false);
+  const [renderedVideo, setRenderedVideo] = useState('');
+
+  const invokeTextAI = async (prompt: string) => {
+    if (!config.aiGenerationEnabled || !supabase || !workspaceId) {
+      toast('Live Gemini AI is not enabled for this Preview workspace. Configure the Preview AI flag, workspace and Gemini secret.', 'info');
+      return null;
+    }
+    const { data, error } = await supabase.functions.invoke('ai-generate', {
+      body: { workspace_id: workspaceId, request_id: crypto.randomUUID(), prompt },
+    });
+    if (error || typeof data?.text !== 'string' || !data.text.trim()) throw new Error('AI generation failed');
+    return data.text as string;
+  };
 
   const makeIdeas = () => {
     if (topic.trim().length < 5) { toast('Add a topic for your video first.', 'err'); return; }
-    setIdeas([
-      `Hook-first tour: “${topic}” in 15 seconds, trending audio, on-screen captions.`,
-      `Behind-the-scenes story: meet the maker, show one craft detail, end with a call to visit.`,
-      `Offer spotlight: ${goal.toLowerCase()} angle — problem, product moment, clear next step.`,
-      `Customer POV: first-person walkthrough with ambient sound and a closing brand frame.`,
-    ]);
-    toast('Four short-form ideas generated (local preview). Pick one to script it.');
+    setBusy(true);
+    void (async () => {
+      try {
+        const result = await invokeTextAI([
+          'Act as a professional short-form social video creative director.',
+          'Return exactly four distinct video concepts, one per line, with no numbering or markdown bullets.',
+          'Each concept should be a concise, production-ready hook and story idea for a 15-second vertical video.',
+          'Brand: ' + brand.name + '; industry: ' + brand.industry + '; voice: ' + brand.tone + '; audience: ' + brand.audience + '.',
+          'Topic: ' + topic.trim() + '. Campaign goal: ' + goal + '.',
+          'Do not invent prices, offers, customer testimonials, addresses or factual business claims.',
+        ].join('\n'));
+        if (!result) return;
+        const next = result.split(/\r?\n/).map(line => line.replace(/^\s*(?:[-*]|\d+[.)])\s*/, '').trim()).filter(Boolean).slice(0, 4);
+        if (next.length !== 4) throw new Error('AI returned an invalid idea list');
+        setIdeas(next);
+        toast('Four video concepts generated with Gemini AI.');
+        log('AI video concepts generated');
+      } catch {
+        toast('Video idea generation failed. No demo ideas were substituted.', 'err');
+      } finally { setBusy(false); }
+    })();
   };
+
   const script = (idea: string) => {
-    setScenes([
-      { time: '0:00–0:03', visual: 'Close-up hero shot, fast push-in', vo: `Stop scrolling — this is ${brand.name}.`, subtitle: 'STOP SCROLLING ' },
-      { time: '0:03–0:08', visual: `The craft moment: ${topic}`, vo: 'Made fresh, finished with intention, every single day.', subtitle: 'MADE FRESH DAILY' },
-      { time: '0:08–0:13', visual: 'Finished plate/product reveal, golden light', vo: `${idea.split(':')[0]} — ready for you.`, subtitle: 'READY FOR YOU' },
-      { time: '0:13–0:15', visual: `Logo end-card · ${brand.location}`, vo: `Visit ${brand.name}. Link in bio.`, subtitle: 'VISIT US · LINK IN BIO' },
-    ]);
-    setSceneIdx(0); toast('Script generated — scenes, voiceover and subtitles ready below.');
+    setBusy(true);
+    void (async () => {
+      try {
+        const result = await invokeTextAI([
+          'Create a 15-second vertical social video script as strict JSON only.',
+          'Return an array of exactly four objects with keys: time, visual, voiceover, subtitle.',
+          'Use time ranges 0:00–0:03, 0:03–0:08, 0:08–0:13, 0:13–0:15 in order.',
+          'Every value must be a concise string. No markdown fences or commentary.',
+          'Do not invent prices, discounts, testimonials, addresses or business facts.',
+          'Brand: ' + brand.name + '; industry: ' + brand.industry + '; voice: ' + brand.tone + '; location: ' + brand.location + '.',
+          'Topic: ' + topic.trim() + '; campaign goal: ' + goal + '; selected concept: ' + idea + '.',
+        ].join('\n'));
+        if (!result) return;
+        const parsed: unknown = JSON.parse(result.trim());
+        if (!Array.isArray(parsed) || parsed.length !== 4 || !parsed.every((item) =>
+          item && typeof item === 'object' &&
+          ['time', 'visual', 'voiceover', 'subtitle'].every(key => typeof (item as Record<string, unknown>)[key] === 'string')
+        )) throw new Error('AI returned an invalid video script');
+        const nextScenes = parsed.map((item) => {
+          const scene = item as { time: string; visual: string; voiceover: string; subtitle: string };
+          return { time: scene.time, visual: scene.visual, vo: scene.voiceover, subtitle: scene.subtitle };
+        });
+        setScenes(nextScenes);
+        setSceneIdx(0);
+        setPlaying(false);
+        toast('Video scenes, voiceover and subtitles generated with Gemini AI. Rendering is a separate step.');
+        log('AI video script generated');
+      } catch {
+        toast('Video script generation failed. No demo script was substituted.', 'err');
+      } finally { setBusy(false); }
+    })();
+  };  const renderVideo = () => {
+    if (!config.aiGenerationEnabled || !supabase || !workspaceId) {
+      toast('Live Gemini generation is not enabled for this Preview workspace.', 'info');
+      return;
+    }
+    if (!scenes.length) { toast('Generate a video script before rendering.', 'err'); return; }
+    setRendering(true);
+    void (async () => {
+      try {
+        const prompt = [
+          'Create a cinematic 6-second vertical social marketing video from this approved storyboard.',
+          'Use coherent motion, professional lighting and a polished brand-safe visual style.',
+          'Do not render captions, text, logos, prices or claims; those can be overlaid later.',
+          'Brand: ' + brand.name + '; industry: ' + brand.industry + '; visual voice: ' + brand.tone + '.',
+          'Topic: ' + topic.trim() + '.',
+          scenes.map((scene, index) => 'Scene ' + (index + 1) + ': ' + scene.visual + '. Voiceover intent: ' + scene.vo).join('\\n'),
+        ].join('\\n');
+        const { data, error } = await supabase!.functions.invoke('ai-video-generate', {
+          body: { workspace_id: workspaceId, request_id: crypto.randomUUID(), prompt, aspect_ratio: '9:16' },
+        });
+        if (error || typeof data?.video_data !== 'string' || data?.mime_type !== 'video/mp4') {
+          const reason = typeof data?.error === 'string' ? data.error : 'video_generation_failed';
+          throw new Error(reason);
+        }
+        setRenderedVideo('data:video/mp4;base64,' + data.video_data);
+        try {
+          const mediaId = await persistGeneratedMedia('video', data.video_data, 'video/mp4', workspaceId!);
+          toast(`AI video rendered and saved to Workspace Storage (${mediaId.slice(0, 8)}).`);
+        } catch {
+          toast('Video rendered, but Workspace Storage could not save it. Download a local copy.', 'err');
+        }
+        log('AI video generated with Gemini Omni');
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : 'video_generation_failed';
+        toast(reason.includes('insufficient_credits') ? 'Not enough workspace AI credits. Video rendering costs 100 credits plus provider usage fees.' : 'Video rendering failed. Provider access may be unavailable; any debited credits are refunded on failure.', 'err');
+      } finally { setRendering(false); }
+    })();
   };
+
+  const downloadVideo = () => {
+    if (!renderedVideo) return;
+    const link = document.createElement('a');
+    link.href = renderedVideo;
+    link.download = 'promora-ai-video.mp4';
+    link.click();
+  };
+
+
   const exportScript = () => {
     const text = `${brand.name} — Video Script\nTopic: ${topic}\nGoal: ${goal}\nFormat: 9:16 Reel / Facebook video\n\n` + scenes.map((s, i) => `Scene ${i + 1} (${s.time})\nVisual: ${s.visual}\nVoiceover: ${s.vo}\nSubtitle: ${s.subtitle}`).join('\n\n');
     const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
@@ -273,7 +480,7 @@ export function VideoStudio() {
 
   return (
     <div>
-      <PageHead eyebrow="Video Studio" title="Short-form video, planned to publish." sub="Ideas, scripts, scenes, voiceover and subtitles for Instagram Reels and Facebook video. Rendering runs through your video provider once connected — planning and export work now." />
+      <PageHead eyebrow="Video Studio" title="Short-form video, planned to publish." sub="Gemini AI creates concepts, scripts, scenes, voiceover and subtitles. Actual video rendering still requires a connected video-generation provider." />
       <div className="grid xl:grid-cols-[1fr_1.1fr] gap-5 items-start">
         <div className="space-y-5">
           <div className="panel-gold p-6 space-y-4">
@@ -282,13 +489,13 @@ export function VideoStudio() {
             <Field label="Goal">
               <select className="input" value={goal} onChange={e => setGoal(e.target.value)}><option>Bookings & visits</option><option>Product sales</option><option>Followers & reach</option><option>Event RSVPs</option></select>
             </Field>
-            <button className="btn-gold w-full py-3.5 text-sm inline-flex items-center justify-center gap-2" onClick={makeIdeas}><Sparkles size={16} /> Generate Ideas</button>
+            <button disabled={busy} className="btn-gold w-full py-3.5 text-sm inline-flex items-center justify-center gap-2 disabled:opacity-60" onClick={makeIdeas}><Sparkles size={16} /> {busy ? "Generating…" : "Generate AI Ideas"}</button>
             {ideas.length > 0 && (
               <div className="space-y-2.5">
                 {ideas.map((idea, i) => (
                   <div key={i} className="rounded-xl px-4 py-3.5 text-sm flex items-center gap-3" style={{ background: 'var(--bg2)', border: '1px solid var(--line2)' }}>
                     <span className="flex-1 leading-relaxed">{idea}</span>
-                    <button className="btn-gold px-3 py-2 text-xs shrink-0" onClick={() => script(idea)}>Script it</button>
+                    <button disabled={busy} className="btn-gold px-3 py-2 text-xs shrink-0 disabled:opacity-60" onClick={() => script(idea)}>{busy ? "Generating…" : "Create AI Script"}</button>
                   </div>
                 ))}
               </div>
@@ -316,6 +523,7 @@ export function VideoStudio() {
 
         <div className="panel p-6">
           <div className="flex items-center justify-between mb-4"><h3 className="font-display text-2xl font-bold">9:16 preview</h3><span className="text-xs muted">Reel / Facebook video</span></div>
+          {renderedVideo && <div className="space-y-2 mb-4"><video src={renderedVideo} controls playsInline className="w-full rounded-xl bg-black" /><button className="btn-ghost w-full py-2.5 text-sm inline-flex items-center justify-center gap-2" onClick={downloadVideo}><Download size={15} /> Download MP4</button><p className="text-xs muted text-center">Generated video is saved to private Workspace Storage after server-side file validation.</p></div>}
           <div className="mx-auto max-w-[320px] rounded-[28px] overflow-hidden border relative" style={{ borderColor: 'var(--line)', aspectRatio: '9/16', background: 'linear-gradient(170deg,#521D2A,#101D36 55%,#08090C)' }}>
             <div className="absolute inset-0 pattern opacity-20" aria-hidden />
             <div className="relative h-full flex flex-col items-center justify-center px-6 text-center">

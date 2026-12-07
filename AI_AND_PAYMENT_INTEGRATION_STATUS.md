@@ -110,3 +110,34 @@ The Supabase Edge Function is active at Version 4 on the isolated staging projec
 Payments remain disabled and are not affected by this batch.
 
 | Local Meta disconnect | IMPLEMENTED IN STAGING | Owner/Admin-only endpoint marks the selected Meta account revoked and deletes the encrypted token row atomically. This does not revoke the app grant from Meta itself. |
+
+
+### Addendum — 8 December 2026: Content Studio AI wiring
+
+- `src/pages/Studios.tsx` now invokes the authenticated `ai-generate` Edge Function for Content Studio caption/hashtag generation.
+- The request is scoped to the active workspace, uses a fresh UUID idempotency key, and is charged through the existing server-side AI credit ledger (5 credits per request).
+- Provider errors do not silently fall back to local templates; the UI reports failure instead of presenting simulated output as AI.
+- The feature remains gated by `VITE_ENABLE_AI_GENERATION=true`, a configured Preview Supabase client, an active workspace, and the server-side `GEMINI_API_KEY`.
+- GitHub Actions run #240 passed TypeScript/production build and security/authentication checks for commit `e2c2c365c4f740cf969b7db0a003d3f9c37dc77b`. A successful live Gemini request is not yet claimed.
+
+
+### 8 December 2026 — AI Studio integration update
+
+- Content Studio invokes the workspace-authenticated `ai-generate` Edge Function for Gemini captions and hashtags. The UI now parses the requested CAPTION/HASHTAGS sections correctly and no longer labels this live-AI path as demo.
+- Video Studio concepts and four-scene scripts now use the same authenticated Gemini text endpoint. This creates AI-assisted planning/script output only; it does not render an MP4.
+- Added `ai-image-generate`, a JWT-protected Supabase Edge Function using Gemini image generation (`gemini-3.1-flash-image` by default). It verifies workspace membership, allows Owner/Admin/Member (not Client), debits 20 workspace credits, validates the returned PNG/JPEG/WebP signature, and refunds credits on provider failure.
+- Image Studio now calls this endpoint and can preview/download a generated image. Image bytes are returned for the current browser session only; persistent Storage/library saving is not yet wired.
+- The new image Edge Function is deployed to the staging Supabase project as version 1 with JWT verification enabled. The function requires the existing server-side `GEMINI_API_KEY`; live generation is not yet verified because the Preview environment flag and provider secret availability have not been confirmed.
+- GitHub Actions run #249 passed TypeScript/production build and the security/authentication suite at commit `23f287a8f62025d62f096e4f2316ddb64e0ce1a4`. The later package-script update adding the image-specific tests is awaiting its own CI run.
+- Supabase staging still has no `workspace-media` bucket or `media_asset_inspections` table. No media Storage migration was applied.
+
+
+### 8 December 2026 — AI Image + Video backend rollout
+
+- Deployed `ai-image-generate` to Supabase staging, version 1, JWT verification enabled. Uses Gemini image model `gemini-3.1-flash-image` by default, checks workspace role, consumes 20 credits, validates returned image signatures, and refunds failed provider attempts.
+- Deployed `ai-video-generate` to Supabase staging, version 2, JWT verification enabled. Uses Gemini Interactions API model `gemini-omni-1.2-flash` by default for a 6-second 720p clip, checks workspace role, consumes 100 credits, validates MP4 signature, and refunds failed provider attempts.
+- Image Studio now calls the image endpoint and supports in-session preview/download. Video Studio now calls the video endpoint after a four-scene script and supports MP4 playback/download.
+- Preview Pages project configuration now has `VITE_ENABLE_AI_GENERATION=true`; demo mode remains false. Production deployment configuration was not changed. A fresh Preview build is required for the new flag to appear in the deployed frontend.
+- Video provider model availability and live output remain unverified. The Google Gemini Developer API's retired Veo models are not used; Omni availability depends on the configured Gemini project. Provider usage is billed separately by Google; a user must explicitly click Generate/Render.
+- Both generated image and video are currently temporary browser-session outputs. Persistent private media storage/library integration remains pending because the staging Storage bucket and validation ledger are not yet deployed.
+- CI run #255 passed build and security checks, including 3/3 AI video request/signature tests. CI run #256 is validating the latest response-parser hardening.

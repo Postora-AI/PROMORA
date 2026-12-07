@@ -9,6 +9,8 @@ on:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    env:
+      PROMORA_E2E_ENABLED: ${{ secrets.PROMORA_E2E_BASE_URL != '' && secrets.PROMORA_E2E_USER_EMAIL != '' && secrets.PROMORA_E2E_USER_PASSWORD != '' && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v4
       - name: Set up Node.js
@@ -49,6 +51,37 @@ jobs:
           SUPABASE_WORKSPACE_A_ID: ${{ secrets.SUPABASE_TEST_WORKSPACE_A_ID }}
           SUPABASE_WORKSPACE_B_ID: ${{ secrets.SUPABASE_TEST_WORKSPACE_B_ID }}
         run: node tests/integration/supabase-auth-rls.mjs
+      - name: Hosted private Storage tenant isolation tests
+        env:
+          PROMORA_STORAGE_INTEGRATION_TESTS: ${{ secrets.SUPABASE_STORAGE_STAGING_URL != '' && secrets.SUPABASE_STORAGE_STAGING_ANON_KEY != '' && secrets.SUPABASE_STORAGE_STAGING_SERVICE_ROLE_KEY != '' && secrets.SUPABASE_STORAGE_PRODUCTION_PROJECT_REF != '' && secrets.SUPABASE_STORAGE_OWNER_A_EMAIL != '' && secrets.SUPABASE_STORAGE_OWNER_A_PASSWORD != '' && secrets.SUPABASE_STORAGE_ADMIN_A_EMAIL != '' && secrets.SUPABASE_STORAGE_ADMIN_A_PASSWORD != '' && secrets.SUPABASE_STORAGE_MEMBER_A_EMAIL != '' && secrets.SUPABASE_STORAGE_MEMBER_A_PASSWORD != '' && secrets.SUPABASE_STORAGE_CLIENT_A_EMAIL != '' && secrets.SUPABASE_STORAGE_CLIENT_A_PASSWORD != '' && secrets.SUPABASE_STORAGE_OWNER_B_EMAIL != '' && secrets.SUPABASE_STORAGE_OWNER_B_PASSWORD != '' && secrets.SUPABASE_STORAGE_WORKSPACE_A_ID != '' && secrets.SUPABASE_STORAGE_WORKSPACE_B_ID != '' && 'true' || 'false' }}
+          SUPABASE_STORAGE_STAGING_URL: ${{ secrets.SUPABASE_STORAGE_STAGING_URL }}
+          SUPABASE_STORAGE_STAGING_ANON_KEY: ${{ secrets.SUPABASE_STORAGE_STAGING_ANON_KEY }}
+          SUPABASE_STORAGE_STAGING_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_STORAGE_STAGING_SERVICE_ROLE_KEY }}
+          SUPABASE_STORAGE_PRODUCTION_PROJECT_REF: ${{ secrets.SUPABASE_STORAGE_PRODUCTION_PROJECT_REF }}
+          SUPABASE_STORAGE_OWNER_A_EMAIL: ${{ secrets.SUPABASE_STORAGE_OWNER_A_EMAIL }}
+          SUPABASE_STORAGE_OWNER_A_PASSWORD: ${{ secrets.SUPABASE_STORAGE_OWNER_A_PASSWORD }}
+          SUPABASE_STORAGE_ADMIN_A_EMAIL: ${{ secrets.SUPABASE_STORAGE_ADMIN_A_EMAIL }}
+          SUPABASE_STORAGE_ADMIN_A_PASSWORD: ${{ secrets.SUPABASE_STORAGE_ADMIN_A_PASSWORD }}
+          SUPABASE_STORAGE_MEMBER_A_EMAIL: ${{ secrets.SUPABASE_STORAGE_MEMBER_A_EMAIL }}
+          SUPABASE_STORAGE_MEMBER_A_PASSWORD: ${{ secrets.SUPABASE_STORAGE_MEMBER_A_PASSWORD }}
+          SUPABASE_STORAGE_CLIENT_A_EMAIL: ${{ secrets.SUPABASE_STORAGE_CLIENT_A_EMAIL }}
+          SUPABASE_STORAGE_CLIENT_A_PASSWORD: ${{ secrets.SUPABASE_STORAGE_CLIENT_A_PASSWORD }}
+          SUPABASE_STORAGE_OWNER_B_EMAIL: ${{ secrets.SUPABASE_STORAGE_OWNER_B_EMAIL }}
+          SUPABASE_STORAGE_OWNER_B_PASSWORD: ${{ secrets.SUPABASE_STORAGE_OWNER_B_PASSWORD }}
+          SUPABASE_STORAGE_WORKSPACE_A_ID: ${{ secrets.SUPABASE_STORAGE_WORKSPACE_A_ID }}
+          SUPABASE_STORAGE_WORKSPACE_B_ID: ${{ secrets.SUPABASE_STORAGE_WORKSPACE_B_ID }}
+        run: npm run test:integration:storage
+      - name: Install Playwright and Chromium for live Preview browser tests
+        if: ${{ env.PROMORA_E2E_ENABLED == 'true' }}
+        run: |
+          npm install --no-save --package-lock=false playwright@1.58.2
+          npx playwright install --with-deps chromium
+      - name: Run live Preview Auth browser smoke tests
+        env:
+          PROMORA_E2E_BASE_URL: ${{ secrets.PROMORA_E2E_BASE_URL }}
+          PROMORA_E2E_USER_EMAIL: ${{ secrets.PROMORA_E2E_USER_EMAIL }}
+          PROMORA_E2E_USER_PASSWORD: ${{ secrets.PROMORA_E2E_USER_PASSWORD }}
+        run: node --test tests/browser/auth-preview.smoke.test.mjs
       - name: Package Preview source archive
         run: git archive --format=zip --output "PROMORA-Preview-${GITHUB_SHA}.zip" HEAD
       - name: Upload Preview source archive

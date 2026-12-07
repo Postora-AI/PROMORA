@@ -19,7 +19,9 @@ const redirect = (status: string, session?: string) => {
 const admin = () => createClient(env("SUPABASE_URL"),env("SUPABASE_SERVICE_ROLE_KEY"),{auth:{persistSession:false,autoRefreshToken:false}});
 const user = (token:string) => createClient(env("SUPABASE_URL"),env("SUPABASE_ANON_KEY"),{global:{headers:{Authorization:"Bearer "+token}},auth:{persistSession:false,autoRefreshToken:false}});
 const bearer = (r:Request) => r.headers.get("Authorization")?.match(/^Bearer\s+([^\s]+)$/i)?.[1] ?? null;
-const configured = () => ["SUPABASE_URL","SUPABASE_ANON_KEY","SUPABASE_SERVICE_ROLE_KEY","META_APP_ID","META_APP_SECRET","META_GRAPH_API_VERSION","META_REDIRECT_URI","META_FRONTEND_RETURN_URL","META_TOKEN_ENCRYPTION_KEY"].every(k=>!!env(k)) && isValidMetaGraphVersion(env("META_GRAPH_API_VERSION")) && isSafeMetaCallbackUri(env("META_REDIRECT_URI"),env("SUPABASE_URL")) && isSafeMetaRedirectUri(env("META_FRONTEND_RETURN_URL"),origins);
+const supabaseConfigured = () => ["SUPABASE_URL","SUPABASE_ANON_KEY","SUPABASE_SERVICE_ROLE_KEY"].every(k=>!!env(k));
+const tokenCryptoConfigured = () => supabaseConfigured() && !!env("META_TOKEN_ENCRYPTION_KEY");
+const configured = () => tokenCryptoConfigured() && ["META_APP_ID","META_APP_SECRET","META_GRAPH_API_VERSION","META_REDIRECT_URI","META_FRONTEND_RETURN_URL"].every(k=>!!env(k)) && isValidMetaGraphVersion(env("META_GRAPH_API_VERSION")) && isSafeMetaCallbackUri(env("META_REDIRECT_URI"),env("SUPABASE_URL")) && isSafeMetaRedirectUri(env("META_FRONTEND_RETURN_URL"),origins);
 async function authUser(token:string) {
   const {data,error}=await user(token).auth.getUser(token);
   return error ? null : data.user;
@@ -106,19 +108,27 @@ async function select(r:Request,p:unknown) {
   const token=bearer(r);if(!token || !isValidCandidateSelection(p))return response({error:"invalid_request"},400,r.headers.get("origin"));
   const actor=await authUser(token);if(!actor)return response({error:"unauthorized"},401,r.headers.get("origin"));
   const db=admin();
-  const {data:s}=await db.from("meta_oauth_sessions").select("id,actor_id,workspace_id,platform,expires_at,consumed_at,candidates_ciphertext").eq("id",p.session_id).maybeSingle();
-  if(!s || s.actor_id!==actor.id || !s.consumed_at || new Date(s.expires_at).getTime()<=Date.now() || !s.candidates_ciphertext)return response({error:"oauth_session_expired"},404,r.headers.get("origin"));
-  if(!await canManage(token,s.workspace_id,actor.id))return response({error:"workspace_access_denied"},403,r.headers.get("origin"));
-  let list:Record<string,string>[];try{list=JSON.parse(await decryptMetaToken(s.candidates_ciphertext,env("META_TOKEN_ENCRYPTION_KEY")))}catch{return response({error:"candidate_data_unavailable"},503,r.headers.get("origin"))}
-  const item=list.find(x=>x.candidate_id===p.candidate_id && x.platform===s.platform);
+  const {data:session}=await db.from("meta_oauth_sessions").select("id,actor_id,workspace_id,platform,expires_at,consumed_at,selection_claimed_at,candidates_ciphertext").eq("id",p.session_id).maybeSingle();
+  if(!session || session.actor_id!==actor.id || !session.consumed_at || new Date(session.expires_at).getTime()<=Date.now() || !session.candidates_ciphertext)return response({error:"oauth_session_expired"},404,r.headers.get("origin"));
+  if(session.selection_claimed_at)return response({error:"oauth_selection_already_used"},409,r.headers.get("origin"));
+  if(!await canManage(token,session.workspace_id,actor.id))return response({error:"workspace_access_denied"},403,r.headers.get("origin"));
+  let list:Record<string,string>[];try{list=JSON.parse(await decryptMetaToken(session.candidates_ciphertext,env("META_TOKEN_ENCRYPTION_KEY")))}catch{return response({error:"candidate_data_unavailable"},503,r.headers.get("origin"))}
+  const item=list.find(x=>x.candidate_id===p.candidate_id && x.platform===session.platform);
   if(!item)return response({error:"candidate_not_found"},404,r.headers.get("origin"));
+  // Atomically claim the selection so a replay or concurrent request cannot
+  // reuse the same OAuth session to rotate the stored provider token.
+  const {data:claimed,error:claimError}=await db.from("meta_oauth_sessions")
+    .update({selection_claimed_at:new Date().toISOString()})
+    .eq("id",session.id).eq("actor_id",actor.id).is("selection_claimed_at",null)
+    .gt("expires_at",new Date().toISOString()).select("id").maybeSingle();
+  if(claimError || !claimed)return response({error:"oauth_selection_already_used"},409,r.headers.get("origin"));
   const encrypted=await encryptMetaToken(item.access_token,env("META_TOKEN_ENCRYPTION_KEY"));
   const {data:accountId,error:saveError}=await db.rpc("save_meta_social_account",{
-    p_workspace_id:s.workspace_id,p_platform:item.platform,
+    p_workspace_id:session.workspace_id,p_platform:item.platform,
     p_external_account_id:item.external_account_id,p_display_name:item.display_name,
     p_encrypted_token:encrypted,
   });
-  if(saveError || typeof accountId!=="string")return response({error:"account_save_failed"},503,r.headers.get("origin"));
+  if(saveError || typeof accountId!=="string")return response({error:"account_save_failed_reconnect_required"},503,r.headers.get("origin"));
   return response({connected:true,account:{id:accountId,platform:item.platform,display_name:item.display_name,external_account_id:item.external_account_id}},200,r.headers.get("origin"));
 }
 Deno.serve(async r=>{
@@ -127,13 +137,24 @@ Deno.serve(async r=>{
   if(r.method==="OPTIONS")return new Response(null,{status:204,headers:{"Access-Control-Allow-Origin":origin??"","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Vary":"Origin"}});
   if(r.method==="GET" && new URL(r.url).pathname.endsWith("/callback"))return await callback(r);
   if(r.method!=="POST")return response({error:"method_not_allowed"},405,origin);
-  if(!configured())return response({error:"meta_oauth_not_configured"},503,origin);
   const len=Number(r.headers.get("content-length")??"0");if(Number.isFinite(len)&&len>4096)return response({error:"payload_too_large"},413,origin);
   let p:unknown;try{p=await r.json()}catch{return response({error:"invalid_json"},400,origin)}
   if(new TextEncoder().encode(JSON.stringify(p)).length>4096)return response({error:"payload_too_large"},413,origin);
-  if(p && typeof p==="object" && (p as Record<string,unknown>).action==="start")return await start(r,p);
-  if(p && typeof p==="object" && (p as Record<string,unknown>).action==="candidates")return await candidates(r,p as Record<string,unknown>);
-  if(p && typeof p==="object" && (p as Record<string,unknown>).action==="select")return await select(r,p);
-  if(p && typeof p==="object" && (p as Record<string,unknown>).action==="disconnect")return await disconnect(r,p);
+  if(p && typeof p==="object" && (p as Record<string,unknown>).action==="start") {
+    if(!configured())return response({error:"meta_oauth_not_configured"},503,origin);
+    return await start(r,p);
+  }
+  if(p && typeof p==="object" && (p as Record<string,unknown>).action==="candidates") {
+    if(!tokenCryptoConfigured())return response({error:"meta_oauth_not_configured"},503,origin);
+    return await candidates(r,p as Record<string,unknown>);
+  }
+  if(p && typeof p==="object" && (p as Record<string,unknown>).action==="select") {
+    if(!tokenCryptoConfigured())return response({error:"meta_oauth_not_configured"},503,origin);
+    return await select(r,p);
+  }
+  if(p && typeof p==="object" && (p as Record<string,unknown>).action==="disconnect") {
+    if(!supabaseConfigured())return response({error:"meta_oauth_not_configured"},503,origin);
+    return await disconnect(r,p);
+  }
   return response({error:"invalid_action"},400,origin);
 });

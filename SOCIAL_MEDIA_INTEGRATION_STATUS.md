@@ -1,43 +1,62 @@
 # PROMORA — Social Media Integration Status
 
-> Scope: `src/pages/AccountsAnalytics.tsx` (SocialAccounts), `src/lib/store.tsx` (demo publishing),
-> `supabase/migrations/001_initial_schema.sql` (`social_accounts`, `publishing_jobs` tables).
-> **Verdict: no social integration works. Every Meta surface is a UI shell over demo state.**
-> The UI is honest about this ("Not connected", setup modals) — but nothing is connected,
-> exchanged, refreshed, published, uploaded, measured, or received via webhook.
+> Updated: 7 December 2026. This report supersedes the earlier pre-backend assessment below; that assessment described an older source snapshot.
 
-## 1. Capability-by-capability status
+## Current verified implementation
 
-| Capability | Status | Evidence |
+| Capability | Current status | Evidence / boundary |
 |---|---|---|
-| Facebook OAuth (dialog URL) | PARTIALLY IMPLEMENTED (front half only) | `AccountsAnalytics.tsx:16–21` `attemptOAuth()` builds `https://www.facebook.com/v21.0/dialog/oauth?client_id=…&redirect_uri=…&scope=pages_show_list,pages_manage_posts,publish_video&response_type=code` **only if** `VITE_META_APP_ID` is set — a variable that is not even in `.env.example`. Without it, the button shows an explanatory toast. |
-| OAuth code exchange (code → short/long-lived token) | NOT IMPLEMENTED | No server endpoint, no `POST` to `graph.facebook.com/oauth/access_token` anywhere (grep: no `graph.facebook.com` in src). The `?code=` return is never parsed. |
-| Token storage (encrypted) | NOT IMPLEMENTED | Schema has `social_accounts.token_ref` (migration line 53) intended as an encrypted reference, but no code writes it. ⚠ Under current RLS any workspace member can SELECT it (V-04). |
-| Token refresh / expiry handling | NOT IMPLEMENTED | No refresh code; `token_expires_at` is never read or written. |
-| Facebook Page selection/listing | NOT IMPLEMENTED | Modal explains selection happens in Meta's dialog; no `/me/accounts` call exists. Page choice dropdown is decorative. |
-| Instagram Professional connection | NOT IMPLEMENTED | Same OAuth shell; no Instagram-specific flow, no IG user ID resolution, no Business Account linkage check. |
-| Disconnect / revoke | NOT IMPLEMENTED | Button shows a toast ("appears once an account is authorised"). No `DELETE` permission call, no token revocation, no status update. |
-| Post publishing (FB/IG) | NOT IMPLEMENTED — **demo only** | "Publish/schedule" actions mutate `localStorage` demo posts (`store.tsx`); no Graph API publish call (`/{page-id}/feed`, `/media`) exists. |
-| Scheduled publishing | NOT IMPLEMENTED — **demo only** | Calendar/scheduler manipulates local dates; no cron, no worker, no `publishing_jobs` execution. |
-| Media uploads (photo/video/Reels) | NOT IMPLEMENTED | Image/Video studios produce briefs/scripts; uploads go to a local media list (filenames only). No resumable upload, no R2, no Graph media containers. |
-| Analytics/insights ingestion | NOT IMPLEMENTED — **demo datasets** | Analytics charts render hardcoded series; no Insights API calls. Labelled demo in UI. |
-| Webhook handling | NOT IMPLEMENTED | No webhook endpoint, no `hub.verify_token` handshake, no subscription to page/IG events. |
-| Future platforms (YouTube/TikTok/LinkedIn/Pinterest) | NOT IMPLEMENTED | Cards in UI only ("Planned" + notify toast). Schema enum anticipates them; no code. |
+| Meta OAuth start | Implemented in backend | `supabase/functions/meta-oauth` validates the caller, requires Owner/Admin membership, creates expiring hashed state, and returns the Meta authorization URL. |
+| OAuth callback and code exchange | Implemented in backend; live provider flow unverified | Callback atomically consumes state, exchanges the code, obtains Page candidates, and encrypts the candidate set. Requires Meta app credentials and approved permissions. |
+| Facebook Page / Instagram candidate selection | Implemented in backend; live provider flow unverified | Candidate list is actor/workspace scoped. Selection is one-time and atomically claimed; replay returns 409. |
+| Token encryption and storage | Implemented in backend | Selected access token is encrypted before the service-role-only save RPC stores it in `social_token_vault`; authenticated clients cannot query the vault. |
+| Disconnect | Local PROMORA disconnect implemented | Marks the account revoked, clears token reference, and deletes the local vault row. This does **not** call Meta's provider-side token revocation endpoint. |
+| Workspace access control | Implemented in code and migration tests | Meta start/select/disconnect require Owner/Admin membership. Live provider and tenant tests still require staging credentials/fixtures. |
 
-## 2. What actually exists
+## Not yet implemented / not yet verified
 
-1. **OAuth dialog URL construction** (`AccountsAnalytics.tsx:21`) — correct host/version/scope shape, gated on `VITE_META_APP_ID`. This is the *only* real integration code.
-2. **Honest status UI** — accounts always render "Not connected"; the app never fabricates a connected state. Publishing-mode selects (Automatic vs Approval Required) persist to local demo state only.
-3. **Schema groundwork** — `social_accounts` (platform enum, external_account_id, token_ref, token_expires_at, publishing_mode, status) and `publishing_jobs` (attempts, error_detail, run_at) are reasonable shapes for a future implementation — with the RLS/token-exposure caveat (V-04).
+| Capability | Status |
+|---|---|
+| Automatic Facebook / Instagram post publishing | Not implemented; current publish actions remain demo/local state. |
+| Scheduled publishing worker / queue execution | Not implemented; no verified worker/cron consuming `publishing_jobs`. |
+| Media upload to Meta / durable object storage | Not implemented end-to-end. |
+| Token refresh, expiry monitoring, provider-side revocation | Not implemented. |
+| Meta webhook subscription and signature-verified event receiver | Not implemented. |
+| Real Insights API ingestion | Not implemented; analytics remain labelled demo data. |
+| Live Facebook Page / Instagram Professional connection | Not tested; requires Meta App ID/Secret, callback configuration, encryption key, and an approved test account/Page. |
+| Google, TikTok, YouTube, LinkedIn, Pinterest integrations | Not implemented. |
 
-## 3. Security requirements for the real implementation (none currently enforced)
+## Security and rollout notes
 
-- Exchange codes and store tokens **server-side only**; encrypt at rest (envelope encryption / vault); never expose `token_ref` to clients (column-level REVOKE).
-- Validate OAuth `state` parameter (CSRF) — the current dialog URL has no `state` at all.
-- Request minimum permissions; handle `pages_show_list` Page tokens (long-lived Page access tokens derived server-side), IG content publishing permissions, token expiry/refresh, and revoked-permission errors.
-- Respect Meta platform limits (IG publish quotas, video processing states) and App Review requirements.
-- Webhook signature verification (`X-Hub-Signature-256`) for any event receiver.
+- Keep `META_APP_SECRET`, `META_TOKEN_ENCRYPTION_KEY`, and Supabase service credentials only in Supabase Edge Function secrets. Never place them in browser variables, source files, or chat.
+- Apply the Meta OAuth session migrations before deploying the matching Edge Function version.
+- The current staging deployment has `meta-oauth` v8 active. Migration `20261207180000_meta_oauth_selection_once.sql` is applied and the one-time selection claim column exists.
+- Static CI verifies the replay guards, encryption-related code paths, and authorization assertions. This does not substitute for a real Meta OAuth connection test.
+- A successful OAuth account connection does not mean publishing, scheduling, analytics, webhooks, or refresh are available.
 
-## 4. Summary
+## Current verdict
 
-Working integrations: **none**. Mock/demo implementations: OAuth button (front-half), connect/disconnect/manage flows, publishing, scheduling, media, analytics — all simulated in `localStorage` and clearly labelled as demo in the UI. The codebase is a faithful interface shell awaiting a backend; treat every social feature as NOT IMPLEMENTED until a server-side Meta integration is built and verified with a real test Page/IG account.
+**Meta OAuth backend: implemented, live provider connection pending.**  
+**Publishing / scheduling / media upload / analytics ingestion / webhooks: not yet implemented end-to-end.**
+
+Do not represent a connected account or a published post as real until the corresponding provider-backed operation has passed a live staging test.
+
+
+## 8 December 2026 — AI Studio follow-up
+
+- Content Studio caption/hashtag generation now uses the authenticated Gemini endpoint and correct section parsing.
+- Video Studio idea concepts and four-scene scripts now use Gemini AI; final MP4 rendering is still not available.
+- Image Studio now invokes the JWT-protected `ai-image-generate` Edge Function and can display/download its generated image response.
+- The image function is deployed to Supabase staging as version 1. It uses `GEMINI_API_KEY`, checks workspace membership, consumes 20 credits, validates returned image signatures and refunds provider failures.
+- Image output is temporary in the browser session. Persistent private media storage remains pending; the bucket and validation ledger are not deployed.
+- The Preview deployment flag and server-side Gemini secret availability have not been confirmed, so successful live provider generation is not claimed.
+
+
+### 8 December 2026 — AI generation backend rollout
+
+- Gemini AI text generation is wired into Content Studio and Video Studio idea/script creation.
+- The Gemini image endpoint is deployed to staging (v1); the Gemini Omni video endpoint is deployed to staging (v2). Both require a valid user JWT, workspace membership, AI credits and a configured server-side `GEMINI_API_KEY`.
+- Preview-only `VITE_ENABLE_AI_GENERATION=true` has been configured. Demo data remains disabled. Production settings are unchanged.
+- Meta OAuth start/callback/account selection/disconnect remain implemented in the staging backend, but live account connection still requires configured Meta secrets and approved app permissions.
+- Neither generated image/video is persisted to the workspace media library yet. Storage bucket/migration rollout and real media upload validation remain pending.
+- No automatic Facebook/Instagram publishing, token refresh, provider webhook, or real Insights ingestion is claimed.
