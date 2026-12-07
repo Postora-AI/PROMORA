@@ -137,6 +137,15 @@ Deno.serve(async (request: Request) => {
 
   if (claimError) {
     if (claimError.code === "23505") {
+      // A prior Edge invocation may have been terminated after claiming the
+      // request or debiting credits. Recover only after the DB-enforced
+      // five-minute stale window; the RPC refunds any matching debit atomically.
+      const { error: recoveryError } = await adminClient.rpc("recover_stale_ai_generation_request", {
+        p_workspace_id: workspaceId,
+        p_request_id: requestId,
+      });
+      if (recoveryError) return json({ error: "request_recovery_unavailable" }, 503, origin);
+
       const { data: previous, error: previousError } = await adminClient
         .from("ai_generation_requests")
         .select("actor_id,prompt_hash,status,result")
