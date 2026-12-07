@@ -150,7 +150,7 @@ test('media signature validator recognizes supported formats and rejects spoofed
 test('media validation migration is complete SQL and has no truncated policy fragments', () => {
   assert.equal((validationMigration.match(/^begin;$/gmi) ?? []).length, 1);
   assert.equal((validationMigration.match(/^commit;$/gmi) ?? []).length, 1);
-  assert.match(validationMigration, /create policy workspace_media_select[\\s\\S]+?private\\.is_media_content_validated\\([\\s\\S]+?\\)\\s*\\);\\s*commit;\\s*$/i);
-  assert.doesNotMatch(validationMigration, /commit;\\s+and\\s+(?:storage\\.|private\\.)/i);
-  assert.doesNotMatch(validationMigration, /\\(\\(storage\\.foldername\\(name\\)\\)\\[2\\] ~\\*/);
+  assert.match(validationMigration, /create policy workspace_media_select[\s\S]+?private\.is_media_content_validated\([\s\S]+?\)\s*\);\s*commit;\s*$/i);
+  assert.doesNotMatch(validationMigration, /commit;\s+and\s+(?:storage\.|private\.)/i);
+  assert.doesNotMatch(validationMigration, /\(\(storage\.foldername\(name\)\)\[2\] ~\*/);
 });
