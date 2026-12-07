@@ -71,46 +71,66 @@ async function main() {
   if (userA === userB) throw new Error('Auth returned the same user ID for both staging accounts.');
   record('01. two distinct hosted Supabase Auth sessions verified', true, 'both access tokens validated with hosted Auth getUser');
 
-  const [ownProfile, foreignProfile] = await Promise.all([
+  const [ownProfileA, foreignProfileA, ownProfileB, foreignProfileB] = await Promise.all([
     a.supabase.from('profiles').select('id').eq('id', userA).maybeSingle(),
     a.supabase.from('profiles').select('id').eq('id', userB).maybeSingle(),
+    b.supabase.from('profiles').select('id').eq('id', userB).maybeSingle(),
+    b.supabase.from('profiles').select('id').eq('id', userA).maybeSingle(),
   ]);
-  record('02. profile is self-readable but another user profile is hidden',
-    !ownProfile.error && ownProfile.data?.id === userA && !foreignProfile.error && foreignProfile.data === null,
-    `own=${Boolean(ownProfile.data)} foreign=${Boolean(foreignProfile.data)}`);
+  record('02. both users can read their own profile but not the other user profile',
+    !ownProfileA.error && ownProfileA.data?.id === userA &&
+    !foreignProfileA.error && foreignProfileA.data === null &&
+    !ownProfileB.error && ownProfileB.data?.id === userB &&
+    !foreignProfileB.error && foreignProfileB.data === null,
+    `A-own=${Boolean(ownProfileA.data)} A-foreign=${Boolean(foreignProfileA.data)} B-own=${Boolean(ownProfileB.data)} B-foreign=${Boolean(foreignProfileB.data)}`);
 
-  const [ownWorkspace, foreignWorkspace] = await Promise.all([
+  const [ownWorkspaceA, foreignWorkspaceA, ownWorkspaceB, foreignWorkspaceB] = await Promise.all([
     a.supabase.from('workspaces').select('id').eq('id', process.env.SUPABASE_WORKSPACE_A_ID).maybeSingle(),
     a.supabase.from('workspaces').select('id').eq('id', process.env.SUPABASE_WORKSPACE_B_ID).maybeSingle(),
+    b.supabase.from('workspaces').select('id').eq('id', process.env.SUPABASE_WORKSPACE_B_ID).maybeSingle(),
+    b.supabase.from('workspaces').select('id').eq('id', process.env.SUPABASE_WORKSPACE_A_ID).maybeSingle(),
   ]);
-  record('03. workspace A is visible to its member; workspace B is hidden',
-    !ownWorkspace.error && ownWorkspace.data?.id === process.env.SUPABASE_WORKSPACE_A_ID &&
-    !foreignWorkspace.error && foreignWorkspace.data === null,
-    `own=${Boolean(ownWorkspace.data)} foreign=${Boolean(foreignWorkspace.data)}`);
+  record('03. both users can read their own workspace but not the other workspace',
+    !ownWorkspaceA.error && ownWorkspaceA.data?.id === process.env.SUPABASE_WORKSPACE_A_ID &&
+    !foreignWorkspaceA.error && foreignWorkspaceA.data === null &&
+    !ownWorkspaceB.error && ownWorkspaceB.data?.id === process.env.SUPABASE_WORKSPACE_B_ID &&
+    !foreignWorkspaceB.error && foreignWorkspaceB.data === null,
+    `A-own=${Boolean(ownWorkspaceA.data)} A-foreign=${Boolean(foreignWorkspaceA.data)} B-own=${Boolean(ownWorkspaceB.data)} B-foreign=${Boolean(foreignWorkspaceB.data)}`);
 
   const tables = [
     'workspace_members', 'brand_profiles', 'social_accounts', 'content_items',
     'media_assets', 'publishing_jobs', 'ai_tasks', 'ai_credit_transactions',
     'subscriptions', 'notifications', 'audit_logs',
   ];
-  for (const table of tables) {
-    const { data, error } = await a.supabase.from(table).select('workspace_id')
-      .eq('workspace_id', process.env.SUPABASE_WORKSPACE_B_ID).limit(1);
-    record(`04. cross-tenant ${table} read returns no rows`,
-      !error && (data?.length ?? 0) === 0,
-      error ? error.message : `rows=${data?.length ?? 0}`);
+  for (const [label, user, foreignWorkspaceId] of [
+    ['A', a, process.env.SUPABASE_WORKSPACE_B_ID],
+    ['B', b, process.env.SUPABASE_WORKSPACE_A_ID],
+  ]) {
+    for (const table of tables) {
+      const { data, error } = await user.supabase.from(table).select('workspace_id')
+        .eq('workspace_id', foreignWorkspaceId).limit(1);
+      record(`04. user ${label} cannot read the other tenant's ${table}`,
+        !error && (data?.length ?? 0) === 0,
+        error ? error.message : `rows=${data?.length ?? 0}`);
+    }
   }
 
-  const [ownMember, foreignMember] = await Promise.all([
+  const [ownMemberA, foreignMemberA, ownMemberB, foreignMemberB] = await Promise.all([
     a.supabase.from('workspace_members').select('workspace_id,user_id')
       .eq('workspace_id', process.env.SUPABASE_WORKSPACE_A_ID).eq('user_id', userA).maybeSingle(),
     a.supabase.from('workspace_members').select('workspace_id,user_id')
       .eq('workspace_id', process.env.SUPABASE_WORKSPACE_B_ID).eq('user_id', userA).maybeSingle(),
+    b.supabase.from('workspace_members').select('workspace_id,user_id')
+      .eq('workspace_id', process.env.SUPABASE_WORKSPACE_B_ID).eq('user_id', userB).maybeSingle(),
+    b.supabase.from('workspace_members').select('workspace_id,user_id')
+      .eq('workspace_id', process.env.SUPABASE_WORKSPACE_A_ID).eq('user_id', userB).maybeSingle(),
   ]);
-  record('05. membership lookup is scoped to the authenticated user',
-    !ownMember.error && ownMember.data?.user_id === userA &&
-    !foreignMember.error && foreignMember.data === null,
-    `own=${Boolean(ownMember.data)} foreign=${Boolean(foreignMember.data)}`);
+  record('05. both membership lookups are scoped to the authenticated user',
+    !ownMemberA.error && ownMemberA.data?.user_id === userA &&
+    !foreignMemberA.error && foreignMemberA.data === null &&
+    !ownMemberB.error && ownMemberB.data?.user_id === userB &&
+    !foreignMemberB.error && foreignMemberB.data === null,
+    `A-own=${Boolean(ownMemberA.data)} A-foreign=${Boolean(foreignMemberA.data)} B-own=${Boolean(ownMemberB.data)} B-foreign=${Boolean(foreignMemberB.data)}`);
 
   const { data: vault, error: vaultError } = await a.supabase.from('social_token_vault')
     .select('social_account_id').limit(1);
