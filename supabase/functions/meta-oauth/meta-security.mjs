@@ -28,7 +28,11 @@ export async function hashOAuthState(state, cryptoApi = globalThis.crypto) {
   return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
 }
 export function isValidMetaGraphVersion(v) { return typeof v === "string" && /^v[0-9]{1,3}\.[0-9]{1,2}$/.test(v); }
-export function isSafeMetaCallbackUri(value, supabaseUrl) {\n  try { const u = new URL(value), base = new URL(supabaseUrl); return u.protocol === "https:" && u.origin === base.origin && u.pathname === "/functions/v1/meta-oauth/callback" && !u.username && !u.password && !u.search && !u.hash; }\n  catch { return false; }\n}\nexport function isSafeMetaRedirectUri(value, origins) {
+export function isSafeMetaCallbackUri(value, supabaseUrl) {
+  try { const u = new URL(value), base = new URL(supabaseUrl); return u.protocol === "https:" && u.origin === base.origin && u.pathname === "/functions/v1/meta-oauth/callback" && !u.username && !u.password && !u.search && !u.hash; }
+  catch { return false; }
+}
+export function isSafeMetaRedirectUri(value, origins) {
   try { const u = new URL(value); return u.protocol === "https:" && !u.username && !u.password && !u.search && !u.hash && origins instanceof Set && origins.has(u.origin); }
   catch { return false; }
 }
