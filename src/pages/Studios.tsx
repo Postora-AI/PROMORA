@@ -408,13 +408,13 @@ export function VideoStudio() {
         const { data, error } = await supabase!.functions.invoke('ai-video-generate', {
           body: { workspace_id: workspaceId, request_id: crypto.randomUUID(), prompt, aspect_ratio: '9:16' },
         });
-        if (error || typeof data?.video_data !== 'string' || data?.mime_type !== 'video/mp4'
+        if (error || data?.mime_type !== 'video/mp4'
           || typeof data?.media_id !== 'string' || typeof data?.signed_url !== 'string'
           || data?.persistence !== 'supabase_storage') {
           const reason = typeof data?.error === 'string' ? data.error : 'video_generation_or_storage_failed';
           throw new Error(reason);
         }
-        setRenderedVideo('data:video/mp4;base64,' + data.video_data);
+        setRenderedVideo(data.signed_url);
         toast(`AI video rendered and saved to private Workspace Storage (${data.media_id.slice(0, 8)}).`);
         log('AI video generated with Gemini');
       } catch (error) {
