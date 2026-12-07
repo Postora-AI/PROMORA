@@ -18,7 +18,7 @@ Never place app secret or encryption key in Vite/public environment variables.
 1. Authenticated Owner/Admin starts an OAuth session for a workspace and platform.
 2. The server stores only a SHA-256 hash of a 256-bit random state, bound to actor, workspace, platform, and 10-minute expiry.
 3. Meta redirects to the Edge Function callback. State is atomically consumed before server-side code exchange.
-4. The function exchanges the code and long-lived user token, discovers Page/linked Instagram candidates, and encrypts the candidate bundle in a private service-role-only table.
+4. The function exchanges the code and long-lived user token, discovers Page/linked Instagram candidates, and encrypts the candidate bundle in a public-schema table with RLS enabled and all access revoked from anon/authenticated; service role only.
 5. Browser receives only an opaque session UUID; authenticated Owner/Admin lists safe metadata and explicitly selects an account.
 6. Selected Page token is encrypted with AES-256-GCM and stored in social_token_vault; metadata is written to social_accounts.
 
