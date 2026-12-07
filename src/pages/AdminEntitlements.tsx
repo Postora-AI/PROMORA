@@ -23,6 +23,8 @@ export function AdminEntitlements() {
   const [userEmail, setUserEmail] = useState('');
   const [selectedUser, setSelectedUser] = useState<{ user_id: string; email: string; full_name: string | null; primary_workspace_id: string | null } | null>(null);
   const [userUnlimited, setUserUnlimited] = useState(false);
+  const [userCreditDelta, setUserCreditDelta] = useState('100');
+  const [userCreditBalance, setUserCreditBalance] = useState<number | null>(null);
   const [userFeatures, setUserFeatures] = useState<Record<string, boolean>>({});
   const [delta, setDelta] = useState('1000');
   const [reason, setReason] = useState('Admin credit adjustment');
@@ -45,11 +47,36 @@ export function AdminEntitlements() {
       if (entError) throw entError;
       setUserUnlimited(Boolean(ent?.unlimited_credits));
       setUserFeatures(ent?.feature_overrides ?? {});
+      if (row.primary_workspace_id) {
+        const { data: balance, error: balanceError } = await supabase.rpc('admin_get_user_credit_balance', { p_user_id: row.user_id, p_workspace_id: row.primary_workspace_id });
+        if (balanceError) throw balanceError;
+        setUserCreditBalance(Number(balance ?? 0));
+      } else setUserCreditBalance(null);
       toast('User found. Individual feature overrides loaded.');
     } catch (e) {
       setSelectedUser(null);
       toast(e instanceof Error ? e.message : 'User lookup failed.', 'err');
     } finally { setBusy(false); }
+  };
+
+  const adjustUserCredits = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!supabase || !selectedUser?.primary_workspace_id) return;
+    const amount = Number(userCreditDelta);
+    if (!Number.isSafeInteger(amount) || amount === 0) { toast('Enter a non-zero whole number of credits.', 'err'); return; }
+    setBusy(true);
+    try {
+      const { data, error } = await supabase.rpc('admin_adjust_user_credits', {
+        p_user_id: selectedUser.user_id, p_workspace_id: selectedUser.primary_workspace_id,
+        p_delta: amount, p_reason: 'Admin individual credit adjustment',
+      });
+      if (error) throw error;
+      const row = Array.isArray(data) ? data[0] : data;
+      setUserCreditBalance(Number(row.new_balance));
+      toast(`User credit balance updated to ${Number(row.new_balance).toLocaleString()}.`);
+      log(`Admin adjusted individual user credits by ${amount} for ${selectedUser.user_id}.`);
+    } catch (e) { toast(e instanceof Error ? e.message : 'Individual credit adjustment failed.', 'err'); }
+    finally { setBusy(false); }
   };
 
   const saveUserEntitlements = async () => {
@@ -149,6 +176,15 @@ export function AdminEntitlements() {
             <input type="checkbox" checked={userUnlimited} onChange={e => setUserUnlimited(e.target.checked)} className="w-4 h-4 accent-emerald-400" />
             <span className="text-sm font-semibold">Unlimited AI credits for this user</span>
           </label>
+          {selectedUser.primary_workspace_id && <form onSubmit={adjustUserCredits} className="rounded-xl border p-4 space-y-3" style={{ borderColor: 'var(--line2)' }}>
+            <div className="text-sm font-semibold">Individual credit balance: {(userCreditBalance ?? 0).toLocaleString()}</div>
+            <p className="text-xs muted">Positive value adds credits; negative value deducts credits from this user’s personal ledger.</p>
+            <div className="flex flex-wrap gap-2">
+              <input className="input flex-1 min-w-28" type="number" step="1" value={userCreditDelta} onChange={e => setUserCreditDelta(e.target.value)} aria-label="Individual credit adjustment" />
+              <button className="btn-gold px-4 py-2 text-sm" disabled={busy}>Apply user credits</button>
+            </div>
+          </form>}
+
           <div className="grid sm:grid-cols-2 gap-3">
             {FEATURES.map(([key, label]) => <div key={key} className="flex flex-wrap items-center gap-2 p-3 rounded-xl border" style={{ borderColor: 'var(--line2)' }}>
               <span className="text-sm flex-1 min-w-32">{label}</span>
