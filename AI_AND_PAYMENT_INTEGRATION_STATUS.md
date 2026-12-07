@@ -108,3 +108,5 @@ Meta is no longer only a browser-side OAuth preparation stub on the latest Previ
 The Supabase Edge Function is active at Version 4 on the isolated staging project. The OAuth state table is RLS-enabled and inaccessible to anon/authenticated roles; only service_role has table privileges. The account-save RPC is executable by service_role and not by authenticated. These checks do not prove a real Meta login or publishing operation.
 
 Payments remain disabled and are not affected by this batch.
+
+| Local Meta disconnect | IMPLEMENTED IN STAGING | Owner/Admin-only endpoint marks the selected Meta account revoked and deletes the encrypted token row atomically. This does not revoke the app grant from Meta itself. |
