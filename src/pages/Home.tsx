@@ -1,258 +1,131 @@
-import { Link } from 'react-router-dom';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
-  ArrowRight, Activity, ArrowUpRight, Bot, CalendarDays, Check, ChevronDown,
-  CircleCheck, Clock3, Command, Facebook, Instagram, Layers3, LockKeyhole,
-  MessageSquareText, Network, Play, Radio, Send, ShieldCheck, Sparkles,
-  Workflow, Zap,
+  ArrowRight, ArrowUpRight, Activity, Bot, CalendarDays, Check, ChevronDown,
+  Facebook, Instagram, Image as ImageIcon, Layers3, MessageSquareText, Play,
+  ShieldCheck, Sparkles, Video, WandSparkles, Workflow, Users, Gauge,
+  Settings2, Zap, Clock3, CircleCheck, PenLine, BarChart3,
 } from 'lucide-react';
-import { GoldLink, GhostLink, DemoBadge } from '../components/ui';
-import { PLANS } from '../lib/plans';
+import { GoldLink, GhostLink } from '../components/ui';
 
-/**
- * PROMORA's visual idea: a calm command centre for social growth.
- * One connected workflow — Signal → Strategy → Studio → Distribution → Learning.
- * The hero diagram is a product explanation, not decorative AI imagery.
- */
-function WorkflowVisual() {
-  return (
-    <div className="workflow-visual relative" aria-label="PROMORA workflow: brand signals flow into an AI plan, content studio, publishing queue and performance insights">
-      <div className="workflow-topline">
-        <span className="flex items-center gap-2"><span className="status-led" /> SYSTEM MAP <span className="muted">/ 01</span></span>
-        <span className="hidden sm:inline">ONE WORKFLOW · FIVE CONNECTED STAGES</span>
-        <span className="text-gold">PROMORA OS</span>
-      </div>
-      <div className="workflow-canvas">
-        <div className="workflow-origin">
-          <span className="workflow-icon"><Layers3 size={18}/></span>
-          <span><b>Brand context</b><small>Goals · Voice · Audience</small></span>
-        </div>
-        <div className="workflow-rail" aria-hidden="true"><i/><i/><i/><i/></div>
-        <div className="workflow-nodes">
-          <div className="workflow-node node-agent">
-            <span className="node-index">01 / THINK</span>
-            <span className="node-icon"><Bot size={19}/></span>
-            <b>Strategy engine</b>
-            <small>Plan the next best action</small>
-            <span className="node-state"><span className="status-led"/> ACTIVE</span>
-          </div>
-          <div className="workflow-node">
-            <span className="node-index">02 / MAKE</span>
-            <span className="node-icon"><MessageSquareText size={19}/></span>
-            <b>Content studio</b>
-            <small>On-brand copy & creative</small>
-            <span className="node-state">READY</span>
-          </div>
-          <div className="workflow-node">
-            <span className="node-index">03 / DEPLOY</span>
-            <span className="node-icon"><CalendarDays size={19}/></span>
-            <b>Publishing queue</b>
-            <small>Timing & approval controls</small>
-            <span className="node-state">CONTROLLED</span>
-          </div>
-          <div className="workflow-node">
-            <span className="node-index">04 / LEARN</span>
-            <span className="node-icon"><Activity size={19}/></span>
-            <b>Growth signals</b>
-            <small>Measure · Refine · Repeat</small>
-            <span className="node-state">FEEDBACK LOOP</span>
-          </div>
-        </div>
-        <div className="workflow-output">
-          <span className="workflow-icon output-icon"><Radio size={18}/></span>
-          <span><b>Connected channels</b><small>Facebook · Instagram</small></span>
-          <span className="output-status">DELIVERY LAYER</span>
-        </div>
-      </div>
-      <div className="workflow-foot">
-        <span>01 — 04</span>
-        <span className="workflow-progress"><i/></span>
-        <span>FROM BRIEF TO BETTER DECISIONS</span>
-      </div>
-    </div>
-  );
-}
-
-function ProductPreview() {
-  const bars = [34,48,41,61,54,77,68,91,73,96,82,100];
-  return (
-    <div className="product-preview">
-      <div className="preview-sidebar">
-        <div className="preview-brand"><span className="preview-mark">P</span><b>PROMORA</b></div>
-        <span className="preview-nav active"><Activity size={13}/> Overview</span>
-        <span className="preview-nav"><Bot size={13}/> AI Agent</span>
-        <span className="preview-nav"><CalendarDays size={13}/> Calendar</span>
-        <span className="preview-nav"><Send size={13}/> Publishing</span>
-        <span className="preview-nav"><Activity size={13}/> Insights</span>
-        <div className="preview-sidebar-foot">WORKSPACE / DEMO</div>
-      </div>
-      <div className="preview-main">
-        <div className="preview-header"><div><span className="preview-overline">MONDAY, 07 DECEMBER</span><h3>Good morning, Alex.</h3></div><span className="preview-avatar">A</span></div>
-        <div className="preview-summary"><span><b>Workspace pulse</b><small>Your content operation at a glance</small></span><span className="preview-demo">SAMPLE DATA</span></div>
-        <div className="preview-stats">
-          <div><small>IN THE QUEUE</small><b>12</b><span>Across 2 channels</span></div>
-          <div><small>NEEDS REVIEW</small><b>03</b><span>Awaiting approval</span></div>
-          <div><small>THIS MONTH</small><b>28</b><span>Planned posts</span></div>
-        </div>
-        <div className="preview-lower">
-          <div className="preview-chart">
-            <div className="flex justify-between items-center"><b>Publishing rhythm</b><small>LAST 12 DAYS</small></div>
-            <div className="preview-bars">{bars.map((height,i)=><i key={i} style={{height:`${height}%`}}/>)}</div>
-            <div className="preview-chart-labels"><span>26 NOV</span><span>01 DEC</span><span>07 DEC</span></div>
-          </div>
-          <div className="preview-next">
-            <b>Next in queue</b>
-            <div className="preview-post"><span className="preview-post-icon"><Instagram size={14}/></span><span><b>Behind the scenes</b><small>Today · 18:30</small></span></div>
-            <div className="preview-post"><span className="preview-post-icon"><Facebook size={14}/></span><span><b>Weekend offer</b><small>Tomorrow · 10:00</small></span></div>
-          </div>
-        </div>
-        <div className="preview-note"><LockKeyhole size={12}/> Illustrative workspace · Not live account data</div>
-      </div>
-    </div>
-  );
-}
-
-const steps = [
-  { n:'01', title:'Give it context', desc:'Set your brand voice, audience, goals and connected social channels. PROMORA works from your strategy — not generic prompts.', icon:<Layers3 size={19}/> },
-  { n:'02', title:'Build the plan', desc:'Turn a brief into a structured content calendar with channel-specific ideas, timing and review points.', icon:<Workflow size={19}/> },
-  { n:'03', title:'Create & approve', desc:'Prepare captions and creative, then route each post through the approval rules your team chooses.', icon:<MessageSquareText size={19}/> },
-  { n:'04', title:'Publish & improve', desc:'Distribute approved content and use performance signals to make the next cycle more informed.', icon:<Activity size={19}/> },
-];
-
-const capabilities = [
-  { no:'01', title:'A strategy that remembers your brand', desc:'Keep tone, audience, offers and campaign goals in one reusable Brand Profile.', icon:<Layers3 size={20}/> },
-  { no:'02', title:'An agent with a clear brief', desc:'Translate natural-language instructions into an organised, reviewable plan.', icon:<Bot size={20}/> },
-  { no:'03', title:'Creative built for each channel', desc:'Create channel-aware captions, content concepts and creative assets from one studio.', icon:<Sparkles size={20}/> },
-  { no:'04', title:'Publishing with human control', desc:'Schedule content with approval gates, role permissions and a clear publishing queue.', icon:<CalendarDays size={20}/> },
-  { no:'05', title:'Signals that inform the next move', desc:'Bring content activity and performance into one view to guide what happens next.', icon:<Activity size={20}/> },
-  { no:'06', title:'An operating system for teams', desc:'Keep people, roles, client reviews and brand work inside a shared workspace.', icon:<Network size={20}/> },
+const features = [
+  { icon: <Bot />, title: 'AI Agent', text: 'Turn a brief into a practical content plan, ideas and next actions.', to: '/app/agent', tag: 'INTELLIGENCE' },
+  { icon: <PenLine />, title: 'Content Studio', text: 'Create on-brand captions, scripts and campaign copy in one place.', to: '/app/content', tag: 'CREATE' },
+  { icon: <ImageIcon />, title: 'AI Image Studio', text: 'Develop visual concepts and image assets for your brand.', to: '/app/image', tag: 'VISUALS' },
+  { icon: <Video />, title: 'Video Studio', text: 'Shape video ideas, scripts and creative workflows for social.', to: '/app/video', tag: 'VIDEO' },
+  { icon: <CalendarDays />, title: 'Social Planner', text: 'Organise drafts, scheduled posts and approvals on one calendar.', to: '/app/calendar', tag: 'PUBLISH' },
+  { icon: <BarChart3 />, title: 'Analytics', text: 'Review channel activity and understand what is working.', to: '/app/analytics', tag: 'INSIGHTS' },
 ];
 
 const faqs = [
-  ['What is PROMORA?', 'PROMORA is a social media operations platform. It brings brand context, AI-assisted planning, content creation, approvals, scheduling and performance review into one connected workspace.'],
-  ['Which channels are supported?', 'The platform is being built around Facebook Pages and Instagram Professional accounts using Meta’s official APIs. Other channels should only be presented as supported when their integrations are completed.'],
-  ['Does PROMORA publish without review?', 'Publishing behaviour is designed to follow workspace settings. Teams can require approval before content is scheduled or sent. A live publishing connection must be configured before real posts can be published.'],
-  ['Is the dashboard showing live results?', 'The public product preview uses clearly labelled illustrative data. Real account metrics and automation require a configured backend and authorised social accounts.'],
+  ['What is PROMORA?', 'PROMORA is an AI-powered social media workspace that brings planning, content creation, media studios, scheduling, analytics and team operations together.'],
+  ['Which social channels can I connect?', 'PROMORA is being built around Facebook Pages and Instagram Professional accounts through Meta’s official authorisation flow. Other channels should only be treated as available when their integrations are completed.'],
+  ['Can I review posts before publishing?', 'Yes. The platform includes draft, review and approval workflows. Publishing still depends on the required Meta permissions, connected accounts and configured backend services.'],
+  ['Are the dashboard figures real?', 'The public dashboard preview is illustrative sample data, not a live customer account or a claim about platform-wide results.'],
+  ['Can administrators control credits and features?', 'The admin workspace includes per-user and per-workspace credit and feature entitlement controls. Availability is governed by the configured backend permissions.'],
 ];
+
+function RobotMascot() {
+  return (
+    <div className="pm-robot-scene" aria-hidden="true">
+      <div className="pm-orbit pm-orbit-one"/><div className="pm-orbit pm-orbit-two"/>
+      <div className="pm-platform"><i/><i/><i/><b/></div>
+      <div className="pm-robot">
+        <span className="pm-antenna left"/><span className="pm-antenna right"/>
+        <span className="pm-ear left"/><span className="pm-ear right"/>
+        <div className="pm-head"><span className="pm-eye left"/><span className="pm-eye right"/></div>
+        <div className="pm-body"><span className="pm-chest-mark">P</span></div>
+        <span className="pm-arm left"/><span className="pm-arm right"/>
+      </div>
+      <div className="pm-float-card pm-float-content"><span><PenLine size={14}/> AI CONTENT</span><b>Ideas → captions</b><small>Brand-aware creation</small><i/></div>
+      <div className="pm-float-card pm-float-social"><span><CalendarDays size={14}/> SOCIAL PLANNER</span><div><Facebook/><Instagram/></div><small>Plan · Review · Schedule</small></div>
+      <div className="pm-float-card pm-float-analytics"><span><Activity size={14}/> ANALYTICS</span><b>Performance overview</b><div className="pm-mini-bars">{[28,46,37,68,54,82,65,96].map((n,i)=><i key={i} style={{height:n+'%'}}/>)}</div></div>
+      <div className="pm-float-card pm-float-video"><span><Video size={14}/> VIDEO STUDIO</span><b>Turn ideas into stories</b><small>Scripts · Scenes · Concepts</small></div>
+    </div>
+  );
+}
+
+function DashboardPreview() {
+  return (
+    <div className="pm-dashboard">
+      <aside className="pm-dash-sidebar">
+        <div className="pm-dash-brand"><span>P</span> PROMORA</div>
+        {[[Activity,'Overview'],[Bot,'AI Agent'],[PenLine,'Content Studio'],[CalendarDays,'Calendar'],[BarChart3,'Analytics'],[Users,'Workspace'],[Settings2,'Settings']].map(([Icon,label],i)=><div className={i===0?'active':''} key={label as string}><Icon size={13}/>{label as string}</div>)}
+        <small>YOUR WORKSPACE</small>
+      </aside>
+      <div className="pm-dash-main">
+        <div className="pm-dash-top"><div><small>WORKSPACE OVERVIEW / SAMPLE</small><h3>Good morning, Creator.</h3><p>Your content operation at a glance.</p></div><span className="pm-avatar">P</span></div>
+        <div className="pm-dash-stats">
+          <div><small>CONTENT IN QUEUE</small><b>12</b><span>Across connected channels</span></div>
+          <div><small>NEEDS YOUR REVIEW</small><b>03</b><span>Awaiting approval</span></div>
+          <div><small>THIS MONTH</small><b>28</b><span>Planned content items</span></div>
+        </div>
+        <div className="pm-dash-lower">
+          <div className="pm-dash-chart"><div><b>Content activity</b><small>ILLUSTRATIVE</small></div><div className="pm-chart-bars">{[30,44,37,62,49,74,57,86,67,94,72,100].map((v,i)=><i key={i} style={{height:v+'%'}}/>)}</div><div className="pm-chart-labels"><span>WEEK 01</span><span>WEEK 02</span><span>WEEK 03</span><span>WEEK 04</span></div></div>
+          <div className="pm-dash-next"><b>Next in your calendar</b><div><Instagram size={15}/><span><b>Behind the scenes</b><small>Draft · Needs review</small></span></div><div><Facebook size={15}/><span><b>Product spotlight</b><small>Scheduled · Sample</small></span></div></div>
+        </div>
+        <p className="pm-dash-disclaimer"><ShieldCheck size={11}/> Illustrative interface · Not live account data</p>
+      </div>
+    </div>
+  );
+}
 
 export default function Home() {
   const [openFaq, setOpenFaq] = useState(0);
   return (
-    <div className="overflow-x-clip">
-      <section className="home-hero">
-        <div className="hero-grid-lines" aria-hidden="true"/>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-16 sm:pt-24 pb-16 sm:pb-20 relative">
-          <div className="hero-copy">
-            <p className="eyebrow hero-eyebrow"><span className="status-led"/> THE SOCIAL OPERATIONS PLATFORM</p>
-            <h1 className="hero-title">Your Social Media.<br/><span>On Autopilot.</span></h1>
-            <p className="hero-description">Plan, create and manage your social media from one intelligent workspace.</p>
-            <div className="flex flex-wrap gap-3 mt-8">
-              <GoldLink to="/signup">Build your workspace <ArrowRight size={16}/></GoldLink>
-              <GhostLink to="/how-it-works"><Play size={14}/> See how it works</GhostLink>
-            </div>
-            <div className="hero-proof"><span><ShieldCheck size={14}/> Permission-aware workflows</span><span><Workflow size={14}/> One connected process</span><span><LockKeyhole size={14}/> Built around control</span></div>
+    <div className="promora-landing">
+      <section className="pm-hero">
+        <div className="pm-hero-glow"/><div className="pm-hero-grid"/>
+        <div className="pm-container pm-hero-layout">
+          <div className="pm-hero-copy">
+            <span className="pm-eyebrow"><i/> AI-POWERED SOCIAL MEDIA WORKSPACE</span>
+            <h1>Create. Automate.<br/>Grow with <em>PROMORA.</em></h1>
+            <p>From the first idea to the final insight — create content with AI, organise your social workflow and grow your brand from one intelligent workspace.</p>
+            <div className="pm-actions"><GoldLink to="/signup">Start creating <ArrowRight size={16}/></GoldLink><GhostLink to="/features"><Play size={14}/> Explore features</GhostLink></div>
+            <div className="pm-proof"><span><ShieldCheck/> Built around workspace control</span><span><Workflow/> One connected workflow</span></div>
           </div>
-          <div className="hero-system"><WorkflowVisual/></div>
+          <RobotMascot/>
         </div>
-        <div className="hero-bottom-rule"><span>STRATEGY</span><i/><span>EXECUTION</span><i/><span>LEARNING</span></div>
+        <div className="pm-hero-bottom"><span>IDEA</span><i/><span>CREATE</span><i/><span>PLAN</span><i/><span>GROW</span></div>
       </section>
 
-      <section className="section-wrap py-20 sm:py-28">
-        <div className="section-intro">
-          <p className="eyebrow">THE OPERATING MODEL</p>
-          <h2 className="section-title">Not another content generator.<br/><span>A system that connects the work.</span></h2>
-          <p className="section-lead">Most teams manage ideas, assets, calendars, approvals and results in separate places. PROMORA gives those steps a shared context and a single direction.</p>
-        </div>
-        <div className="product-showcase">
-          <div className="showcase-copy">
-            <span className="showcase-kicker">THE WORKSPACE / 01</span>
-            <h3>One clear view of<br/>what moves next.</h3>
-            <p>See what is planned, what needs a decision and what is ready to go. Keep the team focused on the next action — not another disconnected tool.</p>
-            <Link to="/features" className="text-link">Explore the platform <ArrowUpRight size={15}/></Link>
-            <div className="showcase-micro"><span><i/> PLAN</span><span><i/> REVIEW</span><span><i/> PUBLISH</span></div>
-          </div>
-          <ProductPreview/>
+      <section className="pm-trust">
+        <div className="pm-container"><p>BUILT AROUND THE SOCIAL PLATFORMS YOU USE</p><div className="pm-trust-logos"><span><Facebook/> Facebook</span><span><Instagram/> Instagram</span><span><Layers3/> Meta ecosystem</span><b>PROMORA <i>WORKSPACE</i></b></div></div>
+      </section>
+
+      <section className="pm-section pm-feature-section" id="features">
+        <div className="pm-container">
+          <div className="pm-section-heading"><span className="pm-eyebrow"><i/> POWERFUL FEATURES</span><h2>Everything you need to<br/><em>supercharge your content.</em></h2><p>One workspace for AI-assisted creation, social planning, team collaboration and performance insights.</p></div>
+          <div className="pm-feature-grid">{features.map((f,i)=><Link to={f.to} className="pm-feature-card" key={f.title}><div className="pm-feature-top"><span>{f.tag}</span><b>0{i+1}</b></div><div className="pm-feature-icon">{f.icon}</div><h3>{f.title}</h3><p>{f.text}</p><span className="pm-feature-arrow"><ArrowUpRight size={17}/></span></Link>)}</div>
         </div>
       </section>
 
-      <section className="process-section py-20 sm:py-28">
-        <div className="section-wrap">
-          <div className="section-intro">
-            <p className="eyebrow">A CONTINUOUS WORKFLOW</p>
-            <h2 className="section-title">From first brief<br/><span>to the next better decision.</span></h2>
-            <p className="section-lead">Every stage has a purpose. Every hand-off is visible. Every result can inform the next cycle.</p>
-          </div>
-          <div className="process-grid">
-            {steps.map((step,i)=><article className="process-card" key={step.n}>
-              <div className="process-card-top"><span>{step.n} / 04</span><span className="process-icon">{step.icon}</span></div>
-              <h3>{step.title}</h3><p>{step.desc}</p>
-              {i<3&&<span className="process-connector" aria-hidden="true"><ArrowRight size={15}/></span>}
-            </article>)}
-          </div>
+      <section className="pm-product-section">
+        <div className="pm-container pm-product-grid">
+          <div className="pm-product-art"><DashboardPreview/></div>
+          <div className="pm-product-copy"><span className="pm-eyebrow"><i/> YOUR COMMAND CENTRE</span><h2>Create. Organise.<br/><em>Grow your brand.</em></h2><p>See your drafts, scheduled content, approvals and performance signals in one clear workspace. Keep every next step visible and every team action accountable.</p><ul><li><Check/> AI Agent and content creation tools</li><li><Check/> Calendar, review and scheduling workflow</li><li><Check/> Facebook and Instagram account management</li><li><Check/> Workspace roles, credits and feature controls</li></ul><Link to="/app" className="pm-text-link">Explore your workspace <ArrowRight size={15}/></Link></div>
         </div>
       </section>
 
-      <section className="section-wrap py-20 sm:py-28">
-        <div className="section-intro">
-          <p className="eyebrow">THE PLATFORM LAYERS</p>
-          <h2 className="section-title">Everything has a role.<br/><span>Nothing is here just for show.</span></h2>
-          <p className="section-lead">A focused set of capabilities designed around the actual lifecycle of social media work.</p>
-        </div>
-        <div className="capability-grid">
-          {capabilities.map(item=><article key={item.no} className="capability-card">
-            <div className="capability-head"><span>{item.no}</span><span className="capability-icon">{item.icon}</span></div>
-            <h3>{item.title}</h3><p>{item.desc}</p>
-          </article>)}
+      <section className="pm-section pm-workflow-section">
+        <div className="pm-container"><div className="pm-section-heading centered"><span className="pm-eyebrow"><i/> FROM IDEA TO IMPACT</span><h2>One connected flow.<br/><em>More control at every step.</em></h2><p>Give your team a repeatable way to move from strategy to publishing and learning.</p></div>
+          <div className="pm-steps">{[{n:'01',icon:<Sparkles/>,t:'Plan with context',d:'Start with your brand voice, audience, goals and campaign brief.'},{n:'02',icon:<WandSparkles/>,t:'Create with AI',d:'Generate content ideas, captions, image concepts and video scripts.'},{n:'03',icon:<CalendarDays/>,t:'Review & schedule',d:'Organise drafts, approvals and publishing plans across your workflow.'},{n:'04',icon:<Gauge/>,t:'Measure & improve',d:'Review activity and use insights to guide your next campaign.'}].map(s=><article key={s.n}><span>{s.n} / 04</span><i>{s.icon}</i><h3>{s.t}</h3><p>{s.d}</p></article>)}</div>
         </div>
       </section>
 
-      <section className="trust-section py-20 sm:py-24">
-        <div className="section-wrap trust-grid">
-          <div><p className="eyebrow">CONTROL IS A FEATURE</p><h2 className="section-title">Automation should be<br/><span>accountable by design.</span></h2><p className="section-lead">Teams need more than speed. They need to know who can act, what is awaiting review and which workspace owns each piece of work.</p></div>
-          <div className="trust-list">
-            <div><ShieldCheck size={20}/><span><b>Role-aware access</b><small>Workspace permissions shape who can manage, review and approve.</small></span></div>
-            <div><LockKeyhole size={20}/><span><b>Isolated workspaces</b><small>Tenant boundaries protect each organisation’s data.</small></span></div>
-            <div><CircleCheck size={20}/><span><b>Human approval paths</b><small>Keep a review step between creation and publishing when needed.</small></span></div>
-            <div><Activity size={20}/><span><b>Visible operating state</b><small>Know what is planned, queued, approved or awaiting attention.</small></span></div>
-          </div>
-        </div>
-      </section>
+      <section className="pm-section pm-integrations-section"><div className="pm-container pm-integrations">
+        <div><span className="pm-eyebrow"><i/> CONNECTED SOCIAL WORKFLOWS</span><h2>Your social channels.<br/><em>One place to manage.</em></h2><p>Connect authorised Facebook Pages and Instagram Professional accounts, then plan content with the right workspace context and permissions.</p><Link to="/app/accounts" className="pm-text-link">Manage social accounts <ArrowRight size={15}/></Link></div>
+        <div className="pm-integration-cards"><div><Facebook/><b>Facebook</b><small>Pages · Publishing workflow</small><span>Meta platform</span></div><div><Instagram/><b>Instagram</b><small>Professional accounts</small><span>Meta platform</span></div><div className="pm-integration-note"><ShieldCheck/><b>Authorised access</b><small>Connect through the official Meta authorisation flow. Live actions depend on permissions and configuration.</small></div></div>
+      </div></section>
 
-      <section className="section-wrap py-20 sm:py-28">
-        <div className="section-intro">
-          <p className="eyebrow">PLANS THAT GROW WITH THE TEAM</p>
-          <h2 className="section-title">Start with the essentials.<br/><span>Expand when the work does.</span></h2>
-        </div>
-        <div className="pricing-preview">
-          {PLANS.map(plan=><article className={`pricing-card ${plan.popular?'pricing-card-featured':''}`} key={plan.id}>
-            {plan.popular&&<span className="pricing-label">MOST POPULAR</span>}
-            <h3>{plan.name}</h3><p className="pricing-price">{plan.price.monthly}<small> / month</small></p>
-            <ul>{plan.features.slice(0,4).map(feature=><li key={feature}><Check size={14}/>{feature}</li>)}</ul>
-            <Link to="/pricing" className="pricing-link">Explore {plan.name} <ArrowRight size={14}/></Link>
-          </article>)}
-        </div>
-        <p className="pricing-note">Plan details and prices are configurable and will be confirmed before commercial launch.</p>
-      </section>
+      <section className="pm-section pm-control-section"><div className="pm-container pm-control-grid">
+        <div><span className="pm-eyebrow"><i/> BUILT FOR TEAMS & AGENCIES</span><h2>Powerful automation.<br/><em>Human control included.</em></h2><p>Bring creators, teams and clients into a shared workspace with clear access boundaries and review steps.</p></div>
+        <div className="pm-control-list"><div><Bot/><span><b>AI Agent workflows</b><small>Turn instructions into organised, reviewable tasks.</small></span></div><div><Users/><span><b>Agency workspace</b><small>Manage team roles, client work and collaboration.</small></span></div><div><ShieldCheck/><span><b>Admin credit & feature control</b><small>Manage individual credit balances and feature access.</small></span></div><div><CircleCheck/><span><b>Approval-first publishing</b><small>Keep a human review step wherever your workflow requires it.</small></span></div></div>
+      </div></section>
 
-      <section className="faq-section py-20 sm:py-24">
-        <div className="section-wrap faq-layout">
-          <div><p className="eyebrow">GOOD QUESTIONS</p><h2 className="section-title">Clarity before<br/><span>you get started.</span></h2><p className="section-lead">A platform should be clear about what it does — and what still needs to be connected.</p><Link to="/faq" className="text-link mt-5">Visit help centre <ArrowUpRight size={15}/></Link></div>
-          <div className="faq-list">{faqs.map(([question,answer],i)=><article className="faq-item" key={question}>
-            <button aria-expanded={openFaq===i} onClick={()=>setOpenFaq(openFaq===i?-1:i)}>{question}<ChevronDown size={17} className={openFaq===i?'rotate-180':''}/></button>
-            {openFaq===i&&<p>{answer}</p>}
-          </article>)}</div>
-        </div>
-      </section>
+      <section className="pm-section pm-faq-section"><div className="pm-container pm-faq-grid"><div><span className="pm-eyebrow"><i/> GOOD TO KNOW</span><h2>Clear answers.<br/><em>Confident decisions.</em></h2><p>Know what PROMORA is designed to do and what needs to be connected before live use.</p><Link to="/faq" className="pm-text-link">Visit help centre <ArrowRight size={15}/></Link></div><div className="pm-faq-list">{faqs.map(([q,a],i)=><article key={q}><button onClick={()=>setOpenFaq(openFaq===i?-1:i)} aria-expanded={openFaq===i}>{q}<ChevronDown className={openFaq===i?'open':''}/></button>{openFaq===i&&<p>{a}</p>}</article>)}</div></div></section>
 
-      <section className="section-wrap py-16 sm:py-24">
-        <div className="final-cta">
-          <div className="final-cta-mark"><Command size={22}/></div>
-          <p className="eyebrow">A BETTER WAY TO RUN SOCIAL</p>
-          <h2>Bring the whole workflow<br/><span>into focus.</span></h2>
-          <p>Give your team one place to plan, create, review and learn — with PROMORA.</p>
-          <div className="flex justify-center flex-wrap gap-3 mt-8"><GoldLink to="/signup">Create your workspace <ArrowRight size={16}/></GoldLink><GhostLink to="/contact">Talk to our team</GhostLink></div>
-        </div>
-      </section>
+      <section className="pm-cta-wrap"><div className="pm-container"><div className="pm-final-cta"><div className="pm-cta-orbit"/><span className="pm-eyebrow"><i/> READY WHEN YOU ARE</span><h2>Make room for<br/><em>better marketing.</em></h2><p>Bring your ideas, content and social workflow together with PROMORA.</p><div className="pm-actions"><GoldLink to="/signup">Create your workspace <ArrowRight size={16}/></GoldLink><GhostLink to="/pricing">Explore plans</GhostLink></div><div className="pm-cta-mark">P</div></div></div></section>
     </div>
   );
 }
