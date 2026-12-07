@@ -15,8 +15,10 @@ create table if not exists public.media_asset_inspections (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint media_asset_inspections_content_type_check check (
-    expected_content_type in ('image/jpeg','image/png','image/webp','image/gif',
-      'video/mp4','video/quicktime','application/pdf')
+    expected_content_type in (
+      'image/jpeg', 'image/png', 'image/webp', 'image/gif',
+      'video/mp4', 'video/quicktime', 'application/pdf'
+    )
   )
 );
 
@@ -27,6 +29,8 @@ alter table public.media_asset_inspections enable row level security;
 revoke all on public.media_asset_inspections from anon, authenticated;
 grant all on public.media_asset_inspections to service_role;
 
+-- Storage's SELECT policy needs a narrow, non-exposed check into this server-only
+-- ledger. The function reveals only whether a particular media object is validated.
 create or replace function private.is_media_content_validated(ws uuid, media uuid)
 returns boolean
 language sql
@@ -46,8 +50,8 @@ $function$;
 revoke all on function private.is_media_content_validated(uuid, uuid) from public, anon;
 grant execute on function private.is_media_content_validated(uuid, uuid) to authenticated, service_role;
 
--- Direct Storage downloads are blocked until the trusted Edge Function validates
--- the uploaded file's actual signature and size. Signed URLs remain short-lived.
+-- Direct downloads are blocked until the trusted Edge Function verifies the
+-- actual file signature and size. The Edge Function returns short-lived signed URLs.
 drop policy if exists workspace_media_select on storage.objects;
 create policy workspace_media_select
 on storage.objects
@@ -57,26 +61,8 @@ using (
   bucket_id = 'workspace-media'
   and cardinality(storage.foldername(name)) = 2
   and (storage.foldername(name))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-  and (storage.foldername(name))[2] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(((storage.foldername(name))[1])::uuid)
-  and not private.is_workspace_client(((storage.foldername(name))[1])::uuid)
-  and private.is_media_content_validated(
-    ((storage.foldername(name))[1])::uuid,
-    ((storage.foldername(name))[2])::uuid
-  )
-);
-
-commit;
-
-  and storage.filename(name) ~ '^[A-Za-z0-9][A-Za-z0-9._-]{15,159}(((storage.foldername(name))[1])::uuid)
-  and not private.is_workspace_client(((storage.foldername(name))[1])::uuid)
-  and private.is_media_content_validated(
-    ((storage.foldername(name))[1])::uuid,
-    ((storage.foldername(name))[2])::uuid
-  )
-);
-
-commit;
-
+  and (storage.foldername(name))[2] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+  and storage.filename(name) ~ '^[A-Za-z0-9][A-Za-z0-9._-]{15,159}$'
   and private.is_workspace_member(((storage.foldername(name))[1])::uuid)
   and not private.is_workspace_client(((storage.foldername(name))[1])::uuid)
   and private.is_media_content_validated(
