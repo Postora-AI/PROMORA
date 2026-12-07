@@ -1,4 +1,4 @@
-create table if not exists private.meta_oauth_sessions (
+create table if not exists public.meta_oauth_sessions (
   id uuid primary key default gen_random_uuid(),
   state_hash text not null unique check (state_hash ~ '^[0-9a-f]{64}$'),
   actor_id uuid not null references auth.users(id) on delete cascade,
@@ -10,9 +10,8 @@ create table if not exists private.meta_oauth_sessions (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-create index if not exists meta_oauth_sessions_actor_workspace_idx on private.meta_oauth_sessions (actor_id, workspace_id, created_at desc);
-create index if not exists meta_oauth_sessions_expiry_idx on private.meta_oauth_sessions (expires_at);
-alter table private.meta_oauth_sessions enable row level security;
-revoke all on table private.meta_oauth_sessions from public, anon, authenticated;
-grant usage on schema private to service_role;
-grant select, insert, update, delete on table private.meta_oauth_sessions to service_role;
+create index if not exists meta_oauth_sessions_actor_workspace_idx on public.meta_oauth_sessions (actor_id, workspace_id, created_at desc);
+create index if not exists meta_oauth_sessions_expiry_idx on public.meta_oauth_sessions (expires_at);
+alter table public.meta_oauth_sessions enable row level security;
+revoke all on table public.meta_oauth_sessions from public, anon, authenticated;
+grant select, insert, update, delete on table public.meta_oauth_sessions to service_role;
