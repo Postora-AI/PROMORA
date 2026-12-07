@@ -1,0 +1,150 @@
+import { useState, type FormEvent } from 'react';
+import { ShieldCheck, Search, Plus, Minus, Infinity as InfinityIcon, Save, RefreshCw } from 'lucide-react';
+import { PageHead, Field } from '../components/ui';
+import { supabase } from '../lib/supabase';
+import { useStore } from '../lib/store';
+
+const FEATURES = [
+  ['ai_content', 'AI Content Studio'],
+  ['ai_image', 'AI Image Generation'],
+  ['ai_video', 'AI Video Generation'],
+  ['social_publishing', 'Social Publishing'],
+  ['advanced_analytics', 'Advanced Analytics'],
+  ['ai_agent', 'AI Agent Automation'],
+  ['seo_tools', 'SEO & Hashtag Tools'],
+  ['team_collaboration', 'Team Collaboration'],
+] as const;
+
+type Summary = { credit_balance: number; unlimited_credits: boolean; feature_overrides: Record<string, boolean> };
+
+export function AdminEntitlements() {
+  const { toast, log } = useStore();
+  const [workspaceId, setWorkspaceId] = useState('');
+  const [delta, setDelta] = useState('1000');
+  const [reason, setReason] = useState('Admin credit adjustment');
+  const [summary, setSummary] = useState<Summary | null>(null);
+  const [unlimited, setUnlimited] = useState(false);
+  const [features, setFeatures] = useState<Record<string, boolean>>({});
+  const [busy, setBusy] = useState(false);
+
+  const load = async () => {
+    if (!supabase || !workspaceId.trim()) { toast('Enter a workspace UUID and ensure Supabase is configured.', 'err'); return; }
+    setBusy(true);
+    try {
+      const { data, error } = await supabase.rpc('admin_get_workspace_entitlement_summary', { p_workspace_id: workspaceId.trim() });
+      if (error) throw error;
+      const row = Array.isArray(data) ? data[0] : data;
+      if (!row) throw new Error('Workspace not found.');
+      const next = row as Summary;
+      setSummary(next);
+      setUnlimited(next.unlimited_credits);
+      setFeatures(next.feature_overrides ?? {});
+      toast('Workspace entitlements loaded.');
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Could not load workspace entitlements.', 'err');
+      setSummary(null);
+    } finally { setBusy(false); }
+  };
+
+  const adjust = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!supabase || !summary) return;
+    const amount = Number(delta);
+    if (!Number.isSafeInteger(amount) || amount === 0) { toast('Enter a non-zero whole number of credits.', 'err'); return; }
+    setBusy(true);
+    try {
+      const { data, error } = await supabase.rpc('admin_adjust_workspace_credits', {
+        p_workspace_id: workspaceId.trim(), p_delta: amount, p_reason: reason.trim() || 'admin_adjustment',
+      });
+      if (error) throw error;
+      const row = Array.isArray(data) ? data[0] : data;
+      setSummary({ ...summary, credit_balance: Number(row.new_balance) });
+      toast(`Credit balance updated to ${row.new_balance.toLocaleString()}.`);
+      log(`Admin adjusted workspace credits by ${amount} for ${workspaceId.trim()}.`);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Credit adjustment failed.', 'err');
+    } finally { setBusy(false); }
+  };
+
+  const saveEntitlements = async () => {
+    if (!supabase || !summary) return;
+    setBusy(true);
+    try {
+      const { error } = await supabase.rpc('admin_set_workspace_entitlements', {
+        p_workspace_id: workspaceId.trim(),
+        p_unlimited_credits: unlimited,
+        p_feature_overrides: features,
+      });
+      if (error) throw error;
+      setSummary({ ...summary, unlimited_credits: unlimited, feature_overrides: features });
+      toast('Unlimited credits and feature overrides saved.');
+      log(`Admin updated feature entitlements for workspace ${workspaceId.trim()}.`);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Entitlement update failed.', 'err');
+    } finally { setBusy(false); }
+  };
+
+  return (
+    <div className="space-y-5">
+      <PageHead eyebrow="Platform controls" title="Credits & feature access" sub="Override plan limits for any workspace. Changes are checked by protected database functions; no browser-side admin claims are trusted.">
+        <span className="inline-flex items-center gap-2 text-xs text-emerald-300"><ShieldCheck size={15} /> Server-authorised</span>
+      </PageHead>
+
+      <section className="panel p-5 sm:p-6 space-y-4">
+        <div>
+          <h2 className="font-display text-xl font-bold">Select workspace</h2>
+          <p className="text-xs muted mt-1">Use the workspace UUID. A user’s personal workspace can be managed here; team workspaces share their credit balance.</p>
+        </div>
+        <div className="flex flex-col sm:flex-row gap-3">
+          <div className="flex-1"><Field label="Workspace UUID"><input className="input" value={workspaceId} onChange={e => setWorkspaceId(e.target.value)} placeholder="00000000-0000-0000-0000-000000000000" /></Field></div>
+          <button type="button" className="btn-gold px-5 py-3 text-sm self-end inline-flex items-center gap-2" disabled={busy} onClick={load}><Search size={16} /> Load workspace</button>
+        </div>
+      </section>
+
+      {summary && <>
+        <section className="grid sm:grid-cols-3 gap-4">
+          <div className="panel p-5"><p className="text-xs muted">Current credit balance</p><p className="font-display text-3xl font-bold mt-2">{summary.credit_balance.toLocaleString()}</p></div>
+          <div className="panel p-5"><p className="text-xs muted">Credit mode</p><p className="font-display text-2xl font-bold mt-2">{unlimited ? 'Unlimited' : 'Metered'}</p></div>
+          <div className="panel p-5"><p className="text-xs muted">Feature overrides</p><p className="font-display text-3xl font-bold mt-2">{Object.keys(features).length}</p></div>
+        </section>
+
+        <form onSubmit={adjust} className="panel p-5 sm:p-6 space-y-4">
+          <div><h2 className="font-display text-xl font-bold">Add or remove credits</h2><p className="text-xs muted mt-1">Use a positive number to add credits and a negative number to deduct credits. The balance cannot be reduced below zero.</p></div>
+          <div className="grid sm:grid-cols-2 gap-4">
+            <Field label="Credit adjustment"><input className="input" type="number" step="1" value={delta} onChange={e => setDelta(e.target.value)} /></Field>
+            <Field label="Reason / audit note"><input className="input" value={reason} onChange={e => setReason(e.target.value)} maxLength={100} /></Field>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <button className="btn-gold px-5 py-3 text-sm inline-flex items-center gap-2" disabled={busy}><Plus size={16} /> Apply adjustment</button>
+            <button type="button" className="btn-ghost px-5 py-3 text-sm inline-flex items-center gap-2" disabled={busy} onClick={() => setDelta('-100')}><Minus size={16} /> Set -100</button>
+          </div>
+        </form>
+
+        <section className="panel p-5 sm:p-6 space-y-5">
+          <div><h2 className="font-display text-xl font-bold">Plan limit overrides</h2><p className="text-xs muted mt-1">These settings override the workspace’s normal subscription allowances.</p></div>
+          <label className="flex items-center gap-3 rounded-xl border p-4 cursor-pointer" style={{ borderColor: 'var(--line2)' }}>
+            <input type="checkbox" checked={unlimited} onChange={e => setUnlimited(e.target.checked)} className="w-4 h-4 accent-emerald-400" />
+            <span className="flex-1"><span className="font-semibold flex items-center gap-2"><InfinityIcon size={17} /> Unlimited AI credits</span><span className="block text-xs muted mt-1">AI usage is recorded, but credit balance will not decrease while enabled.</span></span>
+          </label>
+          <div>
+            <h3 className="font-semibold mb-3">Individual feature access</h3>
+            <div className="grid sm:grid-cols-2 gap-3">
+              {FEATURES.map(([key, label]) => (
+                <label key={key} className="flex items-center gap-3 p-3 rounded-xl border cursor-pointer" style={{ borderColor: 'var(--line2)' }}>
+                  <input type="checkbox" checked={features[key] === true} onChange={e => setFeatures(prev => ({ ...prev, [key]: e.target.checked }))} className="w-4 h-4 accent-emerald-400" />
+                  <span className="text-sm">{label}</span>
+                  <span className="ml-auto text-[.65rem] muted">{features[key] === true ? 'Granted' : features[key] === false ? 'Blocked' : 'Plan default'}</span>
+                </label>
+              ))}
+            </div>
+            <p className="text-xs muted mt-3">Checked = explicitly grant. Unchecked existing overrides remain blocked; remove a key to return to plan defaults (ask support until the reset control is added).</p>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <button type="button" className="btn-gold px-5 py-3 text-sm inline-flex items-center gap-2" disabled={busy} onClick={saveEntitlements}><Save size={16} /> Save overrides</button>
+            <button type="button" className="btn-ghost px-5 py-3 text-sm inline-flex items-center gap-2" disabled={busy} onClick={load}><RefreshCw size={15} /> Reload</button>
+          </div>
+        </section>
+      </>}
+    </div>
+  );
+}
