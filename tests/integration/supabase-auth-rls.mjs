@@ -100,7 +100,8 @@ async function main() {
   const tables = [
     'workspace_members', 'brand_profiles', 'social_accounts', 'content_items',
     'media_assets', 'publishing_jobs', 'ai_tasks', 'ai_credit_transactions',
-    'subscriptions', 'notifications', 'audit_logs',
+    'subscriptions', 'notifications', 'audit_logs', 'ai_generation_requests',
+    'client_content_assignments', 'content_reviews', 'meta_oauth_sessions',
   ];
   for (const [label, user, foreignWorkspaceId] of [
     ['A', a, process.env.SUPABASE_WORKSPACE_B_ID],
@@ -109,9 +110,11 @@ async function main() {
     for (const table of tables) {
       const { data, error } = await user.supabase.from(table).select('workspace_id')
         .eq('workspace_id', foreignWorkspaceId).limit(1);
+      const deniedByPrivileges = error?.code === '42501';
+      const isolatedByRls = !error && (data?.length ?? 0) === 0;
       record(`04. user ${label} cannot read the other tenant's ${table}`,
-        !error && (data?.length ?? 0) === 0,
-        error ? error.message : `rows=${data?.length ?? 0}`);
+        deniedByPrivileges || isolatedByRls,
+        error ? `code=${error.code ?? 'unknown'} ${error.message}` : `rows=${data?.length ?? 0}`);
     }
   }
 
