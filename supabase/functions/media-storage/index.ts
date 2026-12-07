@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { detectMediaContentType, isMediaContentTypeAllowed } from "./media-validation.mjs";
 
 const BUCKET = "workspace-media";
 const MAX_BODY_BYTES = 8192;
@@ -129,16 +130,8 @@ Deno.serve(async (req: Request) => {
       return response({ error: "uploaded_media_size_invalid" }, 415, origin);
     }
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const ascii = (a: number, b: number) => String.fromCharCode(...bytes.slice(a, b));
-    let detected: string | null = null;
-    if (bytes.length >= 8 && bytes[0] === 0x89 && ascii(1, 4) === "PNG" && bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a) detected = "image/png";
-    else if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) detected = "image/jpeg";
-    else if (bytes.length >= 6 && ["GIF87a", "GIF89a"].includes(ascii(0, 6))) detected = "image/gif";
-    else if (bytes.length >= 12 && ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") detected = "image/webp";
-    else if (bytes.length >= 12 && ascii(4, 8) === "ftyp") { const brand = ascii(8, 12); if (["qt  ", "isom", "iso2", "mp41", "mp42", "avc1", "M4V "].includes(brand)) detected = brand === "qt  " ? "video/quicktime" : "video/mp4"; }
-    else if (bytes.length >= 5 && ascii(0, 5) === "%PDF-") detected = "application/pdf";
-    const allowed = MIME_BY_KIND[media.kind] ?? [];
-    if (!detected || detected !== inspection.expected_content_type || !allowed.includes(detected)) {
+    const detected = detectMediaContentType(bytes);
+    if (!isMediaContentTypeAllowed(media.kind, detected, inspection.expected_content_type)) {
       await admin.storage.from(BUCKET).remove([media.storage_key]);
       await admin.from("media_asset_inspections").update({ validation_status: "rejected", detected_content_type: detected, actual_size_bytes: file.size, failure_reason: "content_signature_mismatch" }).eq("media_id", mediaId).eq("workspace_id", workspaceId);
       return response({ error: "uploaded_media_content_invalid" }, 415, origin);
