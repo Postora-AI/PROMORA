@@ -15,6 +15,7 @@ const userCreditSummaryMigration = readFileSync(new URL('../../supabase/migratio
 const workspaceSummaryMigration = readFileSync(new URL('../../supabase/migrations/20261208030000_isolate_workspace_credit_summary.sql', import.meta.url), 'utf8');
 const userCreditRlsMigration = readFileSync(new URL('../../supabase/migrations/20261208031000_private_user_credit_ledger_rows.sql', import.meta.url), 'utf8');
 const creditLockMigration = readFileSync(new URL('../../supabase/migrations/20261208032000_serialize_user_credit_adjustments.sql', import.meta.url), 'utf8');
+const mediaInspectionDenyMigration = readFileSync(new URL('../../supabase/migrations/20261208033000_deny_client_media_inspection_access.sql', import.meta.url), 'utf8');
 
 test('workspace entitlement overrides are RLS protected and cannot be written by clients', () => {
   assert.match(migration, /enable row level security/i);
@@ -115,4 +116,8 @@ test('individual credit adjustments serialize on the same workspace lock as AI d
   assert.match(creditLockMigration, /hashtextextended\(p_workspace_id::text, 0\)/);
   assert.doesNotMatch(creditLockMigration, /p_workspace_id::text \|\| ':' \|\| p_user_id::text/);
   assert.match(creditLockMigration, /pg_advisory_xact_lock/);
+});
+
+test('backend-only media inspection records explicitly deny browser roles', () => {
+  assert.match(mediaInspectionDenyMigration, /for all[\\s\\S]*to anon, authenticated[\\s\\S]*using \\(false\\)[\\s\\S]*with check \\(false\\)/i);
 });
