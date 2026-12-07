@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
-import {decryptMetaToken,encryptMetaToken,extractMetaCandidates,generateOAuthState,hashOAuthState,isSafeMetaCallbackUri,isSafeMetaRedirectUri,isValidCandidateSelection,isValidMetaGraphVersion,validateMetaStartPayload} from "../../supabase/functions/meta-oauth/meta-security.mjs";
+import {decryptMetaToken,encryptMetaToken,extractMetaCandidates,generateOAuthState,hashOAuthState,isSafeMetaCallbackUri,isSafeMetaRedirectUri,isValidCandidateSelection,isValidMetaGraphVersion,resolveMetaReturnUrl,validateMetaStartPayload} from "../../supabase/functions/meta-oauth/meta-security.mjs";
 const key=Buffer.alloc(32,7).toString("base64");
 test("OAuth state is random and SHA-256 hashed",async()=>{const s=generateOAuthState(webcrypto);assert.match(s,/^[A-Za-z0-9_-]{43}$/);assert.equal(await hashOAuthState(s,webcrypto),await hashOAuthState(s,webcrypto));await assert.rejects(()=>hashOAuthState("weak",webcrypto));});
 test("AES-256-GCM round-trips and randomizes IV",async()=>{const a=await encryptMetaToken("token",key,webcrypto),b=await encryptMetaToken("token",key,webcrypto);assert.notEqual(a,b);assert.equal(await decryptMetaToken(a,key,webcrypto),"token");});
@@ -10,3 +10,11 @@ test("Graph version and redirect URIs are strict",()=>{const o=new Set(["https:/
 test("OAuth start validates platform and workspace",()=>{const w="00000000-0000-4000-8000-000000000001";assert.equal(validateMetaStartPayload({action:"start",workspace_id:w,platform:"facebook"}).ok,true);assert.equal(validateMetaStartPayload({action:"start",workspace_id:w,platform:"invalid"}).ok,false);});
 test("Page discovery filters malformed rows and returns requested platform",()=>{const p={data:[{id:"123",name:"Studio",access_token:"A".repeat(30),instagram_business_account:{id:"987",username:"studio"}},{id:"bad",access_token:"A".repeat(30)}]};assert.deepEqual(extractMetaCandidates(p,"facebook").map(x=>x.candidate_id),["facebook:123"]);assert.deepEqual(extractMetaCandidates(p,"instagram").map(x=>x.candidate_id),["instagram:987"]);});
 test("Selection requires UUID session and numeric candidate",()=>{const s="00000000-0000-4000-8000-000000000001";assert.equal(isValidCandidateSelection({action:"select",session_id:s,candidate_id:"facebook:123"}),true);assert.equal(isValidCandidateSelection({action:"select",session_id:s,candidate_id:"instagram:bad"}),false);});
+
+test("Meta callback always has a safe frontend return URL",()=>{
+  const allowed=new Set(["https://promora-preview.pages.dev"]);
+  assert.equal(resolveMetaReturnUrl("",allowed),"https://promora-preview.pages.dev/app/accounts");
+  assert.equal(resolveMetaReturnUrl("https://attacker.test/app/accounts",allowed),"https://promora-preview.pages.dev/app/accounts");
+  assert.equal(resolveMetaReturnUrl("https://promora-preview.pages.dev/app/accounts",allowed),"https://promora-preview.pages.dev/app/accounts");
+  assert.equal(resolveMetaReturnUrl("",new Set()),"https://promora-preview.pages.dev/app/accounts");
+});
