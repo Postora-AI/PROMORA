@@ -97,24 +97,33 @@ async function main() {
     !foreignWorkspaceB.error && foreignWorkspaceB.data === null,
     `A-own=${Boolean(ownWorkspaceA.data)} A-foreign=${Boolean(foreignWorkspaceA.data)} B-own=${Boolean(ownWorkspaceB.data)} B-foreign=${Boolean(foreignWorkspaceB.data)}`);
 
-  const tables = [
-    'workspace_members', 'brand_profiles', 'social_accounts', 'content_items',
-    'media_assets', 'publishing_jobs', 'ai_tasks', 'ai_credit_transactions',
-    'subscriptions', 'notifications', 'audit_logs', 'ai_generation_requests',
-    'client_content_assignments', 'content_reviews', 'meta_oauth_sessions',
+  const clientReadableTables = [
+    'workspace_members', 'brand_profiles', 'content_items', 'media_assets',
+    'publishing_jobs', 'ai_tasks', 'ai_credit_transactions', 'subscriptions',
+    'notifications', 'audit_logs', 'client_content_assignments', 'content_reviews',
+  ];
+  const backendOnlyTables = [
+    'social_accounts', 'ai_generation_requests', 'meta_oauth_sessions',
   ];
   for (const [label, user, foreignWorkspaceId] of [
     ['A', a, process.env.SUPABASE_WORKSPACE_B_ID],
     ['B', b, process.env.SUPABASE_WORKSPACE_A_ID],
   ]) {
-    for (const table of tables) {
+    for (const table of clientReadableTables) {
       const { data, error } = await user.supabase.from(table).select('workspace_id')
         .eq('workspace_id', foreignWorkspaceId).limit(1);
-      const deniedByPrivileges = error?.code === '42501';
-      const isolatedByRls = !error && (data?.length ?? 0) === 0;
-      record(`04. user ${label} cannot read the other tenant's ${table}`,
-        deniedByPrivileges || isolatedByRls,
-        error ? `code=${error.code ?? 'unknown'} ${error.message}` : `rows=${data?.length ?? 0}`);
+      const isolated = !error && (data?.length ?? 0) === 0;
+      record(`04. user ${label} RLS hides the other tenant's ${table}`,
+        isolated,
+        error ? `unexpected query error code=${error.code ?? 'unknown'} ${error.message}` : `rows=${data?.length ?? 0}`);
+    }
+    for (const table of backendOnlyTables) {
+      const { data, error } = await user.supabase.from(table).select('workspace_id')
+        .eq('workspace_id', foreignWorkspaceId).limit(1);
+      const deniedByPrivileges = error?.code === '42501' && !data;
+      record(`04. user ${label} has no direct SELECT privilege on backend-only ${table}`,
+        deniedByPrivileges,
+        error ? `code=${error.code} access denied as expected` : 'unexpected client SELECT access');
     }
   }
 
