@@ -156,11 +156,12 @@ Deno.serve(async (request: Request) => {
   if (origin && !ALLOWED_ORIGINS.has(origin)) return json({ error: "origin_not_allowed" }, 403);
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: { "Access-Control-Allow-Origin": origin ?? "", "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "authorization, apikey, content-type", "Vary": "Origin" } });
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405, origin);
-  const auth = request.headers.get("Authorization") ?? "";
-  if (!secretMatches(request.headers.get("x-publishing-worker-secret"), env("PUBLISHING_WORKER_SECRET"))) return json({ error: "worker_forbidden" }, 403, origin);
-  const token = auth.match(/^Bearer\s+([^\s]+)$/i)?.[1];
-  if (!token || !env("SUPABASE_URL") || !env("SUPABASE_SERVICE_ROLE_KEY")) return json({ error: "unauthorized" }, 401, origin);
+  if (!env("SUPABASE_URL") || !env("SUPABASE_SERVICE_ROLE_KEY")) return json({ error: "worker_unavailable" }, 503, origin);
   const db = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data: expectedSecret, error: secretError } = await db.rpc("get_publishing_worker_secret");
+  if (secretError || typeof expectedSecret !== "string" || !secretMatches(request.headers.get("x-publishing-worker-secret"), expectedSecret)) {
+    return json({ error: "worker_forbidden" }, 403, origin);
+  }
   const { data: claimed, error } = await db.rpc("claim_due_publishing_jobs", { p_limit: MAX_JOBS, p_lease_seconds: LEASE_SECONDS });
   if (error) return json({ error: "queue_claim_failed" }, 503, origin);
   const outcomes: string[] = [];
