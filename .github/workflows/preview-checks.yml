@@ -49,6 +49,17 @@ jobs:
           SUPABASE_WORKSPACE_A_ID: ${{ secrets.SUPABASE_TEST_WORKSPACE_A_ID }}
           SUPABASE_WORKSPACE_B_ID: ${{ secrets.SUPABASE_TEST_WORKSPACE_B_ID }}
         run: node tests/integration/supabase-auth-rls.mjs
+      - name: Install Playwright and Chromium for live Preview browser tests
+        if: ${{ secrets.PROMORA_E2E_BASE_URL != '' && secrets.PROMORA_E2E_USER_EMAIL != '' && secrets.PROMORA_E2E_USER_PASSWORD != '' }}
+        run: |
+          npm install --no-save --package-lock=false playwright@1.58.2
+          npx playwright install --with-deps chromium
+      - name: Run live Preview Auth browser smoke tests
+        env:
+          PROMORA_E2E_BASE_URL: ${{ secrets.PROMORA_E2E_BASE_URL }}
+          PROMORA_E2E_USER_EMAIL: ${{ secrets.PROMORA_E2E_USER_EMAIL }}
+          PROMORA_E2E_USER_PASSWORD: ${{ secrets.PROMORA_E2E_USER_PASSWORD }}
+        run: node --test tests/browser/auth-preview.smoke.test.mjs
       - name: Package Preview source archive
         run: git archive --format=zip --output "PROMORA-Preview-${GITHUB_SHA}.zip" HEAD
       - name: Upload Preview source archive
