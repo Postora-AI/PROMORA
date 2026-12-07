@@ -395,7 +395,9 @@ export function VideoStudio() {
       return;
     }
     if (!scenes.length) { toast('Generate a video script before rendering.', 'err'); return; }
-    setRenderedVideo('');\n    setRenderedMediaId(null);\n    setRendering(true);
+    setRenderedVideo('');
+    setRenderedMediaId(null);
+    setRendering(true);
     void (async () => {
       try {
         const prompt = [
