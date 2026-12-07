@@ -1,0 +1,27 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const image = await readFile(new URL("../../supabase/functions/ai-image-generate/index.ts", import.meta.url), "utf8");
+const video = await readFile(new URL("../../supabase/functions/ai-video-generate/index.ts", import.meta.url), "utf8");
+
+for (const [kind, source] of [["image", image], ["video", video]]) {
+  test(`${kind} generation persists validated output in private workspace storage`, () => {
+    assert.match(source, /storage\.from\("workspace-media"\)\.upload\(/);
+    assert.match(source, /from\("media_assets"\)\.insert\(/);
+    assert.match(source, /from\("media_asset_inspections"\)\.insert\(/);
+    assert.match(source, /validation_status:\s*"validated"/);
+    assert.match(source, /createSignedUrl\(storageKey,\s*3600\)/);
+    assert.match(source, /media_id:\s*mediaId/);
+    assert.match(source, /storage_key:\s*storageKey/);
+    assert.match(source, /persistence:\s*"supabase_storage"/);
+  });
+
+  test(`${kind} persistence failure removes partial objects and refunds credits`, () => {
+    assert.match(source, /storage\.from\("workspace-media"\)\.remove\(\[uploadedStorageKey\]\)/);
+    assert.match(source, /from\("media_asset_inspections"\)\.delete\(/);
+    assert.match(source, /from\("media_assets"\)\.delete\(/);
+    assert.match(source, /rpc\("refund_workspace_ai_credits"/);
+    assert.doesNotMatch(source, /persistence:\s*"temporary_response_only"/);
+  });
+}
