@@ -7,6 +7,8 @@ const page = readFileSync(new URL('../../src/pages/AdminEntitlements.tsx', impor
 const textEndpoint = readFileSync(new URL('../../supabase/functions/ai-generate/index.ts', import.meta.url), 'utf8');
 const imageEndpoint = readFileSync(new URL('../../supabase/functions/ai-image-generate/index.ts', import.meta.url), 'utf8');
 const videoEndpoint = readFileSync(new URL('../../supabase/functions/ai-video-generate/index.ts', import.meta.url), 'utf8');
+const publishingEndpoint = readFileSync(new URL('../../supabase/functions/publishing-worker/index.ts', import.meta.url), 'utf8');
+const userEntitlementsMigration = readFileSync(new URL('../../supabase/migrations/20261208024000_user_entitlements_admin_lookup.sql', import.meta.url), 'utf8');
 
 test('workspace entitlement overrides are RLS protected and cannot be written by clients', () => {
   assert.match(migration, /enable row level security/i);
@@ -50,4 +52,20 @@ test('admin UI calls protected RPCs and does not mutate entitlement tables direc
   assert.match(page, /admin_adjust_workspace_credits/);
   assert.match(page, /admin_set_workspace_entitlements/);
   assert.doesNotMatch(page, /from\(['"]workspace_entitlements['"]\)\.(insert|update|upsert)/);
+});
+
+
+test('individual user entitlement lookup and assignment are admin protected', () => {
+  assert.match(userEntitlementsMigration, /private\.admin_find_user_by_email/);
+  assert.match(userEntitlementsMigration, /private\.admin_set_user_entitlements/);
+  assert.match(userEntitlementsMigration, /platform_admin_required/);
+  assert.match(userEntitlementsMigration, /user_entitlements/);
+});
+
+test('AI generation and social publishing enforce feature blocks', () => {
+  assert.match(textEndpoint, /feature_not_enabled/);
+  assert.match(imageEndpoint, /feature_not_enabled/);
+  assert.match(videoEndpoint, /feature_not_enabled/);
+  assert.match(publishingEndpoint, /social_publishing === false/);
+  assert.match(publishingEndpoint, /feature_entitlement_check_failed/);
 });
