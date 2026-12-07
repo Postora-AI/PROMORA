@@ -60,7 +60,8 @@ export default function Agent() {
         body: {
           workspace_id: workspaceId, request_id: crypto.randomUUID(), instruction: instr.trim(),
           start_date: start, end_date: end, daily_posts: dailyPosts, daily_videos: dailyVideos,
-          platforms: platforms.toLowerCase(), publishing_mode: mode === 'Approval required' ? 'approval_required' : 'automatic',\n          time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          platforms: platforms.toLowerCase(), publishing_mode: mode === 'Approval required' ? 'approval_required' : 'automatic',
+          time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           brand: { name: brand.name, industry: brand.industry, tone: brand.tone, audience: brand.audience, location: brand.location, products: brand.products, description: brand.description, language: brand.language, objectives: brand.objectives },
         },
       });
