@@ -1,0 +1,4 @@
+project_id = "nppeoxaamraysxxrgiak"
+
+[functions.media-storage]
+verify_jwt = true
