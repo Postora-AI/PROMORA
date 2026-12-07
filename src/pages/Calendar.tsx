@@ -31,7 +31,7 @@ export default function CalendarPage() {
           const status: Post['status'] = row.status === 'pending_approval' ? 'pending-approval' : row.status === 'published' ? 'published' : row.status === 'failed' ? 'failed' : row.status === 'scheduled' ? 'scheduled' : 'draft';
           return {
             id: row.id, title: row.title ?? 'Untitled content', caption: row.caption ?? '', hashtags: row.hashtags ?? '',
-            platform, date: iso(when), time: when.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
+            platform, date: [when.getFullYear(), String(when.getMonth() + 1).padStart(2, '0'), String(when.getDate()).padStart(2, '0')].join('-'), time: when.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
             status, type: row.content_type === 'video' || row.content_type === 'reel' ? 'Reel' : 'Post',
             mode: row.publishing_mode === 'approval_required' ? 'Approval required' : 'Automatic',
             media: row.media_asset_id ? 'Workspace media asset' : 'AI content draft',
