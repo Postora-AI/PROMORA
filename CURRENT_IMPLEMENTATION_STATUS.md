@@ -168,7 +168,7 @@ The Edge Function deployment was verified active on the isolated test project. C
 ## Batch update — 7 December 2026: Meta OAuth backend and account selection
 
 ### Implemented on Preview branch and isolated Supabase staging
-- Added Supabase Edge Function meta-oauth, deployed to staging at Version 4. JWT verification is disabled at the gateway only because Meta must reach the OAuth callback without a user JWT; every POST action validates the Supabase bearer token and workspace Owner/Admin membership itself.
+- Added Supabase Edge Function meta-oauth, deployed to staging at Version 6. JWT verification is disabled at the gateway only because Meta must reach the OAuth callback without a user JWT; every POST action validates the Supabase bearer token and workspace Owner/Admin membership itself.
 - Added one-time 256-bit OAuth state generation, SHA-256 state hashing, actor/workspace/platform binding, atomic state consumption and a short expiry.
 - Added server-side authorization-code exchange and Facebook long-lived user-token exchange. Meta App Secret and access tokens are never returned to the browser.
 - Added Facebook Page discovery and linked Instagram Professional account discovery using the Facebook Login / Page-linked Instagram route.
@@ -177,17 +177,19 @@ The Edge Function deployment was verified active on the isolated test project. C
 - Added the RLS-protected public.meta_oauth_sessions table. Direct access is revoked from PUBLIC, anon and authenticated; service_role has the only table grants.
 - Verified the RPC exists, service_role can execute it, and authenticated cannot execute it.
 - Connected the Social Accounts UI to the Edge Function start/candidate/select actions and added real connected-status lookup. Disconnect/revocation and publishing remain unimplemented.
-- Added Meta security regression tests covering state, encryption/tamper detection, callback URL validation, Graph API version validation, account candidate filtering and selection payload validation.
+- Added Meta security regression tests covering state, encryption/tamper detection, callback URL validation, Graph API version validation, account candidate filtering, selection payload validation and safe callback return-URL fallback.
+- Fixed a callback error path: if the frontend return URL secret is absent or invalid, Meta's callback now falls back to the configured HTTPS Preview origin instead of throwing while trying to redirect.
 
 ### Latest verification
-- Preview branch head: 8b393c7a813fd720dbdfb8cb6d5415f3a95403cb
+- Preview branch head at last verification: 105e1bc9922fbf2ce73889d7ab499910d5b7b9ee
 - Preview Checks and both Preview Security workflows: PASS.
 - PostgreSQL Security/RLS: 29/29; four-role RBAC: 29/29.
-- AI endpoint tests: 5/5; Meta OAuth security tests: 7/7.
+- AI endpoint tests: 5/5; Meta OAuth security tests: 8/8.
 - Auth/security: 32 passed, 0 failed, 4 skipped.
 - Hosted Supabase integration: 3 skipped because staging test users/workspaces/credentials are not provisioned.
 - TypeScript check and production build: PASS.
 - The Meta state table contains zero test sessions; no real Meta authorization was performed.
+- Cloudflare Pages Preview deployment for commit 105e1bc is successful: https://30a02921.promora-preview.pages.dev
 
 ### Remaining external blockers
 - The Cloudflare Pages Preview environment currently exposes only VITE_ENABLE_DEMO_DATA=true. VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY are not configured there, so the browser UI remains demo-mode and cannot yet invoke the staging backend as an authenticated user.
