@@ -39,4 +39,5 @@ test("expired jobs stop retrying after five attempts", () => {
   assert.match(migration, /j\.attempts < 5/i);
   assert.match(migration, /status = 'failed'/i);
   assert.match(migration, /completed_at = pg_catalog\.now\(\)/i);
+  assert.match(migration, /update public\.content_items as c[\s\S]*status = 'failed'[\s\S]*retry_limit_exceeded/i);
 });
