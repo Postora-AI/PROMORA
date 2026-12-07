@@ -20,13 +20,13 @@ test('workspace entitlement overrides are RLS protected and cannot be written by
   assert.match(migration, /enable row level security/i);
   assert.match(migration, /workspace_entitlements_member_read/);
   assert.match(migration, /admin_set_workspace_entitlements/);
-  assert.match(migration, /private\\.is_platform_admin\\(\\)/);
-  assert.match(migration, /revoke all on function public\\.admin_set_workspace_entitlements[\\s\\S]*from public,anon,authenticated/i);
+  assert.match(migration, /private\.is_platform_admin\(\)/);
+  assert.match(migration, /revoke all on function public\.admin_set_workspace_entitlements[\s\S]*from public,anon,authenticated/i);
 });
 
 test('admin credit adjustments are audited in the append-only credit ledger', () => {
   assert.match(migration, /admin_adjust_workspace_credits/);
-  assert.match(migration, /insert into public\\.ai_credit_transactions/);
+  assert.match(migration, /insert into public\.ai_credit_transactions/);
   assert.match(migration, /credit_balance_cannot_be_negative/);
   assert.match(migration, /pg_advisory_xact_lock/);
 });
@@ -38,8 +38,8 @@ test('unlimited mode preserves idempotency and records usage without reducing ba
 });
 
 test('feature overrides accept boolean grants and denials only', () => {
-  assert.match(migration, /jsonb_typeof\\(p_feature_overrides\\) <> 'object'/);
-  assert.match(migration, /jsonb_typeof\\(e.value\\) <> 'boolean'/);
+  assert.match(migration, /jsonb_typeof\(p_feature_overrides\) <> 'object'/);
+  assert.match(migration, /jsonb_typeof\(e.value\) <> 'boolean'/);
   assert.match(migration, /workspace_feature_enabled/);
 });
 
@@ -57,12 +57,12 @@ test('admin UI calls protected RPCs and does not mutate entitlement tables direc
   assert.match(page, /admin_get_workspace_entitlement_summary/);
   assert.match(page, /admin_adjust_workspace_credits/);
   assert.match(page, /admin_set_workspace_entitlements/);
-  assert.doesNotMatch(page, /from\\(['"]workspace_entitlements['"]\\)\\.(insert|update|upsert)/);
+  assert.doesNotMatch(page, /from\(['"]workspace_entitlements['"]\)\.(insert|update|upsert)/);
 });
 
 test('individual user entitlement lookup and assignment are admin protected', () => {
-  assert.match(userEntitlementsMigration, /private\\.admin_find_user_by_email/);
-  assert.match(userEntitlementsMigration, /private\\.admin_set_user_entitlements/);
+  assert.match(userEntitlementsMigration, /private\.admin_find_user_by_email/);
+  assert.match(userEntitlementsMigration, /private\.admin_set_user_entitlements/);
   assert.match(userEntitlementsMigration, /platform_admin_required/);
   assert.match(userEntitlementsMigration, /user_entitlements/);
 });
@@ -76,8 +76,8 @@ test('AI generation and social publishing enforce feature blocks', () => {
 });
 
 test('user unlimited credits are enforced by the atomic credit-consumption RPC', () => {
-  assert.match(userCreditMigration, /public\\.user_entitlements/);
-  assert.match(userCreditMigration, /ue\\.unlimited_credits/);
+  assert.match(userCreditMigration, /public\.user_entitlements/);
+  assert.match(userCreditMigration, /ue\.unlimited_credits/);
   assert.match(userCreditMigration, /charged_delta := case when unlimited then 0 else -p_amount end/);
 });
 
@@ -92,7 +92,7 @@ test('individual user credits are isolated, adjustable by admins, and refundable
   assert.match(individualCreditMigration, /admin_adjust_user_credits/);
   assert.match(individualCreditMigration, /user_credit_balance_cannot_be_negative/);
   assert.match(individualCreditMigration, /subject_user_id is not distinct from debit_user/);
-  assert.match(userCreditSummaryMigration, /private\\.is_platform_admin\\(\\)/);
+  assert.match(userCreditSummaryMigration, /private\.is_platform_admin\(\)/);
   assert.match(userCreditSummaryMigration, /admin_get_user_credit_balance/);
 });
 
@@ -107,12 +107,12 @@ test('workspace credit summaries exclude individual-user ledger entries', () => 
 });
 
 test('individual user credit ledger rows are not visible to other workspace members', () => {
-  assert.match(userCreditRlsMigration, /subject_user_id = \\(select auth\\.uid\\(\\)\\)/);
-  assert.match(userCreditRlsMigration, /private\\.is_platform_admin\\(\\)/);
+  assert.match(userCreditRlsMigration, /subject_user_id = \(select auth\.uid\(\)\)/);
+  assert.match(userCreditRlsMigration, /private\.is_platform_admin\(\)/);
 });
 
 test('individual credit adjustments serialize on the same workspace lock as AI debits', () => {
-  assert.match(creditLockMigration, /hashtextextended\\(p_workspace_id::text, 0\\)/);
-  assert.doesNotMatch(creditLockMigration, /p_workspace_id::text \\|\\| ':' \\|\\| p_user_id::text/);
+  assert.match(creditLockMigration, /hashtextextended\(p_workspace_id::text, 0\)/);
+  assert.doesNotMatch(creditLockMigration, /p_workspace_id::text \|\| ':' \|\| p_user_id::text/);
   assert.match(creditLockMigration, /pg_advisory_xact_lock/);
 });
