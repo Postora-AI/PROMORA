@@ -4,6 +4,9 @@ import { readFileSync } from 'node:fs';
 
 const migration = readFileSync(new URL('../../supabase/migrations/20261208020000_admin_credit_feature_overrides.sql', import.meta.url), 'utf8');
 const page = readFileSync(new URL('../../src/pages/AdminEntitlements.tsx', import.meta.url), 'utf8');
+const textEndpoint = readFileSync(new URL('../../supabase/functions/ai-generate/index.ts', import.meta.url), 'utf8');
+const imageEndpoint = readFileSync(new URL('../../supabase/functions/ai-image-generate/index.ts', import.meta.url), 'utf8');
+const videoEndpoint = readFileSync(new URL('../../supabase/functions/ai-video-generate/index.ts', import.meta.url), 'utf8');
 
 test('workspace entitlement overrides are RLS protected and cannot be written by clients', () => {
   assert.match(migration, /enable row level security/i);
@@ -30,6 +33,16 @@ test('feature overrides accept boolean grants and denials only', () => {
   assert.match(migration, /jsonb_typeof\(p_feature_overrides\) <> 'object'/);
   assert.match(migration, /jsonb_typeof\(e.value\) <> 'boolean'/);
   assert.match(migration, /workspace_feature_enabled/);
+});
+
+test('AI text, image, and video endpoints enforce explicit admin feature blocks before spending credits', () => {
+  assert.match(textEndpoint, /feature_overrides\.ai_content === false/);
+  assert.match(imageEndpoint, /feature_overrides\.ai_image === false/);
+  assert.match(videoEndpoint, /feature_overrides\.ai_video === false/);
+  for (const source of [textEndpoint, imageEndpoint, videoEndpoint]) {
+    assert.match(source, /feature_entitlement_check_failed/);
+    assert.match(source, /feature_not_enabled/);
+  }
 });
 
 test('admin UI calls protected RPCs and does not mutate entitlement tables directly', () => {
