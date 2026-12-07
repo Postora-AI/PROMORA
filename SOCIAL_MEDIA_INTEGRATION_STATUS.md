@@ -40,3 +40,13 @@
 **Publishing / scheduling / media upload / analytics ingestion / webhooks: not yet implemented end-to-end.**
 
 Do not represent a connected account or a published post as real until the corresponding provider-backed operation has passed a live staging test.
+
+
+## 8 December 2026 — AI Studio follow-up
+
+- Content Studio caption/hashtag generation now uses the authenticated Gemini endpoint and correct section parsing.
+- Video Studio idea concepts and four-scene scripts now use Gemini AI; final MP4 rendering is still not available.
+- Image Studio now invokes the JWT-protected `ai-image-generate` Edge Function and can display/download its generated image response.
+- The image function is deployed to Supabase staging as version 1. It uses `GEMINI_API_KEY`, checks workspace membership, consumes 20 credits, validates returned image signatures and refunds provider failures.
+- Image output is temporary in the browser session. Persistent private media storage remains pending; the bucket and validation ledger are not deployed.
+- The Preview deployment flag and server-side Gemini secret availability have not been confirmed, so successful live provider generation is not claimed.
