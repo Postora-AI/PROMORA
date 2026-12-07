@@ -7,31 +7,6 @@ import { supabase, config } from '../lib/supabase';
 
 const PLATFORM_CHIPS: Platform[] = ['Facebook', 'Instagram', 'Both'];
 
-async function persistGeneratedMedia(kind: 'image' | 'video', base64: string, mimeType: string, workspaceId: string) {
-  if (!supabase) throw new Error('storage_not_configured');
-  const binary = atob(base64);
-  const bytes = Uint8Array.from(binary, ch => ch.charCodeAt(0));
-  const blob = new Blob([bytes], { type: mimeType });
-  const { data: upload, error: requestError } = await supabase.functions.invoke('media-storage', {
-    body: { action: 'create_upload', workspace_id: workspaceId, kind, content_type: mimeType, size_bytes: blob.size },
-  });
-  if (requestError || typeof upload?.media_id !== 'string' || typeof upload?.storage_key !== 'string' || typeof upload?.token !== 'string' || typeof upload?.bucket !== 'string') {
-    throw new Error(typeof upload?.error === 'string' ? upload.error : 'media_upload_url_failed');
-  }
-  const { error: uploadError } = await supabase.storage.from(upload.bucket).uploadToSignedUrl(
-    upload.storage_key, upload.token, blob, { contentType: mimeType, upsert: false },
-  );
-  if (uploadError) throw new Error('media_binary_upload_failed');
-  const { data: completed, error: completeError } = await supabase.functions.invoke('media-storage', {
-    body: { action: 'complete_upload', workspace_id: workspaceId, media_id: upload.media_id },
-  });
-  if (completeError || completed?.validation_status !== 'validated') {
-    throw new Error(typeof completed?.error === 'string' ? completed.error : 'media_validation_failed');
-  }
-  return upload.media_id as string;
-}
-
-
 function PlatformChips({ value, onChange }: { value: Platform; onChange: (p: Platform) => void }) {
   return <div className="flex gap-2 flex-wrap">{PLATFORM_CHIPS.map(p => <button type="button" key={p} onClick={() => onChange(p)} className={`chip ${value === p ? 'active' : ''}`}>{p === 'Both' ? 'Both platforms' : p}</button>)}</div>;
 }
@@ -223,18 +198,15 @@ export function ImageStudio() {
             aspect_ratio: ratio === '4:5' ? '3:4' : ratio,
           },
         });
-        if (error || typeof data?.image_data !== 'string' || typeof data?.mime_type !== 'string') {
-          const reason = typeof data?.error === 'string' ? data.error : 'image_generation_failed';
+        if (error || typeof data?.image_data !== 'string' || typeof data?.mime_type !== 'string'
+          || typeof data?.media_id !== 'string' || typeof data?.signed_url !== 'string'
+          || data?.persistence !== 'supabase_storage') {
+          const reason = typeof data?.error === 'string' ? data.error : 'image_generation_or_storage_failed';
           throw new Error(reason);
         }
         setGeneratedImage('data:' + data.mime_type + ';base64,' + data.image_data);
-        try {
-          const mediaId = await persistGeneratedMedia('image', data.image_data, data.mime_type, workspaceId!);
-          setMedia(items => [`Saved image · ${mediaId.slice(0, 8)}`, ...items]);
-          toast('AI image generated and saved to private Workspace Storage.');
-        } catch {
-          toast('Image generated, but Workspace Storage could not save it. Download a local copy.', 'err');
-        }
+        setMedia(items => [`Saved image · ${data.media_id.slice(0, 8)}`, ...items]);
+        toast('AI image generated and saved to private Workspace Storage.');
         log('AI image generated with Gemini');
       } catch (error) {
         const reason = error instanceof Error ? error.message : 'image_generation_failed';
@@ -323,7 +295,7 @@ export function ImageStudio() {
           <ol className="list-decimal pl-5 space-y-2">
             <li>Store <code className="text-gold">GEMINI_API_KEY</code> in Supabase Edge Function secrets.</li>
             <li>Set the Preview Pages environment variable <code className="text-gold">VITE_ENABLE_AI_GENERATION=true</code> and redeploy Preview.</li>
-            <li>The image endpoint debits 20 workspace credits and returns a validated image for immediate preview/download. Persistent storage is not enabled yet.</li>
+            <li>The image endpoint debits 20 workspace credits, validates the generated image and stores it in private Workspace Storage. A signed preview URL is returned after persistence.</li>
           </ol>
           <p>Until then, briefs you save here are production-ready and attach to posts as image briefs.</p>
           <button className="btn-gold w-full py-3 text-sm mt-2" onClick={() => setShowSetup(false)}>Got it</button>
@@ -436,18 +408,15 @@ export function VideoStudio() {
         const { data, error } = await supabase!.functions.invoke('ai-video-generate', {
           body: { workspace_id: workspaceId, request_id: crypto.randomUUID(), prompt, aspect_ratio: '9:16' },
         });
-        if (error || typeof data?.video_data !== 'string' || data?.mime_type !== 'video/mp4') {
-          const reason = typeof data?.error === 'string' ? data.error : 'video_generation_failed';
+        if (error || typeof data?.video_data !== 'string' || data?.mime_type !== 'video/mp4'
+          || typeof data?.media_id !== 'string' || typeof data?.signed_url !== 'string'
+          || data?.persistence !== 'supabase_storage') {
+          const reason = typeof data?.error === 'string' ? data.error : 'video_generation_or_storage_failed';
           throw new Error(reason);
         }
         setRenderedVideo('data:video/mp4;base64,' + data.video_data);
-        try {
-          const mediaId = await persistGeneratedMedia('video', data.video_data, 'video/mp4', workspaceId!);
-          toast(`AI video rendered and saved to Workspace Storage (${mediaId.slice(0, 8)}).`);
-        } catch {
-          toast('Video rendered, but Workspace Storage could not save it. Download a local copy.', 'err');
-        }
-        log('AI video generated with Gemini Omni');
+        toast(`AI video rendered and saved to private Workspace Storage (${data.media_id.slice(0, 8)}).`);
+        log('AI video generated with Gemini');
       } catch (error) {
         const reason = error instanceof Error ? error.message : 'video_generation_failed';
         toast(reason.includes('insufficient_credits') ? 'Not enough workspace AI credits. Video rendering costs 100 credits plus provider usage fees.' : 'Video rendering failed. Provider access may be unavailable; any debited credits are refunded on failure.', 'err');
