@@ -266,7 +266,7 @@ export default function Agent() {
       </div>
 
       <Modal open={!!editTask} onClose={() => setEditTask(null)} title="Edit task instructions">
-        <form className="space-y-4" onSubmit={e => { e.preventDefault(); if (!editTask) return; setTasks(prev => prev.map(x => x.id === editTask.id ? { ...x, instruction: editText } : x)); toast('Instructions updated. The agent will replan upcoming items.'); setEditTask(null); }}>
+        <form className="space-y-4" onSubmit={async e => { e.preventDefault(); if (!editTask || !supabase || !workspaceId) return; const { error } = await supabase.from('ai_tasks').update({ instruction: editText.trim(), updated_at: new Date().toISOString() }).eq('id', editTask.id).eq('workspace_id', workspaceId); if (error) { toast('Task instructions could not be saved. Check task ownership or workspace permissions.', 'err'); return; } setTasks(prev => prev.map(x => x.id === editTask.id ? { ...x, instruction: editText.trim() } : x)); toast('Task instructions saved. Existing generated drafts are unchanged.'); setEditTask(null); }}>
           <Field label="Instruction"><textarea className="input min-h-[110px]" value={editText} onChange={e => setEditText(e.target.value)} required /></Field>
           <button className="btn-gold w-full py-3 text-sm">Save Instructions</button>
         </form>
