@@ -148,7 +148,7 @@ async function main() {
     b.supabase.from('workspace_members').select('workspace_id,user_id')
       .eq('workspace_id', process.env.SUPABASE_WORKSPACE_A_ID).eq('user_id', userB).maybeSingle(),
   ]);
-  record('05. both membership lookups are scoped to the authenticated user',
+  record('07. both membership lookups are scoped to the authenticated user',
     !ownMemberA.error && ownMemberA.data?.user_id === userA &&
     !foreignMemberA.error && foreignMemberA.data === null &&
     !ownMemberB.error && ownMemberB.data?.user_id === userB &&
@@ -157,7 +157,7 @@ async function main() {
 
   const { data: vault, error: vaultError } = await a.supabase.from('social_token_vault')
     .select('social_account_id').limit(1);
-  record('07. client cannot read the service-role-only token vault',
+  record('08. client cannot read the service-role-only token vault',
     vaultError?.code === '42501' && !vault,
     vaultError ? `code=${vaultError.code} access denied as expected` : 'unexpected client read access');
 
