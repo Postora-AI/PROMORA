@@ -317,7 +317,7 @@ export function VideoStudio() {
   const [sceneIdx, setSceneIdx] = useState(0);
   const [busy, setBusy] = useState(false);
   const [rendering, setRendering] = useState(false);
-  const [renderedVideo, setRenderedVideo] = useState('');
+  const [renderedVideo, setRenderedVideo] = useState('');\n  const [renderedMediaId, setRenderedMediaId] = useState<string | null>(null);
 
   const invokeTextAI = async (prompt: string) => {
     if (!config.aiGenerationEnabled || !supabase || !workspaceId) {
@@ -414,7 +414,7 @@ export function VideoStudio() {
           const reason = typeof data?.error === 'string' ? data.error : 'video_generation_or_storage_failed';
           throw new Error(reason);
         }
-        setRenderedVideo(data.signed_url);
+        setRenderedVideo(data.signed_url);\n        setRenderedMediaId(data.media_id);
         toast(`AI video rendered and saved to private Workspace Storage (${data.media_id.slice(0, 8)}).`);
         log('AI video generated with Gemini');
       } catch (error) {
@@ -440,11 +440,26 @@ export function VideoStudio() {
     toast('Script exported as a text file.');
   };
   const saveAsPost = () => {
-    setPosts(prev => [{
-      id: uid(), title: `Video — ${topic.slice(0, 40)}`, caption: generateCaption(topic, brand, 'Both'), hashtags: hashtagsFor(topic, brand),
-      platform: 'Both', date: addDays(2), time: '19:15', status: 'draft', type: 'Reel', mode: 'Approval required', media: 'Video brief',
-    }, ...prev]);
-    toast('Saved as a Reel draft — review it in Content Studio or Scheduled Posts.'); log('Video draft saved');
+    const title = `Video — ${topic.slice(0, 40)}`;
+    const caption = generateCaption(topic, brand, 'Both');
+    const hashtags = hashtagsFor(topic, brand);
+    const date = addDays(2);
+    const time = '19:15';
+    void (async () => {
+      let id = uid();
+      if (supabase && workspaceId) {
+        const { data, error } = await supabase.from('content_items').insert({
+          workspace_id: workspaceId, title, caption, hashtags, platform: 'both', content_type: 'video',
+          status: 'draft', scheduled_at: new Date(`${date}T${time}:00`).toISOString(),
+          publishing_mode: 'approval_required', media_asset_id: renderedMediaId,
+        }).select('id').single();
+        if (error || !data?.id) { toast('Video draft could not be saved to the workspace.', 'err'); return; }
+        id = data.id;
+      }
+      setPosts(prev => [{ id, title, caption, hashtags, platform: 'Both', date, time, status: 'draft', type: 'Reel', mode: 'Approval required', media: renderedMediaId ? 'AI video asset' : 'Video brief' }, ...prev]);
+      toast(renderedMediaId ? 'AI video and Reel draft saved to the workspace.' : 'Video brief saved as a Reel draft.');
+      log('Video draft saved');
+    })();
   };
 
   return (
