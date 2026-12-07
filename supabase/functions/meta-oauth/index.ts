@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { decryptMetaToken, encryptMetaToken, extractMetaCandidates, generateOAuthState, hashOAuthState, isSafeMetaCallbackUri, isSafeMetaRedirectUri, isValidCandidateSelection, isValidMetaGraphVersion, validateMetaStartPayload } from "./meta-security.mjs";
+import { decryptMetaToken, encryptMetaToken, extractMetaCandidates, generateOAuthState, hashOAuthState, isSafeMetaCallbackUri, isSafeMetaRedirectUri, isValidCandidateSelection, isValidMetaGraphVersion, resolveMetaReturnUrl, validateMetaStartPayload } from "./meta-security.mjs";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
 const origins = new Set((env("PROMORA_ALLOWED_ORIGINS") || "https://promora-preview.pages.dev").split(",").map(v=>v.trim()).filter(Boolean));
@@ -10,11 +10,7 @@ const response = (body: unknown, status: number, origin: string | null) => {
   return new Response(JSON.stringify(body),{status,headers:h});
 };
 const redirect = (status: string, session?: string) => {
-  const configuredReturn = env("META_FRONTEND_RETURN_URL");
-  const fallbackOrigin = [...origins][0] || "https://promora-preview.pages.dev";
-  const returnUrl = isSafeMetaRedirectUri(configuredReturn, origins)
-    ? configuredReturn
-    : new URL("/app/accounts", fallbackOrigin).toString();
+  const returnUrl = resolveMetaReturnUrl(env("META_FRONTEND_RETURN_URL"), origins);
   const u = new URL(returnUrl);
   u.searchParams.set("meta_oauth",status);
   if (session) u.searchParams.set("meta_session",session);
