@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { detectMediaContentType, isMediaContentTypeAllowed } from '../../supabase/functions/media-storage/media-validation.mjs';
 
 const migration = readFileSync(
   new URL('../../supabase/migrations/20261207230000_private_workspace_media_storage.sql', import.meta.url),
@@ -76,6 +77,10 @@ const supabaseConfig = readFileSync(
   'utf8',
 );
 
+const mediaValidator = readFileSync(
+  new URL('../../supabase/functions/media-storage/media-validation.mjs', import.meta.url),
+  'utf8',
+);
 const mediaFunction = readFileSync(
   new URL('../../supabase/functions/media-storage/index.ts', import.meta.url),
   'utf8',
@@ -117,5 +122,27 @@ test('media content validation is server-only and gates direct Storage downloads
   assert.match(mediaFunction, /uploaded_media_content_invalid/);
   assert.match(mediaFunction, /createSignedUrl\(media\.storage_key, 60\)/);
   assert.match(mediaFunction, /inspection\.validation_status !== "validated"/);
-  for (const signature of ['PNG', 'GIF87a', 'RIFF', 'ftyp', '%PDF-']) assert.ok(mediaFunction.includes(signature));
+  for (const signature of ['PNG', 'GIF87a', 'RIFF', 'ftyp', '%PDF-']) assert.ok(mediaValidator.includes(signature));
+});
+
+test('media signature validator recognizes supported formats and rejects spoofed types', () => {
+  const fixtures = [
+    [new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), 'image/png', 'image'],
+    [new Uint8Array([0xff, 0xd8, 0xff]), 'image/jpeg', 'image'],
+    [new TextEncoder().encode('GIF89a'), 'image/gif', 'image'],
+    [new TextEncoder().encode('RIFFxxxxWEBP'), 'image/webp', 'image'],
+    [new TextEncoder().encode('xxxxftypisom'), 'video/mp4', 'video'],
+    [new TextEncoder().encode('xxxxftypqt  '), 'video/quicktime', 'video'],
+    [new TextEncoder().encode('%PDF-1.7'), 'application/pdf', 'brief'],
+  ];
+  for (const [bytes, expected, kind] of fixtures) {
+    const detected = detectMediaContentType(bytes);
+    assert.equal(detected, expected);
+    assert.equal(isMediaContentTypeAllowed(kind, detected, expected), true);
+  }
+  const spoofed = detectMediaContentType(new TextEncoder().encode('<html>not a PDF</html>'));
+  assert.equal(spoofed, null);
+  assert.equal(isMediaContentTypeAllowed('brief', spoofed, 'application/pdf'), false);
+  assert.equal(isMediaContentTypeAllowed('image', 'application/pdf', 'application/pdf'), false);
+  assert.equal(detectMediaContentType(new Uint8Array([0x89, 0x50, 0x4e])), null);
 });
