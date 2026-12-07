@@ -43,7 +43,7 @@ begin
     raise exception 'invalid_provider_post_id' using errcode = '22023';
   end if;
   if v_permalink is not null and
-     (pg_catalog.length(v_permalink) > 2048 or v_permalink !~ '^https://([a-z0-9-]+\\.)?(facebook|instagram)\\.com/') then
+     (pg_catalog.length(v_permalink) > 2048 or v_permalink !~ '^https://([a-z0-9-]+[.])?(facebook|instagram)[.]com/') then
     raise exception 'invalid_provider_permalink' using errcode = '22023';
   end if;
 
