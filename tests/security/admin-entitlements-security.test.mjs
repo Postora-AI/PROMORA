@@ -119,5 +119,5 @@ test('individual credit adjustments serialize on the same workspace lock as AI d
 });
 
 test('backend-only media inspection records explicitly deny browser roles', () => {
-  assert.match(mediaInspectionDenyMigration, /for all[\\s\\S]*to anon, authenticated[\\s\\S]*using \\(false\\)[\\s\\S]*with check \\(false\\)/i);
+  assert.match(mediaInspectionDenyMigration, /for all[\s\S]*to anon, authenticated[\s\S]*using \(false\)[\s\S]*with check \(false\)/i);
 });
