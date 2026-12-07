@@ -261,32 +261,84 @@ export function ImageStudio() {
 interface Scene { time: string; visual: string; vo: string; subtitle: string }
 
 export function VideoStudio() {
-  const { brand, toast, log, setPosts } = useStore();
+  const { brand, toast, log, setPosts, workspaceId } = useStore();
   const [topic, setTopic] = useState('Inside our kitchen — from prep to plate in 15 seconds');
   const [goal, setGoal] = useState('Bookings & visits');
   const [ideas, setIdeas] = useState<string[]>([]);
   const [scenes, setScenes] = useState<Scene[]>([]);
   const [playing, setPlaying] = useState(false);
   const [sceneIdx, setSceneIdx] = useState(0);
+  const [busy, setBusy] = useState(false);
+
+  const invokeTextAI = async (prompt: string) => {
+    if (!config.aiGenerationEnabled || !supabase || !workspaceId) {
+      toast('Live Gemini AI is not enabled for this Preview workspace. Configure the Preview AI flag, workspace and Gemini secret.', 'info');
+      return null;
+    }
+    const { data, error } = await supabase.functions.invoke('ai-generate', {
+      body: { workspace_id: workspaceId, request_id: crypto.randomUUID(), prompt },
+    });
+    if (error || typeof data?.text !== 'string' || !data.text.trim()) throw new Error('AI generation failed');
+    return data.text as string;
+  };
 
   const makeIdeas = () => {
     if (topic.trim().length < 5) { toast('Add a topic for your video first.', 'err'); return; }
-    setIdeas([
-      `Hook-first tour: “${topic}” in 15 seconds, trending audio, on-screen captions.`,
-      `Behind-the-scenes story: meet the maker, show one craft detail, end with a call to visit.`,
-      `Offer spotlight: ${goal.toLowerCase()} angle — problem, product moment, clear next step.`,
-      `Customer POV: first-person walkthrough with ambient sound and a closing brand frame.`,
-    ]);
-    toast('Four short-form ideas generated (local preview). Pick one to script it.');
+    setBusy(true);
+    void (async () => {
+      try {
+        const result = await invokeTextAI([
+          'Act as a professional short-form social video creative director.',
+          'Return exactly four distinct video concepts, one per line, with no numbering or markdown bullets.',
+          'Each concept should be a concise, production-ready hook and story idea for a 15-second vertical video.',
+          'Brand: ' + brand.name + '; industry: ' + brand.industry + '; voice: ' + brand.tone + '; audience: ' + brand.audience + '.',
+          'Topic: ' + topic.trim() + '. Campaign goal: ' + goal + '.',
+          'Do not invent prices, offers, customer testimonials, addresses or factual business claims.',
+        ].join('\n'));
+        if (!result) return;
+        const next = result.split(/\r?\n/).map(line => line.replace(/^\s*(?:[-*]|\d+[.)])\s*/, '').trim()).filter(Boolean).slice(0, 4);
+        if (next.length !== 4) throw new Error('AI returned an invalid idea list');
+        setIdeas(next);
+        toast('Four video concepts generated with Gemini AI.');
+        log('AI video concepts generated');
+      } catch {
+        toast('Video idea generation failed. No demo ideas were substituted.', 'err');
+      } finally { setBusy(false); }
+    })();
   };
+
   const script = (idea: string) => {
-    setScenes([
-      { time: '0:00–0:03', visual: 'Close-up hero shot, fast push-in', vo: `Stop scrolling — this is ${brand.name}.`, subtitle: 'STOP SCROLLING ' },
-      { time: '0:03–0:08', visual: `The craft moment: ${topic}`, vo: 'Made fresh, finished with intention, every single day.', subtitle: 'MADE FRESH DAILY' },
-      { time: '0:08–0:13', visual: 'Finished plate/product reveal, golden light', vo: `${idea.split(':')[0]} — ready for you.`, subtitle: 'READY FOR YOU' },
-      { time: '0:13–0:15', visual: `Logo end-card · ${brand.location}`, vo: `Visit ${brand.name}. Link in bio.`, subtitle: 'VISIT US · LINK IN BIO' },
-    ]);
-    setSceneIdx(0); toast('Script generated — scenes, voiceover and subtitles ready below.');
+    setBusy(true);
+    void (async () => {
+      try {
+        const result = await invokeTextAI([
+          'Create a 15-second vertical social video script as strict JSON only.',
+          'Return an array of exactly four objects with keys: time, visual, voiceover, subtitle.',
+          'Use time ranges 0:00–0:03, 0:03–0:08, 0:08–0:13, 0:13–0:15 in order.',
+          'Every value must be a concise string. No markdown fences or commentary.',
+          'Do not invent prices, discounts, testimonials, addresses or business facts.',
+          'Brand: ' + brand.name + '; industry: ' + brand.industry + '; voice: ' + brand.tone + '; location: ' + brand.location + '.',
+          'Topic: ' + topic.trim() + '; campaign goal: ' + goal + '; selected concept: ' + idea + '.',
+        ].join('\n'));
+        if (!result) return;
+        const parsed: unknown = JSON.parse(result.trim());
+        if (!Array.isArray(parsed) || parsed.length !== 4 || !parsed.every((item) =>
+          item && typeof item === 'object' &&
+          ['time', 'visual', 'voiceover', 'subtitle'].every(key => typeof (item as Record<string, unknown>)[key] === 'string')
+        )) throw new Error('AI returned an invalid video script');
+        const nextScenes = parsed.map((item) => {
+          const scene = item as { time: string; visual: string; voiceover: string; subtitle: string };
+          return { time: scene.time, visual: scene.visual, vo: scene.voiceover, subtitle: scene.subtitle };
+        });
+        setScenes(nextScenes);
+        setSceneIdx(0);
+        setPlaying(false);
+        toast('Video scenes, voiceover and subtitles generated with Gemini AI. Rendering is a separate step.');
+        log('AI video script generated');
+      } catch {
+        toast('Video script generation failed. No demo script was substituted.', 'err');
+      } finally { setBusy(false); }
+    })();
   };
   const exportScript = () => {
     const text = `${brand.name} — Video Script\nTopic: ${topic}\nGoal: ${goal}\nFormat: 9:16 Reel / Facebook video\n\n` + scenes.map((s, i) => `Scene ${i + 1} (${s.time})\nVisual: ${s.visual}\nVoiceover: ${s.vo}\nSubtitle: ${s.subtitle}`).join('\n\n');
@@ -304,7 +356,7 @@ export function VideoStudio() {
 
   return (
     <div>
-      <PageHead eyebrow="Video Studio" title="Short-form video, planned to publish." sub="Ideas, scripts, scenes, voiceover and subtitles for Instagram Reels and Facebook video. Rendering runs through your video provider once connected — planning and export work now." />
+      <PageHead eyebrow="Video Studio" title="Short-form video, planned to publish." sub="Gemini AI creates concepts, scripts, scenes, voiceover and subtitles. Actual video rendering still requires a connected video-generation provider." />
       <div className="grid xl:grid-cols-[1fr_1.1fr] gap-5 items-start">
         <div className="space-y-5">
           <div className="panel-gold p-6 space-y-4">
@@ -313,13 +365,13 @@ export function VideoStudio() {
             <Field label="Goal">
               <select className="input" value={goal} onChange={e => setGoal(e.target.value)}><option>Bookings & visits</option><option>Product sales</option><option>Followers & reach</option><option>Event RSVPs</option></select>
             </Field>
-            <button className="btn-gold w-full py-3.5 text-sm inline-flex items-center justify-center gap-2" onClick={makeIdeas}><Sparkles size={16} /> Generate Ideas</button>
+            <button disabled={busy} className="btn-gold w-full py-3.5 text-sm inline-flex items-center justify-center gap-2 disabled:opacity-60" onClick={makeIdeas}><Sparkles size={16} /> {busy ? "Generating…" : "Generate AI Ideas"}</button>
             {ideas.length > 0 && (
               <div className="space-y-2.5">
                 {ideas.map((idea, i) => (
                   <div key={i} className="rounded-xl px-4 py-3.5 text-sm flex items-center gap-3" style={{ background: 'var(--bg2)', border: '1px solid var(--line2)' }}>
                     <span className="flex-1 leading-relaxed">{idea}</span>
-                    <button className="btn-gold px-3 py-2 text-xs shrink-0" onClick={() => script(idea)}>Script it</button>
+                    <button disabled={busy} className="btn-gold px-3 py-2 text-xs shrink-0 disabled:opacity-60" onClick={() => script(idea)}>{busy ? "Generating…" : "Create AI Script"}</button>
                   </div>
                 ))}
               </div>
