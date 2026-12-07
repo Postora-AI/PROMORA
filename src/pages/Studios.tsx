@@ -417,7 +417,8 @@ export function VideoStudio() {
           const reason = typeof data?.error === 'string' ? data.error : 'video_generation_or_storage_failed';
           throw new Error(reason);
         }
-        setRenderedVideo(data.signed_url);\n        setRenderedMediaId(data.media_id);
+        setRenderedVideo(data.signed_url);
+        setRenderedMediaId(data.media_id);
         toast(`AI video rendered and saved to private Workspace Storage (${data.media_id.slice(0, 8)}).`);
         log('AI video generated with Gemini');
       } catch (error) {
