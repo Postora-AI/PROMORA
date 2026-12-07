@@ -35,4 +35,9 @@ describe("publishing worker safety contract", () => {
     assert.match(ambiguousLeaseMigration, /j\.lease_token = p_lease_token/);
     assert.doesNotMatch(ambiguousLeaseMigration, /provider_timeout_ambiguous' then 'queued'/);
   });
+  it("never retries a Meta POST whose network or 5xx outcome may be ambiguous", () => {
+    assert.match(source, /provider_timeout_ambiguous/);
+    assert.match(source, /response\\.status >= 500\\) throw new Error\\("provider_timeout_ambiguous"\\)/);
+    assert.doesNotMatch(source, /response\\.status >= 500\\) throw new Error\\("provider_temporary"\\)/);
+  });
 });
