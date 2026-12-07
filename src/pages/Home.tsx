@@ -5,7 +5,7 @@ import {
   ArrowRight, ArrowUpRight, Activity, Bot, CalendarDays, Check, ChevronDown,
   Facebook, Instagram, Image as ImageIcon, Layers3, MessageSquareText, Play,
   ShieldCheck, Sparkles, Video, WandSparkles, Workflow, Users, Gauge,
-  Settings2, Zap, Clock3, CircleCheck, PenLine, BarChart3,
+  Settings2, CircleCheck, PenLine, BarChart3,
 } from 'lucide-react';
 import { GoldLink, GhostLink } from '../components/ui';
 
@@ -51,7 +51,7 @@ function DashboardPreview() {
     <div className="pm-dashboard">
       <aside className="pm-dash-sidebar">
         <div className="pm-dash-brand"><span>P</span> PROMORA</div>
-        {[[Activity,'Overview'],[Bot,'AI Agent'],[PenLine,'Content Studio'],[CalendarDays,'Calendar'],[BarChart3,'Analytics'],[Users,'Workspace'],[Settings2,'Settings']].map(([Icon,label],i)=><div className={i===0?'active':''} key={label as string}><Icon size={13}/>{label as string}</div>)}
+        {[{icon:<Activity size={13}/>,label:'Overview'},{icon:<Bot size={13}/>,label:'AI Agent'},{icon:<PenLine size={13}/>,label:'Content Studio'},{icon:<CalendarDays size={13}/>,label:'Calendar'},{icon:<BarChart3 size={13}/>,label:'Analytics'},{icon:<Users size={13}/>,label:'Workspace'},{icon:<Settings2 size={13}/>,label:'Settings'}].map((item,i)=><div className={i===0?'active':''} key={item.label}>{item.icon}{item.label}</div>)}
         <small>YOUR WORKSPACE</small>
       </aside>
       <div className="pm-dash-main">
