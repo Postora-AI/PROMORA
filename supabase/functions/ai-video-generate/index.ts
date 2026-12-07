@@ -70,7 +70,7 @@ Deno.serve(async (request:Request) => {
     });
     if(!provider.ok)throw new Error("provider_request_failed");
     const data=await provider.json();
-    const content=Array.isArray(data?.steps)?data.steps.filter((step:Record<string,unknown>)=>step.type==="model_output"&&Array.isArray(step.content)).flatMap((step:Record<string,unknown>)=>step.content as unknown[]):[] as Record<string,unknown>[];
+    const content:Record<string,unknown>[]=Array.isArray(data?.steps)?data.steps.filter((step:Record<string,unknown>)=>step.type==="model_output"&&Array.isArray(step.content)).flatMap((step:Record<string,unknown>)=>(step.content as unknown[]).filter((part):part is Record<string,unknown>=>!!part&&typeof part==="object")):[];
     const videoPart=content.find((part)=>part&&typeof part==="object"&&part.type==="video"&&typeof part.data==="string");
     const videoData=videoPart?.data;
     const mimeType=videoPart?.mime_type||"video/mp4";
