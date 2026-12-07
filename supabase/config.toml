@@ -8,3 +8,6 @@ verify_jwt = true
 
 [functions.ai-video-generate]
 verify_jwt = true
+
+[functions.publishing-worker]
+verify_jwt = true
