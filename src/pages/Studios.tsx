@@ -43,13 +43,13 @@ export function ContentStudio() {
               `Brand: ${brand.name}. Industry: ${brand.industry}. Brand voice: ${brand.tone}.`,
               `Audience: ${brand.audience}. Products: ${brand.products}. Location: ${brand.location}.`,
               `Platform: ${platform}. Topic: ${topic.trim()}.`,
-            ].join('\\n'),
+            ].join('\n'),
           },
         });
         if (error || !data || typeof data.text !== 'string') throw new Error('AI generation failed');
         const generated = data.text as string;
-        const captionPart = generated.match(/CAPTION:\\s*([\\s\\S]*?)(?=HASHTAGS:|$)/i)?.[1]?.trim();
-        const hashtagPart = generated.match(/HASHTAGS:\\s*([\\s\\S]*)$/i)?.[1]?.trim();
+        const captionPart = generated.match(/CAPTION:\s*([\s\S]*?)(?=HASHTAGS:|$)/i)?.[1]?.trim();
+        const hashtagPart = generated.match(/HASHTAGS:\s*([\s\S]*)$/i)?.[1]?.trim();
         if (!captionPart) throw new Error('AI returned an invalid content format');
         setCaption(captionPart);
         setTags(hashtagPart || hashtagsFor(topic, brand));
