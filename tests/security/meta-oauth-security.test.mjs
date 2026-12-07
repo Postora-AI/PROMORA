@@ -46,3 +46,12 @@ test("Meta disconnect remains available when OAuth provider settings are unavail
   assert.match(source, /action===\"start\"\) \{\s*if\(!configured\(\)\)/);
   assert.doesNotMatch(source, /if\(!configured\(\)\)return response\(\{error:\"meta_oauth_not_configured\"\},503,origin\);\s*const len=/);
 });
+
+test("Meta UI displays the same permissions requested by the server OAuth flow",()=>{
+  const frontend=readFileSync(new URL("../../src/pages/AccountsAnalytics.tsx",import.meta.url),"utf8");
+  const backend=readFileSync(new URL("../../supabase/functions/meta-oauth/index.ts",import.meta.url),"utf8");
+  assert.match(frontend,/perms: \['pages_show_list', 'pages_read_engagement', 'pages_manage_posts'\]/);
+  assert.match(frontend,/perms: \['pages_show_list', 'pages_read_engagement', 'instagram_basic', 'instagram_content_publish'\]/);
+  assert.match(backend,/\["pages_show_list","pages_read_engagement","instagram_basic","instagram_content_publish"\]/);
+  assert.match(backend,/\["pages_show_list","pages_read_engagement","pages_manage_posts"\]/);
+});
