@@ -5,7 +5,9 @@ import { useAuth } from '../lib/auth';
 import { supabase, config } from '../lib/supabase';
 import { useStore, addDays, iso, type AgentTask, type Platform } from '../lib/store';
 
-type AgentTaskRow = { id: string; actor_id: string | null; instruction: string; start_date: string | null; end_date: string | null; daily_posts: number | null; daily_videos: number | null; platforms: string | null; publishing_mode: string | null; status: string | null; progress: number | null; created_at: string; credits_used: number | null };\n\nconst PIPELINE = ['Understand instruction', 'Analyse brand profile', 'Generate content strategy', 'Build monthly calendar', 'Create captions & hashtags', 'Prepare images & video assets', 'Select best publishing times', 'Schedule / publish', 'Monitor performance', 'Recommend improvements'];
+type AgentTaskRow = { id: string; actor_id: string | null; instruction: string; start_date: string | null; end_date: string | null; daily_posts: number | null; daily_videos: number | null; platforms: string | null; publishing_mode: string | null; status: string | null; progress: number | null; created_at: string; credits_used: number | null };
+
+const PIPELINE = ['Understand instruction', 'Analyse brand profile', 'Generate content strategy', 'Build monthly calendar', 'Create captions & hashtags', 'Prepare images & video assets', 'Select best publishing times', 'Schedule / publish', 'Monitor performance', 'Recommend improvements'];
 
 export default function Agent() {
   const { tasks, setTasks, brand, toast, log, creditsUsed, creditsTotal, notifs, workspaceId } = useStore();
@@ -22,11 +24,14 @@ export default function Agent() {
   const [editTask, setEditTask] = useState<AgentTask | null>(null);
   const [editText, setEditText] = useState('');
   const [busy, setBusy] = useState(false);
-  const [chatBusy, setChatBusy] = useState(false);\n  const [canManageTasks, setCanManageTasks] = useState(false);
+  const [chatBusy, setChatBusy] = useState(false);
+  const [canManageTasks, setCanManageTasks] = useState(false);
 
   useEffect(() => {
     if (!configured || !user || !workspaceId || !supabase) return;
     let active = true;
+    void supabase.from('workspace_members').select('role').eq('workspace_id', workspaceId).eq('user_id', user.id).maybeSingle()
+      .then(({ data }) => { if (active) setCanManageTasks(data?.role === 'workspace_owner' || data?.role === 'workspace_admin'); });
     void supabase.from('ai_tasks').select('*').eq('workspace_id', workspaceId).order('created_at', { ascending: false }).limit(50)
       .then(({ data, error }) => {
         if (!active || error || !data) return;
