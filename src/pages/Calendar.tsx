@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, type DragEvent, type FormEvent } from 'react';
 import { ChevronLeft, ChevronRight, Plus, Trash2, Pencil, Clock3, Sparkles } from 'lucide-react';
 import { PageHead, StatusBadge, Field, Modal, Toggle } from '../components/ui';
-import { useStore, uid, iso, addDays, fmtDate, generateCaption, hashtagsFor, type Platform, type Post } from '../lib/store';\nimport { supabase } from '../lib/supabase';
+import { useStore, uid, iso, addDays, fmtDate, generateCaption, hashtagsFor, type Platform, type Post } from '../lib/store';
+import { supabase } from '../lib/supabase';
 
 type View = 'Month' | 'Week' | 'Day';
 
