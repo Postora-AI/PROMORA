@@ -21,17 +21,21 @@ jobs:
       - name: TypeScript check and production build
         run: npm run build
       - name: Security and authentication regression tests
+        env:
+          NODE_OPTIONS: --experimental-strip-types
         run: npm test
       - name: Report dependency audit
+        if: always()
         run: |
           npm audit --json > npm-audit-upgrade.json || true
           node --input-type=module -e 'import fs from "node:fs"; const a=JSON.parse(fs.readFileSync("npm-audit-upgrade.json","utf8")); console.log(JSON.stringify({metadata:a.metadata?.vulnerabilities, vulnerabilities:Object.entries(a.vulnerabilities ?? {}).map(([name,v])=>({name,severity:v.severity,range:v.range,fixAvailable:v.fixAvailable}))},null,2));'
       - name: Upload generated lockfile and audit report
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: promora-dependency-upgrade-spike-evidence
           path: |
             package-lock.json
             npm-audit-upgrade.json
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 7
