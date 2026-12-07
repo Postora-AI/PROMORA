@@ -124,6 +124,17 @@ Deno.serve(async (request: Request) => {
   const adminClient = createClient(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+  const [{ data: userEntitlement, error: userEntitlementError }, { data: workspaceEntitlement, error: workspaceEntitlementError }] = await Promise.all([
+    adminClient.from("user_entitlements").select("feature_overrides").eq("user_id", authData.user.id).maybeSingle(),
+    adminClient.from("workspace_entitlements").select("feature_overrides").eq("workspace_id", workspaceId).maybeSingle(),
+  ]);
+  if (userEntitlementError || workspaceEntitlementError) return json({ error: "feature_entitlement_check_failed" }, 503, origin);
+  const userFeature = userEntitlement?.feature_overrides?.ai_content;
+  const workspaceFeature = workspaceEntitlement?.feature_overrides?.ai_content;
+  if (userFeature === false || (userFeature !== true && workspaceFeature === false)) return json({ error: "feature_not_enabled" }, 403, origin);
+  if (userFeature !== true && workspaceFeature !== true && userFeature !== false && workspaceFeature !== false) {
+    // No explicit override: subscription plan defaults remain authoritative.
+  }
   const promptHash = await sha256(prompt);
 
   // Claim an idempotency key before spending credits or calling the model.
