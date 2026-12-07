@@ -91,3 +91,11 @@ export function resolveMetaReturnUrl(value, origins) {
     : null;
   return new URL("/app/accounts", fallbackOrigin || "https://promora-preview.pages.dev").toString();
 }
+
+export function isValidMetaDisconnectPayload(p) {
+  return !!p && typeof p === "object" && !Array.isArray(p) &&
+    Object.keys(p).every(k => ["action","social_account_id"].includes(k)) &&
+    p.action === "disconnect" &&
+    typeof p.social_account_id === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(p.social_account_id);
+}
