@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   extractInteractionText,
   isAllowedOrigin,
@@ -61,4 +62,18 @@ test('Gemini Interactions response extracts only model output text', () => {
   assert.equal(extractInteractionText(response), 'Hello world.');
   assert.equal(extractInteractionText({ steps: [] }), '');
   assert.equal(extractInteractionText(null), '');
+});
+
+test('stale AI request recovery is locked, time-bounded, refund-safe and backend-only', () => {
+  const migration = readFileSync(
+    new URL('../../supabase/migrations/20261207170000_recover_stale_ai_generation_requests.sql', import.meta.url),
+    'utf8',
+  );
+  assert.match(migration, /for update/i);
+  assert.match(migration, /interval '5 minutes'/i);
+  assert.match(migration, /refund_workspace_ai_credits/i);
+  assert.match(migration, /ai_credit_transactions[\s\S]*request_id = p_request_id/i);
+  assert.match(migration, /status = 'pending'/i);
+  assert.match(migration, /revoke all[\s\S]*from public, anon, authenticated/i);
+  assert.match(migration, /grant execute[\s\S]*to service_role/i);
 });
