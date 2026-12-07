@@ -74,7 +74,7 @@ const mediaFunction = readFileSync(
 
 test('media Edge Function verifies caller identity and denies Client role', () => {
   assert.match(mediaFunction, /auth\.getUser\(match\[1\]\)/);
-  assert.match(mediaFunction, /workspace_owner.*workspace_admin.*workspace_member/);
+  for (const role of ['workspace_owner', 'workspace_admin', 'workspace_member']) {\n    assert.ok(mediaFunction.includes(role));\n  }\n  assert.doesNotMatch(mediaFunction, /workspace_client.*createSigned/);
   assert.match(mediaFunction, /media_permission_denied/);
   assert.match(mediaFunction, /verify_jwt=true|verify_jwt/);
 });
