@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - preview/promora-rebuild
+      - feature/preview-auth-browser-smoke
   pull_request:
     branches:
       - main
