@@ -130,11 +130,11 @@ export function AdminEntitlements() {
             <h3 className="font-semibold mb-3">Individual feature access</h3>
             <div className="grid sm:grid-cols-2 gap-3">
               {FEATURES.map(([key, label]) => (
-                <div key={key} className="flex items-center gap-3 p-3 rounded-xl border" style={{ borderColor: 'var(--line2)' }}>
-                  <input aria-label={`Grant ${label}`} type="checkbox" checked={features[key] === true} onChange={e => setFeatures(prev => ({ ...prev, [key]: e.target.checked }))} className="w-4 h-4 accent-emerald-400" />
-                  <span className="text-sm flex-1">{label}</span>
-                  <span className="text-[.65rem] muted">{features[key] === true ? 'Granted' : features[key] === false ? 'Blocked' : 'Plan default'}</span>
-                  {Object.prototype.hasOwnProperty.call(features, key) && <button type="button" className="text-[.65rem] text-gold underline" onClick={() => setFeatures(prev => { const next = { ...prev }; delete next[key]; return next; })}>Reset</button>}
+                <div key={key} className="flex flex-wrap items-center gap-2 p-3 rounded-xl border" style={{ borderColor: 'var(--line2)' }}>
+                  <span className="text-sm flex-1 min-w-32">{label}</span>
+                  <button type="button" aria-pressed={features[key] === true} className={`text-xs px-3 py-2 rounded-lg border ${features[key] === true ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setFeatures(prev => ({ ...prev, [key]: true }))}>Grant</button>
+                  <button type="button" aria-pressed={features[key] === false} className={`text-xs px-3 py-2 rounded-lg border ${features[key] === false ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setFeatures(prev => ({ ...prev, [key]: false }))}>Block</button>
+                  <button type="button" className="text-xs text-gold underline" onClick={() => setFeatures(prev => { const next = { ...prev }; delete next[key]; return next; })}>Plan default</button>
                 </div>
               ))}
             </div>
