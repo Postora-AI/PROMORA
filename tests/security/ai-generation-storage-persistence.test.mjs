@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 
 const image = await readFile(new URL("../../supabase/functions/ai-image-generate/index.ts", import.meta.url), "utf8");
 const video = await readFile(new URL("../../supabase/functions/ai-video-generate/index.ts", import.meta.url), "utf8");
+const textGeneration = await readFile(new URL("../../supabase/functions/ai-generate/index.ts", import.meta.url), "utf8");
 const studios = await readFile(new URL("../../src/pages/Studios.tsx", import.meta.url), "utf8");
 
 for (const [kind, source] of [["image", image], ["video", video]]) {
@@ -41,4 +42,18 @@ test("unlimited-credit generation failures use a no-op refund instead of a false
   assert.match(unlimitedRefundMigration, /debit_delta\s*=\s*0[\s\S]*?debit_reason\s+like\s+'unlimited_usage:%'/i);
   assert.match(unlimitedRefundMigration, /return\s+query\s+select\s+p_debit_transaction_id\s*,\s*debit_balance/i);
   assert.match(unlimitedRefundMigration, /if\s+debit_delta\s*>=\s*0\s+then[\s\S]*?refundable_debit_not_found/i);
+});
+
+
+test("video generation persists only a completed Gemini interaction", () => {
+  assert.match(video, /if\s*\(data\.status\s*!==\s*"completed"\)\s*throw\s+new\s+Error\("provider_incomplete"\)/);
+  assert.match(video, /step\.type\s*===\s*"model_output"/);
+});
+
+test("text generation requires the live Gemini provider and rejects incomplete or empty output", () => {
+  assert.match(textGeneration, /Deno\.env\.get\("GEMINI_API_KEY"\)/);
+  assert.match(textGeneration, /generativelanguage\.googleapis\.com\/v1beta\/interactions/);
+  assert.match(textGeneration, /providerData\.status\s*!==\s*"completed"/);
+  assert.match(textGeneration, /if\s*\(!generatedText\)\s*throw\s+new\s+Error\("provider_empty_output"\)/);
+  assert.match(textGeneration, /generation_failed_credit_refunded/);
 });
