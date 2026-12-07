@@ -107,7 +107,7 @@ Deno.serve(async (request:Request) => {
     if(saveError)throw new Error("result_save_failed");
     const {data:signed,error:signedError}=await admin.storage.from("workspace-media").createSignedUrl(storageKey,3600);
     if(signedError||!signed?.signedUrl)throw new Error("media_signed_url_failed");
-    return json({video_data:videoData,mime_type:mimeType,model,request_id:requestId,credits_balance:debit.balance_after,size_bytes:bytes.length,duration:"6s",aspect_ratio:aspectRatio,media_id:mediaId,storage_key:storageKey,signed_url:signed.signedUrl,persistence:"supabase_storage"},200,origin);
+    return json({mime_type:mimeType,model,request_id:requestId,credits_balance:debit.balance_after,size_bytes:bytes.length,duration:"6s",aspect_ratio:aspectRatio,media_id:mediaId,storage_key:storageKey,signed_url:signed.signedUrl,persistence:"supabase_storage"},200,origin);
   }catch{
     if(uploadedStorageKey)await admin.storage.from("workspace-media").remove([uploadedStorageKey]);
     if(generatedMediaId){
