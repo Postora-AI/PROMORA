@@ -7,6 +7,8 @@ on:
 jobs:
   validate-upgrade:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - name: Set up Node.js
@@ -16,6 +18,17 @@ jobs:
           cache: npm
       - name: Regenerate lockfile for isolated upgrade
         run: npm install --package-lock-only --ignore-scripts
+      - name: Persist regenerated lockfile to spike branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(spike): persist regenerated dependency lockfile"
+            git push origin HEAD:spike/security-dependency-upgrade
+          else
+            echo "Lockfile already synchronized."
+          fi
       - name: Install locked upgraded dependencies
         run: npm ci
       - name: TypeScript check and production build
