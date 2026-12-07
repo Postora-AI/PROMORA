@@ -59,6 +59,17 @@ Deno.serve(async (request: Request) => {
   }
 
   const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  const [{ data: userEntitlement, error: userEntitlementError }, { data: workspaceEntitlement, error: workspaceEntitlementError }] = await Promise.all([
+    admin.from("user_entitlements").select("feature_overrides").eq("user_id", authData.user.id).maybeSingle(),
+    admin.from("workspace_entitlements").select("feature_overrides").eq("workspace_id", workspaceId).maybeSingle(),
+  ]);
+  if (userEntitlementError || workspaceEntitlementError) return json({ error: "feature_entitlement_check_failed" }, 503, origin);
+  const userFeature = userEntitlement?.feature_overrides?.ai_image;
+  const workspaceFeature = workspaceEntitlement?.feature_overrides?.ai_image;
+  if (userFeature === false || (userFeature !== true && workspaceFeature === false)) return json({ error: "feature_not_enabled" }, 403, origin);
+  if (userFeature !== true && workspaceFeature !== true && userFeature !== false && workspaceFeature !== false) {
+    // No explicit override: subscription plan defaults remain authoritative.
+  }
   const promptHash = await sha256(prompt);
   const { error: claimError } = await admin.from("ai_generation_requests").insert({
     workspace_id: workspaceId, request_id: requestId, actor_id: authData.user.id,
