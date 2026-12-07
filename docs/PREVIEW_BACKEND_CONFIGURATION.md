@@ -15,6 +15,10 @@ The following Preview-only variables are configured in the Cloudflare Pages proj
 
 The Production environment variables were left unchanged. No production branch or production deployment settings were changed.
 
+## Backend-only database tables
+
+`ai_generation_requests`, `meta_oauth_sessions`, and `social_token_vault` are backend-only. The `anon` and `authenticated` roles have no table privileges and explicit deny-all RLS policies. The Supabase security advisor previously reported these as RLS-enabled tables without policies; this was an intentional backend-only posture, now made explicit in the database. Only `service_role` has table privileges and it bypasses RLS by design. Never add browser-facing policies to these tables.
+
 ## Still required outside source control
 
 The Meta OAuth Edge Function requires these Supabase Edge Function secrets to be added through the Supabase Dashboard:
