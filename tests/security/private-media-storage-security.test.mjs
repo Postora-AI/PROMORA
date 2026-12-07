@@ -66,3 +66,31 @@ test('live Storage tests cover four roles and cross-tenant access', () => {
     'short-lived signed URL',
   ]) assert.ok(integration.includes(marker));
 });
+
+const mediaFunction = readFileSync(
+  new URL('../../supabase/functions/media-storage/index.ts', import.meta.url),
+  'utf8',
+);
+
+test('media Edge Function verifies caller identity and denies Client role', () => {
+  assert.match(mediaFunction, /auth\.getUser\(match\[1\]\)/);
+  assert.match(mediaFunction, /workspace_owner.*workspace_admin.*workspace_member/);
+  assert.match(mediaFunction, /media_permission_denied/);
+  assert.match(mediaFunction, /verify_jwt=true|verify_jwt/);
+});
+
+test('media upload URL is scoped to a server-generated tenant/media key', () => {
+  assert.match(mediaFunction, /crypto\.randomUUID\(\)/);
+  assert.match(mediaFunction, /\$\{workspaceId\}\/\$\{mediaId\}\/upload-/);
+  assert.match(mediaFunction, /createSignedUploadUrl\(storageKey, \{ upsert: false \}\)/);
+  assert.match(mediaFunction, /MAX_FILE_BYTES = 52_428_800/);
+  assert.match(mediaFunction, /MIME_BY_KIND/);
+  assert.match(mediaFunction, /createSignedUrl\(media\.storage_key, 60\)/);
+});
+
+test('media download lookup is user-RLS scoped and rejects mismatched tenant paths', () => {
+  assert.match(mediaFunction, /from\("media_assets"\)[\s\S]*?eq\("workspace_id", workspaceId\)/);
+  assert.match(mediaFunction, /startsWith\(expectedPrefix\)/);
+  assert.match(mediaFunction, /Cache-Control.*no-store/);
+  assert.doesNotMatch(mediaFunction, /console\.(log|error).*serviceKey/i);
+});
