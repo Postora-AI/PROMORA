@@ -313,6 +313,8 @@ export function VideoStudio() {
   const [playing, setPlaying] = useState(false);
   const [sceneIdx, setSceneIdx] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [rendering, setRendering] = useState(false);
+  const [renderedVideo, setRenderedVideo] = useState('');
 
   const invokeTextAI = async (prompt: string) => {
     if (!config.aiGenerationEnabled || !supabase || !workspaceId) {
@@ -383,7 +385,49 @@ export function VideoStudio() {
         toast('Video script generation failed. No demo script was substituted.', 'err');
       } finally { setBusy(false); }
     })();
+  };  const renderVideo = () => {
+    if (!config.aiGenerationEnabled || !supabase || !workspaceId) {
+      toast('Live Gemini generation is not enabled for this Preview workspace.', 'info');
+      return;
+    }
+    if (!scenes.length) { toast('Generate a video script before rendering.', 'err'); return; }
+    setRendering(true);
+    void (async () => {
+      try {
+        const prompt = [
+          'Create a cinematic 6-second vertical social marketing video from this approved storyboard.',
+          'Use coherent motion, professional lighting and a polished brand-safe visual style.',
+          'Do not render captions, text, logos, prices or claims; those can be overlaid later.',
+          'Brand: ' + brand.name + '; industry: ' + brand.industry + '; visual voice: ' + brand.tone + '.',
+          'Topic: ' + topic.trim() + '.',
+          scenes.map((scene, index) => 'Scene ' + (index + 1) + ': ' + scene.visual + '. Voiceover intent: ' + scene.vo).join('\\n'),
+        ].join('\\n');
+        const { data, error } = await supabase!.functions.invoke('ai-video-generate', {
+          body: { workspace_id: workspaceId, request_id: crypto.randomUUID(), prompt, aspect_ratio: '9:16' },
+        });
+        if (error || typeof data?.video_data !== 'string' || data?.mime_type !== 'video/mp4') {
+          const reason = typeof data?.error === 'string' ? data.error : 'video_generation_failed';
+          throw new Error(reason);
+        }
+        setRenderedVideo('data:video/mp4;base64,' + data.video_data);
+        toast('AI video rendered. Download it before leaving this page.');
+        log('AI video generated with Gemini Omni');
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : 'video_generation_failed';
+        toast(reason.includes('insufficient_credits') ? 'Not enough workspace AI credits. Video rendering costs 100 credits plus provider usage fees.' : 'Video rendering failed. Provider access may be unavailable; any debited credits are refunded on failure.', 'err');
+      } finally { setRendering(false); }
+    })();
   };
+
+  const downloadVideo = () => {
+    if (!renderedVideo) return;
+    const link = document.createElement('a');
+    link.href = renderedVideo;
+    link.download = 'promora-ai-video.mp4';
+    link.click();
+  };
+
+
   const exportScript = () => {
     const text = `${brand.name} — Video Script\nTopic: ${topic}\nGoal: ${goal}\nFormat: 9:16 Reel / Facebook video\n\n` + scenes.map((s, i) => `Scene ${i + 1} (${s.time})\nVisual: ${s.visual}\nVoiceover: ${s.vo}\nSubtitle: ${s.subtitle}`).join('\n\n');
     const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
@@ -443,6 +487,7 @@ export function VideoStudio() {
 
         <div className="panel p-6">
           <div className="flex items-center justify-between mb-4"><h3 className="font-display text-2xl font-bold">9:16 preview</h3><span className="text-xs muted">Reel / Facebook video</span></div>
+          {renderedVideo && <div className="space-y-2 mb-4"><video src={renderedVideo} controls playsInline className="w-full rounded-xl bg-black" /><button className="btn-ghost w-full py-2.5 text-sm inline-flex items-center justify-center gap-2" onClick={downloadVideo}><Download size={15} /> Download MP4</button><p className="text-xs muted text-center">Temporary browser-session video. Persistent workspace media storage is not yet enabled.</p></div>}
           <div className="mx-auto max-w-[320px] rounded-[28px] overflow-hidden border relative" style={{ borderColor: 'var(--line)', aspectRatio: '9/16', background: 'linear-gradient(170deg,#521D2A,#101D36 55%,#08090C)' }}>
             <div className="absolute inset-0 pattern opacity-20" aria-hidden />
             <div className="relative h-full flex flex-col items-center justify-center px-6 text-center">
