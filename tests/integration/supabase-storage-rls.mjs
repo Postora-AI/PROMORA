@@ -105,6 +105,7 @@ async function denied(operation) {
 }
 
 let objectKey = null;
+let mediaId = null;
 try {
   const bucketResult = await service.storage.getBucket(bucket);
   if (bucketResult.error || !bucketResult.data) {
@@ -130,16 +131,20 @@ try {
   ]);
   record('02. five test identities have the expected four roles across two tenants', true);
 
-  const mediaId = randomUUID();
+  mediaId = randomUUID();
   const filename = `smoke-${randomUUID()}.pdf`;
   objectKey = `${workspaceA}/${mediaId}/${filename}`;
   const payload = new Uint8Array([37, 80, 68, 70, 45, 49, 46, 55, 10, 37, 80, 82, 79, 77, 79, 82, 65]);
+  const mediaRow = await service.from('media_assets').insert({ id: mediaId, workspace_id: workspaceA, kind: 'brief', storage_key: objectKey });
+  if (mediaRow.error) throw new Error('Could not provision isolated media metadata fixture.');
   const ownerStorage = actors.ownerA.client.storage.from(bucket);
   const upload = await ownerStorage.upload(objectKey, payload, {
     contentType: 'application/pdf', upsert: false,
   });
   record('03. workspace owner can upload a correctly scoped object', !upload.error);
   if (upload.error) throw new Error('Owner upload failed; remaining Storage policy assertions cannot run.');
+  const inspection = await service.from('media_asset_inspections').insert({ media_id: mediaId, workspace_id: workspaceA, expected_content_type: 'application/pdf', expected_size_bytes: payload.byteLength, validation_status: 'validated', detected_content_type: 'application/pdf', actual_size_bytes: payload.byteLength, validated_at: new Date().toISOString() });
+  if (inspection.error) throw new Error('Could not provision validated media fixture for Storage policy assertions.');
 
   for (const [name, actor] of [['Admin', actors.adminA], ['Member', actors.memberA]]) {
     const { data, error } = await actor.client.storage.from(bucket).download(objectKey);
@@ -186,6 +191,10 @@ try {
   if (objectKey) {
     const { error } = await service.storage.from(bucket).remove([objectKey]);
     if (error) console.error('WARNING: temporary Storage test object cleanup failed; inspect staging bucket for the unique smoke object.');
+  }
+  if (mediaId) {
+    await service.from('media_asset_inspections').delete().eq('media_id', mediaId);
+    await service.from('media_assets').delete().eq('id', mediaId).eq('workspace_id', workspaceA);
   }
   await Promise.all(Object.values(actors).map(({ client }) => client.auth.signOut({ scope: 'local' })));
 }
