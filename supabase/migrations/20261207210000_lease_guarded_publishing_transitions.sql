@@ -77,7 +77,7 @@ begin
            when p_retry_after_seconds is not null
             and p_retry_after_seconds > 0
             and j.attempts < 5
-            and v_safe_error in ('provider_rate_limited', 'provider_temporary', 'provider_timeout_ambiguous')
+            and v_safe_error in ('provider_rate_limited', 'provider_temporary')
            then 'queued'
            else 'failed'
          end,
@@ -85,7 +85,7 @@ begin
            when p_retry_after_seconds is not null
             and p_retry_after_seconds > 0
             and j.attempts < 5
-            and v_safe_error in ('provider_rate_limited', 'provider_temporary', 'provider_timeout_ambiguous')
+            and v_safe_error in ('provider_rate_limited', 'provider_temporary')
            then pg_catalog.now() + pg_catalog.make_interval(secs => greatest(15, least(p_retry_after_seconds, 3600)))
            else j.run_at
          end,
@@ -93,7 +93,7 @@ begin
            when p_retry_after_seconds is not null
             and p_retry_after_seconds > 0
             and j.attempts < 5
-            and v_safe_error in ('provider_rate_limited', 'provider_temporary', 'provider_timeout_ambiguous')
+            and v_safe_error in ('provider_rate_limited', 'provider_temporary')
            then null
            else pg_catalog.now()
          end,
