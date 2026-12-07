@@ -9,6 +9,8 @@ on:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    env:
+      PROMORA_E2E_ENABLED: ${{ secrets.PROMORA_E2E_BASE_URL != '' && secrets.PROMORA_E2E_USER_EMAIL != '' && secrets.PROMORA_E2E_USER_PASSWORD != '' && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v4
       - name: Set up Node.js
@@ -50,7 +52,7 @@ jobs:
           SUPABASE_WORKSPACE_B_ID: ${{ secrets.SUPABASE_TEST_WORKSPACE_B_ID }}
         run: node tests/integration/supabase-auth-rls.mjs
       - name: Install Playwright and Chromium for live Preview browser tests
-        if: ${{ secrets.PROMORA_E2E_BASE_URL != '' && secrets.PROMORA_E2E_USER_EMAIL != '' && secrets.PROMORA_E2E_USER_PASSWORD != '' }}
+        if: ${{ env.PROMORA_E2E_ENABLED == 'true' }}
         run: |
           npm install --no-save --package-lock=false playwright@1.58.2
           npx playwright install --with-deps chromium
