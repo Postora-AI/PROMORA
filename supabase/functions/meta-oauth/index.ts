@@ -94,13 +94,13 @@ async function select(r:Request,p:unknown) {
   const item=list.find(x=>x.candidate_id===p.candidate_id && x.platform===s.platform);
   if(!item)return response({error:"candidate_not_found"},404,r.headers.get("origin"));
   const encrypted=await encryptMetaToken(item.access_token,env("META_TOKEN_ENCRYPTION_KEY"));
-  const {data:account,error:ae}=await db.from("social_accounts").upsert({workspace_id:s.workspace_id,platform:item.platform,external_account_id:item.external_account_id,display_name:item.display_name,publishing_mode:"approval_required",status:"connected"},{onConflict:"workspace_id,platform,external_account_id"}).select("id").single();
-  if(ae || !account)return response({error:"account_save_failed"},503,r.headers.get("origin"));
-  const {data:vault,error:ve}=await db.from("social_token_vault").upsert({social_account_id:account.id,workspace_id:s.workspace_id,encrypted_token:encrypted},{onConflict:"social_account_id"}).select("id").single();
-  if(ve || !vault)return response({error:"token_vault_save_failed"},503,r.headers.get("origin"));
-  const {error:re}=await db.from("social_accounts").update({token_ref:vault.id}).eq("id",account.id).eq("workspace_id",s.workspace_id);
-  if(re)return response({error:"account_finalize_failed"},503,r.headers.get("origin"));
-  return response({connected:true,account:{id:account.id,platform:item.platform,display_name:item.display_name,external_account_id:item.external_account_id}},200,r.headers.get("origin"));
+  const {data:accountId,error:saveError}=await db.rpc("save_meta_social_account",{
+    p_workspace_id:s.workspace_id,p_platform:item.platform,
+    p_external_account_id:item.external_account_id,p_display_name:item.display_name,
+    p_encrypted_token:encrypted,
+  });
+  if(saveError || typeof accountId!=="string")return response({error:"account_save_failed"},503,r.headers.get("origin"));
+  return response({connected:true,account:{id:accountId,platform:item.platform,display_name:item.display_name,external_account_id:item.external_account_id}},200,r.headers.get("origin"));
 }
 Deno.serve(async r=>{
   const origin=r.headers.get("origin");
