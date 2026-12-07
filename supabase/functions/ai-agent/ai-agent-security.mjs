@@ -16,11 +16,15 @@ export function validateAgentPayload(p){
  if(typeof p.instruction!=="string"||p.instruction.trim().length<12||p.instruction.trim().length>4000)return{ok:false,reason:"invalid_instruction"};
  const date=/^\d{4}-\d{2}-\d{2}$/;
  if(typeof p.start_date!=="string"||!date.test(p.start_date)||typeof p.end_date!=="string"||!date.test(p.end_date)||p.end_date<p.start_date)return{ok:false,reason:"invalid_date_range"};
- const startMs=Date.parse(p.start_date+"T00:00:00Z"),endMs=Date.parse(p.end_date+"T00:00:00Z");\n if(!Number.isFinite(startMs)||!Number.isFinite(endMs)||new Date(startMs).toISOString().slice(0,10)!==p.start_date||new Date(endMs).toISOString().slice(0,10)!==p.end_date)return{ok:false,reason:"invalid_date_range"};\n const days=Math.round((endMs-startMs)/86400000)+1;
+ const startMs=Date.parse(p.start_date+"T00:00:00Z"),endMs=Date.parse(p.end_date+"T00:00:00Z");
+ if(!Number.isFinite(startMs)||!Number.isFinite(endMs)||new Date(startMs).toISOString().slice(0,10)!==p.start_date||new Date(endMs).toISOString().slice(0,10)!==p.end_date)return{ok:false,reason:"invalid_date_range"};
+ const days=Math.round((endMs-startMs)/86400000)+1;
  if(days<1||days>30)return{ok:false,reason:"date_range_too_large"};
  for(const k of ["daily_posts","daily_videos"])if(!Number.isInteger(p[k])||p[k]<0||p[k]>5)return{ok:false,reason:"invalid_daily_count"};
  const total=days*(p.daily_posts+p.daily_videos);if(total<1||total>60)return{ok:false,reason:"campaign_item_limit_exceeded"};
- const timeZone=typeof p.time_zone==="string"?p.time_zone.trim():"";\n try{if(!timeZone||timeZone.length>64)throw new Error("invalid_time_zone");new Intl.DateTimeFormat("en-US",{timeZone}).format(new Date());}catch{return{ok:false,reason:"invalid_time_zone"};}\n const platform=typeof p.platforms==="string"?p.platforms.toLowerCase():"both";
+ const timeZone=typeof p.time_zone==="string"?p.time_zone.trim():"";
+ try{if(!timeZone||timeZone.length>64)throw new Error("invalid_time_zone");new Intl.DateTimeFormat("en-US",{timeZone}).format(new Date());}catch{return{ok:false,reason:"invalid_time_zone"};}
+ const platform=typeof p.platforms==="string"?p.platforms.toLowerCase():"both";
  const mode=typeof p.publishing_mode==="string"?p.publishing_mode.toLowerCase():"automatic";
  if(!PLATFORMS.has(platform)||!MODES.has(mode))return{ok:false,reason:"invalid_campaign_options"};
  return{ok:true,value:{workspace_id:p.workspace_id.trim(),request_id:p.request_id.trim(),instruction:p.instruction.trim(),start_date:p.start_date,end_date:p.end_date,days,daily_posts:p.daily_posts,daily_videos:p.daily_videos,platforms:platform,publishing_mode:mode,time_zone:timeZone,brand:p.brand&&typeof p.brand==="object"&&!Array.isArray(p.brand)?p.brand:{}}};
