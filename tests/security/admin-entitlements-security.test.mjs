@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const migration = readFileSync(new URL('../../supabase/migrations/20261208020000_admin_credit_feature_overrides.sql', import.meta.url), 'utf8');
+const page = readFileSync(new URL('../../src/pages/AdminEntitlements.tsx', import.meta.url), 'utf8');
+
+test('workspace entitlement overrides are RLS protected and cannot be written by clients', () => {
+  assert.match(migration, /enable row level security/i);
+  assert.match(migration, /workspace_entitlements_member_read/);
+  assert.match(migration, /admin_set_workspace_entitlements/);
+  assert.match(migration, /private\.is_platform_admin\(\)/);
+  assert.match(migration, /revoke all on function public\.admin_set_workspace_entitlements[\s\S]*from public,anon,authenticated/i);
+});
+
+test('admin credit adjustments are audited in the append-only credit ledger', () => {
+  assert.match(migration, /admin_adjust_workspace_credits/);
+  assert.match(migration, /insert into public\.ai_credit_transactions/);
+  assert.match(migration, /credit_balance_cannot_be_negative/);
+  assert.match(migration, /pg_advisory_xact_lock/);
+});
+
+test('unlimited mode preserves idempotency and records usage without reducing balance', () => {
+  assert.match(migration, /usage_amount integer/);
+  assert.match(migration, /charged_delta := case when unlimited then 0 else -p_amount end/);
+  assert.match(migration, /idempotency_key_reused_with_different_amount/);
+});
+
+test('feature overrides accept boolean grants and denials only', () => {
+  assert.match(migration, /jsonb_typeof\(p_feature_overrides\) <> 'object'/);
+  assert.match(migration, /jsonb_typeof\(e.value\) <> 'boolean'/);
+  assert.match(migration, /workspace_feature_enabled/);
+});
+
+test('admin UI calls protected RPCs and does not mutate entitlement tables directly', () => {
+  assert.match(page, /admin_get_workspace_entitlement_summary/);
+  assert.match(page, /admin_adjust_workspace_credits/);
+  assert.match(page, /admin_set_workspace_entitlements/);
+  assert.doesNotMatch(page, /from\(['"]workspace_entitlements['"]\)\.(insert|update|upsert)/);
+});
