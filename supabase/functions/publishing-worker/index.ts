@@ -30,18 +30,25 @@ function graphUrl(path: string) {
   return `https://graph.facebook.com/${GRAPH_VERSION}/${path}`;
 }
 async function graphPost(path: string, values: Record<string, string>) {
-  const response = await fetch(graphUrl(path), {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams(values),
-    signal: AbortSignal.timeout(25_000),
-  });
+  let response: Response;
+  try {
+    response = await fetch(graphUrl(path), {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams(values),
+      signal: AbortSignal.timeout(25_000),
+    });
+  } catch {
+    // Meta may have accepted the POST before a timeout or connection reset.
+    // Treat the outcome as ambiguous and never retry automatically.
+    throw new Error("provider_timeout_ambiguous");
+  }
   const data = await response.json().catch(() => null);
   if (!response.ok || !data || data.error || typeof data.id !== "string") {
     const code = Number(data?.error?.code);
     if (code === 190) throw new Error("token_expired");
     if (code === 4 || code === 17 || code === 32 || response.status === 429) throw new Error("provider_rate_limited");
-    if (response.status >= 500) throw new Error("provider_temporary");
+    if (response.status >= 500) throw new Error("provider_timeout_ambiguous");
     throw new Error("provider_permanent");
   }
   return data as Record<string, unknown>;
