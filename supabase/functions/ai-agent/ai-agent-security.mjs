@@ -25,12 +25,13 @@ export function validateAgentPayload(p){
  if(!PLATFORMS.has(platform)||!MODES.has(mode))return{ok:false,reason:"invalid_campaign_options"};
  return{ok:true,value:{workspace_id:p.workspace_id.trim(),request_id:p.request_id.trim(),instruction:p.instruction.trim(),start_date:p.start_date,end_date:p.end_date,days,daily_posts:p.daily_posts,daily_videos:p.daily_videos,platforms:platform,publishing_mode:mode,brand:p.brand&&typeof p.brand==="object"&&!Array.isArray(p.brand)?p.brand:{}}};
 }
-export function validateAgentItems(items,expected){
+export function validateAgentItems(items,expected,days,dailyPosts,dailyVideos){
  if(!Array.isArray(items)||items.length!==expected||items.length>60)return{ok:false,reason:"invalid_generated_item_count"};
- const seen=new Set();
+ const seen=new Set(); const counts=new Map();
  for(const item of items){
-  if(!item||typeof item!=="object"||typeof item.title!=="string"||item.title.trim().length<2||item.title.length>180||typeof item.caption!=="string"||item.caption.trim().length<5||item.caption.length>4000||typeof item.hashtags!=="string"||item.hashtags.length>800||!Number.isInteger(item.day_offset)||item.day_offset<0||item.day_offset>29||!["post","video"].includes(item.content_type))return{ok:false,reason:"invalid_generated_item"};
-  const key=item.day_offset+":"+item.content_type+":"+item.title.trim().toLowerCase();if(seen.has(key))return{ok:false,reason:"duplicate_generated_item"};seen.add(key);
+  if(!item||typeof item!=="object"||typeof item.title!=="string"||item.title.trim().length<2||item.title.length>180||typeof item.caption!=="string"||item.caption.trim().length<5||item.caption.length>4000||typeof item.hashtags!=="string"||item.hashtags.length>800||!Number.isInteger(item.day_offset)||item.day_offset<0||item.day_offset>=days||!["post","video"].includes(item.content_type))return{ok:false,reason:"invalid_generated_item"};
+  const key=item.day_offset+":"+item.content_type+":"+item.title.trim().toLowerCase();if(seen.has(key))return{ok:false,reason:"duplicate_generated_item"};seen.add(key);const countKey=item.day_offset+":"+item.content_type;counts.set(countKey,(counts.get(countKey)||0)+1);
  }
+ for(let day=0;day<days;day++){if((counts.get(day+":post")||0)!==dailyPosts||(counts.get(day+":video")||0)!==dailyVideos)return{ok:false,reason:"generated_daily_distribution_invalid"};}
  return{ok:true,items};
 }
