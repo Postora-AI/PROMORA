@@ -163,3 +163,35 @@ The Edge Function deployment was verified active on the isolated test project. C
 - Cloudflare Pages Preview environment still lacks `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`; live AI remains disabled by default. Do not enable the frontend feature flag until Preview is configured to the isolated test project and Auth redirect allowlisting is completed.
 - Meta OAuth code exchange/token encryption, social publishing, image/video generation, durable scheduling, Stripe checkout/webhooks and subscription credit grants remain unfinished.
 - No Production database, GitHub `main`, or Cloudflare Production deployment was changed.
+
+
+## Batch update — 7 December 2026: Meta OAuth backend and account selection
+
+### Implemented on Preview branch and isolated Supabase staging
+- Added Supabase Edge Function meta-oauth, deployed to staging at Version 4. JWT verification is disabled at the gateway only because Meta must reach the OAuth callback without a user JWT; every POST action validates the Supabase bearer token and workspace Owner/Admin membership itself.
+- Added one-time 256-bit OAuth state generation, SHA-256 state hashing, actor/workspace/platform binding, atomic state consumption and a short expiry.
+- Added server-side authorization-code exchange and Facebook long-lived user-token exchange. Meta App Secret and access tokens are never returned to the browser.
+- Added Facebook Page discovery and linked Instagram Professional account discovery using the Facebook Login / Page-linked Instagram route.
+- Candidate access tokens are encrypted as an authenticated AES-256-GCM bundle while awaiting account selection. The browser receives only safe account metadata and an opaque short-lived session UUID.
+- Selected account tokens are encrypted with AES-256-GCM and saved with account metadata using a service-role-only SECURITY INVOKER database RPC, so account and vault writes commit atomically.
+- Added the RLS-protected public.meta_oauth_sessions table. Direct access is revoked from PUBLIC, anon and authenticated; service_role has the only table grants.
+- Verified the RPC exists, service_role can execute it, and authenticated cannot execute it.
+- Connected the Social Accounts UI to the Edge Function start/candidate/select actions and added real connected-status lookup. Disconnect/revocation and publishing remain unimplemented.
+- Added Meta security regression tests covering state, encryption/tamper detection, callback URL validation, Graph API version validation, account candidate filtering and selection payload validation.
+
+### Latest verification
+- Preview branch head: 8b393c7a813fd720dbdfb8cb6d5415f3a95403cb
+- Preview Checks and both Preview Security workflows: PASS.
+- PostgreSQL Security/RLS: 29/29; four-role RBAC: 29/29.
+- AI endpoint tests: 5/5; Meta OAuth security tests: 7/7.
+- Auth/security: 32 passed, 0 failed, 4 skipped.
+- Hosted Supabase integration: 3 skipped because staging test users/workspaces/credentials are not provisioned.
+- TypeScript check and production build: PASS.
+- The Meta state table contains zero test sessions; no real Meta authorization was performed.
+
+### Remaining external blockers
+- The Cloudflare Pages Preview environment currently exposes only VITE_ENABLE_DEMO_DATA=true. VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY are not configured there, so the browser UI remains demo-mode and cannot yet invoke the staging backend as an authenticated user.
+- Meta App ID, App Secret, Graph API version, exact callback URL, frontend return URL and 32-byte token-encryption key are not verified as configured in Supabase Edge Function secrets.
+- A dedicated Meta developer app, approved permissions, business verification and a test Facebook Page / linked Professional Instagram account are still required.
+- Token refresh, provider revocation/disconnect, automatic publishing, insights ingestion and scheduled publishing remain future work.
+- The isolated staging deployment is not a production integration. No changes were made to main or production.
