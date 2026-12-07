@@ -1,28 +1,9 @@
--- Private workspace media bucket and tenant-scoped Storage policies.
--- Preview branch only. Do not apply until isolated Storage tests are configured.
+-- Tenant-scoped Storage object policies for the private workspace-media bucket.
+-- Bucket creation is intentionally handled through the Supabase Storage API;
+-- direct SQL writes to storage.buckets/storage.objects are not supported.
+-- Preview branch only. Do not apply until bucket creation and isolated tests pass.
 
 begin;
-
-insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values (
-  'workspace-media',
-  'workspace-media',
-  false,
-  52428800,
-  array[
-    'image/jpeg',
-    'image/png',
-    'image/webp',
-    'image/gif',
-    'video/mp4',
-    'video/quicktime',
-    'application/pdf'
-  ]::text[]
-)
-on conflict (id) do update
-set public = false,
-    file_size_limit = excluded.file_size_limit,
-    allowed_mime_types = excluded.allowed_mime_types;
 
 -- Keys must be <workspace UUID>/<media UUID>/<opaque filename>.
 -- Existing media_assets policies deny workspace_client access; Storage mirrors
