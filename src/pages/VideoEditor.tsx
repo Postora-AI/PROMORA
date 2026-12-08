@@ -5,7 +5,7 @@ import { PageHead, Field } from '../components/ui';
 import { useStore } from '../lib/store';
 import { supabase, config } from '../lib/supabase';
 
-type Clip = { id: string; mediaId: string; url: string; prompt: string; caption: string; captionStartSeconds: number; captionEndSeconds: number };
+type Clip = { id: string; slot: number; mediaId: string; url: string; prompt: string; caption: string; captionStartSeconds: number; captionEndSeconds: number };
 type FilterName = 'none' | 'warm' | 'mono' | 'vivid' | 'soft';
 const FILTERS: Record<FilterName, string> = {
   none: 'none', warm: 'sepia(.22) saturate(1.25)', mono: 'grayscale(1)', vivid: 'saturate(1.45) contrast(1.08)', soft: 'brightness(1.08) saturate(.85)',
@@ -57,7 +57,7 @@ export default function VideoEditor() {
     setClips(items => {
       const next = [...items];
       [next[active], next[target]] = [next[target], next[active]];
-      return next;
+      return next.map((clip, index) => ({ ...clip, slot: index }));
     });
     setActive(target);
   };
@@ -70,8 +70,11 @@ export default function VideoEditor() {
     if (topic.trim().length < 8) { toast('Describe the long video in at least 8 characters.', 'err'); return; }
     setBusy(true);
     try {
-      const startAt = clips.length;
-      for (let index = startAt; index < clipCount; index += 1) {
+      // Preserve each clip's timeline slot. If a middle clip was removed,
+      // regenerate the first missing slot instead of appending at the end.
+      const workingClips = [...clips];
+      for (let index = 0; index < clipCount; index += 1) {
+        if (workingClips.some(clip => clip.slot === index)) continue;
         const prompt = [
           'Create one 15-second cinematic marketing video clip. This is clip ' + (index + 1) + ' of ' + clipCount + ' in one ' + totalSeconds + '-second campaign.',
           'Maintain visual continuity, consistent brand palette and subject identity across clips.',
@@ -87,9 +90,11 @@ export default function VideoEditor() {
           const reason = typeof data?.error === 'string' ? data.error : 'video_generation_or_storage_failed';
           throw new Error('Clip ' + (index + 1) + ': ' + reason);
         }
-        const clip: Clip = { id: crypto.randomUUID(), mediaId: data.media_id, url: data.signed_url, prompt, caption: '', captionStartSeconds: 0, captionEndSeconds: 15 };
-        setClips(items => [...items, clip]);
-        setActive(index);
+        const clip: Clip = { id: crypto.randomUUID(), slot: index, mediaId: data.media_id, url: data.signed_url, prompt, caption: '', captionStartSeconds: 0, captionEndSeconds: 15 };
+        workingClips.push(clip);
+        workingClips.sort((a, b) => a.slot - b.slot);
+        setClips([...workingClips]);
+        setActive(workingClips.findIndex(item => item.id === clip.id));
       }
       toast(totalSeconds + '-second video assembled as ' + clipCount + ' stored clips. Nothing was published.');
       log('Generated ' + clipCount + ' long-video clips at ' + resolution);
@@ -119,6 +124,10 @@ export default function VideoEditor() {
     const video = previewRef.current;
     const canvas = canvasRef.current;
     if (!video || !canvas || !clips.length) return;
+    if (clips.length !== clipCount) {
+      toast('Fill every 15-second clip slot before exporting the complete video.', 'err');
+      return;
+    }
     if (typeof MediaRecorder === 'undefined' || !canvas.captureStream) {
       toast('This browser does not support video export. Try a current desktop Chrome or Edge browser.', 'err');
       return;
@@ -276,7 +285,7 @@ export default function VideoEditor() {
     const cues = clips.flatMap((clip, index) => {
       const text = clip.caption.trim();
       if (!text) return [];
-      const offset = index * 15;
+      const offset = clip.slot * 15;
       const start = offset + clip.captionStartSeconds;
       const end = offset + clip.captionEndSeconds;
       if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) return [];
@@ -323,7 +332,7 @@ export default function VideoEditor() {
           <div className="flex items-center justify-between gap-3"><h2 className="font-display text-2xl font-bold">Clip timeline</h2><span className="text-xs muted">{clips.length} assets</span></div>
           {clips.length === 0 ? <p className="muted text-sm">Your generated clips will appear here in sequence.</p> : (
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {clips.map((clip, index) => <button key={clip.id} onClick={() => setActive(index)} className={'rounded-xl border p-3 text-left ' + (active === index ? 'border-gold bg-gold/10' : '')} style={{ borderColor: active === index ? 'var(--gold)' : 'var(--line2)' }}><span className="block text-xs text-gold font-bold">CLIP {index + 1}</span><span className="block text-xs muted mt-1">15 seconds · {clip.mediaId.slice(0, 8)}</span></button>)}
+              {clips.map((clip, index) => <button key={clip.id} onClick={() => setActive(index)} className={'rounded-xl border p-3 text-left ' + (active === index ? 'border-gold bg-gold/10' : '')} style={{ borderColor: active === index ? 'var(--gold)' : 'var(--line2)' }}><span className="block text-xs text-gold font-bold">CLIP {clip.slot + 1}</span><span className="block text-xs muted mt-1">15 seconds · {clip.mediaId.slice(0, 8)}</span></button>)}
             </div>
           )}
           {selected && <div className="space-y-3">
