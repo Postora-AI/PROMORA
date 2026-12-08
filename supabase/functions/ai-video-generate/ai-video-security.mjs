@@ -2,6 +2,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-
 const RATIOS = new Set(["9:16", "16:9"]);
 const DURATIONS = new Set([10, 15]);
 const RESOLUTIONS = new Set(["240p", "480p", "720p", "1080p"]);
+export function isNativeVideoResolution(resolution) { return resolution === "720p" || resolution === "1080p"; }
 export function resolveVideoOrigins(raw, defaults = []) {
   const origins = new Set();
   for (const value of (raw ?? defaults.join(",")).split(",")) {
