@@ -74,3 +74,11 @@ Hosted end-to-end verification requires a legitimate Staging test account with a
 - Video project settings remain browser-local; uploaded media can be stored in private workspace storage. No media provider, publishing, or production integration was enabled by this change.
 
 - Server-side clip generation and tab-audio transcription require the active verified workspace ID; local demo mode cannot send either request without workspace context.
+
+
+## Image Studio workspace isolation
+- Image Studio now uses the shared selected Workspace Context instead of querying the first membership row. Its component state is keyed by authenticated user, active workspace, and role.
+- Client members cannot open Image Studio creation/editing controls; their allowed workflow is assigned-content review in Content Studio.
+- Existing image assets are loaded from workspace-scoped media_assets rows and signed private-storage URLs. Uploads and AI edits record new workspace media asset rows when private storage is available.
+- Creating a post from Image Studio writes a workspace-scoped content_items draft for authenticated Owner/Admin/Member roles. The media asset remains in the media library; direct media-to-content attachment is not yet supported and is stated in the UI.
+- Text briefs remain browser-local. No image provider secrets, migrations, publishing, or production operations were changed.
