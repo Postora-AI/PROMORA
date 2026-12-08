@@ -22,6 +22,8 @@ The recovered Edge Function source is authentic, but the current frontend media 
 | Server STT | Calls `ai-stt-transcribe` | No such slug in the eight Active Staging functions | Server STT call cannot resolve to a deployed function. |
 | Server rendering | Calls `ai-render` | No such slug in the eight Active Staging functions | Server rendering call cannot resolve to a deployed function. |
 | Storage bucket | Frontend directly uploads/signs URLs via bucket `media` | Recovered media functions and deployed Staging inventory use private bucket `workspace-media` | Direct browser upload/download calls target a bucket name that does not match Staging. |
+| Storage validation workflow | Frontend directly uploads to Storage, then separately inserts `media_assets` | `media-storage` requires `create_upload` → signed upload → `complete_upload` validation → `create_download` | Frontend bypasses the deployed server-side inspection/validation lifecycle; it cannot satisfy the deployed workflow's expected `media_asset_inspections` state. |
+| Generated video download | Frontend ignores returned `signed_url` and calls `signedMediaUrl(storage_key)` against bucket `media` | `ai-video-generate` returns a signed URL from `workspace-media` | Even after fixing the video request contract, the current download helper still points at the wrong bucket. |
 
 ## Evidence locations
 
@@ -34,7 +36,7 @@ Recovered Active Staging source:
 - `supabase/functions/ai-video-generate/ai-video-security.mjs`: accepts only `workspace_id`, UUID `request_id`, `prompt`, `aspect_ratio`, `duration_seconds`, and `resolution`; only `9:16` and `16:9` ratios are accepted.
 - `supabase/functions/ai-video-generate/index.ts`: successful response includes `storage_key` but not a `status: succeeded` field; duplicate requests return HTTP 409 rather than a polling status; storage uses `workspace-media`.
 - `supabase/functions/ai-image-generate/index.ts`: expects `request_id` and `source_media_id`; storage uses `workspace-media`.
-- `supabase/functions/media-storage/index.ts`: bucket constant is `workspace-media`; actions are `create_upload`, `complete_upload`, and `create_download`.
+- `supabase/functions/media-storage/index.ts`: bucket constant is `workspace-media`; actions are `create_upload`, `complete_upload`, and `create_download`. `create_upload` creates the media row and pending inspection record; `complete_upload` checks expected size and detected content signature before marking the asset validated; `create_download` issues a short-lived signed URL only for validated assets.
 
 The Active Staging inventory remains the eight functions documented in `STAGING_EDGE_FUNCTION_RECOVERY.md`. The absence of `ai-image-edit`, `ai-stt-transcribe`, and `ai-render` from that inventory is an inventory comparison, not a claim about any other Supabase project.
 
