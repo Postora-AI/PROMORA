@@ -52,3 +52,9 @@ export function canEditScheduledWorkspaceContent(status: string): boolean {
 export function canDeleteWorkspaceContent(role: WorkspaceRole): boolean {
   return role === 'workspace_owner' || role === 'workspace_admin';
 }
+
+
+/** Video Studio stores project settings locally; Client review roles must not open that editor. */
+export function canUseVideoStudio(role: WorkspaceRole): boolean {
+  return role === 'workspace_owner' || role === 'workspace_admin' || role === 'workspace_member';
+}
