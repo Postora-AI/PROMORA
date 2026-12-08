@@ -413,8 +413,8 @@ export function VideoStudio() {
           'Do not render captions, text, logos, prices or claims; those can be overlaid later.',
           'Brand: ' + brand.name + '; industry: ' + brand.industry + '; visual voice: ' + brand.tone + '.',
           'Topic: ' + topic.trim() + '.',
-          scenes.map((scene, index) => 'Scene ' + (index + 1) + ': ' + scene.visual + '. Voiceover intent: ' + scene.vo).join('\\n'),
-        ].join('\\n');
+          scenes.map((scene, index) => 'Scene ' + (index + 1) + ': ' + scene.visual + '. Voiceover intent: ' + scene.vo).join('\n'),
+        ].join('\n');
         const { data, error } = await supabase!.functions.invoke('ai-video-generate', {
           body: { workspace_id: workspaceId, request_id: crypto.randomUUID(), prompt, aspect_ratio: '9:16', duration_seconds: durationSeconds, resolution },
         });
