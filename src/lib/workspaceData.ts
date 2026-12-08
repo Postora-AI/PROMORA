@@ -4,15 +4,15 @@ import type { WorkspaceRole } from './workspaceContext';
 import type { BrandProfileValues } from './brandProfileMapping';
 import { toBrandProfilePayload } from './brandProfileMapping';
 import { supabase } from './supabase';
-import { canDeleteWorkspaceContent, canEditScheduledWorkspaceContent, canManageBrandProfile, canManageClientAssignments, canManageWorkspaceContent, canReadBrandProfile, canReadOperationalWorkspaceData, canSubmitContentReview, requireWorkspaceScope } from './workspaceDataPolicy';
+import { canDeleteWorkspaceContent, canEditScheduledWorkspaceContent, canManageBrandProfile, canManageClientAssignments, canManageSocialAccounts, canManageWorkspaceSettings, canManageWorkspaceContent, canReadBrandProfile, canReadOperationalWorkspaceData, canSubmitContentReview, requireWorkspaceScope } from './workspaceDataPolicy';
 
 type Client = SupabaseClient<Database>;
 type BrandProfileRow = Tables<'brand_profiles'>;
 export type ContentItemRow = Tables<'content_items'>;
 type AiTaskRow = Tables<'ai_tasks'>;
 type MediaAssetRow = Tables<'media_assets'>;
-type SocialAccountRow = Tables<'social_accounts'>;
-type NotificationRow = Tables<'notifications'>;
+export type SocialAccountRow = Tables<'social_accounts'>;
+export type NotificationRow = Tables<'notifications'>;
 
 function getClient(client: SupabaseClient | null = supabase): Client {
   if (!client) throw new Error('SUPABASE_NOT_CONFIGURED');
@@ -99,6 +99,89 @@ export async function listNotifications(
     .select('*').eq('workspace_id', scope).eq('user_id', userId)
     .order('created_at', { ascending: false });
   return assertRows(data, error);
+}
+
+/** Rename only the explicitly selected workspace; database RLS is authoritative. */
+export async function updateWorkspaceName(
+  workspaceId: string,
+  role: WorkspaceRole,
+  name: string,
+  client?: SupabaseClient | null,
+): Promise<{ id: string; name: string }> {
+  const scope = requireWorkspaceScope(workspaceId);
+  if (!canManageWorkspaceSettings(role)) throw new Error('WORKSPACE_SETTINGS_FORBIDDEN');
+  const normalizedName = name.trim();
+  if (!normalizedName || normalizedName.length > 120) throw new Error('WORKSPACE_NAME_INVALID');
+  const { data, error } = await getClient(client).from('workspaces')
+    .update({ name: normalizedName }).eq('id', scope).select('id, name').single();
+  if (error || !data) throw new Error('WORKSPACE_NAME_UPDATE_FAILED');
+  return data;
+}
+
+/** Change a connected account's publishing mode within the selected workspace. */
+export async function updateSocialAccountPublishingMode(
+  workspaceId: string,
+  role: WorkspaceRole,
+  socialAccountId: string,
+  mode: 'automatic' | 'approval_required',
+  client?: SupabaseClient | null,
+): Promise<SocialAccountRow> {
+  const scope = requireWorkspaceScope(workspaceId);
+  if (!canManageSocialAccounts(role)) throw new Error('SOCIAL_ACCOUNT_WRITE_FORBIDDEN');
+  if (!socialAccountId || !['automatic', 'approval_required'].includes(mode)) throw new Error('SOCIAL_ACCOUNT_SETTINGS_INVALID');
+  const { data, error } = await getClient(client).from('social_accounts')
+    .update({ publishing_mode: mode }).eq('workspace_id', scope).eq('id', socialAccountId)
+    .select('*').single();
+  if (error || !data) throw new Error('SOCIAL_ACCOUNT_UPDATE_FAILED');
+  return data;
+}
+
+/** Disconnect through the audited database RPC; never access token-vault rows in the browser. */
+export async function disconnectWorkspaceSocialAccount(
+  workspaceId: string,
+  role: WorkspaceRole,
+  socialAccountId: string,
+  client?: SupabaseClient | null,
+): Promise<void> {
+  const scope = requireWorkspaceScope(workspaceId);
+  if (!canManageSocialAccounts(role)) throw new Error('SOCIAL_ACCOUNT_WRITE_FORBIDDEN');
+  if (!socialAccountId) throw new Error('SOCIAL_ACCOUNT_TARGET_REQUIRED');
+  const { data, error } = await getClient(client).rpc('disconnect_meta_social_account', {
+    p_social_account_id: socialAccountId,
+    p_workspace_id: scope,
+  });
+  if (error || data !== true) throw new Error('SOCIAL_ACCOUNT_DISCONNECT_FAILED');
+}
+
+/** Mark one notification read, scoped by workspace, authenticated user, and row ID. */
+export async function markWorkspaceNotificationRead(
+  workspaceId: string,
+  userId: string,
+  notificationId: string,
+  client?: SupabaseClient | null,
+): Promise<void> {
+  const scope = requireWorkspaceScope(workspaceId);
+  if (!userId) throw new Error('AUTHENTICATED_USER_REQUIRED');
+  if (!notificationId) throw new Error('NOTIFICATION_TARGET_REQUIRED');
+  const { data, error } = await getClient(client).from('notifications')
+    .update({ is_read: true }).eq('workspace_id', scope).eq('user_id', userId)
+    .eq('id', notificationId).select('id').single();
+  if (error || !data) throw new Error('NOTIFICATION_UPDATE_FAILED');
+}
+
+/** Mark all of the current user's notifications in this workspace as read. */
+export async function markAllWorkspaceNotificationsRead(
+  workspaceId: string,
+  userId: string,
+  client?: SupabaseClient | null,
+): Promise<number> {
+  const scope = requireWorkspaceScope(workspaceId);
+  if (!userId) throw new Error('AUTHENTICATED_USER_REQUIRED');
+  const { data, error } = await getClient(client).from('notifications')
+    .update({ is_read: true }).eq('workspace_id', scope).eq('user_id', userId)
+    .eq('is_read', false).select('id');
+  if (error) throw new Error('NOTIFICATION_UPDATE_FAILED');
+  return data?.length ?? 0;
 }
 
 /** Persist the selected workspace's brand profile; RLS remains authoritative. */
