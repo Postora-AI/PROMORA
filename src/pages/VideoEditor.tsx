@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Download, Film, Wand2, Loader2, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, Download, Film, Wand2, Loader2, Trash2 } from 'lucide-react';
 import { PageHead, Field } from '../components/ui';
 import { useStore } from '../lib/store';
 import { supabase, config } from '../lib/supabase';
