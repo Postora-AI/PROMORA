@@ -1,7 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { useAuth } from './auth';
-import { useWorkspace } from './WorkspaceProvider';
-import { getWorkspaceStorageKey, shouldUseDemoSeedData } from './workspaceStorage';
+import { getWorkspaceStorageKey } from './workspaceStorage';
 
 export type Platform = 'Facebook' | 'Instagram' | 'Both';
 export type PostStatus = 'draft' | 'scheduled' | 'pending-approval' | 'published' | 'failed';
