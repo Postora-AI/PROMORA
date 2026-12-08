@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canDeleteWorkspaceContent, canEditScheduledWorkspaceContent, canEditWorkspaceDraft, canManageBrandProfile, canManageWorkspaceContent, canUseVideoStudio, canReadBrandProfile, canReadOperationalWorkspaceData, requireWorkspaceScope } from '../../src/lib/workspaceDataPolicy.ts';
+import { canDeleteWorkspaceContent, canEditScheduledWorkspaceContent, canEditWorkspaceDraft, canManageBrandProfile, canManageWorkspaceContent, canUseVideoStudio, canUseImageStudio, canReadBrandProfile, canReadOperationalWorkspaceData, requireWorkspaceScope } from '../../src/lib/workspaceDataPolicy.ts';
 
 test('clients cannot request brand profile or operational workspace data', () => {
   assert.equal(canReadBrandProfile('workspace_client'), false);
@@ -63,4 +63,12 @@ test('Video Studio is available to workspace Owner/Admin/Member but blocked for 
   assert.equal(canUseVideoStudio('workspace_admin'), true);
   assert.equal(canUseVideoStudio('workspace_member'), true);
   assert.equal(canUseVideoStudio('workspace_client'), false);
+});
+
+
+test('Image Studio is available to workspace Owner/Admin/Member but blocked for Clients', () => {
+  assert.equal(canUseImageStudio('workspace_owner'), true);
+  assert.equal(canUseImageStudio('workspace_admin'), true);
+  assert.equal(canUseImageStudio('workspace_member'), true);
+  assert.equal(canUseImageStudio('workspace_client'), false);
 });
