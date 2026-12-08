@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   aspectToPixels, isAllowedAspect, isSafeProviderUrl, isUuid, parseImageProviderResponse,
-  parseVideoProviderResponse, resolutionHeight, sniffMedia, validateDuration, validateResolution,
+  parseVideoProviderResponse, resolutionHeight, sniffMedia, validateDuration, validateResolution, isWorkspaceStorageKey,
 } from '../../supabase/functions/_shared/validate.mjs';
 import { cuesToSRT, cuesToVTT, formatTimestamp, segmentsToCues } from '../../supabase/functions/_shared/subtitles.mjs';
 
@@ -98,4 +98,17 @@ test('SRT/VTT output shape', () => {
   const cues = [{ id: 'a', start: 1, end: 2.5, text: 'Hello' }, { id: 'b', start: 3, end: 4, text: 'World' }];
   assert.equal(cuesToSRT(cues), '1\n00:00:01,000 --> 00:00:02,500\nHello\n\n2\n00:00:03,000 --> 00:00:04,000\nWorld\n');
   assert.equal(cuesToVTT(cues), 'WEBVTT\n\n00:00:01.000 --> 00:00:02.500\nHello\n\n00:00:03.000 --> 00:00:04.000\nWorld\n');
+});
+
+test('private Storage keys are strictly scoped to their workspace', () => {
+  const a = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+  const b = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+  assert.equal(isWorkspaceStorageKey(`${a}/image/photo.png`, a), true);
+  assert.equal(isWorkspaceStorageKey(`${b}/video/clip.mp4`, b), true);
+  assert.equal(isWorkspaceStorageKey(`${b}/image/private.png`, a), false);
+  assert.equal(isWorkspaceStorageKey(`${a}/../${b}/private.png`, a), false);
+  assert.equal(isWorkspaceStorageKey(`${a}//private.png`, a), false);
+  assert.equal(isWorkspaceStorageKey(`${a}\\\\private.png`, a), false);
+  assert.equal(isWorkspaceStorageKey('legacy/private.png', a), false);
+  assert.equal(isWorkspaceStorageKey(null, a), false);
 });
