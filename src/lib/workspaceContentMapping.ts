@@ -38,7 +38,7 @@ export function workspaceContentToPost(item: WorkspaceContentItem): Post {
 }
 
 export function localScheduleToIso(date: string, time: string): string {
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || !/^\\d{2}:\\d{2}$/.test(time)) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) {
     throw new Error('INVALID_SCHEDULE_DATE_TIME');
   }
   const parsed = new Date(`${date}T${time}:00`);
