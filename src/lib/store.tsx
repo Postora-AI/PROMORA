@@ -1,4 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useAuth } from './auth';
+import { useWorkspace } from './WorkspaceProvider';
+import { getWorkspaceStorageKey, shouldUseDemoSeedData } from './workspaceStorage';
 
 export type Platform = 'Facebook' | 'Instagram' | 'Both';
 export type PostStatus = 'draft' | 'scheduled' | 'pending-approval' | 'published' | 'failed';
@@ -47,7 +50,7 @@ const seedNotifs: Notif[] = [
   { id: 'n4', title: 'AI credits update', body: 'You have used 140 of 1,000 demo credits this cycle.', kind: 'billing', read: true, time: '2d ago' },
 ];
 
-export const defaultBrand: Brand = {
+export const emptyBrand: Brand = { name: '', website: '', industry: '', description: '', audience: '', location: '', language: 'English', tone: 'Professional & trustworthy', colors: '', products: '', objectives: '', preferences: '' };\n\nexport const defaultBrand: Brand = {
   name: 'Demo Bistro', website: '', industry: 'Restaurant & Hospitality', description: 'A premium dining experience built around fresh, seasonal ingredients.',
   audience: 'Food lovers aged 25–45 in our city', location: 'Dhaka, Bangladesh', language: 'English', tone: 'Luxury & warm',
   colors: '#FF1738, #08090C', products: 'Signature dishes, weekend specials, seasonal menus', objectives: 'Grow reservations and repeat visits', preferences: 'One post + short videos daily, evenings preferred',
@@ -99,10 +102,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const value: Ctx = useMemo(() => ({
     posts, tasks, notifs, brand, media, activity, toasts, theme,
     setPosts: f => setPostsState(f), setTasks: f => setTasksState(f), setNotifs: f => setNotifsState(f),
-    setBrand: b => { setBrandState(b); save('brand', b); }, setMedia: f => setMediaState(f),
+    setBrand: b => { setBrandState(b); save('brand', b, storageNamespace); }, setMedia: f => setMediaState(f),
     toast, log, toggleTheme: () => setTheme(t => t === 'dark' ? 'light' : 'dark'),
     creditsUsed: 140 + tasks.reduce((a, t) => a + t.creditsUsed, 0), creditsTotal: 1000,
-    resetDemo: () => { localStorage.removeItem('promora:posts'); localStorage.removeItem('promora:tasks'); localStorage.removeItem('promora:notifs'); window.location.reload(); },
+    resetDemo: () => { for (const key of ['posts', 'tasks', 'notifs', 'brand', 'media']) { const storageKey = getWorkspaceStorageKey(key, storageNamespace); if (storageKey) localStorage.removeItem(storageKey); } window.location.reload(); },
   }), [posts, tasks, notifs, brand, media, activity, toasts, theme]);
 
   return (
