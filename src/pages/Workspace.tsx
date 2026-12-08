@@ -6,7 +6,8 @@ import { PageHead, DemoBadge, Field, Modal, Toggle, EmptyState } from '../compon
 import { PLANS, priceLabel } from '../lib/plans';
 import { emptyBrand, useStore, type Brand } from '../lib/store';
 import { useWorkspace } from '../lib/WorkspaceProvider';
-import { canManageBrandProfile } from '../lib/workspaceDataPolicy';
+import { canManageBrandProfile, canManageWorkspaceSettings } from '../lib/workspaceDataPolicy';
+import { listNotifications, markAllWorkspaceNotificationsRead, markWorkspaceNotificationRead, updateWorkspaceName, type NotificationRow } from '../lib/workspaceData';
 import { loadBrandProfile, saveBrandProfile } from '../lib/workspaceData';
 import { mapBrandProfileRow } from '../lib/brandProfileMapping';
 
@@ -119,29 +120,100 @@ const KIND_ICON: Record<string, React.ReactNode> = {
 
 export function Notifications() {
   const { notifs, setNotifs, toast } = useStore();
+  const { configured, user } = useAuth();
+  const { status: workspaceStatus, activeWorkspace, workspaceRole } = useWorkspace();
+  const [workspaceNotifications, setWorkspaceNotifications] = useState<NotificationRow[]>([]);
+  const [loadingNotifications, setLoadingNotifications] = useState(configured);
+  const [loadError, setLoadError] = useState(false);
   const [prefs, setPrefs] = useState({ scheduled: true, published: true, failed: true, approvals: true, tasks: true, billing: true, credits: true, connections: true });
-  const markAll = () => { setNotifs(prev => prev.map(n => ({ ...n, read: true }))); toast('All notifications marked as read.'); };
-  const toggle = (k: keyof typeof prefs) => (v: boolean) => { setPrefs(p => ({ ...p, [k]: v })); toast('Notification preference saved.'); };
+
+  useEffect(() => {
+    let cancelled = false;
+    setWorkspaceNotifications([]);
+    setLoadError(false);
+    if (!configured) { setLoadingNotifications(false); return () => { cancelled = true; }; }
+    if (workspaceStatus !== 'ready' || !activeWorkspace || !workspaceRole || !user?.id) {
+      setLoadingNotifications(workspaceStatus === 'loading' || workspaceStatus === 'ready');
+      return () => { cancelled = true; };
+    }
+    setLoadingNotifications(true);
+    void listNotifications(activeWorkspace.id, user.id, workspaceRole).then(rows => {
+      if (!cancelled) setWorkspaceNotifications(rows);
+    }).catch(() => {
+      if (!cancelled) { setWorkspaceNotifications([]); setLoadError(true); }
+    }).finally(() => { if (!cancelled) setLoadingNotifications(false); });
+    return () => { cancelled = true; };
+  }, [configured, workspaceStatus, activeWorkspace?.id, workspaceRole, user?.id]);
+
+  const items = configured
+    ? workspaceNotifications.map(row => ({
+        id: row.id, title: row.title || 'Workspace notification', body: row.body || '',
+        kind: row.kind || 'task', read: row.is_read,
+        time: new Date(row.created_at).toLocaleString(),
+      }))
+    : notifs;
+
+  const markAll = async () => {
+    if (!configured) {
+      setNotifs(prev => prev.map(n => ({ ...n, read: true })));
+      toast('All demo notifications marked as read.');
+      return;
+    }
+    if (!activeWorkspace || !user?.id) return;
+    try {
+      await markAllWorkspaceNotificationsRead(activeWorkspace.id, user.id);
+      setWorkspaceNotifications(prev => prev.map(row => ({ ...row, is_read: true })));
+      toast('Your notifications in this workspace are marked as read.');
+    } catch {
+      toast('Notifications could not be updated. No local success was assumed.', 'err');
+    }
+  };
+
+  const markOne = async (notificationId: string) => {
+    if (!configured) {
+      setNotifs(prev => prev.map(row => row.id === notificationId ? { ...row, read: true } : row));
+      return;
+    }
+    if (!activeWorkspace || !user?.id) return;
+    try {
+      await markWorkspaceNotificationRead(activeWorkspace.id, user.id, notificationId);
+      setWorkspaceNotifications(prev => prev.map(row => row.id === notificationId ? { ...row, is_read: true } : row));
+    } catch {
+      toast('This notification could not be marked as read.', 'err');
+    }
+  };
+
+  const toggle = (k: keyof typeof prefs) => (v: boolean) => {
+    setPrefs(previous => ({ ...previous, [k]: v }));
+    toast(configured
+      ? 'Preference changed for this session only; workspace notification-preference storage is not configured.'
+      : 'Demo notification preference changed for this session.');
+  };
+
   return (
     <div>
-      <PageHead eyebrow="Workspace" title="Notifications" sub="Publishing, approvals, agent tasks, billing and connection health — all in one centre.">
-        <button className="btn-ghost px-4 py-2.5 text-sm" onClick={markAll}>Mark all read</button>
+      <PageHead eyebrow="Workspace" title="Notifications" sub="Publishing, approvals, agent tasks, billing and connection health — scoped to your selected workspace and user.">
+        <button className="btn-ghost px-4 py-2.5 text-sm" onClick={() => void markAll()} disabled={loadingNotifications || loadError}>Mark all read</button>
       </PageHead>
       <div className="grid xl:grid-cols-[1.5fr_1fr] gap-5 items-start">
         <div className="panel overflow-hidden">
-          {notifs.length === 0
-            ? <div className="p-6"><EmptyState icon={<Bell size={24} />} title="All quiet" body="New publishing results, approvals and agent updates will appear here." /></div>
-            : notifs.map(n => (
-              <div key={n.id} className={`flex gap-4 px-6 py-4.5 py-4 border-b last:border-0 ${n.read ? 'opacity-70' : ''}`} style={{ borderColor: 'var(--line2)', background: n.read ? 'transparent' : 'rgba(255,23,56,.05)' }}>
-                <span className="w-10 h-10 rounded-lg border border-brand/30 bg-brand/10 text-brand flex items-center justify-center shrink-0">{KIND_ICON[n.kind] || <Bell size={16} />}</span>
-                <div className="flex-1 min-w-0">
-                  <p className="font-semibold text-sm flex items-center gap-2">{n.title}{!n.read && <span className="w-2 h-2 rounded-full bg-brand pulse-dot" />}</p>
-                  <p className="muted text-sm mt-1 leading-relaxed">{n.body}</p>
-                  <p className="text-xs muted mt-1.5">{n.time} · {n.kind}</p>
-                </div>
-                {!n.read && <button className="text-brand text-xs font-bold shrink-0" onClick={() => setNotifs(prev => prev.map(x => x.id === n.id ? { ...x, read: true } : x))}>Mark read</button>}
-              </div>
-            ))}
+          {loadingNotifications
+            ? <div className="p-6 muted text-sm" role="status">Loading workspace notifications…</div>
+            : loadError
+              ? <div className="p-6 text-sm text-red-300" role="alert">Notifications could not be loaded. No browser demo data is substituted.</div>
+              : items.length === 0
+                ? <div className="p-6"><EmptyState icon={<Bell size={24} />} title="All quiet" body="New publishing results, approvals and agent updates will appear here." /></div>
+                : items.map(n => (
+                  <div key={n.id} className={`flex gap-4 px-6 py-4 border-b last:border-0 ${n.read ? 'opacity-70' : ''}`} style={{ borderColor: 'var(--line2)', background: n.read ? 'transparent' : 'rgba(255,23,56,.05)' }}>
+                    <span className="w-10 h-10 rounded-lg border border-brand/30 bg-brand/10 text-brand flex items-center justify-center shrink-0">{KIND_ICON[n.kind] || <Bell size={16} />}</span>
+                    <div className="flex-1 min-w-0">
+                      <p className="font-semibold text-sm flex items-center gap-2">{n.title}{!n.read && <span className="w-2 h-2 rounded-full bg-brand pulse-dot" />}</p>
+                      <p className="muted text-sm mt-1 leading-relaxed">{n.body}</p>
+                      <p className="text-xs muted mt-1.5">{n.time} · {n.kind}</p>
+                    </div>
+                    {!n.read && <button className="text-brand text-xs font-bold shrink-0" onClick={() => void markOne(n.id)}>Mark read</button>}
+                  </div>
+                ))}
         </div>
         <div className="panel p-6">
           <h3 className="font-display text-2xl font-bold mb-4">Preferences</h3>
@@ -153,7 +225,7 @@ export function Notifications() {
               <label key={k} className="flex items-center justify-between gap-3 text-sm"><span>{label}</span><Toggle on={prefs[k]} onChange={toggle(k)} label={label} /></label>
             ))}
           </div>
-          <p className="text-xs muted mt-5 leading-relaxed">Email delivery of these events activates with your mail service; in-app notifications work in demo mode.</p>
+          <p className="text-xs muted mt-5 leading-relaxed">Notification records and read status are database-backed. Category preferences remain session-only until a workspace preference table is added. Email delivery is not enabled here.</p>
         </div>
       </div>
     </div>
@@ -216,46 +288,91 @@ export function Subscription() {
 }
 
 export function Settings() {
-  const { brand, toast, resetDemo, theme, toggleTheme } = useStore();
-  const { configured, signOut } = useAuth();
+  const { brand, setBrand, toast, resetDemo, theme, toggleTheme } = useStore();
+  const { configured, signOut, user } = useAuth();
+  const { activeWorkspace, workspaceRole, refresh: refreshWorkspace } = useWorkspace();
   const navigate = useNavigate();
-  const [wsName, setWsName] = useState(brand.name);
-  const [defMode, setDefMode] = useState('Automatic'); const [tz, setTz] = useState('Asia/Dhaka (UTC+06:00)');
+  const [wsName, setWsName] = useState(activeWorkspace?.name ?? brand.name);
+  const [defMode, setDefMode] = useState('Automatic');
+  const [tz, setTz] = useState('Asia/Dhaka (UTC+06:00)');
   const [confirmReset, setConfirmReset] = useState(false);
   const [twoFa, setTwoFa] = useState(false);
+  const canRenameWorkspace = !configured || workspaceRole === 'workspace_owner';
+
+  useEffect(() => {
+    setWsName(activeWorkspace?.name ?? brand.name);
+  }, [activeWorkspace?.id, activeWorkspace?.name, brand.name]);
+
+  const saveSettings = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!configured) {
+      setBrand({ ...brand, name: wsName.trim() });
+      toast('Demo workspace settings saved locally.');
+      return;
+    }
+    if (!activeWorkspace || !workspaceRole || !canManageWorkspaceSettings(workspaceRole)) {
+      toast('Only the workspace Owner can rename this workspace.', 'err');
+      return;
+    }
+    try {
+      await updateWorkspaceName(activeWorkspace.id, workspaceRole, wsName);
+      await refreshWorkspace();
+      toast('Workspace name saved.');
+    } catch {
+      toast('Workspace name could not be saved. Database access was denied or the request failed.', 'err');
+    }
+  };
+
   return (
     <div>
-      <PageHead eyebrow="Workspace" title="Settings" sub="Workspace defaults, publishing behaviour and account safety." />
+      <PageHead eyebrow="Workspace" title="Settings" sub="Workspace identity, defaults, team access and account safety." />
       <div className="grid xl:grid-cols-2 gap-5 items-start">
         <div className="space-y-5">
-          <form className="panel p-7 space-y-4" onSubmit={e => { e.preventDefault(); toast('Workspace settings saved.'); }}>
+          <form className="panel p-7 space-y-4" onSubmit={saveSettings}>
             <h3 className="font-display text-2xl font-bold flex items-center gap-2"><SettingsIcon size={19} className="text-brand" /> Workspace</h3>
-            <Field label="Workspace name"><input className="input" value={wsName} onChange={e => setWsName(e.target.value)} /></Field>
-            <Field label="Default publishing mode" hint="Per-account and per-campaign modes can override this.">
-              <select className="input" value={defMode} onChange={e => setDefMode(e.target.value)}><option>Automatic</option><option>Approval required</option></select>
+            <Field label="Workspace name" hint={configured ? 'Saved to the selected workspace. Only its Owner can rename it.' : 'Demo-only local setting.'}>
+              <input className="input" value={wsName} onChange={e => setWsName(e.target.value)} disabled={!canRenameWorkspace} maxLength={120} />
             </Field>
-            <Field label="Time zone"><select className="input" value={tz} onChange={e => setTz(e.target.value)}><option>Asia/Dhaka (UTC+06:00)</option><option>Asia/Kolkata (UTC+05:30)</option><option>Europe/London (UTC+00:00)</option><option>America/New_York (UTC−05:00)</option><option>UTC</option></select></Field>
+            <Field label="Default publishing mode" hint={configured ? 'Preview only — no workspace settings table exists yet.' : 'Demo-only preview setting.'}>
+              <select className="input" value={defMode} disabled={configured} onChange={e => setDefMode(e.target.value)}><option>Automatic</option><option>Approval required</option></select>
+            </Field>
+            <Field label="Time zone" hint={configured ? 'Preview only — this value is not synced to the database.' : 'Demo-only preview setting.'}>
+              <select className="input" value={tz} disabled={configured} onChange={e => setTz(e.target.value)}><option>Asia/Dhaka (UTC+06:00)</option><option>Asia/Kolkata (UTC+05:30)</option><option>Europe/London (UTC+00:00)</option><option>America/New_York (UTC−05:00)</option><option>UTC</option></select>
+            </Field>
             <label className="flex items-center justify-between gap-3 text-sm"><span>Appearance<span className="block text-xs muted mt-0.5">Current: {theme === 'dark' ? 'Obsidian (dark)' : 'Ivory (light)'}</span></span><Toggle on={theme === 'dark'} onChange={toggleTheme} label="Dark theme" /></label>
-            <button className="btn-gold px-6 py-3 text-sm">Save Settings</button>
+            <button className="btn-gold px-6 py-3 text-sm" disabled={!canRenameWorkspace}>{configured ? 'Save Workspace Name' : 'Save Demo Settings'}</button>
+            {configured && <p className="text-xs muted">Publishing mode and time zone are intentionally read-only until a dedicated workspace settings schema is available.</p>}
           </form>
           <div className="panel p-7">
             <h3 className="font-display text-2xl font-bold mb-4">Team & roles</h3>
-            <div className="space-y-3 text-sm">
-              {[['Demo User', 'Workspace Owner', 'You'], ['Team Member', 'Workspace Member', 'Invite pending']].map(([n, r, s]) => (
-                <div key={n} className="flex items-center gap-3 rounded-xl px-4 py-3" style={{ background: 'var(--bg2)', border: '1px solid var(--line2)' }}>
-                  <span className="w-9 h-9 rounded-full gold-grad text-white font-display font-bold flex items-center justify-center shrink-0">{n.charAt(0)}</span>
-                  <span className="flex-1"><b>{n}</b><span className="block text-xs muted">{r}</span></span>
-                  <span className="text-xs muted">{s}</span>
-                </div>
-              ))}
-            </div>
-            <button className="btn-ghost px-4 py-2.5 text-sm mt-4" onClick={() => toast('Team invites activate with real accounts (Business plan). Roles: Workspace Owner / Member.', 'info')}>Invite member</button>
+            {configured ? (
+              <div className="rounded-xl px-4 py-4" style={{ background: 'var(--bg2)', border: '1px solid var(--line2)' }}>
+                <p className="font-semibold text-sm">{user?.email ?? 'Signed-in member'}</p>
+                <p className="text-xs muted mt-1">{activeWorkspace?.name} · {workspaceRole?.replace(/_/g, ' ')}</p>
+                <p className="text-xs muted mt-3 leading-relaxed">Membership and role are verified from workspace_members. Team directory, invitations and role changes are not connected to this screen yet; no sample members are shown as real people.</p>
+              </div>
+            ) : (
+              <div className="space-y-3 text-sm">
+                {[['Demo User', 'Workspace Owner', 'You'], ['Team Member', 'Workspace Member', 'Invite pending']].map(([n, r, status]) => (
+                  <div key={n} className="flex items-center gap-3 rounded-xl px-4 py-3" style={{ background: 'var(--bg2)', border: '1px solid var(--line2)' }}>
+                    <span className="w-9 h-9 rounded-full gold-grad text-white font-display font-bold flex items-center justify-center shrink-0">{n.charAt(0)}</span>
+                    <span className="flex-1"><b>{n}</b><span className="block text-xs muted">{r}</span></span>
+                    <span className="text-xs muted">{status}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+            <button className="btn-ghost px-4 py-2.5 text-sm mt-4" disabled={configured} onClick={() => toast('Team invitations are not enabled in this demo.')}>Invite member</button>
           </div>
         </div>
         <div className="space-y-5">
           <div className="panel p-7">
             <h3 className="font-display text-2xl font-bold mb-4 flex items-center gap-2"><ShieldCheck size={19} className="text-brand" /> Security</h3>
-            <label className="flex items-center justify-between gap-3 text-sm mb-4"><span>Two-factor authentication<span className="block text-xs muted mt-0.5">Recommended for Workspace Owners</span></span><Toggle on={twoFa} onChange={v => { setTwoFa(v); toast(v ? '2FA setup starts with your authenticator app once real auth is connected.' : '2FA turned off (demo).'); }} label="Two-factor authentication" /></label>
+            {configured ? (
+              <p className="muted text-sm mb-4">Multi-factor authentication enrollment is managed through Supabase Auth and is not controlled by this local preview toggle.</p>
+            ) : (
+              <label className="flex items-center justify-between gap-3 text-sm mb-4"><span>Two-factor authentication<span className="block text-xs muted mt-0.5">Demo preview only</span></span><Toggle on={twoFa} onChange={v => { setTwoFa(v); toast(v ? '2FA setup is not connected in demo mode.' : 'Demo 2FA preview turned off.'); }} label="Two-factor authentication" /></label>
+            )}
             <div className="space-y-2.5 text-sm muted">
               <p className="flex gap-2.5"><Check size={16} className="text-brand shrink-0 mt-0.5" /> Passwords hashed by Supabase Auth — never stored by PROMORA.</p>
               <p className="flex gap-2.5"><Check size={16} className="text-brand shrink-0 mt-0.5" /> Social tokens encrypted server-side; this browser never holds them.</p>
@@ -264,13 +381,13 @@ export function Settings() {
             <button className="btn-danger px-4 py-2.5 text-sm mt-5 inline-flex items-center gap-2" onClick={async () => { if (configured) { const { error } = await signOut(); if (error) toast(`Signed out locally, but server revocation failed: ${error}`, 'err'); else toast('Signed out everywhere — refresh token revoked.'); navigate('/login'); } else toast('Demo mode: no real session exists to sign out of.', 'info'); }}><LogOut size={15} /> Log out everywhere</button>
             <Link to="/admin" className="block text-sm text-brand font-semibold mt-4">Platform administration (restricted) →</Link>
           </div>
-          <div className="panel p-7 border !border-red-300/25">
+          {!configured && <div className="panel p-7 border !border-red-300/25">
             <h3 className="font-display text-2xl font-bold mb-2 text-red-200">Danger zone</h3>
-            <p className="muted text-sm leading-relaxed mb-4">Reset all locally stored demo data (posts, tasks, notifications) back to the sample workspace. In production this area holds workspace deletion with confirmation.</p>
+            <p className="muted text-sm leading-relaxed mb-4">Reset locally stored demo data. This does not delete a hosted workspace.</p>
             {confirmReset ? (
               <div className="flex gap-2 flex-wrap"><button className="btn-danger px-4 py-2.5 text-sm" onClick={resetDemo}>Yes, reset demo data</button><button className="btn-ghost px-4 py-2.5 text-sm" onClick={() => setConfirmReset(false)}>Cancel</button></div>
             ) : <button className="btn-danger px-4 py-2.5 text-sm" onClick={() => setConfirmReset(true)}>Reset demo data…</button>}
-          </div>
+          </div>}
         </div>
       </div>
     </div>
