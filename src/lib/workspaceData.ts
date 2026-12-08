@@ -164,6 +164,7 @@ export interface CreateWorkspaceContentInput {
   hashtags: string;
   platform: string;
   publishingMode: string;
+  contentType?: 'post' | 'video' | 'reel';
 }
 
 /** Persist a draft in the selected workspace; Clients cannot create content. */
@@ -183,7 +184,7 @@ export async function createWorkspaceContent(
       caption: input.caption.trim(),
       hashtags: input.hashtags.trim() || null,
       platform: input.platform,
-      content_type: 'post',
+      content_type: input.contentType ?? 'post',
       publishing_mode: input.publishingMode,
       status: 'draft',
     })
