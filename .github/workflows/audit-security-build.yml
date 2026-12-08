@@ -31,5 +31,7 @@ jobs:
         run: npm run test:security
       - name: Run Edge Function pure-module tests
         run: npm run test:functions
+      - name: Check FFmpeg renderer service syntax
+        run: node --check server/render-service/server.mjs
       - name: Typecheck and production build
         run: npm run build
