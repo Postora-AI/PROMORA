@@ -2,6 +2,7 @@
 // credit spend/refund, generation-job ledger, private storage assets.
 // Secrets come only from the Edge Function environment (never VITE_*).
 import { createClient } from 'jsr:@supabase/supabase-js@2';
+import { isWorkspaceStorageKey } from './validate.mjs';
 
 export const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -142,7 +143,10 @@ export async function storeAsset(service, { workspaceId, kind, bytes, ext, conte
   return { id: data.id, storageKey: data.storage_key };
 }
 
-export async function downloadAssetBytes(service, storageKey) {
+export async function downloadAssetBytes(service, workspaceId, storageKey) {
+  if (!isWorkspaceStorageKey(storageKey, workspaceId)) {
+    throw new HttpError(404, 'asset_not_found', 'Stored media not found in this workspace.');
+  }
   const { data, error } = await service.storage.from('media').download(storageKey);
   if (error || !data) throw new HttpError(404, 'asset_not_found', `Stored media not found: ${storageKey}`);
   return new Uint8Array(await data.arrayBuffer());
@@ -155,7 +159,8 @@ export async function getAssetRow(service, workspaceId, assetId) {
     .eq('id', assetId)
     .maybeSingle();
   if (error) throw new HttpError(500, 'asset_lookup_failed', `Asset lookup failed: ${error.message}`);
-  if (!data || data.workspace_id !== workspaceId) {
+  if (!data || data.workspace_id !== workspaceId
+    || (data.storage_key && !isWorkspaceStorageKey(data.storage_key, workspaceId))) {
     throw new HttpError(404, 'asset_not_found', 'Source media asset not found in this workspace.');
   }
   return data;
