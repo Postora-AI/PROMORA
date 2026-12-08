@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight, Bot, PenSquare, CalendarDays, BarChart3, Sparkles, Facebook, Instagram,
@@ -24,7 +25,7 @@ function Sparkline() {
         </linearGradient>
       </defs>
       <polygon points="0,34 18,28 36,31 54,20 72,24 90,12 108,15 120,6 120,42 0,42" fill="url(#lpSparkFill)" />
-      <polyline points="0,34 18,28 36,31 54,20 72,24 90,12 108,15 120,6" fill="none" stroke="#FF3355" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+      <polyline points="0,34 18,28 36,31 54,20 72,24 90,12 108,15 120,6" fill="none" stroke="#FF3355" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" pathLength={100} className="lp-spark-line" />
       <circle cx="120" cy="6" r="3.5" fill="#FF1738" />
     </svg>
   );
@@ -35,7 +36,7 @@ function MiniBars() {
   return (
     <div className="flex items-end gap-1.5 h-12" aria-hidden>
       {heights.map((h, i) => (
-        <div key={i} className="flex-1 rounded-t-sm" style={{ height: `${h}%`, background: 'linear-gradient(180deg,#FF3355,#8F1028)', opacity: 0.45 + (h / 100) * 0.55 }} />
+        <div key={i} className="flex-1 rounded-t-sm lp-bar" style={{ height: `${h}%`, background: 'linear-gradient(180deg,#FF3355,#8F1028)', opacity: 0.45 + (h / 100) * 0.55, animationDelay: `${i * 0.22}s` }} />
       ))}
     </div>
   );
@@ -130,7 +131,7 @@ function DashboardMock() {
               </defs>
               {[30, 65, 100, 135].map((y) => <line key={y} x1="0" x2="560" y1={y} y2={y} stroke="rgba(255,255,255,.06)" strokeWidth="1" />)}
               <polygon points="0,118 80,96 160,108 240,72 320,88 400,52 480,64 560,30 560,150 0,150" fill="url(#lpDashFill)" />
-              <polyline points="0,118 80,96 160,108 240,72 320,88 400,52 480,64 560,30" fill="none" stroke="#FF3355" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
+              <polyline points="0,118 80,96 160,108 240,72 320,88 400,52 480,64 560,30" fill="none" stroke="#FF3355" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" pathLength={100} className="lp-spark-line" />
               <circle cx="560" cy="30" r="5" fill="#FF1738" />
             </svg>
           </div>
@@ -162,13 +163,29 @@ function DashboardMock() {
 }
 
 export default function Home() {
+  useEffect(() => {
+    const els = Array.from(document.querySelectorAll('[data-reveal]'));
+    if (!('IntersectionObserver' in window)) { els.forEach(el => el.classList.add('lp-revealed')); return; }
+    const reveal = (el: Element) => {
+      el.classList.add('lp-revealed');
+      const t = (el as HTMLElement).style.transitionDelay;
+      if (t) setTimeout(() => { (el as HTMLElement).style.transitionDelay = '0ms'; }, 1100);
+    };
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach(e => { if (e.isIntersecting) { reveal(e.target); io.unobserve(e.target); } });
+    }, { threshold: 0.12, rootMargin: '0px 0px -6% 0px' });
+    els.forEach(el => io.observe(el));
+    const fallback = setTimeout(() => els.forEach(reveal), 3500);
+    return () => { io.disconnect(); clearTimeout(fallback); };
+  }, []);
   return (
     <div className="lp">
       {/* ============ SECTION 02 — HERO ============ */}
       <section className="relative overflow-x-clip">
         <div className="lp-hero-edge" aria-hidden />
-        <div className="absolute -top-40 -left-40 w-[560px] h-[560px] rounded-full pointer-events-none" style={{ background: 'radial-gradient(circle,rgba(255,23,56,.16),transparent 65%)' }} aria-hidden />
-        <div className="absolute top-24 right-[-120px] w-[520px] h-[520px] rounded-full pointer-events-none" style={{ background: 'radial-gradient(circle,rgba(143,16,40,.5),transparent 65%)' }} aria-hidden />
+        <div className="lp-ambient absolute -top-40 -left-40 w-[560px] h-[560px] rounded-full pointer-events-none" style={{ background: 'radial-gradient(circle,rgba(255,23,56,.16),transparent 65%)' }} aria-hidden />
+        <div className="lp-ambient absolute top-24 right-[-120px] w-[520px] h-[520px] rounded-full pointer-events-none" style={{ background: 'radial-gradient(circle,rgba(143,16,40,.5),transparent 65%)', animationDelay: '-6s' }} aria-hidden />
+        <div className="lp-particles" aria-hidden />
         <div className="lp-streak" style={{ width: '46%', top: '16%', left: '-6%', transform: 'rotate(-14deg)' }} aria-hidden />
         <div className="lp-streak" style={{ width: '34%', bottom: '10%', right: '-4%', transform: 'rotate(-14deg)' }} aria-hidden />
 
@@ -197,7 +214,9 @@ export default function Home() {
           <div className="relative h-[430px] sm:h-[520px] lg:h-[560px] xl:h-[600px]" aria-label="PROMORA AI robot mascot with product panels">
             <div className="lp-orbit-glow" style={{ width: '80%', height: '34%', left: '10%', bottom: '6%' }} aria-hidden />
             <div className="lp-orbit" style={{ width: '118%', height: '44%', left: '-9%', top: '36%', transform: 'rotate(-8deg)' }} aria-hidden />
+            <div className="lp-robot-glow" aria-hidden />
             <img src="/robot-hero.png" alt="PROMORA robot mascot standing on a glowing red holographic platform" className="lp-robot-img lp-robot-motion absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 h-auto w-[150%] sm:w-[min(760px,150%)] lg:w-[185%] xl:w-[min(980px,195%)] max-w-none object-contain pointer-events-none select-none" draggable={false} />
+            <div className="lp-ring-spin top-[73%] sm:top-[77%] lg:top-[73%] xl:top-[80%] w-[88%] sm:w-[70%] lg:w-[115%] xl:w-[121%]" aria-hidden />
 
             {/* floating panel: AI Analytics */}
             <div className="lp-glass lp-float lp-float-analytics absolute z-20 left-0 lg:-left-4 xl:-left-14 top-[1%] w-[110px] sm:w-44 p-3 sm:p-3.5">
@@ -207,7 +226,7 @@ export default function Home() {
             </div>
 
             {/* floating panel: Social Planner */}
-            <div className="lp-glass lp-float lp-float-social absolute z-20 right-0 lg:-right-4 xl:-right-14 top-[5%] w-[110px] sm:w-44 p-3 sm:p-3.5" style={{ animationDelay: '1.2s' }}>
+            <div className="lp-glass lp-float lp-float-social absolute z-20 right-0 lg:-right-4 xl:-right-14 top-[2%] lg:top-[0%] w-[110px] sm:w-44 p-3 sm:p-3.5" style={{ animationDelay: '1.2s' }}>
               <p className="text-[11px] font-bold">Social Planner</p>
               <div className="flex items-center gap-2 mt-2.5">
                 <span className="w-8 h-8 rounded-full bg-[#1877F2] flex items-center justify-center text-white"><Facebook size={14} /></span>
@@ -251,9 +270,10 @@ export default function Home() {
 
       {/* ============ SECTION 04 — FEATURES ============ */}
       <section id="lp-features" className="relative overflow-x-clip scroll-mt-24">
+        <div className="lp-particles" aria-hidden />
         <div className="lp-streak" style={{ width: '36%', top: '8%', right: '-8%', transform: 'rotate(-12deg)' }} aria-hidden />
         <div className="relative max-w-[1400px] mx-auto px-4 sm:px-6 py-16 lg:py-24 grid lg:grid-cols-[1fr_1.85fr] gap-12 lg:gap-14">
-          <div className="lg:self-center">
+          <div className="lg:self-center" data-reveal>
             <p className="lp-eyebrow"><Zap size={12} /> Powerful Features</p>
             <h2 className="font-display text-4xl lg:text-[2.3rem] xl:text-[2.35rem] leading-[1.12] mt-6">
               Everything You Need to <span className="lp-red lp-glow-text">Supercharge Your Content.</span>
@@ -264,8 +284,8 @@ export default function Home() {
             <Link to="/features" className="lp-btn-red px-6 py-3 text-sm mt-8">View All Features <ArrowRight size={15} /></Link>
           </div>
           <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
-            {FEATURES.map((f) => (
-              <Link key={f.t} to={f.to} className="lp-card p-5 block group">
+            {FEATURES.map((f, i) => (
+              <Link key={f.t} to={f.to} className="lp-card p-5 block group" data-reveal style={{ transitionDelay: `${i * 70}ms` }}>
                 <span className="lp-icon-tile mb-4">{f.icon}</span>
                 <h3 className="font-display text-lg font-bold leading-snug">{f.t}</h3>
                 <p className="text-sm leading-snug mt-2" style={{ color: '#A6A0A4' }}>{f.d}</p>
@@ -278,10 +298,11 @@ export default function Home() {
 
       {/* ============ SECTION 05 — DASHBOARD SHOWCASE ============ */}
       <section id="lp-dashboard" className="relative overflow-x-clip border-t border-white/[.07]" style={{ background: 'linear-gradient(180deg,#070507,#050505)' }}>
-        <div className="absolute top-1/3 -left-40 w-[560px] h-[560px] rounded-full pointer-events-none" style={{ background: 'radial-gradient(circle,rgba(255,23,56,.19),transparent 65%)' }} aria-hidden />
+        <div className="lp-ambient absolute top-1/3 -left-40 w-[560px] h-[560px] rounded-full pointer-events-none" style={{ background: 'radial-gradient(circle,rgba(255,23,56,.19),transparent 65%)' }} aria-hidden />
+        <div className="lp-particles" aria-hidden />
         <div className="relative max-w-[1360px] mx-auto px-4 sm:px-8 py-20 lg:py-28 grid lg:grid-cols-[1.55fr_1fr] gap-16 lg:gap-10 items-center">
           {/* angled dashboard scene */}
-          <div className="relative lp-dash-scene pt-12 sm:pt-16 pb-6">
+          <div className="relative lp-dash-scene pt-12 sm:pt-16 pb-6" data-reveal>
             <div className="lp-orbit" style={{ width: '125%', height: '58%', left: '-14%', top: '22%', transform: 'rotate(-8deg)' }} aria-hidden />
             <div className="lp-orbit-glow" style={{ width: '80%', height: '26%', left: '8%', bottom: '-2%' }} aria-hidden />
             {/* secondary overlapping screen */}
@@ -291,7 +312,7 @@ export default function Home() {
                 <span className="flex gap-1"><span className="w-1.5 h-1.5 rounded-full bg-[#FF1738]" /><span className="w-1.5 h-1.5 rounded-full bg-white/25" /></span>
               </div>
               <svg viewBox="0 0 200 64" className="w-full h-14 mt-3" preserveAspectRatio="none">
-                <polyline points="0,48 34,38 68,44 102,26 136,33 170,16 200,20" fill="none" stroke="#FF3355" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+                <polyline points="0,48 34,38 68,44 102,26 136,33 170,16 200,20" fill="none" stroke="#FF3355" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" pathLength={100} className="lp-spark-line" />
                 <polygon points="0,48 34,38 68,44 102,26 136,33 170,16 200,20 200,64 0,64" fill="rgba(255,23,56,.14)" />
               </svg>
               <div className="space-y-2 mt-3">
@@ -311,7 +332,7 @@ export default function Home() {
           </div>
 
           {/* right copy */}
-          <div className="relative z-10">
+          <div className="relative z-10" data-reveal>
             <p className="lp-eyebrow"><Sparkles size={12} /> Inside the Workspace</p>
             <h2 className="font-display text-4xl sm:text-5xl leading-[1.12] mt-6">
               Create. Automate.<br />Grow Your <span className="lp-red lp-glow-text">Brand.</span>
@@ -339,7 +360,7 @@ export default function Home() {
       {/* ============ SECTION 06 — INTEGRATIONS ============ */}
       <section id="lp-integrations" className="relative overflow-x-clip">
         <div className="max-w-[1360px] mx-auto px-4 sm:px-8 py-16 lg:py-24">
-          <div className="lp-card relative overflow-hidden p-6 sm:p-10">
+          <div className="lp-card lp-glow-border relative overflow-hidden p-6 sm:p-10" data-reveal>
             <div className="absolute -top-24 -right-24 w-96 h-96 rounded-full pointer-events-none" style={{ background: 'radial-gradient(circle,rgba(255,23,56,.18),transparent 65%)' }} aria-hidden />
             <div className="relative flex flex-wrap items-center justify-between gap-8">
               <div className="max-w-md">
@@ -379,15 +400,15 @@ export default function Home() {
       {/* ============ SECTION 07 — PRODUCT BENEFITS (testimonial composition, no fabricated reviews) ============ */}
       <section className="relative overflow-x-clip border-t border-white/[.07]" style={{ background: '#070507' }}>
         <div className="max-w-[1360px] mx-auto px-4 sm:px-8 py-20 lg:py-28">
-          <div className="text-center">
+          <div className="text-center" data-reveal>
             <p className="lp-eyebrow"><Sparkles size={12} /> Why PROMORA</p>
             <h2 className="font-display text-4xl sm:text-5xl mt-6">
               Built for <span className="lp-red lp-glow-text">Creators, Brands &amp; Agencies</span>
             </h2>
           </div>
           <div className="grid md:grid-cols-3 gap-5 mt-14">
-            {BENEFITS.map((b) => (
-              <div key={b.title} className="lp-card p-7 sm:p-8 flex flex-col">
+            {BENEFITS.map((b, i) => (
+              <div key={b.title} className="lp-card p-7 sm:p-8 flex flex-col" data-reveal style={{ transitionDelay: `${i * 90}ms` }}>
                 <p className="text-[.98rem] leading-relaxed font-medium flex-1">&ldquo;{b.quote}&rdquo;</p>
                 <div className="flex items-center gap-3.5 border-t border-white/[.08] pt-6 mt-7">
                   <span className="w-11 h-11 rounded-full bg-[#FF1738]/15 border border-[#FF1738]/40 text-[#FF4D6B] flex items-center justify-center shrink-0">{b.icon}</span>
@@ -404,8 +425,9 @@ export default function Home() {
 
       {/* ============ SECTION 08 — FINAL CTA ============ */}
       <section className="relative overflow-x-clip">
+        <div className="lp-particles" aria-hidden />
         <div className="max-w-[1360px] mx-auto px-4 sm:px-8 py-16 lg:py-24">
-          <div className="relative overflow-hidden rounded-[28px] border border-[#FF1738]/35 px-7 py-12 sm:p-14 lg:p-16" style={{ background: 'radial-gradient(ellipse 70% 120% at 18% 50%,rgba(143,16,40,.5),transparent 60%),linear-gradient(120deg,#14090D,#070507 55%)' }}>
+          <div className="relative overflow-hidden rounded-[28px] border border-[#FF1738]/35 px-7 py-12 sm:p-14 lg:p-16" data-reveal style={{ background: 'radial-gradient(ellipse 70% 120% at 18% 50%,rgba(143,16,40,.5),transparent 60%),linear-gradient(120deg,#14090D,#070507 55%)' }}>
             <div className="lp-streak" style={{ width: '55%', top: '12%', right: '-10%', transform: 'rotate(-10deg)' }} aria-hidden />
             <div className="relative grid md:grid-cols-[1.4fr_1fr] gap-10 items-center">
               <div>
@@ -423,7 +445,7 @@ export default function Home() {
                 <div className="lp-orbit-glow" style={{ width: '85%', height: '55%', bottom: '0%' }} />
                 <div className="lp-orbit" style={{ width: '92%', height: '42%', bottom: '4%', transform: 'rotate(-6deg)' }} />
                 <div className="lp-orbit" style={{ width: '68%', height: '30%', bottom: '10%', transform: 'rotate(-6deg)', opacity: .6 }} />
-                <div className="lp-float relative w-40 h-40 sm:w-48 sm:h-48 rounded-[30px] border border-[#FF1738]/60 bg-black/70 flex items-center justify-center shadow-[0_0_55px_rgba(255,23,56,.45)]">
+                <div className="lp-float lp-cta-emblem relative w-40 h-40 sm:w-48 sm:h-48 rounded-[30px] border border-[#FF1738]/60 bg-black/70 flex items-center justify-center shadow-[0_0_55px_rgba(255,23,56,.45)]">
                   <svg width="132" height="132" viewBox="0 0 64 64" style={{ filter: 'drop-shadow(0 0 14px rgba(255,23,56,.85))' }}>
                     <path d="M22 50V14h13.5c7.7 0 13 4.6 13 11.4 0 6.7-5.3 11.1-13 11.1H29V50h-7zm7-19.6h6.2c3.6 0 6-1.9 6-5 0-3.2-2.4-5.2-6-5.2H29v10.2z" fill="#FF1738" />
                     <path d="M48 14 42.5 23" stroke="#FF1738" strokeWidth="1.4" />
