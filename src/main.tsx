@@ -9,9 +9,9 @@ import './index.css';
 
 function ScopedStoreProvider({ children }: { children: React.ReactNode }) {
   const { configured, demoEnabled, user } = useAuth();
-  const { status, activeWorkspaceId } = useWorkspace();
+  const { status, activeWorkspaceId, workspaceRole } = useWorkspace();
   const storageNamespace = resolveWorkspaceStorageNamespace({
-    configured, demoEnabled, status, userId: user?.id ?? null, workspaceId: activeWorkspaceId,
+    configured, demoEnabled, status, userId: user?.id ?? null, workspaceId: activeWorkspaceId, role: workspaceRole,
   });
   const scopeKey = storageNamespace ?? `locked:${user?.id ?? 'anonymous'}:${status}`;
   return <StoreProvider key={scopeKey} storageNamespace={storageNamespace} demoMode={!configured && demoEnabled}>{children}</StoreProvider>;
