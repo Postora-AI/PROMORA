@@ -27,7 +27,7 @@ The recovered Edge Function source is authentic, but the current frontend media 
 
 Frontend:
 - `src/lib/mediaEngine.ts`: `invokeMediaFunction` (function invocation and error handling), `pollMediaFunction` (status polling), `generateClipRemote` (video payload), `editImageRemote` (image-edit slug/payload), `transcribeWithServer` (STT slug/form payload), `renderExportServer` (render slug/payload), `uploadMediaObject` and `signedMediaUrl` (bucket `media`).
-- `src/lib/metaOAuth.ts`: explicitly documents that the browser module builds the OAuth URL and validates callback state only; it does not exchange authorization codes or store tokens.
+- `src/lib/metaOAuth.ts` and `src/pages/AccountsAnalytics.tsx`: build the OAuth URL and validate callback state only; the callback explicitly says server-side token exchange is still required and no token is stored.
 - `src/pages/Agent.tsx`: campaign task creation and chat are local planning previews, not calls to the deployed `ai-agent` Edge Function. The UI copy itself says backend AI execution requires provider configuration.
 
 Recovered Active Staging source:
@@ -37,6 +37,12 @@ Recovered Active Staging source:
 - `supabase/functions/media-storage/index.ts`: bucket constant is `workspace-media`; actions are `create_upload`, `complete_upload`, and `create_download`.
 
 The Active Staging inventory remains the eight functions documented in `STAGING_EDGE_FUNCTION_RECOVERY.md`. The absence of `ai-image-edit`, `ai-stt-transcribe`, and `ai-render` from that inventory is an inventory comparison, not a claim about any other Supabase project.
+
+## Other product integrations not yet end-to-end wired
+
+- **Meta OAuth:** `src/pages/AccountsAnalytics.tsx` builds the Meta authorization URL and validates/consumes the CSRF state on callback. Its own source comments state that token exchange is still required; the callback handler only displays that authorization was received and does not invoke the deployed `meta-oauth` function. Therefore Meta OAuth is not connected end-to-end from this frontend flow.
+- **AI Agent:** `src/pages/Agent.tsx` creates local planning previews using browser timers and local store updates. It does not invoke the deployed `ai-agent` function. Its UI copy correctly describes backend AI execution as awaiting provider configuration. The current screen is a planning/demo workflow, not autonomous server-side execution.
+
 
 ## Safe next steps
 
