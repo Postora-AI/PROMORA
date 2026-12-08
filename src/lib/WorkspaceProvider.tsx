@@ -37,6 +37,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([]);
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null);
+  // Prevent even a one-render flash of the previous account's workspace data
+  // while a new user's membership query is pending.
+  const [resolvedForUserId, setResolvedForUserId] = useState<string | null>(null);
   const requestSequence = useRef(0);
   const currentUserId = user?.id ?? null;
 
@@ -47,6 +50,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (!configured) {
       setWorkspaces([]);
       setActiveWorkspaceId(null);
+      setResolvedForUserId(null);
       setError(null);
       setStatus('unconfigured');
       return;
@@ -55,6 +59,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (!userId || !supabase) {
       setWorkspaces([]);
       setActiveWorkspaceId(null);
+      setResolvedForUserId(null);
       setError(null);
       setStatus('signed-out');
       return;
@@ -64,6 +69,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setError(null);
     setWorkspaces([]);
     setActiveWorkspaceId(null);
+    setResolvedForUserId(null);
 
     try {
       // RLS intentionally permits a user to read their own membership rows.
@@ -79,6 +85,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       if (memberships.length === 0) {
         if (sequence !== requestSequence.current) return;
         setStatus('no-workspace');
+        setResolvedForUserId(userId);
         return;
       }
 
@@ -101,12 +108,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setWorkspaces(resolved);
       setActiveWorkspaceId(getInitialActiveWorkspaceId(resolved));
       setStatus(resolved.length ? 'ready' : 'no-workspace');
+      setResolvedForUserId(userId);
     } catch (cause) {
       if (sequence !== requestSequence.current) return;
       setWorkspaces([]);
       setActiveWorkspaceId(null);
       setError(cause instanceof Error ? cause.message : 'WORKSPACE_CONTEXT_FAILED');
       setStatus('error');
+      setResolvedForUserId(userId);
     }
   }, [authLoading, configured, currentUserId]);
 
@@ -115,16 +124,20 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     return () => { requestSequence.current++; };
   }, [refresh]);
 
+  const contextMatchesUser = resolvedForUserId === currentUserId;
+  const visibleWorkspaces = contextMatchesUser ? workspaces : [];
+  const visibleStatus: WorkspaceContextStatus = contextMatchesUser ? status : 'loading';
+
   const selectWorkspace = useCallback((workspaceId: string) => {
-    const valid = workspaces.some((workspace) => workspace.id === workspaceId);
+    const valid = visibleWorkspaces.some((workspace) => workspace.id === workspaceId);
     if (!valid) return false;
     setActiveWorkspaceId(workspaceId);
     return true;
-  }, [workspaces]);
+  }, [visibleWorkspaces]);
 
   const activeWorkspace = useMemo(
-    () => workspaces.find((workspace) => workspace.id === activeWorkspaceId) ?? null,
-    [workspaces, activeWorkspaceId],
+    () => visibleWorkspaces.find((workspace) => workspace.id === activeWorkspaceId) ?? null,
+    [visibleWorkspaces, activeWorkspaceId],
   );
 
   // Revalidate the selected ID whenever the membership set changes.
@@ -133,15 +146,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [workspaces]);
 
   const value = useMemo<WorkspaceContextValue>(() => ({
-    status,
-    error,
-    workspaces,
+    status: visibleStatus,
+    error: contextMatchesUser ? error : null,
+    workspaces: visibleWorkspaces,
     activeWorkspace,
     activeWorkspaceId: activeWorkspace?.id ?? null,
     workspaceRole: activeWorkspace?.role ?? null,
     selectWorkspace,
     refresh,
-  }), [status, error, workspaces, activeWorkspace, selectWorkspace, refresh]);
+  }), [visibleStatus, contextMatchesUser, error, visibleWorkspaces, activeWorkspace, selectWorkspace, refresh]);
 
   return <WorkspaceCtx.Provider value={value}>{children}</WorkspaceCtx.Provider>;
 }
