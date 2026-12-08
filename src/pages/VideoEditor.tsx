@@ -5,7 +5,7 @@ import { PageHead, Field } from '../components/ui';
 import { useStore } from '../lib/store';
 import { supabase, config } from '../lib/supabase';
 
-type Clip = { id: string; mediaId: string; url: string; prompt: string; caption: string };
+type Clip = { id: string; mediaId: string; url: string; prompt: string; caption: string; captionStartSeconds: number; captionEndSeconds: number };
 type FilterName = 'none' | 'warm' | 'mono' | 'vivid' | 'soft';
 const FILTERS: Record<FilterName, string> = {
   none: 'none', warm: 'sepia(.22) saturate(1.25)', mono: 'grayscale(1)', vivid: 'saturate(1.45) contrast(1.08)', soft: 'brightness(1.08) saturate(.85)',
@@ -68,7 +68,7 @@ export default function VideoEditor() {
           const reason = typeof data?.error === 'string' ? data.error : 'video_generation_or_storage_failed';
           throw new Error('Clip ' + (index + 1) + ': ' + reason);
         }
-        const clip: Clip = { id: crypto.randomUUID(), mediaId: data.media_id, url: data.signed_url, prompt, caption: '' };
+        const clip: Clip = { id: crypto.randomUUID(), mediaId: data.media_id, url: data.signed_url, prompt, caption: '', captionStartSeconds: 0, captionEndSeconds: 15 };
         setClips(items => [...items, clip]);
         setActive(index);
       }
@@ -144,8 +144,10 @@ export default function VideoEditor() {
           context.filter = filterCss;
           context.drawImage(video, 0, 0, width, height);
           context.filter = 'none';
-          const caption = clips[exportClipIndex]?.caption ?? '';
-          if (caption) {
+          const exportClip = clips[exportClipIndex];
+          const caption = exportClip?.caption ?? '';
+          const captionIsActive = Boolean(exportClip && video.currentTime >= exportClip.captionStartSeconds && video.currentTime <= exportClip.captionEndSeconds);
+          if (caption && captionIsActive) {
             const fontSize = Math.round(width * .045);
             context.font = (captionStyle === 'bold' ? '800 ' : '600 ') + fontSize + 'px Arial';
             context.textAlign = 'center';
@@ -280,6 +282,11 @@ export default function VideoEditor() {
           {selected && <div className="space-y-3">
             <video ref={previewRef} src={selected.url} controls playsInline crossOrigin="anonymous" className="w-full max-h-[420px] rounded-xl bg-black" style={{ filter: filterCss }} />
             <Field label="Caption overlay"><textarea className="input min-h-[80px]" value={selected.caption} onChange={event => updateSelected({ caption: event.target.value })} placeholder="Write or draft on-screen captions for this clip…" /></Field>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Caption starts (seconds)"><input className="input" type="number" min="0" max="14.9" step="0.1" value={selected.captionStartSeconds} onChange={event => updateSelected({ captionStartSeconds: Math.max(0, Math.min(14.9, Number(event.target.value) || 0)) })} /></Field>
+              <Field label="Caption ends (seconds)"><input className="input" type="number" min="0.1" max="15" step="0.1" value={selected.captionEndSeconds} onChange={event => updateSelected({ captionEndSeconds: Math.max(selected.captionStartSeconds + 0.1, Math.min(15, Number(event.target.value) || 15)) })} /></Field>
+            </div>
+            <p className="muted text-xs">Caption is rendered only during this time window of the selected 15-second clip. AI drafts still need manual timing.</p>
             <div className="flex flex-wrap gap-2"><button className="btn-ghost px-3 py-2 text-xs" onClick={draftCaptions}><Wand2 size={13} className="inline mr-1" /> Draft caption with AI</button><button className="btn-ghost px-3 py-2 text-xs" onClick={() => updateSelected({ caption: '' })}><Trash2 size={13} className="inline mr-1" /> Clear caption</button></div>
             <div className="grid sm:grid-cols-2 gap-3">
               <Field label="Visual filter"><select className="input" value={filter} onChange={event => setFilter(event.target.value as FilterName)}><option value="none">Original</option><option value="warm">Warm</option><option value="mono">Black & white</option><option value="vivid">Vivid</option><option value="soft">Soft light</option></select></Field>
