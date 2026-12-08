@@ -467,3 +467,18 @@ html.light .side-item.active svg{color:#E0112F}
 .app-cinematic input[type='checkbox'],.app-cinematic input[type='radio']{accent-color:#FF1738}
 .app-cinematic ::selection{background:rgba(255,23,56,.32);color:#fff}
 @media(max-width:639px){.app-cinematic table{min-width:620px}.app-cinematic .app-cinematic-content{min-width:0}.app-cinematic .app-cinematic-content h1{font-size:clamp(1.65rem,7vw,2.25rem);line-height:1.12}}
+
+
+/* Shared chart, tabs, status and focus details across all app routes. */
+.app-cinematic [role='tablist']{border-color:rgba(255,80,110,.16)}
+.app-cinematic [role='tab'][aria-selected='true']{color:#fff;background:linear-gradient(110deg,rgba(255,23,56,.2),rgba(143,14,36,.12));box-shadow:inset 0 -2px #FF1738,0 0 18px rgba(255,23,56,.08)}
+.app-cinematic [role='tab']:focus-visible,.app-cinematic button:focus-visible,.app-cinematic a:focus-visible{outline:2px solid rgba(255,80,110,.82);outline-offset:3px}
+.app-cinematic .recharts-cartesian-grid line{stroke:rgba(255,255,255,.075)}
+.app-cinematic .recharts-text{fill:#A6A0A4}
+.app-cinematic .recharts-tooltip-wrapper .recharts-default-tooltip{border:1px solid rgba(255,80,110,.25)!important;border-radius:12px!important;background:rgba(12,9,12,.96)!important;box-shadow:0 14px 36px rgba(0,0,0,.48),0 0 18px rgba(255,23,56,.1);backdrop-filter:blur(12px)}
+.app-cinematic .recharts-legend-item-text{color:#D7CDD1!important}
+.app-cinematic .status-pill,.app-cinematic [data-status]{border-color:rgba(255,80,110,.2)}
+.app-cinematic hr{border-color:rgba(255,80,110,.13)}
+.app-cinematic ::-webkit-scrollbar-thumb{background:linear-gradient(180deg,rgba(255,23,56,.62),rgba(143,14,36,.5));border:2px solid rgba(5,5,6,.8);border-radius:999px}
+.app-cinematic ::-webkit-scrollbar-track{background:rgba(255,255,255,.025)}
+@media(prefers-reduced-motion:reduce){.app-cinematic *{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
