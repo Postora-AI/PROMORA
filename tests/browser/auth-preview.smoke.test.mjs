@@ -71,7 +71,7 @@ test('authenticated non-admin account cannot enter the protected admin area',
 test('Video Studio switches between portrait and landscape previews without calling AI services',
   { skip: !enabled ? 'requires PROMORA_E2E_BASE_URL and dedicated staging user secrets' : false },
   async t => {
-    const page = await launchPage(t, '/app/video');
+    const page = await launchPage(t);
     await signIn(page, '/app/video');
     const ratio = page.getByLabel('Aspect ratio');
     await ratio.waitFor({ state: 'visible', timeout: 15_000 });
