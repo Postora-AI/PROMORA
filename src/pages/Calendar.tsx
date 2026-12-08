@@ -274,7 +274,22 @@ export default function CalendarPage() {
           {!editPost && <p className="text-xs muted">A caption and hashtags are drafted automatically from your brand voice — refine them in the Content Studio.</p>}
           <div className="flex gap-2">
             <button className="btn-gold flex-1 py-3 text-sm">{editPost ? 'Save Changes' : 'Schedule Post'}</button>
-            {editPost && <button type="button" className="btn-danger px-4 text-sm" onClick={() => { setPosts(prev => prev.filter(x => x.id !== editPost.id)); toast('Post deleted.'); setCompose(false); }}>Delete</button>}
+            {editPost && (!workspace.configured || canDeleteWorkspace) && <button type="button" className="btn-danger px-4 text-sm" onClick={async () => {
+              if (workspace.configured && workspace.activeWorkspaceId && workspace.workspaceRole) {
+                try {
+                  await deleteWorkspaceContent(workspace.activeWorkspaceId, workspace.workspaceRole, editPost.id);
+                  await workspace.refresh();
+                  toast('Content deleted from workspace.');
+                } catch (cause) {
+                  toast(cause instanceof Error ? cause.message : 'Could not delete content.', 'err');
+                  return;
+                }
+              } else {
+                setPosts(prev => prev.filter(x => x.id !== editPost.id));
+                toast('Post deleted.');
+              }
+              setCompose(false); setEditPost(null);
+            }}>Delete</button>}
           </div>
         </form>
       </Modal>
