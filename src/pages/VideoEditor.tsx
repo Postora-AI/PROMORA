@@ -910,9 +910,9 @@ export function VideoStudio() {
         <div className="space-y-3 text-sm muted leading-relaxed">
           <p>Sequential clip generation runs on a server you control (your provider key never enters browser code). To enable it:</p>
           <ol className="list-decimal pl-5 space-y-1.5">
-            <li>Deploy a small endpoint that accepts <code className="text-brand">POST {'{'}prompt, durationSeconds: 15, idempotencyKey, aspectRatio{'}'}</code> with the user’s Supabase bearer token, calls your video provider, stores the MP4 privately, and returns <code className="text-brand">{'{'} url {'}'}</code>.</li>
-            <li>Charge credits server-side via the <code className="text-brand">spend_credits</code> RPC (migration 003) using the same idempotency key; refund with the service role on failure.</li>
-            <li>Set <code className="text-brand">VITE_VIDEO_GEN_ENDPOINT</code> to that public URL (no secret in it) and optionally <code className="text-brand">VITE_VIDEO_CLIP_CREDITS</code> for the per-clip price.</li>
+            <li>Apply migrations 001–004, then deploy the <code className="text-brand">ai-video-generate</code> Edge Function (<code className="text-brand">supabase functions deploy ai-video-generate</code>). It charges credits server-side via <code className="text-brand">spend_credits</code> before calling your provider, validates the returned MP4/WebM, stores it privately, and refunds exactly once on failure.</li>
+            <li>Set server secrets only: <code className="text-brand">VIDEO_PROVIDER_BASE_URL</code>, <code className="text-brand">VIDEO_PROVIDER_API_KEY</code>, <code className="text-brand">VIDEO_PROVIDER_MODEL</code> (plus optional <code className="text-brand">VIDEO_PROVIDER_RESOLUTIONS</code> / <code className="text-brand">VIDEO_CLIP_CREDITS</code>) via <code className="text-brand">supabase secrets set</code> — never as <code className="text-brand">VITE_</code> variables.</li>
+            <li>For server MP4/WebM export, also deploy <code className="text-brand">server/render-service</code> and set <code className="text-brand">RENDER_SERVICE_URL</code> + <code className="text-brand">RENDER_SHARED_SECRET</code>, then deploy <code className="text-brand">ai-render</code>. See <code className="text-brand">docs/MEDIA_INFRASTRUCTURE.md</code>.</li>
           </ol>
           <p>Until then, upload your own footage to any clip — trimming, captions, audio and export all work for real.</p>
           <button className="btn-gold w-full py-3 text-sm mt-2" onClick={() => setShowSetup(false)}>Got it</button>
