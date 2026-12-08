@@ -1,9 +1,10 @@
-import { useState, type FormEvent } from 'react';
-import { Gauge, Users, Layers, Wallet, CreditCard, Plug2, ScrollText, Inbox, HeartPulse, LifeBuoy, Lock, Download, RefreshCw, Check, X } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Gauge, Users, Layers, Wallet, CreditCard, Plug2, ScrollText, Inbox, HeartPulse, LifeBuoy, Lock, Download, RefreshCw, Check, X, Coins, ShieldAlert } from 'lucide-react';
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts';
 import { PageHead, StatCard, DemoBadge, Field, Toggle } from '../components/ui';
 import { PLANS } from '../lib/plans';
-import { config } from '../lib/supabase';
+import { config, supabase, supabaseConfigured } from '../lib/supabase';
+import { applyCreditDelta, idempotencyKey, validateAdminAdjustment } from '../lib/media';
 import { useStore } from '../lib/store';
 
 function Table({ head, rows }: { head: string[]; rows: string[][] }) {
@@ -364,3 +365,190 @@ export function AdminSecurity() {
 }
 
 export { X as _XIcon };
+
+// ---------------------------------------------------------------------------
+// Credit Control — server-backed via migration 003 RPCs when a Supabase
+// project is configured; clearly-labelled local demo otherwise. Payments and
+// subscriptions are NOT touched here.
+interface WsRow { id: string; name: string }
+interface AdjRow { delta: number; balanceAfter: number; reason: string; at: string }
+interface EntRow { feature: string; enabled: boolean; limit: number | null }
+
+export function AdminCredits() {
+  const { toast, log } = useStore();
+  const live = supabaseConfigured && !!supabase;
+  const demo = !live && config.demoEnabled;
+
+  const [workspaces, setWorkspaces] = useState<WsRow[]>(demo
+    ? [{ id: 'demo-acme', name: 'Acme Kitchen (demo)' }, { id: 'demo-cafe', name: 'Demo Café (demo)' }]
+    : []);
+  const [wsId, setWsId] = useState('');
+  const [balance, setBalance] = useState<number | null>(null);
+  const [delta, setDelta] = useState('');
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [history, setHistory] = useState<AdjRow[]>([]);
+  const [ents, setEnts] = useState<EntRow[]>([]);
+  const [feature, setFeature] = useState('long_video');
+  const [entEnabled, setEntEnabled] = useState(true);
+  const [entLimit, setEntLimit] = useState('');
+
+  const loadBalance = async (id: string) => {
+    if (!live || !id) { setBalance(null); return; }
+    const { data, error } = await supabase!.rpc('credit_balance', { p_workspace_id: id });
+    if (error) { toast(`Balance read failed: ${error.message}`, 'err'); setBalance(null); }
+    else setBalance(typeof data === 'number' ? data : null);
+  };
+
+  const loadHistory = async (id: string) => {
+    if (!live || !id) return;
+    const { data } = await supabase!.from('credit_adjustments')
+      .select('delta, balance_after, reason, created_at').eq('workspace_id', id)
+      .order('created_at', { ascending: false }).limit(20);
+    if (data) setHistory((data as { delta: number; balance_after: number; reason: string; created_at: string }[])
+      .map(r => ({ delta: r.delta, balanceAfter: r.balance_after, reason: r.reason, at: r.created_at })));
+    const { data: ed } = await supabase!.from('feature_entitlements')
+      .select('feature, enabled, limit_value').eq('workspace_id', id);
+    if (ed) setEnts((ed as { feature: string; enabled: boolean; limit_value: number | null }[])
+      .map(r => ({ feature: r.feature, enabled: r.enabled, limit: r.limit_value })));
+  };
+
+  useEffect(() => {
+    if (!live) { if (demo) { setWsId(w => w || 'demo-acme'); setBalance(500); } return; }
+    let alive = true;
+    supabase!.from('workspaces').select('id, name').order('name').limit(200)
+      .then(({ data, error }) => {
+        if (!alive) return;
+        if (error) { toast(`Workspace list failed: ${error.message}`, 'err'); return; }
+        const rows = (data ?? []) as WsRow[];
+        setWorkspaces(rows);
+        if (rows[0]) setWsId(rows[0].id);
+      });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live]);
+
+  useEffect(() => { void loadBalance(wsId); void loadHistory(wsId); }, [wsId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const submitAdjust = async (e: FormEvent) => {
+    e.preventDefault();
+    const d = Math.trunc(Number(delta));
+    const v = validateAdminAdjustment(d, reason);
+    if (!v.ok) { toast(v.error as string, 'err'); return; }
+    if (!wsId) { toast('Select a workspace first.', 'err'); return; }
+    setBusy(true);
+    try {
+      if (live) {
+        const { data, error } = await supabase!.rpc('admin_adjust_credits', {
+          p_workspace_id: wsId, p_delta: d, p_reason: reason.trim(), p_idempotency_key: idempotencyKey('admin-adj'),
+        });
+        if (error) { toast(`Adjustment rejected by server: ${error.message}`, 'err'); return; }
+        const r = data as { applied: boolean; balance_after: number; duplicate?: boolean };
+        setBalance(r.balance_after);
+        toast(r.duplicate ? 'Duplicate request ignored (idempotent) — balance unchanged.' : `Credits ${d > 0 ? 'added' : 'removed'}: new balance ${r.balance_after}.`);
+        void loadHistory(wsId);
+      } else {
+        const cur = balance ?? 0;
+        const res = applyCreditDelta(cur, d);
+        if (!res.ok) { toast(res.error as string, 'err'); return; }
+        setBalance(res.newBalance);
+        setHistory(h => [{ delta: d, balanceAfter: res.newBalance, reason: reason.trim(), at: new Date().toISOString() }, ...h]);
+        toast(`Demo adjustment applied locally: new balance ${res.newBalance}. (No server was changed.)`, 'info');
+      }
+      log(`Admin credit adjustment ${d} for ${wsId}: ${reason.trim()}`);
+      setDelta(''); setReason('');
+    } finally { setBusy(false); }
+  };
+
+  const submitEntitlement = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!wsId) { toast('Select a workspace first.', 'err'); return; }
+    const limit = entLimit.trim() === '' ? null : Math.trunc(Number(entLimit));
+    if (limit !== null && (!Number.isFinite(limit) || limit < 0)) { toast('Custom limit must be 0 or more, or left blank for unlimited.', 'err'); return; }
+    setBusy(true);
+    try {
+      if (live) {
+        const { error } = await supabase!.rpc('admin_set_feature_entitlement', {
+          p_workspace_id: wsId, p_feature: feature.trim(), p_enabled: entEnabled, p_limit: limit,
+        });
+        if (error) { toast(`Entitlement rejected by server: ${error.message}`, 'err'); return; }
+        toast(`Feature “${feature.trim()}” ${entEnabled ? 'enabled' : 'disabled'}${limit !== null ? ` with custom limit ${limit}` : ' (unlimited)'}.`);
+        void loadHistory(wsId);
+      } else {
+        setEnts(prev => {
+          const rest = prev.filter(x => x.feature !== feature.trim());
+          return [...rest, { feature: feature.trim(), enabled: entEnabled, limit }];
+        });
+        toast('Demo entitlement saved locally. (No server was changed.)', 'info');
+      }
+      log(`Admin entitlement ${feature.trim()} for ${wsId}`);
+    } finally { setBusy(false); }
+  };
+
+  return (
+    <div>
+      <PageHead
+        eyebrow="Administration"
+        title="Credit control"
+        sub="Add or subtract AI credits for any workspace, grant features and set custom limits. Every change is reasoned, idempotent, balance-floored at zero and written to the audit log server-side."
+      >{demo ? <DemoBadge /> : undefined}</PageHead>
+
+      {!live && !demo && (
+        <div className="panel p-6 flex gap-3 text-sm muted" role="note">
+          <ShieldAlert size={18} className="text-gold shrink-0 mt-0.5" />
+          <p>Credit control needs the live backend. Configure Supabase (migration 003 applied) and sign in with a platform-admin profile — adjustments then execute through audited RPCs. Nothing here can silently change balances without a server.</p>
+        </div>
+      )}
+
+      <div className="grid xl:grid-cols-2 gap-5 items-start">
+        <div className="panel-gold p-6 space-y-4">
+          <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Coins size={19} className="text-gold" /> Adjust credits</h3>
+          <Field label="Workspace">
+            <select className="input" value={wsId} onChange={e => { setWsId(e.target.value); if (demo) setBalance(500); }}>
+              {workspaces.length === 0 && <option value="">No workspaces visible</option>}
+              {workspaces.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
+            </select>
+          </Field>
+          <div className="rounded-xl px-4 py-3.5 flex items-center justify-between" style={{ background: 'var(--bg2)', border: '1px solid var(--line2)' }}>
+            <span className="text-sm muted">Current balance</span>
+            <span className="font-display text-2xl font-bold text-gold">{balance === null ? '—' : balance.toLocaleString()}</span>
+          </div>
+          <form onSubmit={submitAdjust} className="space-y-4">
+            <div className="grid grid-cols-[1fr_1.6fr] gap-3">
+              <Field label="Delta (+ add / − subtract)"><input className="input" type="number" step={1} value={delta} onChange={e => setDelta(e.target.value)} placeholder="-250 or 500" required /></Field>
+              <Field label="Reason (required, audited)"><input className="input" value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. Goodwill after failed generation batch" required /></Field>
+            </div>
+            <p className="text-xs muted leading-relaxed">Server enforces: platform-admin only · non-zero whole number · reason ≥ 3 chars · balance never below zero · safe under concurrent clicks (row lock + idempotency key).</p>
+            <button className="btn-gold px-5 py-3 text-sm inline-flex items-center gap-2" disabled={busy || !wsId}><Check size={15} /> Apply Adjustment</button>
+          </form>
+        </div>
+
+        <div className="panel p-6 space-y-4">
+          <h3 className="font-display text-2xl font-bold">Feature grants & custom limits</h3>
+          <p className="text-sm muted leading-relaxed">Grant or revoke capabilities per workspace (e.g. <code className="text-gold">long_video</code>, <code className="text-gold">image_studio</code>) with an optional usage limit. Blank limit = unlimited. No hardcoded admin caps.</p>
+          <form onSubmit={submitEntitlement} className="space-y-4">
+            <div className="grid grid-cols-[1.4fr_1fr_1fr] gap-3">
+              <Field label="Feature"><input className="input" value={feature} onChange={e => setFeature(e.target.value)} required /></Field>
+              <Field label="Custom limit (blank = none)"><input className="input" type="number" min={0} step={1} value={entLimit} onChange={e => setEntLimit(e.target.value)} placeholder="Unlimited" /></Field>
+              <Field label="Enabled">
+                <button type="button" onClick={() => setEntEnabled(v => !v)} className={`w-full py-2.5 rounded-xl text-sm font-semibold border ${entEnabled ? 'gold-grad text-obsidian border-transparent' : 'btn-ghost'}`}>{entEnabled ? 'Enabled' : 'Revoked'}</button>
+              </Field>
+            </div>
+            <button className="btn-ghost px-5 py-3 text-sm inline-flex items-center gap-2" disabled={busy || !wsId}><Check size={15} /> Save Entitlement</button>
+          </form>
+          {ents.length > 0 && (
+            <Table head={['Feature', 'Status', 'Limit']} rows={ents.map(x => [x.feature, x.enabled ? 'Enabled' : 'Revoked', x.limit === null ? 'Unlimited' : String(x.limit)])} />
+          )}
+        </div>
+      </div>
+
+      <div className="mt-5">
+        <h3 className="font-display text-2xl font-bold mb-4">Recent adjustments</h3>
+        {history.length === 0
+          ? <p className="muted text-sm panel p-6">No adjustments recorded for this workspace yet. Every admin adjustment (and service refund) appears here and in Audit Logs.</p>
+          : <Table head={['When', 'Delta', 'Balance after', 'Reason']} rows={history.map(h => [new Date(h.at).toLocaleString(), h.delta > 0 ? `+${h.delta}` : String(h.delta), String(h.balanceAfter), h.reason])} />}
+      </div>
+      <p className="text-xs muted mt-4">Payments & subscriptions are managed separately and are untouched by this panel. Failed-generation refunds are issued server-side via <code className="text-gold">refund_credits</code> (service role) — members cannot mint credits.</p>
+    </div>
+  );
+}

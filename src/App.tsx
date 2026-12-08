@@ -10,12 +10,13 @@ import { Features, HowItWorks, Solutions, Pricing, About, Contact, Faq, Legal } 
 import { Login, Signup, ForgotPassword, ResetPassword, VerifyEmail } from './pages/Auth';
 import { Overview, ScheduledPosts, PublishedPosts } from './pages/Dashboard';
 import Agent from './pages/Agent';
-import { ContentStudio, ImageStudio, VideoStudio } from './pages/Studios';
+import { ContentStudio, ImageStudio } from './pages/Studios';
+import { VideoStudio } from './pages/VideoEditor';
 import CalendarPage from './pages/Calendar';
 import { SocialAccounts, Analytics, SeoHub } from './pages/AccountsAnalytics';
 import { BrandProfile, Notifications, Subscription, Settings, Profile, HelpCenter } from './pages/Workspace';
 import {
-  AdminOverview, AdminUsers, AdminWorkspaces, AdminSubscriptions, AdminPlans, AdminUsage,
+  AdminOverview, AdminUsers, AdminWorkspaces, AdminSubscriptions, AdminPlans, AdminUsage, AdminCredits,
   AdminIntegrations, AdminLogs, AdminFailed, AdminHealth, AdminSupport, AdminAudit, AdminSecurity,
 } from './pages/Admin';
 
@@ -136,6 +137,7 @@ export default function App() {
             <Route path="/admin/workspaces" element={<AdminWorkspaces />} />
             <Route path="/admin/subscriptions" element={<AdminSubscriptions />} />
             <Route path="/admin/plans" element={<AdminPlans />} />
+            <Route path="/admin/credits" element={<AdminCredits />} />
             <Route path="/admin/usage" element={<AdminUsage />} />
             <Route path="/admin/integrations" element={<AdminIntegrations />} />
             <Route path="/admin/logs" element={<AdminLogs />} />

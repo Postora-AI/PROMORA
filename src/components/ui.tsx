@@ -38,6 +38,9 @@ export function StatusBadge({ status }: { status: string }) {
     Planning: 'bg-gold/15 text-gold border-gold/40',
     Completed: 'bg-[#101D36] text-sky-200 border-sky-400/30',
     'Needs attention': 'bg-[#521D2A]/60 text-red-200 border-red-300/30',
+    ready: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30',
+    running: 'bg-gold/15 text-gold border-gold/40',
+    pending: 'bg-white/5 text-zinc-300 border-white/15',
   };
   const label = status === 'pending-approval' ? 'Pending approval' : status;
   return <span className={`inline-flex px-2.5 py-1 rounded-full text-[.7rem] font-bold border capitalize ${map[status] || map.draft}`}>{label}</span>;

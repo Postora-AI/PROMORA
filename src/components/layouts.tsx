@@ -237,6 +237,7 @@ const ADMIN_NAV: NavItem[] = [
   { to: '/admin/workspaces', label: 'Workspaces', icon: <Layers size={18} /> },
   { to: '/admin/subscriptions', label: 'Subscriptions', icon: <Wallet size={18} /> },
   { to: '/admin/plans', label: 'Plans & AI Credits', icon: <CreditCard size={18} /> },
+  { to: '/admin/credits', label: 'Credit Control', icon: <CreditCard size={18} /> },
   { to: '/admin/usage', label: 'Usage Monitoring', icon: <BarChart3 size={18} /> },
   { to: '/admin/integrations', label: 'Integration Monitoring', icon: <Plug2 size={18} /> },
   { to: '/admin/logs', label: 'Automation Logs', icon: <ScrollText size={18} /> },

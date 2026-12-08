@@ -1,8 +1,12 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { PenSquare, Image as ImageIcon, Video, Sparkles, Save, CalendarDays, Check, Upload, RefreshCw, Download, Play, Pause, Wand2, Facebook, Instagram, Clock3, AlertTriangle } from 'lucide-react';
+import { PenSquare, Image as ImageIcon, Sparkles, Save, CalendarDays, Check, Upload, RefreshCw, Download, Wand2, AlertTriangle, Facebook, Instagram } from 'lucide-react';
 import { PageHead, StatusBadge, DemoBadge, Field, Modal, EmptyState } from '../components/ui';
 import { useStore, uid, addDays, generateCaption, hashtagsFor, cap, type Platform, type Post } from '../lib/store';
+import { useAuth } from '../lib/auth';
+import { supabase } from '../lib/supabase';
+import { ASPECT_RATIOS, validateMediaFile } from '../lib/media';
+import { IMAGE_EDIT_ENDPOINT, editImageRemote, recordMediaAsset, uploadMediaObject } from '../lib/mediaEngine';
 
 const PLATFORM_CHIPS: Platform[] = ['Facebook', 'Instagram', 'Both'];
 
@@ -138,34 +142,116 @@ const IMAGE_STYLES = [
   { name: 'Seasonal campaigns', grad: 'linear-gradient(150deg,#521D2A,#C9A961)', hint: 'seasonal props, festive warmth, premium styling' },
 ];
 
+interface SessionImage { name: string; url?: string; storageKey?: string }
+
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.onerror = () => reject(new Error('Could not read the source image.'));
+    r.readAsDataURL(blob);
+  });
+}
+
 export function ImageStudio() {
   const { toast, log, media, setMedia, brand, setPosts } = useStore();
+  const { user } = useAuth();
   const [prompt, setPrompt] = useState(`Signature dish on a dark slate plate, ${brand.name}, cinematic`);
   const [style, setStyle] = useState(IMAGE_STYLES[1].name);
   const [ratio, setRatio] = useState('4:5');
   const [showSetup, setShowSetup] = useState(false);
   const [seed, setSeed] = useState(1);
+  const [images, setImages] = useState<SessionImage[]>(() => media.map(m => ({ name: m })));
+  const [selected, setSelected] = useState('');
+  const [editInstruction, setEditInstruction] = useState('');
+  const [editing, setEditing] = useState(false);
+  const [workspaceId, setWorkspaceId] = useState<string | null>(null);
   const sel = IMAGE_STYLES.find(s => s.name === style) || IMAGE_STYLES[0];
   const enhanced = useMemo(() => `${prompt.trim() || 'Premium marketing visual'} — ${sel.hint}, ${ratio} composition, ultra-detailed, brand palette of obsidian black and royal gold.`, [prompt, sel, ratio]);
+  const selectedImage = images.find(i => i.name === selected);
+
+  useEffect(() => {
+    if (!supabase || !user) { setWorkspaceId(null); return; }
+    let live = true;
+    supabase.from('workspace_members').select('workspace_id').eq('user_id', user.id).limit(1).maybeSingle()
+      .then(({ data, error }) => { if (live) setWorkspaceId(error ? null : (data?.workspace_id as string) || null); });
+    return () => { live = false; };
+  }, [user]);
 
   const attachToPost = () => {
     setPosts(prev => [{
       id: uid(), title: `Image post — ${prompt.slice(0, 36) || 'Untitled'}`, caption: generateCaption(prompt, brand, 'Both'), hashtags: hashtagsFor(prompt, brand),
-      platform: 'Both', date: addDays(1), time: '18:00', status: 'draft', type: 'Post', mode: 'Automatic', media: `${style} · ${ratio}`,
+      platform: 'Both', date: addDays(1), time: '18:00', status: 'draft', type: 'Post', mode: 'Automatic', media: selectedImage?.name || `${style} · ${ratio}`,
     }, ...prev]);
     toast('Image brief attached to a new draft post. Find it in Content Studio drafts.');
     log(`Image attached to post: ${style}`);
   };
 
+  const onUpload = async (f: File) => {
+    const v = validateMediaFile(f, 'image');
+    if (!v.ok) { toast(v.error as string, 'err'); return; }
+    const url = URL.createObjectURL(f);
+    let storageKey: string | undefined;
+    if (supabase && workspaceId) {
+      try {
+        storageKey = (await uploadMediaObject(f, workspaceId, 'images', f.name, f.type)) ?? undefined;
+        await recordMediaAsset(workspaceId, 'image', storageKey ?? null, `Uploaded image: ${f.name}`);
+      } catch (e) {
+        toast(`Image kept on this device only — private storage upload failed: ${e instanceof Error ? e.message : 'unknown error'}`, 'err');
+      }
+    }
+    setImages(prev => [{ name: f.name, url, storageKey }, ...prev]);
+    setMedia(m => [f.name, ...m]);
+    setSelected(f.name);
+    toast(`“${f.name}” added to your workspace library${storageKey ? ' (private storage)' : ''}.`);
+    log(`Uploaded image: ${f.name}`);
+  };
+
+  const saveBrief = () => {
+    setImages(prev => [{ name: enhanced }, ...prev]);
+    setMedia(m => [enhanced, ...m]);
+    toast('Brief saved to your media library.');
+    log('Image brief saved to library');
+  };
+
+  const aiEdit = async () => {
+    const src = selectedImage;
+    if (!src?.url) { toast('Pick an uploaded image as the edit source first — text briefs have no pixels to edit.', 'err'); return; }
+    if (editInstruction.trim().length < 3) { toast('Describe the edit first — e.g. “warmer light, darker background”.', 'err'); return; }
+    if (!IMAGE_EDIT_ENDPOINT) { setShowSetup(true); return; }
+    setEditing(true);
+    try {
+      const dataUrl = src.url.startsWith('data:') ? src.url : await blobToDataUrl(await (await fetch(src.url)).blob());
+      const out = await editImageRemote(dataUrl, editInstruction.trim(), ratio);
+      const name = `Edit of ${src.name} — ${editInstruction.trim().slice(0, 40)}`;
+      setImages(prev => [{ name, url: out }, ...prev]);
+      setMedia(m => [name, ...m]);
+      setSelected(name);
+      if (supabase && workspaceId && out.startsWith('data:')) {
+        try {
+          const blob = await (await fetch(out)).blob();
+          const key = await uploadMediaObject(blob, workspaceId, 'images', `edit-${Date.now()}.png`, 'image/png');
+          await recordMediaAsset(workspaceId, 'image', key, `AI edit: ${editInstruction.trim()}`);
+        } catch { /* edit still shown; storage copy is best-effort */ }
+      }
+      toast('AI edit created as a new image — your source image is unchanged.');
+      log('AI image edit created');
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'AI edit failed. Your source image was not changed.', 'err');
+    } finally {
+      setEditing(false);
+    }
+  };
+
   return (
     <div>
-      <PageHead eyebrow="AI Image Studio" title="Visuals worthy of your brand." sub="Prompt, style and format your marketing imagery. Actual generation runs through your configured image provider — until then, this studio prepares production-ready briefs and manages your library." />
+      <PageHead eyebrow="AI Image Studio" title="Visuals worthy of your brand." sub="Prompt, style and format your marketing imagery in all ten production ratios. Uploads are validated and stored privately per workspace; AI generation/editing runs through your configured server endpoint — until then, briefs and your library work fully." />
       <div className="grid xl:grid-cols-[1fr_1.1fr] gap-5 items-start">
         <div className="panel-gold p-6 space-y-4">
           <h3 className="font-display text-2xl font-bold flex items-center gap-2"><ImageIcon size={19} className="text-gold" /> Text-to-image</h3>
           <div className="rounded-xl border border-gold/30 bg-gold/10 px-4 py-3.5 text-sm flex gap-3" role="note">
             <AlertTriangle size={18} className="text-gold shrink-0 mt-0.5" />
-            <p className="leading-relaxed">Image generation provider not connected. <button className="text-gold font-bold underline underline-offset-2" onClick={() => setShowSetup(true)}>View setup steps</button> — your prompts, styles and library work now; rendered images arrive with the API.</p>
+            <p className="leading-relaxed">Image provider not connected. <button className="text-gold font-bold underline underline-offset-2" onClick={() => setShowSetup(true)}>View setup steps</button> — prompts, all 10 aspect ratios, uploads, editing sources and your library work now; rendered images arrive with the API.</p>
           </div>
           <Field label="Prompt"><textarea className="input min-h-[96px]" value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="Describe the image you want…" /></Field>
           <Field label="Enhanced prompt (sent to provider)"><div className="input !cursor-default text-[.82rem] leading-relaxed muted min-h-[64px]">{enhanced}</div></Field>
@@ -173,51 +259,83 @@ export function ImageStudio() {
             <div className="flex flex-wrap gap-2">{IMAGE_STYLES.map(s => <button type="button" key={s.name} onClick={() => setStyle(s.name)} className={`chip ${style === s.name ? 'active' : ''}`}>{s.name}</button>)}</div>
           </Field>
           <Field label="Aspect ratio">
-            <div className="flex gap-2 flex-wrap">{['1:1', '4:5', '16:9', '9:16'].map(r => <button type="button" key={r} onClick={() => setRatio(r)} className={`chip ${ratio === r ? 'active' : ''}`}>{r}</button>)}</div>
+            <div className="flex gap-2 flex-wrap">{ASPECT_RATIOS.map(r => <button type="button" key={r.label} onClick={() => setRatio(r.label)} className={`chip ${ratio === r.label ? 'active' : ''}`}>{r.label}</button>)}</div>
           </Field>
           <div className="flex flex-wrap gap-2">
             <button className="btn-gold px-5 py-3 text-sm inline-flex items-center gap-2" onClick={() => { setShowSetup(true); }}><Wand2 size={16} /> Generate Image</button>
             <button className="btn-ghost px-4 py-3 text-sm inline-flex items-center gap-2" onClick={() => { setSeed(s => s + 1); toast('Prompt variation created — same brief, fresh composition seed.'); }}><RefreshCw size={15} /> Regenerate Brief</button>
             <button className="btn-ghost px-4 py-3 text-sm inline-flex items-center gap-2" onClick={attachToPost}><Check size={15} /> Attach to Post Draft</button>
           </div>
-          <button className="btn-ghost w-full py-3 text-sm inline-flex items-center justify-center gap-2" onClick={() => { setMedia(m => [enhanced, ...m]); toast('Brief saved to your media library.'); log('Image brief saved to library'); }}>
+          <button className="btn-ghost w-full py-3 text-sm inline-flex items-center justify-center gap-2" onClick={saveBrief}>
             <Save size={15} /> Save Brief to Media Library
           </button>
         </div>
 
         <div className="space-y-5">
           <div className="panel p-6">
-            <div className="flex items-center justify-between mb-4"><h3 className="font-display text-2xl font-bold">Preview</h3><span className="text-xs muted">Style frame · {style} · {ratio} · v{seed}</span></div>
-            <div className="rounded-xl flex items-center justify-center text-center px-6 transition-all" style={{ background: sel.grad, aspectRatio: ratio === '9:16' ? '9/10' : ratio === '16:9' ? '16/8' : ratio === '1:1' ? '1/1' : '4/4.2' }}>
-              <div>
-                <p className="font-display text-xl sm:text-2xl text-white/95 max-w-md leading-snug">“{prompt.trim() || 'Your image prompt'}”</p>
-                <p className="text-white/60 text-xs mt-3 tracking-widest uppercase font-bold">{brand.name} · {style}</p>
-                <p className="text-white/45 text-[.68rem] mt-2">Style preview — rendered image appears here once your image provider is connected.</p>
+            <div className="flex items-center justify-between mb-4"><h3 className="font-display text-2xl font-bold">Preview</h3><span className="text-xs muted">{selectedImage?.url ? selectedImage.name : `Style frame · ${style} · ${ratio} · v${seed}`}</span></div>
+            {selectedImage?.url ? (
+              <img src={selectedImage.url} alt={selectedImage.name} className="w-full rounded-xl object-cover" style={{ aspectRatio: ratio.replace(':', '/'), maxHeight: 520 }} />
+            ) : (
+              <div className="rounded-xl flex items-center justify-center text-center px-6 transition-all" style={{ background: sel.grad, aspectRatio: ratio.replace(':', '/'), maxHeight: 520 }}>
+                <div>
+                  <p className="font-display text-xl sm:text-2xl text-white/95 max-w-md leading-snug">“{prompt.trim() || 'Your image prompt'}”</p>
+                  <p className="text-white/60 text-xs mt-3 tracking-widest uppercase font-bold">{brand.name} · {style}</p>
+                  <p className="text-white/45 text-[.68rem] mt-2">Style preview — rendered image appears here once your image provider is connected.</p>
+                </div>
               </div>
-            </div>
+            )}
             <div className="flex gap-2 mt-4 flex-wrap">
               <label className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2 cursor-pointer">
                 <Upload size={15} /> Upload to Library
-                <input type="file" accept="image/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) { setMedia(m => [f.name, ...m]); toast(`“${f.name}” added to your media library.`); log(`Uploaded media: ${f.name}`); } }} />
+                <input type="file" accept="image/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) void onUpload(f); e.target.value = ''; }} />
               </label>
+              {selectedImage?.url && (
+                <a href={selectedImage.url} download={selectedImage.name} className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2"><Download size={15} /> Download</a>
+              )}
               <Link to="/app/content" className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2"><PenSquare size={15} /> Open in Content Studio</Link>
             </div>
           </div>
+
+          <div className="panel p-6 space-y-3">
+            <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Wand2 size={19} className="text-gold" /> AI edit</h3>
+            <p className="text-sm muted leading-relaxed">
+              Source: <b className="text-white">{selectedImage ? selectedImage.name : 'none selected'}</b>
+              {selectedImage && !selectedImage.url ? ' — this library entry is a text brief without an image file. Upload the image to edit it.' : ' — the original is preserved; the edit is saved as a new image.'}
+              {!IMAGE_EDIT_ENDPOINT && ' AI editing endpoint is not configured yet.'}
+            </p>
+            <Field label="Edit instruction">
+              <input className="input" value={editInstruction} onChange={e => setEditInstruction(e.target.value)} placeholder="e.g. Warmer golden light, darker background, more negative space" />
+            </Field>
+            <button className="btn-gold px-5 py-3 text-sm inline-flex items-center gap-2" disabled={editing} onClick={() => void aiEdit()}>
+              <Sparkles size={15} /> {editing ? 'Editing…' : 'AI Edit Selected Image'}
+            </button>
+          </div>
+
           <div className="panel p-6">
-            <h3 className="font-display text-2xl font-bold mb-4">Media library</h3>
-            {media.length === 0
+            <h3 className="font-display text-2xl font-bold mb-4">Workspace media library</h3>
+            {images.length === 0
               ? <p className="muted text-sm">Nothing saved yet. Save a brief or upload an image above.</p>
-              : <ul className="space-y-2.5">{media.map((m, i) => <li key={i} className="flex items-center gap-3 rounded-xl px-4 py-3 text-sm" style={{ background: 'var(--bg2)', border: '1px solid var(--line2)' }}><ImageIcon size={16} className="text-gold shrink-0" /><span className="flex-1 line-clamp-1">{m}</span><button className="text-gold font-semibold text-xs shrink-0" onClick={attachToPost}>Attach to post</button></li>)}</ul>}
+              : <ul className="space-y-2.5">{images.map((m, i) => (
+                <li key={`${m.name}-${i}`}>
+                  <button type="button" onClick={() => setSelected(m.name)} className={`w-full flex items-center gap-3 rounded-xl px-4 py-3 text-sm text-left border transition ${selected === m.name ? 'border-gold/50 bg-gold/10' : ''}`}
+                    style={selected === m.name ? undefined : { background: 'var(--bg2)', borderColor: 'var(--line2)' }}>
+                    <ImageIcon size={16} className="text-gold shrink-0" />
+                    <span className="flex-1 line-clamp-1">{m.name}</span>
+                    <span className="text-[.65rem] font-bold tracking-widest uppercase shrink-0" style={{ color: 'var(--muted)' }}>{m.url ? 'Image' : 'Brief'}</span>
+                  </button>
+                </li>))}</ul>}
+            <p className="text-xs muted mt-3">Click any item to preview it and use it as the AI-edit source. Uploads are size/MIME-validated and, with a backend connected, stored in your workspace’s private storage — external image URLs are never fetched.</p>
           </div>
         </div>
       </div>
       <Modal open={showSetup} onClose={() => setShowSetup(false)} title="Connect an image provider">
         <div className="space-y-3 text-sm muted leading-relaxed">
-          <p>To render real images, PROMORA needs a server-side image API key (never in browser code):</p>
+          <p>To render and edit real images, PROMORA needs a server-side image API (keys never in browser code):</p>
           <ol className="list-decimal pl-5 space-y-2">
-            <li>Choose a provider (e.g. Gemini image generation or another configured service).</li>
-            <li>Store its key as a server secret — <code className="text-gold">IMAGE_PROVIDER_API_KEY</code> on your Worker/Edge backend.</li>
-            <li>Point the backend media endpoint at the provider; the studio then renders into the preview above and stores files in Cloudflare R2.</li>
+            <li>Deploy an endpoint that accepts <code className="text-gold">POST {'{'}prompt|image, instruction, aspectRatio{'}'}</code> with the user’s Supabase bearer token and returns the rendered image.</li>
+            <li>Store the provider key as a server secret (e.g. <code className="text-gold">IMAGE_PROVIDER_API_KEY</code> on your Edge/Worker backend) — never with a <code className="text-gold">VITE_</code> prefix.</li>
+            <li>Set <code className="text-gold">VITE_IMAGE_EDIT_ENDPOINT</code> to the public endpoint URL. Results are saved as new assets in the private <code className="text-gold">media</code> storage bucket; sources are never overwritten.</li>
           </ol>
           <p>Until then, briefs you save here are production-ready and attach to posts as image briefs.</p>
           <button className="btn-gold w-full py-3 text-sm mt-2" onClick={() => setShowSetup(false)}>Got it</button>
@@ -227,126 +345,3 @@ export function ImageStudio() {
   );
 }
 
-interface Scene { time: string; visual: string; vo: string; subtitle: string }
-
-export function VideoStudio() {
-  const { brand, toast, log, setPosts } = useStore();
-  const [topic, setTopic] = useState('Inside our kitchen — from prep to plate in 15 seconds');
-  const [goal, setGoal] = useState('Bookings & visits');
-  const [ideas, setIdeas] = useState<string[]>([]);
-  const [scenes, setScenes] = useState<Scene[]>([]);
-  const [playing, setPlaying] = useState(false);
-  const [sceneIdx, setSceneIdx] = useState(0);
-
-  const makeIdeas = () => {
-    if (topic.trim().length < 5) { toast('Add a topic for your video first.', 'err'); return; }
-    setIdeas([
-      `Hook-first tour: “${topic}” in 15 seconds, trending audio, on-screen captions.`,
-      `Behind-the-scenes story: meet the maker, show one craft detail, end with a call to visit.`,
-      `Offer spotlight: ${goal.toLowerCase()} angle — problem, product moment, clear next step.`,
-      `Customer POV: first-person walkthrough with ambient sound and a closing brand frame.`,
-    ]);
-    toast('Four short-form ideas generated (local preview). Pick one to script it.');
-  };
-  const script = (idea: string) => {
-    setScenes([
-      { time: '0:00–0:03', visual: 'Close-up hero shot, fast push-in', vo: `Stop scrolling — this is ${brand.name}.`, subtitle: 'STOP SCROLLING ' },
-      { time: '0:03–0:08', visual: `The craft moment: ${topic}`, vo: 'Made fresh, finished with intention, every single day.', subtitle: 'MADE FRESH DAILY' },
-      { time: '0:08–0:13', visual: 'Finished plate/product reveal, golden light', vo: `${idea.split(':')[0]} — ready for you.`, subtitle: 'READY FOR YOU' },
-      { time: '0:13–0:15', visual: `Logo end-card · ${brand.location}`, vo: `Visit ${brand.name}. Link in bio.`, subtitle: 'VISIT US · LINK IN BIO' },
-    ]);
-    setSceneIdx(0); toast('Script generated — scenes, voiceover and subtitles ready below.');
-  };
-  const exportScript = () => {
-    const text = `${brand.name} — Video Script\nTopic: ${topic}\nGoal: ${goal}\nFormat: 9:16 Reel / Facebook video\n\n` + scenes.map((s, i) => `Scene ${i + 1} (${s.time})\nVisual: ${s.visual}\nVoiceover: ${s.vo}\nSubtitle: ${s.subtitle}`).join('\n\n');
-    const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
-    const a = document.createElement('a'); a.href = url; a.download = 'promora-video-script.txt'; a.click(); URL.revokeObjectURL(url);
-    toast('Script exported as a text file.');
-  };
-  const saveAsPost = () => {
-    setPosts(prev => [{
-      id: uid(), title: `Video — ${topic.slice(0, 40)}`, caption: generateCaption(topic, brand, 'Both'), hashtags: hashtagsFor(topic, brand),
-      platform: 'Both', date: addDays(2), time: '19:15', status: 'draft', type: 'Reel', mode: 'Approval required', media: 'Video brief',
-    }, ...prev]);
-    toast('Saved as a Reel draft — review it in Content Studio or Scheduled Posts.'); log('Video draft saved');
-  };
-
-  return (
-    <div>
-      <PageHead eyebrow="Video Studio" title="Short-form video, planned to publish." sub="Ideas, scripts, scenes, voiceover and subtitles for Instagram Reels and Facebook video. Rendering runs through your video provider once connected — planning and export work now." />
-      <div className="grid xl:grid-cols-[1fr_1.1fr] gap-5 items-start">
-        <div className="space-y-5">
-          <div className="panel-gold p-6 space-y-4">
-            <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Video size={19} className="text-gold" /> AI video idea generator</h3>
-            <Field label="Topic"><input className="input" value={topic} onChange={e => setTopic(e.target.value)} /></Field>
-            <Field label="Goal">
-              <select className="input" value={goal} onChange={e => setGoal(e.target.value)}><option>Bookings & visits</option><option>Product sales</option><option>Followers & reach</option><option>Event RSVPs</option></select>
-            </Field>
-            <button className="btn-gold w-full py-3.5 text-sm inline-flex items-center justify-center gap-2" onClick={makeIdeas}><Sparkles size={16} /> Generate Ideas</button>
-            {ideas.length > 0 && (
-              <div className="space-y-2.5">
-                {ideas.map((idea, i) => (
-                  <div key={i} className="rounded-xl px-4 py-3.5 text-sm flex items-center gap-3" style={{ background: 'var(--bg2)', border: '1px solid var(--line2)' }}>
-                    <span className="flex-1 leading-relaxed">{idea}</span>
-                    <button className="btn-gold px-3 py-2 text-xs shrink-0" onClick={() => script(idea)}>Script it</button>
-                  </div>
-                ))}
-              </div>
-            )}
-            {ideas.length === 0 && <p className="text-xs muted">Generate ideas, then “Script it” to build scenes, voiceover and subtitles.</p>}
-          </div>
-
-          {scenes.length > 0 && (
-            <div className="panel p-6">
-              <div className="flex items-center justify-between mb-4"><h3 className="font-display text-2xl font-bold">Script & scenes</h3>
-                <span className="flex gap-2"><button className="btn-ghost px-3 py-2 text-xs inline-flex items-center gap-1.5" onClick={exportScript}><Download size={13} /> Export .txt</button><button className="btn-gold px-3 py-2 text-xs" onClick={saveAsPost}>Save as Reel Draft</button></span></div>
-              <div className="space-y-2.5">
-                {scenes.map((s, i) => (
-                  <button key={i} onClick={() => setSceneIdx(i)} className={`w-full text-left rounded-xl px-4 py-3.5 text-sm border transition ${sceneIdx === i ? 'border-gold/50 bg-gold/10' : ''}`} style={sceneIdx === i ? undefined : { background: 'var(--bg2)', borderColor: 'var(--line2)' }}>
-                    <p className="font-bold text-xs tracking-widest uppercase text-gold">Scene {i + 1} · {s.time}</p>
-                    <p className="mt-1.5"><b>Visual:</b> <span className="muted">{s.visual}</span></p>
-                    <p className="mt-1"><b>Voiceover:</b> <span className="muted">“{s.vo}”</span></p>
-                    <p className="mt-1"><b>Subtitle:</b> <span className="muted">{s.subtitle}</span></p>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div className="panel p-6">
-          <div className="flex items-center justify-between mb-4"><h3 className="font-display text-2xl font-bold">9:16 preview</h3><span className="text-xs muted">Reel / Facebook video</span></div>
-          <div className="mx-auto max-w-[320px] rounded-[28px] overflow-hidden border relative" style={{ borderColor: 'var(--line)', aspectRatio: '9/16', background: 'linear-gradient(170deg,#521D2A,#101D36 55%,#08090C)' }}>
-            <div className="absolute inset-0 pattern opacity-20" aria-hidden />
-            <div className="relative h-full flex flex-col items-center justify-center px-6 text-center">
-              {scenes.length ? <>
-                <p className="text-[.65rem] tracking-[.25em] uppercase text-gold font-bold mb-3">Scene {sceneIdx + 1} · {scenes[sceneIdx].time}</p>
-                <p className="font-display text-xl text-white leading-snug">{scenes[sceneIdx].visual}</p>
-                <p className="mt-6 bg-black/55 text-white font-bold text-sm px-4 py-2 rounded-lg">{scenes[sceneIdx].subtitle}</p>
-                <p className="mt-3 text-white/60 text-xs">“{scenes[sceneIdx].vo}”</p>
-              </> : <>
-                <Video size={40} className="text-gold mb-4" />
-                <p className="font-display text-xl text-white">Your video preview appears here.</p>
-                <p className="text-white/55 text-xs mt-2 leading-relaxed">Generate ideas and script a scene to preview it. Final rendering connects to your video provider.</p>
-              </>}
-            </div>
-            <div className="absolute bottom-0 inset-x-0 p-4 flex items-center gap-3">
-              <button aria-label={playing ? 'Pause preview' : 'Play preview'} className="w-11 h-11 rounded-full gold-grad text-obsidian flex items-center justify-center shrink-0" onClick={() => { if (!scenes.length) { toast('Script a video first — generate ideas and choose one.', 'info'); return; } setPlaying(!playing); }}>
-                {playing ? <Pause size={18} /> : <Play size={18} className="ml-0.5" />}
-              </button>
-              <div className="flex-1 h-1.5 rounded-full bg-white/20 overflow-hidden"><div className="h-full gold-grad transition-all" style={{ width: scenes.length ? `${((sceneIdx + 1) / scenes.length) * 100}%` : '0%' }} /></div>
-              <span className="text-white/70 text-xs font-bold">{scenes.length ? `${sceneIdx + 1}/${scenes.length}` : '0:15'}</span>
-            </div>
-          </div>
-          {scenes.length > 0 && (
-            <div className="flex justify-center gap-2 mt-4">
-              <button className="btn-ghost px-4 py-2 text-xs" onClick={() => setSceneIdx(Math.max(0, sceneIdx - 1))}>Previous scene</button>
-              <button className="btn-ghost px-4 py-2 text-xs" onClick={() => setSceneIdx(Math.min(scenes.length - 1, sceneIdx + 1))}>Next scene</button>
-            </div>
-          )}
-          <p className="text-xs muted text-center mt-4 leading-relaxed">Preview is a planning storyboard. Export the script, shoot or render with your provider, then attach the finished video from your media library.</p>
-        </div>
-      </div>
-    </div>
-  );
-}
