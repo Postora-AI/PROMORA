@@ -24,3 +24,14 @@ export function getWorkspaceStorageKey(key: string, namespace: string | null): s
 export function shouldUseDemoSeedData(configured: boolean, demoEnabled: boolean): boolean {
   return !configured && demoEnabled;
 }
+
+/** Force a fresh in-memory store when a locked Client/no-workspace context switches. */
+export function getWorkspaceStoreMountKey(
+  namespace: string | null,
+  userId: string | null,
+  status: WorkspaceStorageContext['status'],
+  workspaceId: string | null,
+  role: string | null,
+): string {
+  return namespace ?? `locked:${userId ?? 'anonymous'}:${status}:${workspaceId ?? 'none'}:${role ?? 'none'}`;
+}
