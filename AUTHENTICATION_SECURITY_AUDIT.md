@@ -173,3 +173,48 @@ Regression evidence: `tests/auth` now 28 tests — **21 passed / 0 failed / 7 sk
 3. **Deterministic regression tests added** (`tests/auth`, executed): event-before-restoration (deferred promise resolved after the event — stale snapshot discarded), account-switch during restore (previous account snapshot discarded), undisturbed restoration applies, shipped-env-file default/prohibition assertions.
 
 Executed: auth **26 passed / 0 failed / 7 skipped-BLOCKED** (live Supabase behaviours unchanged, still BLOCKED); DB security **16/16**; typecheck exit 0; production build exit 0. All five Phase-2.1 fixes re-verified by their regression tests (crypto fail-closed, demo opt-in, race predicates, signOutSafely, verification suites). Live-project verification remains BLOCKED — no staging Supabase project exists in this environment.
+
+
+---
+
+## PHASE 2.3 UPDATE — Client/Admin login, Apple OAuth and email-verification hardening
+
+This addendum supersedes the older Phase 2 / 2.2 statements above wherever they describe the current frontend as missing a session layer or say that no staging Supabase project exists.
+
+### Implemented in source branch `arena/05371413-promora`
+
+- Client authentication exposes Email/Password, Google OAuth and Apple OAuth. The separate `/admin/login` route has the same supported sign-in methods, but the Admin area is granted only after the protected `profiles.role` lookup returns `admin` or `super_admin`; client/workspace roles do not pass.
+- Client Login no longer exposes the Admin portal link. Admin login remains directly available at `/admin/login` and AdminGate redirects unauthenticated visitors there.
+- Supabase JS owns OAuth PKCE callback/session persistence. Google and Apple redirect destinations are sanitized; the Admin login requests `/admin` as its destination.
+- Signup requiring confirmation routes to `/verify-email`. Signup and resend confirmation links target that route; the email address is carried in navigation state rather than a query parameter.
+- Verification resend has a 60-second UI cooldown and handles Supabase's `over_email_send_rate_limit` / `email rate limit exceeded` response with a clear explanation. This client cooldown does not increase Supabase's server-side email quota.
+- Password reset redirect allow-list documentation includes `/reset-password`; verification route documentation includes `/verify-email`.
+
+### Automated verification — commit `8f181212c506c00dd7bf24440f117a3f8f97f6e7`
+
+GitHub Actions runs #137 (push) and #138 (pull_request) both completed successfully. The push run recorded:
+
+| Suite | Result |
+|---|---:|
+| Auth | 31 passed, 0 failed, 7 skipped (live-provider/session checks) |
+| Media | 14 passed, 0 failed, 3 skipped |
+| PostgreSQL security/RLS | 35/35 passed |
+| Edge Function pure-module tests | 18 passed, 0 failed |
+| TypeScript + production build | Passed |
+
+Skipped live checks are BLOCKED, not passes: Google/Apple provider login, real SMTP delivery, and hosted session/recovery lifecycle still require configured provider credentials and end-to-end testing.
+
+### Staging Supabase evidence (read-only)
+
+The staging/test project `postora-ai-rls-test` (`nppeoxaamraysxxrgiak`) is active. A read-only count found one Auth user and one matching profile; that user's email is confirmed and the profile role is `user`. This confirms the profile bootstrap path has created a normal client role, but does not create or verify a platform-admin account.
+
+Recent Auth logs contain one `mail.send` confirmation event and two HTTP 429 events with error code `over_email_send_rate_limit` during signup attempts. The logs also include invalid/expired one-time-token responses. These observations support the diagnosis that the reported email error is Supabase Auth's server-side mail rate limit, not just a frontend resend-button issue. A `mail.send` log is not proof of inbox delivery. Custom SMTP is still required for dependable delivery to arbitrary addresses, and actual inbox/provider tests remain pending.
+
+### Remaining external blockers
+
+- Google and Apple providers must be enabled and configured in Supabase Auth; their client IDs/secrets are not verified by the available project-management API.
+- Configure custom SMTP in Supabase Auth and verify a real inbox receives confirmation and recovery mail.
+- Run end-to-end sign-in, sign-out, recovery and Admin-vs-client authorization tests using real staging accounts. Do not grant `admin` by editing user metadata; use the protected server-side role process.
+- The CI workflow now triggers on pushes to `arena/05371413-promora` as well as the existing audit branch.
+
+Production remains untouched; PR #1 remains open and unmerged. Payment/Stripe work remains on hold.
