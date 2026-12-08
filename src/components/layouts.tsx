@@ -201,6 +201,7 @@ const APP_NAV: NavItem[] = [
   { to: '/app/video', label: 'Video Studio', icon: <Video size={18} /> },
   { to: '/app/calendar', label: 'Content Calendar', icon: <CalendarDays size={18} /> },
   { to: '/app/scheduled', label: 'Scheduled Posts', icon: <Clock3 size={18} /> },
+  { to: '/app/drafts', label: 'Drafts', icon: <PenSquare size={18} /> },
   { to: '/app/published', label: 'Published Posts', icon: <Send size={18} /> },
   { to: '/app/analytics', label: 'Analytics', icon: <BarChart3 size={18} /> },
   { to: '/app/seo', label: 'SEO & Hashtags', icon: <Hash size={18} /> },
