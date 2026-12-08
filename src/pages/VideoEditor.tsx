@@ -4,6 +4,7 @@ import { ArrowLeft, Download, Film, Wand2, Loader2, Trash2 } from 'lucide-react'
 import { PageHead, Field } from '../components/ui';
 import { useStore } from '../lib/store';
 import { supabase, config } from '../lib/supabase';
+import { buildSubtitleCues, getMissingClipSlots, reorderClipSlots } from '../lib/video-editor-timeline';
 
 type Clip = { id: string; slot: number; mediaId: string; url: string; prompt: string; caption: string; captionStartSeconds: number; captionEndSeconds: number };
 type FilterName = 'none' | 'warm' | 'mono' | 'vivid' | 'soft';
@@ -54,11 +55,7 @@ export default function VideoEditor() {
   const moveSelectedClip = (direction: -1 | 1) => {
     const target = active + direction;
     if (target < 0 || target >= clips.length || busy || exporting) return;
-    setClips(items => {
-      const next = [...items];
-      [next[active], next[target]] = [next[target], next[active]];
-      return next.map((clip, index) => ({ ...clip, slot: index }));
-    });
+    setClips(items => reorderClipSlots(items, active, target));
     setActive(target);
   };
 
@@ -73,8 +70,9 @@ export default function VideoEditor() {
       // Preserve each clip's timeline slot. If a middle clip was removed,
       // regenerate the first missing slot instead of appending at the end.
       const workingClips = [...clips];
+      const missingSlots = new Set(getMissingClipSlots(workingClips, clipCount));
       for (let index = 0; index < clipCount; index += 1) {
-        if (workingClips.some(clip => clip.slot === index)) continue;
+        if (!missingSlots.has(index)) continue;
         const prompt = [
           'Create one 15-second cinematic marketing video clip. This is clip ' + (index + 1) + ' of ' + clipCount + ' in one ' + totalSeconds + '-second campaign.',
           'Maintain visual continuity, consistent brand palette and subject identity across clips.',
@@ -282,15 +280,7 @@ export default function VideoEditor() {
       const remainder = milliseconds % 1000;
       return [hours, minutes, wholeSeconds].map(value => String(value).padStart(2, '0')).join(':') + ',' + String(remainder).padStart(3, '0');
     };
-    const cues = clips.flatMap(clip => {
-      const text = clip.caption.trim();
-      if (!text) return [];
-      const offset = clip.slot * 15;
-      const start = offset + clip.captionStartSeconds;
-      const end = offset + clip.captionEndSeconds;
-      if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) return [];
-      return [{ start, end, text }];
-    });
+    const cues = buildSubtitleCues(clips);
     if (!cues.length) { toast('Add at least one caption before exporting subtitles.', 'err'); return; }
     const srt = cues.map((cue, index) => (index + 1) + '\r\n' + formatSrtTime(cue.start) + ' --> ' + formatSrtTime(cue.end) + '\r\n' + cue.text.replace(/\r?\n/g, ' ') + '\r\n').join('\r\n');
     const url = URL.createObjectURL(new Blob([srt], { type: 'text/plain;charset=utf-8' }));
