@@ -3,8 +3,7 @@ import { useAuth } from '../lib/auth';
 import { useWorkspace } from '../lib/WorkspaceProvider';
 import { canManageSocialAccounts } from '../lib/workspaceDataPolicy';
 import { listSocialAccounts, updateSocialAccountPublishingMode, type SocialAccountSummary } from '../lib/workspaceData';
-import { buildMetaAuthUrl, consumeOAuthState, generateOAuthState, parseMetaCallback, saveOAuthState, validateMetaCallback } from '../lib/metaOAuth';
-import { Facebook, Instagram, ShieldCheck, KeyRound, Unplug, Settings2, Download, TrendingUp, Hash, Sparkles, Clock3, Users, Swords } from 'lucide-react';
+import { Facebook, Instagram, ShieldCheck, KeyRound, Settings2, Download, TrendingUp, Hash, Sparkles, Clock3, Users, Swords } from 'lucide-react';
 import { ResponsiveContainer, LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from 'recharts';
 import { PageHead, StatCard, DemoBadge, Field, Modal, Toggle } from '../components/ui';
 import { useStore, hashtagsFor, BEST_TIMES } from '../lib/store';
@@ -109,7 +108,6 @@ export function SocialAccounts() {
             <p className="text-xs muted mb-4">Minimum permissions: {c.perms.map(p => <code key={p} className="text-brand/90">{p} </code>)}</p>
             <div className="flex flex-wrap gap-2">
               <button className="btn-gold px-5 py-2.5 text-sm inline-flex items-center gap-2" disabled={configured || !canManage} onClick={() => connectClick(c.name)}><KeyRound size={15} /> Connect {c.name}</button>
-              {!configured && <button className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2" onClick={() => toast('No demo connection is created. Configure the workspace-bound Meta server flow first.')}><Unplug size={15} /> Disconnect</button>}
             </div>
             <div className="mt-6 pt-5 border-t" style={{ borderColor: 'var(--line2)' }}>
               <p className="text-xs muted">Publishing mode is managed per connected account above. New Meta connections remain unavailable until the server-side OAuth exchange is deployed.</p>
