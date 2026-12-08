@@ -232,3 +232,23 @@ Scope delivered on branch `arena/05371413-promora` (PR #1, not merged; payments 
 provider (`VITE_VIDEO_GEN_ENDPOINT`), server speech-to-text (`VITE_STT_ENDPOINT`), image
 provider (`VITE_IMAGE_EDIT_ENDPOINT`), server FFmpeg transcoder for guaranteed MP4, and the
 7 live-auth tests. No feature claims success without its provider.
+
+
+---
+
+## PHASE 2.3 UPDATE — CI validation (2026-12-08)
+
+The earlier sections above describe the initial source-import audit and are historical. Current CI was executed on commit `8f181212c506c00dd7bf24440f117a3f8f97f6e7` after enabling push validation for `arena/05371413-promora`.
+
+- GitHub Actions run #137 (push): SUCCESS.
+- GitHub Actions run #138 (pull_request): SUCCESS.
+- Auth tests: 31 passed, 0 failed, 7 skipped (live Supabase/provider behaviours).
+- Media tests: 14 passed, 0 failed, 3 skipped.
+- PostgreSQL security/RLS tests: 35/35 passed.
+- Edge Function pure-module tests: 18 passed, 0 failed.
+- FFmpeg renderer syntax check: passed.
+- TypeScript check and Vite production build: passed.
+
+Non-blocking build/tooling warnings remain: the main JavaScript bundle exceeds Vite's default 500 kB advisory threshold, and GitHub Actions reported Node 20 deprecation warnings for the current checkout/setup-node action versions. These did not fail the build.
+
+Live OAuth provider configuration, actual inbox delivery, hosted Auth lifecycle tests and deployment verification are not included in these CI results. The last confirmed `promora-preview` deployment referenced commit `6d220341`; this report does not claim that the latest Auth changes have been deployed to Preview. Production Worker `promora` was not intentionally deployed by this work. PR #1 remains open/unmerged; main branch was not changed. Payment functionality remains untouched/on hold.
