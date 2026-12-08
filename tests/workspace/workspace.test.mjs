@@ -8,6 +8,7 @@ import {
   resolveSelectedWorkspaceId,
   resolveWorkspaceSummaries,
 } from '../../src/lib/workspaceContext.ts';
+import { getWorkspaceStorageKey, resolveWorkspaceStorageNamespace } from '../../src/lib/workspaceStorage.ts';
 
 const workspaceA = { id: 'workspace-a', name: 'Agency A', plan: 'free', role: 'workspace_owner' };
 const workspaceB = { id: 'workspace-b', name: 'Agency B', plan: 'pro', role: 'workspace_client' };
@@ -74,4 +75,28 @@ test('previous account workspace context stays hidden until the current account 
   assert.equal(isWorkspaceContextCurrent('user-a', 'user-b'), false);
   assert.equal(isWorkspaceContextCurrent(null, 'user-b'), false);
   assert.equal(isWorkspaceContextCurrent(null, null), true);
+});
+
+
+test('workspace-local video project storage is isolated by authenticated user and selected workspace', () => {
+  const first = resolveWorkspaceStorageNamespace({ configured: true, demoEnabled: false, status: 'ready', userId: 'user-a', workspaceId: 'workspace-a', role: 'workspace_member' });
+  const second = resolveWorkspaceStorageNamespace({ configured: true, demoEnabled: false, status: 'ready', userId: 'user-b', workspaceId: 'workspace-a', role: 'workspace_member' });
+  const switched = resolveWorkspaceStorageNamespace({ configured: true, demoEnabled: false, status: 'ready', userId: 'user-a', workspaceId: 'workspace-b', role: 'workspace_owner' });
+  assert.notEqual(getWorkspaceStorageKey('video-project:v1', first), getWorkspaceStorageKey('video-project:v1', second));
+  assert.notEqual(getWorkspaceStorageKey('video-project:v1', first), getWorkspaceStorageKey('video-project:v1', switched));
+  assert.equal(getWorkspaceStorageKey('video-project:v1', first), 'promora:user:user-a:workspace:workspace-a:video-project:v1');
+});
+
+test('workspace video storage fails closed for Clients and unresolved membership contexts', () => {
+  for (const context of [
+    { configured: true, demoEnabled: false, status: 'ready', userId: 'user-a', workspaceId: 'workspace-a', role: 'workspace_client' },
+    { configured: true, demoEnabled: false, status: 'loading', userId: 'user-a', workspaceId: null, role: null },
+    { configured: true, demoEnabled: false, status: 'error', userId: 'user-a', workspaceId: null, role: null },
+  ]) assert.equal(resolveWorkspaceStorageNamespace(context), null);
+});
+
+test('unconfigured demo video projects retain a separate demo namespace', () => {
+  const namespace = resolveWorkspaceStorageNamespace({ configured: false, demoEnabled: true, status: 'unconfigured', userId: null, workspaceId: null });
+  assert.equal(namespace, 'demo');
+  assert.equal(getWorkspaceStorageKey('video-project:v1', namespace), 'promora:video-project:v1');
 });
