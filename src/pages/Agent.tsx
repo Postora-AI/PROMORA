@@ -7,7 +7,7 @@ import { useStore, addDays, iso, type AgentTask, type Platform } from '../lib/st
 
 type AgentTaskRow = { id: string; actor_id: string | null; instruction: string; start_date: string | null; end_date: string | null; daily_posts: number | null; daily_videos: number | null; platforms: string | null; publishing_mode: string | null; status: string | null; progress: number | null; created_at: string; credits_used: number | null };
 
-const PIPELINE = ['Understand instruction', 'Analyse brand profile', 'Generate content strategy', 'Build monthly calendar', 'Create captions & hashtags', 'Prepare images & video assets', 'Select best publishing times', 'Schedule / publish', 'Monitor performance', 'Recommend improvements'];
+const PIPELINE = ['Validate campaign brief', 'Generate campaign strategy', 'Create captions & hashtags', 'Save calendar drafts', 'Complete campaign planning'];
 
 export default function Agent() {
   const { tasks, setTasks, brand, toast, log, creditsUsed, creditsTotal, notifs, workspaceId } = useStore();
@@ -198,7 +198,7 @@ export default function Agent() {
             <Field label="Videos / day"><input type="number" min={0} max={5} className="input" value={dailyVideos} onChange={e => setDailyVideos(Number(e.target.value))} /></Field>
           </div>
           <Field label="Platforms"><select className="input" value={platforms} onChange={e => setPlatforms(e.target.value as Platform)}><option>Facebook</option><option>Instagram</option><option>Both</option></select></Field>
-          <Field label="Publishing mode" hint="Fully Automatic publishes on schedule. Approval Required queues every item for your review.">
+          <Field label="Publishing mode" hint="Automatic keeps generated items as drafts with an automatic-publishing preference; the live publishing worker is not enabled yet. Approval Required places items in the review queue.">
             <div className="grid grid-cols-2 gap-2">
               {(['Automatic', 'Approval required'] as const).map(m => (
                 <button type="button" key={m} onClick={() => setMode(m)} className={`py-2.5 rounded-xl text-sm font-semibold border transition ${mode === m ? 'gold-grad text-obsidian border-transparent' : 'btn-ghost'}`}>{m === 'Automatic' ? 'Fully Automatic' : 'Approval Required'}</button>
@@ -243,7 +243,7 @@ export default function Agent() {
               <div className="h-2.5 rounded-full bg-white/10 overflow-hidden mb-2" role="progressbar" aria-valuenow={t.progress} aria-valuemin={0} aria-valuemax={100} aria-label="Task progress">
                 <div className="h-full gold-grad transition-all" style={{ width: `${t.progress}%` }} />
               </div>
-              <p className="text-xs muted mb-4">{t.progress}% complete · Step {Math.min(PIPELINE.length, Math.max(1, Math.ceil(t.progress / 10)))} of {PIPELINE.length}: {PIPELINE[Math.min(PIPELINE.length - 1, Math.max(0, Math.floor(t.progress / 10)))]}</p>
+              <p className="text-xs muted mb-4">{t.progress}% complete · Planning step {Math.min(PIPELINE.length, Math.max(1, Math.ceil(t.progress / 20)))} of {PIPELINE.length}: {PIPELINE[Math.min(PIPELINE.length - 1, Math.max(0, Math.ceil(t.progress / 20) - 1))]}</p>
               <div className="flex flex-wrap gap-2">
                 <p className="text-xs muted w-full">Campaign plan and drafts are persisted. Autonomous task execution, video asset rendering and publishing are not yet connected to this task.</p>
                 {t.actorId === user?.id && <button className="btn-ghost px-3.5 py-2 text-xs inline-flex items-center gap-1.5" onClick={() => { setEditTask(t); setEditText(t.instruction); }}><Pencil size={13} /> Edit draft instructions</button>}
