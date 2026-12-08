@@ -178,10 +178,12 @@ export function ImageStudio() {
   const [seed, setSeed] = useState(1);
   const [generating, setGenerating] = useState(false);
   const [generatedImage, setGeneratedImage] = useState('');
+  const [generatedMediaId, setGeneratedMediaId] = useState<string | null>(null);
+  const [editPrompt, setEditPrompt] = useState('Improve lighting, refine details and keep the main subject unchanged.');
   const sel = IMAGE_STYLES.find(s => s.name === style) || IMAGE_STYLES[0];
   const enhanced = useMemo(() => `${prompt.trim() || 'Premium marketing visual'} — ${sel.hint}, ${ratio} composition, ultra-detailed, brand palette of obsidian black and royal gold.`, [prompt, sel, ratio]);
 
-  const generateImage = () => {
+  const generateImage = (sourceMediaId?: string) => {
     if (!config.aiGenerationEnabled || !supabase || !workspaceId) {
       setShowSetup(true);
       return;
@@ -194,8 +196,9 @@ export function ImageStudio() {
           body: {
             workspace_id: workspaceId,
             request_id: crypto.randomUUID(),
-            prompt: enhanced,
-            aspect_ratio: ratio === '4:5' ? '3:4' : ratio,
+            prompt: sourceMediaId ? editPrompt.trim() : enhanced,
+            aspect_ratio: ratio,
+            ...(sourceMediaId ? { source_media_id: sourceMediaId } : {}),
           },
         });
         if (error || typeof data?.image_data !== 'string' || typeof data?.mime_type !== 'string'
@@ -205,6 +208,7 @@ export function ImageStudio() {
           throw new Error(reason);
         }
         setGeneratedImage('data:' + data.mime_type + ';base64,' + data.image_data);
+        setGeneratedMediaId(data.media_id);
         setMedia(items => [`Saved image · ${data.media_id.slice(0, 8)}`, ...items]);
         toast('AI image generated and saved to private Workspace Storage.');
         log('AI image generated with Gemini');
@@ -248,11 +252,12 @@ export function ImageStudio() {
             <div className="flex flex-wrap gap-2">{IMAGE_STYLES.map(s => <button type="button" key={s.name} onClick={() => setStyle(s.name)} className={`chip ${style === s.name ? 'active' : ''}`}>{s.name}</button>)}</div>
           </Field>
           <Field label="Aspect ratio">
-            <div className="flex gap-2 flex-wrap">{['1:1', '4:5', '16:9', '9:16'].map(r => <button type="button" key={r} onClick={() => setRatio(r)} className={`chip ${ratio === r ? 'active' : ''}`}>{r}</button>)}</div>
+            <div className="flex gap-2 flex-wrap">{['1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9'].map(r => <button type="button" key={r} onClick={() => setRatio(r)} className={`chip ${ratio === r ? 'active' : ''}`}>{r}</button>)}</div>
           </Field>
           <div className="flex flex-wrap gap-2">
             <button disabled={generating} className="btn-gold px-5 py-3 text-sm inline-flex items-center gap-2 disabled:opacity-60" onClick={generateImage}><Wand2 size={16} /> {generating ? "Generating…" : "Generate Image"}</button>
             {generatedImage && <button className="btn-ghost px-4 py-3 text-sm inline-flex items-center gap-2" onClick={downloadImage}><Download size={15} /> Download Image</button>}
+            {generatedMediaId && <div className="w-full space-y-2"><Field label="Edit generated image"><textarea className="input min-h-[72px]" value={editPrompt} onChange={e => setEditPrompt(e.target.value)} /></Field><button disabled={generating || !editPrompt.trim()} className="btn-ghost w-full py-3 text-sm inline-flex items-center justify-center gap-2 disabled:opacity-60" onClick={() => generateImage(generatedMediaId)}><Wand2 size={15} /> {generating ? 'Editing…' : 'Edit This Image'}</button></div>}
             <button className="btn-ghost px-4 py-3 text-sm inline-flex items-center gap-2" onClick={() => { setSeed(s => s + 1); toast('Prompt variation created — same brief, fresh composition seed.'); }}><RefreshCw size={15} /> Regenerate Brief</button>
             <button className="btn-ghost px-4 py-3 text-sm inline-flex items-center gap-2" onClick={attachToPost}><Check size={15} /> Attach to Post Draft</button>
           </div>
@@ -265,7 +270,7 @@ export function ImageStudio() {
           <div className="panel p-6">
             <div className="flex items-center justify-between mb-4"><h3 className="font-display text-2xl font-bold">Preview</h3><span className="text-xs muted">Style frame · {style} · {ratio} · v{seed}</span></div>
             {generatedImage ? <img src={generatedImage} alt="AI-generated PROMORA marketing creative" className="w-full rounded-xl object-contain" /> : (
-              <div className="rounded-xl flex items-center justify-center text-center px-6 transition-all" style={{ background: sel.grad, aspectRatio: ratio === '9:16' ? '9/10' : ratio === '16:9' ? '16/8' : ratio === '1:1' ? '1/1' : '4/4.2' }}>
+              <div className="rounded-xl flex items-center justify-center text-center px-6 transition-all" style={{ background: sel.grad, aspectRatio: ratio.replace(':', '/') }}>
                 <div>
                   <p className="font-display text-xl sm:text-2xl text-white/95 max-w-md leading-snug">“{prompt.trim() || 'Your image prompt'}”</p>
                   <p className="text-white/60 text-xs mt-3 tracking-widest uppercase font-bold">{brand.name} · {style}</p>
