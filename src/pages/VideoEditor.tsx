@@ -4,7 +4,7 @@ import { ArrowLeft, Download, Film, Wand2, Loader2, Trash2 } from 'lucide-react'
 import { PageHead, Field } from '../components/ui';
 import { useStore } from '../lib/store';
 import { supabase, config } from '../lib/supabase';
-import { buildSubtitleCues, getMissingClipSlots, reorderClipSlots } from '../lib/video-editor-timeline';
+import { buildSubtitleCues, getMissingClipSlots, reorderClipSlots, shouldDrawExportFrame } from '../lib/video-editor-timeline';
 
 type Clip = { id: string; slot: number; mediaId: string; url: string; prompt: string; caption: string; captionStartSeconds: number; captionEndSeconds: number };
 type FilterName = 'none' | 'warm' | 'mono' | 'vivid' | 'soft';
@@ -134,6 +134,7 @@ export default function VideoEditor() {
     let canvasStream: MediaStream | null = null;
     let recorder: MediaRecorder | null = null;
     let animationFrame = 0;
+    let isExportPlaybackActive = false;
     let audioDestination: MediaStreamAudioDestinationNode | null = null;
     try {
       const portrait = aspectRatio === '9:16';
@@ -166,7 +167,8 @@ export default function VideoEditor() {
       const stopped = new Promise<void>(resolve => { recorder!.onstop = () => resolve(); });
       let exportClipIndex = 0;
       const draw = () => {
-        if (video.readyState >= 2) {
+        // Do not record the previous clip's last frame while the next source loads.
+        if (shouldDrawExportFrame(isExportPlaybackActive, video.readyState)) {
           context.filter = filterCss;
           context.drawImage(video, 0, 0, width, height);
           context.filter = 'none';
@@ -204,6 +206,7 @@ export default function VideoEditor() {
       recorder.start(250);
       drawLoop();
       for (let index = 0; index < clips.length; index += 1) {
+        isExportPlaybackActive = false;
         exportClipIndex = index;
         // Register media listeners before load()/play() so cached clips cannot
         // dispatch metadata or ended events before the exporter is listening.
@@ -235,11 +238,13 @@ export default function VideoEditor() {
         });
         try {
           await video.play();
+          isExportPlaybackActive = true;
         } catch (error) {
           cleanupPlaybackListeners();
           throw error;
         }
         await playbackEnded;
+        isExportPlaybackActive = false;
       }
       cancelAnimationFrame(animationFrame);
       recorder.stop();
@@ -256,6 +261,7 @@ export default function VideoEditor() {
     } catch (error) {
       toast(error instanceof Error ? 'Export failed: ' + error.message : 'Video export failed.', 'err');
     } finally {
+      isExportPlaybackActive = false;
       cancelAnimationFrame(animationFrame);
       if (recorder && recorder.state !== 'inactive') recorder.stop();
       canvasStream?.getTracks().forEach(track => track.stop());
