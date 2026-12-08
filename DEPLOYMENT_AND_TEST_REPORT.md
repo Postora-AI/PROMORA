@@ -186,3 +186,49 @@ Regression: typecheck ✓ · build ✓ · auth 26✓/7 skipped-BLOCKED · DB sec
 Remaining known diffs vs reference (accepted, documented): nav keeps the 7 existing routes (reference
 shows 5); trusted-strip/testimonial/stats areas use honest PROMORA content instead of the reference's
 unverifiable claims; background nebula texture is CSS gradients rather than painted artwork.
+
+---
+
+## Addendum — Enterprise AI Video, Media Editing & Production Completion Batch
+
+Scope delivered on branch `arena/05371413-promora` (PR #1, not merged; payments untouched):
+
+- **Long Video Editor** (`src/pages/VideoEditor.tsx`, logic in `src/lib/media.ts`): 60/75/90s
+  projects as sequential 15s clips; per-clip prompt, trim start/end (clamped), reorder,
+  confirmed delete, regenerate; sequential generation preserves completed clips on failure
+  and resumes; uploaded footage is MIME/size-validated and duration-probed; full preview with
+  filters, text overlay, timed captions, transitions; original-audio + background-music
+  volumes/mutes; autosave/resume (localStorage; blob media honestly flagged after reload,
+  storage-backed clips re-signed).
+- **Real auto captions**: server STT endpoint (tab-audio capture) when `VITE_STT_ENDPOINT` is
+  configured, live browser SpeechRecognition, or manual cues — editable text/timing/style,
+  SRT + VTT export. Captions are never derived from prompts/scripts.
+- **Video export** (`src/lib/mediaEngine.ts`): canvas + MediaRecorder render of the whole
+  timeline (trims, transitions, filters, overlay, captions, mixed audio). WebM always; MP4
+  only when the browser can genuinely encode it — a WebM is never renamed to MP4. Output is
+  validated (size, probed duration, container) before download; progress + cancel; optional
+  upload to the private Supabase `media` bucket with a `media_assets` record.
+- **Image Studio**: all 10 aspect ratios (1:1, 2:3, 3:2, 3:4, 4:3, 4:5, 5:4, 9:16, 16:9, 21:9);
+  validated workspace uploads with preview/download; AI-edit creates a new asset and preserves
+  the source via the configured server endpoint; external URLs are never fetched.
+- **Credit/admin control** (migration `003_admin_credits_media.sql` + `/admin/credits`):
+  `admin_adjust_credits` (platform-admin only, mandatory reason, idempotent, row-locked,
+  balance floored at zero, audited in `credit_adjustments` + `audit_logs`), `spend_credits`,
+  service/admin-only `refund_credits`, scoped `credit_balance`, per-workspace feature
+  entitlements with custom limits, and a private workspace-folder storage bucket. Demo mode is
+  labelled and local-only.
+- **Tests (executed)**: media unit 11 pass / 3 skipped-BLOCKED (live provider/transcoder/STT);
+  auth 26 pass / 7 skipped-BLOCKED (unchanged); DB security **27/27** on PGlite (incl. admin
+  RPC idempotency, negative-balance floor, cross-workspace spend denial, refund authorization,
+  entitlement read-only, ledger immutability); typecheck ✓; production build ✓.
+- **Visual/functional QA (executed, Chromium)**: desktop 1440 + mobile 390 captures of the
+  video editor, image studio and admin credit page (overflowX=false everywhere after fixing a
+  grid min-content blowout); scripted flows verified — image upload → preview/library/source,
+  cue-at-playhead creation, demo credit adjustment 500 → 750 with history row.
+  Evidence: `qa-screenshots/video-editor-*.png`, `image-studio-*.png`, `admin-credits-*.png`.
+
+**BLOCKED / not configured (honest states in UI):** hosted Supabase project (migrations
+001–003 unapplied live; bucket policies untested against real Storage), video generation
+provider (`VITE_VIDEO_GEN_ENDPOINT`), server speech-to-text (`VITE_STT_ENDPOINT`), image
+provider (`VITE_IMAGE_EDIT_ENDPOINT`), server FFmpeg transcoder for guaranteed MP4, and the
+7 live-auth tests. No feature claims success without its provider.

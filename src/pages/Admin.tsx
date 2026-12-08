@@ -394,7 +394,8 @@ export function AdminCredits() {
   const [entLimit, setEntLimit] = useState('');
 
   const loadBalance = async (id: string) => {
-    if (!live || !id) { setBalance(null); return; }
+    if (!live) { if (demo && id) setBalance(500); return; }
+    if (!id) { setBalance(null); return; }
     const { data, error } = await supabase!.rpc('credit_balance', { p_workspace_id: id });
     if (error) { toast(`Balance read failed: ${error.message}`, 'err'); setBalance(null); }
     else setBalance(typeof data === 'number' ? data : null);

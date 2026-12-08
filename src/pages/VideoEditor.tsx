@@ -508,7 +508,7 @@ export function VideoStudio() {
       </div>
 
       <div className="grid xl:grid-cols-[1.15fr_1fr] gap-5 items-start">
-        <div className="space-y-5">
+        <div className="space-y-5 min-w-0">
           {/* preview */}
           <div className="panel p-6">
             <div className="flex items-center justify-between mb-4">
@@ -562,7 +562,7 @@ export function VideoStudio() {
               <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Scissors size={19} className="text-gold" /> Timeline</h3>
               <span className="text-xs muted">{clips.length} × 15s segments · {settings.transition} transitions</span>
             </div>
-            <div className="flex gap-3 overflow-x-auto pb-2">
+            <div className="flex gap-3 overflow-x-auto pb-2 max-w-full">
               {clips.map((c, i) => (
                 <div key={c.id} onClick={() => { setSelectedId(c.id); seek(offsets[i] ?? 0); }}
                   className={`shrink-0 w-[168px] rounded-xl border p-3 cursor-pointer transition ${selectedClip?.id === c.id ? 'border-gold/60 bg-gold/10' : ''}`}
@@ -655,7 +655,7 @@ export function VideoStudio() {
           </div>
         </div>
 
-        <div className="space-y-5">
+        <div className="space-y-5 min-w-0">
           {/* filters + overlay */}
           <div className="panel-gold p-6 space-y-4">
             <h3 className="font-display text-2xl font-bold">Filters & text overlay</h3>
