@@ -51,7 +51,6 @@ Deno.serve(async (request: Request) => {
   const { data: authData, error: authError } = await userClient.auth.getUser(bearer[1]);
   if (authError || !authData.user) return json({ error: "unauthorized" }, 401, origin);
   const { workspace_id: workspaceId, request_id: requestId, prompt, aspect_ratio: aspectRatio, source_media_id: sourceMediaId } = validated.value;
-  const generationPrompt = sourceMediaId ? prompt.trim() : prompt.trim();
   const { data: membership, error: membershipError } = await userClient.from("workspace_members")
     .select("role").eq("workspace_id", workspaceId).eq("user_id", authData.user.id).maybeSingle();
   if (membershipError || !membership) return json({ error: "workspace_access_denied" }, 403, origin);
