@@ -6,6 +6,7 @@ import {
   formatSrtTimestamp,
   clearExportFrameIfUnavailable,
   getMissingClipSlots,
+  removeClipAt,
   reorderClipSlots,
   shouldDrawExportFrame,
 } from '../src/lib/video-editor-timeline.ts';
@@ -90,4 +91,38 @@ test('SRT document numbers cues and normalizes multiline caption text', () => {
     '1\r\n00:00:00,000 --> 00:00:01,500\r\nFirst line Second line\r\n\r\n' +
       '2\r\n00:01:01,000 --> 00:01:02,000\r\nNext cue\r\n',
   );
+});
+
+
+test('removing a middle clip preserves the other clip identities and leaves its slot for regeneration', () => {
+  const clips = [
+    { id: 'first', slot: 0 },
+    { id: 'removed', slot: 1 },
+    { id: 'last', slot: 2 },
+  ];
+  const result = removeClipAt(clips, 1);
+  assert.deepEqual(result.clips, [
+    { id: 'first', slot: 0 },
+    { id: 'last', slot: 2 },
+  ]);
+  assert.equal(result.activeIndex, 1);
+  assert.deepEqual(getMissingClipSlots(result.clips, 3), [1]);
+  assert.deepEqual(clips.map(clip => clip.id), ['first', 'removed', 'last']);
+});
+
+test('removing the last or only clip selects a valid remaining index', () => {
+  assert.deepEqual(removeClipAt([{ id: 'a', slot: 0 }, { id: 'b', slot: 1 }], 1), {
+    clips: [{ id: 'a', slot: 0 }],
+    activeIndex: 0,
+  });
+  assert.deepEqual(removeClipAt([{ id: 'only', slot: 0 }], 0), {
+    clips: [],
+    activeIndex: 0,
+  });
+});
+
+test('invalid clip removal leaves clip identities and order unchanged', () => {
+  const clips = [{ id: 'a', slot: 0 }, { id: 'b', slot: 1 }];
+  assert.deepEqual(removeClipAt(clips, -1), { clips, activeIndex: 0 });
+  assert.deepEqual(removeClipAt(clips, 4), { clips, activeIndex: 1 });
 });
