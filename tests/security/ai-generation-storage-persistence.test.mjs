@@ -126,7 +126,7 @@ test("long-video editor can reorder stored clips without changing the selected c
 
 test("long-video editor exports caption cues as synchronized SRT subtitles", () => {
   assert.match(videoEditor, /const exportSubtitles = \(\) => \{/);
-  assert.match(videoEditor, /const offset = index \* 15/);
+  assert.match(videoEditor, /const offset = clip\.slot \* 15/);
   assert.match(videoEditor, /formatSrtTime\(cue\.start\)/);
   assert.match(videoEditor, /formatSrtTime\(cue\.end\)/);
   assert.match(videoEditor, /promora-subtitles\.srt/);
