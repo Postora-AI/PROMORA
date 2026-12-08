@@ -175,7 +175,7 @@ export default function Home() {
         <div className="relative max-w-[1360px] mx-auto px-4 sm:px-8 pt-12 pb-16 sm:pt-16 lg:pt-20 lg:pb-24 grid lg:grid-cols-[1.5fr_1fr] gap-12 lg:gap-6 items-center">
           {/* left copy */}
           <div className="max-w-[46rem]">
-            <p className="lp-eyebrow"><span className="w-1.5 h-1.5 rounded-full bg-[#FF1738]" /> AI-Powered Social Media Workspace</p>
+            <p className="lp-eyebrow"><span className="w-1.5 h-1.5 rounded-full bg-[#FF1738] lp-pulse-dot" /> AI-Powered Social Media Workspace</p>
             <h1 className="font-display text-[2.3rem] leading-[1.08] sm:text-5xl lg:text-[3.1rem] xl:text-[4rem] mt-6">
               Create. Automate.<br />Grow with <span className="lp-red lp-glow-text">PROMORA.</span>
             </h1>
@@ -197,17 +197,17 @@ export default function Home() {
           <div className="relative h-[430px] sm:h-[520px] lg:h-[560px] xl:h-[600px]" aria-label="PROMORA AI robot mascot with product panels">
             <div className="lp-orbit-glow" style={{ width: '80%', height: '34%', left: '10%', bottom: '6%' }} aria-hidden />
             <div className="lp-orbit" style={{ width: '118%', height: '44%', left: '-9%', top: '36%', transform: 'rotate(-8deg)' }} aria-hidden />
-            <img src="/robot-hero.png" alt="PROMORA robot mascot standing on a glowing red holographic platform" className="lp-robot-img absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 h-auto w-[150%] sm:w-[min(760px,150%)] lg:w-[185%] xl:w-[min(980px,195%)] max-w-none object-contain pointer-events-none select-none" draggable={false} />
+            <img src="/robot-hero.png" alt="PROMORA robot mascot standing on a glowing red holographic platform" className="lp-robot-img lp-robot-motion absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 h-auto w-[150%] sm:w-[min(760px,150%)] lg:w-[185%] xl:w-[min(980px,195%)] max-w-none object-contain pointer-events-none select-none" draggable={false} />
 
             {/* floating panel: AI Analytics */}
-            <div className="lp-glass lp-float absolute z-20 left-0 lg:-left-4 xl:-left-14 top-[1%] w-[110px] sm:w-44 p-3 sm:p-3.5">
-              <p className="flex items-center justify-between text-[11px] font-bold">AI Analytics <span className="w-1.5 h-1.5 rounded-full bg-[#FF1738]" /></p>
+            <div className="lp-glass lp-float lp-float-analytics absolute z-20 left-0 lg:-left-4 xl:-left-14 top-[1%] w-[110px] sm:w-44 p-3 sm:p-3.5">
+              <p className="flex items-center justify-between text-[11px] font-bold">AI Analytics <span className="w-1.5 h-1.5 rounded-full bg-[#FF1738] lp-pulse-dot" /></p>
               <div className="mt-2"><Sparkline /></div>
               <p className="text-[9px] mt-1.5" style={{ color: '#A6A0A4' }}>Content performance</p>
             </div>
 
             {/* floating panel: Social Planner */}
-            <div className="lp-glass lp-float absolute z-20 right-0 lg:-right-4 xl:-right-14 top-[5%] w-[110px] sm:w-44 p-3 sm:p-3.5" style={{ animationDelay: '1.2s' }}>
+            <div className="lp-glass lp-float lp-float-social absolute z-20 right-0 lg:-right-4 xl:-right-14 top-[5%] w-[110px] sm:w-44 p-3 sm:p-3.5" style={{ animationDelay: '1.2s' }}>
               <p className="text-[11px] font-bold">Social Planner</p>
               <div className="flex items-center gap-2 mt-2.5">
                 <span className="w-8 h-8 rounded-full bg-[#1877F2] flex items-center justify-center text-white"><Facebook size={14} /></span>
@@ -217,7 +217,7 @@ export default function Home() {
             </div>
 
             {/* floating panel: Data Insights */}
-            <div className="lp-glass lp-float absolute z-20 left-0 lg:-left-6 xl:-left-20 bottom-[20%] w-[122px] sm:w-52 p-3 sm:p-3.5 flex items-center gap-2.5 sm:gap-3" style={{ animationDelay: '2s' }}>
+            <div className="lp-glass lp-float lp-float-insights absolute z-20 left-0 lg:-left-6 xl:-left-20 bottom-[20%] w-[122px] sm:w-52 p-3 sm:p-3.5 flex items-center gap-2.5 sm:gap-3" style={{ animationDelay: '2s' }}>
               <Donut />
               <span>
                 <span className="block text-[11px] font-bold">Data Insights</span>
@@ -228,7 +228,7 @@ export default function Home() {
             </div>
 
             {/* floating panel: Performance */}
-            <div className="lp-glass lp-float absolute z-20 right-0 lg:-right-4 xl:-right-10 bottom-[2%] w-[110px] sm:w-44 lg:w-52 p-3 sm:p-3.5" style={{ animationDelay: '.6s' }}>
+            <div className="lp-glass lp-float lp-float-performance absolute z-20 right-0 lg:-right-4 xl:-right-10 bottom-[2%] w-[110px] sm:w-44 lg:w-52 p-3 sm:p-3.5" style={{ animationDelay: '.6s' }}>
               <p className="text-[11px] font-bold mb-2">Performance</p>
               <MiniBars />
             </div>
