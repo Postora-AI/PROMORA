@@ -64,3 +64,11 @@ Hosted end-to-end verification requires a legitimate Staging test account with a
 - Calendar modal deletion now calls the workspace delete adapter and refreshes the workspace query; the local preview store is used only in unconfigured demo mode. The modal delete control is hidden from workspace Members and Clients, matching the Owner/Admin delete policy.
 
 - Drag handles and drag-start are also disabled unless the source database row is in the same editable-status allowlist; the adapter still enforces the allowlist on every update.
+
+
+## Video Studio workspace isolation
+- Video Studio now consumes the shared Workspace Context and uses the explicitly selected active workspace ID. It no longer queries the first membership row independently or guesses a workspace when a user has multiple memberships.
+- Browser project settings are stored under a user-and-workspace-specific key. Switching accounts or workspaces remounts the editor with a fresh project state; unresolved workspace contexts have no persistence namespace.
+- Client members cannot open the local Video Studio editor because video projects are not yet persisted as shared review records. This avoids exposing another role's browser-local project data; Clients should review assigned content in Content Studio.
+- Saving a Reel draft from Video Studio writes a workspace-scoped content_items draft for authenticated Owner/Admin/Member roles. In unconfigured demo mode it remains a clearly labelled local demo draft.
+- Video project settings remain browser-local; uploaded media can be stored in private workspace storage. No media provider, publishing, or production integration was enabled by this change.
