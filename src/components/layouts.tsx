@@ -352,7 +352,7 @@ export function AdminGate() {
       </div>
     );
   }
-  if (!session) return <Navigate to="/login?next=%2Fadmin" replace />;
+  if (!session) return <Navigate to="/admin/login" replace />;
   if (!isAdminRole(role)) {
     return (
       <div className="min-h-screen flex items-center justify-center p-4" style={{ background: 'var(--bg)' }}>
