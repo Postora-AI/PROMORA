@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Download, Film, Wand2, Loader2, Plus, Trash2 } from 'lucide-react';
 import { PageHead, Field } from '../components/ui';
-import { useStore, type Platform } from '../lib/store';
+import { useStore } from '../lib/store';
 import { supabase, config } from '../lib/supabase';
 
 type Clip = { id: string; mediaId: string; url: string; prompt: string; caption: string };
@@ -109,12 +109,13 @@ export default function VideoEditor() {
       const chunks: BlobPart[] = [];
       recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
       const stopped = new Promise<void>(resolve => { recorder.onstop = () => resolve(); });
+      let exportClipIndex = 0;
       const draw = () => {
         if (video.readyState >= 2) {
           context.filter = filterCss;
           context.drawImage(video, 0, 0, width, height);
           context.filter = 'none';
-          const caption = clips[active]?.caption ?? '';
+          const caption = clips[exportClipIndex]?.caption ?? '';
           if (caption) {
             const fontSize = Math.round(width * .045);
             context.font = (captionStyle === 'bold' ? '800 ' : '600 ') + fontSize + 'px Arial';
@@ -147,6 +148,7 @@ export default function VideoEditor() {
       recorder.start(250);
       drawLoop();
       for (let index = 0; index < clips.length; index += 1) {
+        exportClipIndex = index;
         setActive(index);
         video.src = clips[index].url;
         video.load();
