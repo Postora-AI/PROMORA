@@ -15,6 +15,9 @@ as $$
   select exists (
     select 1 from public.workspace_members
     where workspace_id = ws and user_id = auth.uid()
+  ) or exists (
+    select 1 from public.workspaces
+    where id = ws and owner_id = auth.uid()
   );
 $$;
 revoke all on function public.is_workspace_member(uuid) from public;
