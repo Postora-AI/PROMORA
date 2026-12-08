@@ -220,6 +220,59 @@ export async function runSequentialGeneration(
 }
 
 /** Caption cue active at timeline time t (start inclusive, end exclusive). */
+/**
+ * Insert a fresh pending 15-second segment (after `afterIndex`, or appended)
+ * and re-label clips positionally. The new clip gets a NEW idempotency key,
+ * so generating it can never resolve to a previously generated clip.
+ */
+export function addClip(clips: VideoClip[], afterIndex?: number): VideoClip[] {
+  const fresh: VideoClip = {
+    id: mediaId(), label: '', prompt: '', sourceDuration: CLIP_SECONDS,
+    trimStart: 0, trimEnd: CLIP_SECONDS, status: 'pending',
+    idempotencyKey: idempotencyKey('clip'),
+  };
+  const at = afterIndex == null ? clips.length : Math.min(clips.length, Math.max(0, afterIndex + 1));
+  const out = [...clips.slice(0, at), fresh, ...clips.slice(at)];
+  return out.map((c, i) => ({ ...c, label: `Clip ${i + 1}` }));
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * When a clip's trim-start moves by `delta`, cues inside that clip's
+ * timeline range shift with the content (earlier by delta), clamped to
+ * the clip's timeline start so captions never drift into the prior clip.
+ */
+export function shiftCuesForTrim(cues: CaptionCue[], clipStart: number, clipEnd: number, delta: number): CaptionCue[] {
+  if (!delta) return cues;
+  return cues.map((c) => {
+    if (c.start < clipStart || c.start >= clipEnd) return c;
+    const start = Math.max(clipStart, c.start - delta);
+    const end = Math.max(start + 0.05, c.end - delta);
+    return { ...c, start: round2(start), end: round2(end) };
+  });
+}
+
+/**
+ * When a clip is deleted, cues fully inside its timeline range are removed
+ * (their speech no longer exists in the timeline) and later cues shift
+ * earlier by the removed duration so they stay synced with their content.
+ */
+export function shiftCuesAfterDelete(cues: CaptionCue[], rangeStart: number, rangeEnd: number): CaptionCue[] {
+  const removed = Math.max(0, rangeEnd - rangeStart);
+  if (!removed) return cues;
+  const out: CaptionCue[] = [];
+  for (const c of cues) {
+    if (c.start >= rangeStart && c.start < rangeEnd) continue;
+    if (c.start >= rangeEnd) {
+      const start = Math.max(rangeStart, c.start - removed);
+      const end = Math.max(start + 0.05, c.end - removed);
+      out.push({ ...c, start: round2(start), end: round2(end) });
+    } else out.push(c);
+  }
+  return out;
+}
+
 export function captionAtTime(cues: CaptionCue[], t: number): CaptionCue | null {
   const sorted = [...cues].sort((a, b) => a.start - b.start);
   return sorted.find((c) => t >= c.start && t < c.end) ?? null;

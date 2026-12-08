@@ -9,7 +9,7 @@ import { useAuth } from '../lib/auth';
 import { supabase } from '../lib/supabase';
 import {
   ASPECT_RATIOS, CAPTION_FONTS, FILTER_PRESETS, OVERLAY_POSITIONS, PROJECT_DURATIONS, TRANSITIONS,
-  captionAtTime, clampTrim, createProject, deleteClip, effectiveClipDuration, plannedDuration,
+  addClip, captionAtTime, clampTrim, createProject, deleteClip, effectiveClipDuration, idempotencyKey, plannedDuration, shiftCuesAfterDelete, shiftCuesForTrim,
   reorderClips, runSequentialGeneration, validateMediaFile, captionsToSRT, captionsToVTT,
   buildFilter, type CaptionCue, type EditorSettings, type VideoClip, type VideoProject,
 } from '../lib/media';
@@ -239,7 +239,7 @@ export function VideoStudio() {
     setGenerating(true);
     const res = await runSequentialGeneration(clips, async (clip) => {
       const r = await generateClipRemote(clip, workspaceId, { creditCost: CLIP_COST, aspectRatio: project.aspectRatio });
-      return { ...clip, srcUrl: r.url };
+      return { ...clip, srcUrl: r.url, storageKey: r.storageKey ?? clip.storageKey };
     }, (next) => setProject(p => ({ ...p, clips: next })));
     setGenerating(false);
     if (res.failedId) {
@@ -254,10 +254,12 @@ export function VideoStudio() {
   const regenClip = async (clip: VideoClip) => {
     if (!serverMediaReady) { setShowSetup(true); return; }
     setGenerating(true);
-    const target: VideoClip = { ...clip, status: 'pending', srcUrl: undefined, error: undefined };
+    // Fresh idempotency key: regeneration must never resolve to the cached
+    // previous generation (e.g. after the prompt was edited).
+    const target: VideoClip = { ...clip, status: 'pending', srcUrl: undefined, storageKey: undefined, error: undefined, idempotencyKey: idempotencyKey('clip') };
     const res = await runSequentialGeneration([target], async (c) => {
       const r = await generateClipRemote(c, workspaceId, { creditCost: CLIP_COST, aspectRatio: project.aspectRatio });
-      return { ...c, srcUrl: r.url };
+      return { ...c, srcUrl: r.url, storageKey: r.storageKey ?? c.storageKey };
     });
     setProject(p => ({ ...p, clips: p.clips.map(x => (x.id === clip.id ? (res.clips[0] as VideoClip) : x)) }));
     setGenerating(false);
@@ -422,10 +424,13 @@ export function VideoStudio() {
           musicStorageKey = await uploadMediaObject(blob, workspaceId, 'music', 'background-music', blob.type);
         } catch { /* music skipped; render continues without it */ }
       }
+      const ctrl = new AbortController();
+      exportCtrlRef.current = ctrl;
       const res = await renderExportServer({
         workspaceId, format: exportFmt, resolution: `${exportH}p` as '720p' | '1080p',
         clips, settings: project.settings, captions: project.captions, musicStorageKey,
-      }, exportCtrlRef.current?.signal);
+        onProgress: (f) => { setExportProgress(f); setExportLabel('Server rendering (FFmpeg)…'); },
+      }, ctrl.signal);
       setServerResult(res);
       toast(`Server ${exportFmt.toUpperCase()} render complete and probe-validated.`);
       log(`Server-rendered export (${exportFmt} ${exportH}p)`);
@@ -457,7 +462,14 @@ export function VideoStudio() {
       title: `Delete ${clip.label}?`,
       body: 'This clip will be removed from the timeline. The source file in storage is not deleted.',
       action: () => {
-        setProject(p => ({ ...p, clips: deleteClip(p.clips, clip.id) }));
+        const idx = clips.findIndex(c => c.id === clip.id);
+        const rStart = offsets[idx] ?? 0;
+        const rEnd = rStart + effectiveClipDuration(clip);
+        setProject(p => ({
+          ...p,
+          clips: deleteClip(p.clips, clip.id),
+          captions: shiftCuesAfterDelete(p.captions, rStart, rEnd),
+        }));
         if (selectedId === clip.id) setSelectedId(clips.find(c => c.id !== clip.id)?.id ?? '');
         toast(`${clip.label} deleted.`);
       },
@@ -601,6 +613,10 @@ export function VideoStudio() {
             <div className="flex items-center justify-between mb-4">
               <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Scissors size={19} className="text-brand" /> Timeline</h3>
               <span className="text-xs muted">{clips.length} × 15s segments · {settings.transition} transitions</span>
+              <button className="btn-ghost px-3 py-1.5 text-xs inline-flex items-center gap-1.5" onClick={() => {
+                setProject(p => ({ ...p, clips: addClip(p.clips) }));
+                toast('New 15-second segment added — generate it or upload footage.');
+              }}><Plus size={14} /> Add 15s segment</button>
             </div>
             <div className="flex gap-3 overflow-x-auto pb-2 max-w-full">
               {clips.map((c, i) => (
@@ -644,7 +660,18 @@ export function VideoStudio() {
                 <div className="grid sm:grid-cols-2 gap-4">
                   <Field label={`Trim start · ${selectedClip.trimStart.toFixed(1)}s`}>
                     <input type="range" min={0} max={Math.max(0, selectedClip.sourceDuration - 0.1)} step={0.1} value={selectedClip.trimStart} className="w-full accent-[#FF1738]"
-                      onChange={e => { const t = clampTrim(selectedClip.sourceDuration, Number(e.target.value), selectedClip.trimEnd); updClip(selectedClip.id, t); }} />
+                      onChange={e => {
+                        const t = clampTrim(selectedClip.sourceDuration, Number(e.target.value), selectedClip.trimEnd);
+                        const idx = clips.findIndex(c => c.id === selectedClip.id);
+                        const cStart = offsets[idx] ?? 0;
+                        const cEnd = cStart + effectiveClipDuration(selectedClip);
+                        const delta = t.trimStart - selectedClip.trimStart;
+                        setProject(p => ({
+                          ...p,
+                          clips: p.clips.map(c => (c.id === selectedClip.id ? { ...c, ...t } : c)),
+                          captions: shiftCuesForTrim(p.captions, cStart, cEnd, delta),
+                        }));
+                      }} />
                   </Field>
                   <Field label={`Trim end · ${selectedClip.trimEnd.toFixed(1)}s`}>
                     <input type="range" min={0.1} max={selectedClip.sourceDuration} step={0.1} value={selectedClip.trimEnd} className="w-full accent-[#FF1738]"
@@ -857,7 +884,7 @@ export function VideoStudio() {
               Renders the full timeline — trims, {settings.transition} transitions, filters, overlay text, captions and mixed audio — and validates size, duration and container before offering download.
               {exportFmt === 'mp4' && !mp4Ok ? ' This browser cannot encode MP4; export will explain and stop rather than mislabel a WebM file.' : ''}
             </p>
-            {exportBusy ? (
+            {exportBusy || serverExportBusy ? (
               <div className="space-y-2.5">
                 <div className="h-2.5 rounded-full overflow-hidden" style={{ background: 'var(--bg2)' }}>
                   <div className="h-full gold-grad transition-all" style={{ width: `${Math.round(exportProgress * 100)}%` }} />

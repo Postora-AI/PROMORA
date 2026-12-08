@@ -7,6 +7,7 @@ import {
   clampTrim, reorderClips, deleteClip, runSequentialGeneration, captionAtTime,
   formatTimestamp, captionsToSRT, captionsToVTT, buildFilter, parseAspect, aspectDims,
   validateMediaFile, applyCreditDelta, spendCredits, validateAdminAdjustment, defaultEditorSettings,
+  addClip, shiftCuesForTrim, shiftCuesAfterDelete,
 } from '../../src/lib/media.ts';
 
 test('all required aspect ratios are selectable', () => {
@@ -137,3 +138,48 @@ test('credit helpers: floor at zero, insufficient spend, admin validation', () =
 test.skip('live: sequential generation against a real video provider', { todo: 'BLOCKED — no provider configured' });
 test.skip('live: server-side MP4 transcode (FFmpeg service)', { todo: 'BLOCKED — no transcoder configured' });
 test.skip('live: cloud speech-to-text provider transcription', { todo: 'BLOCKED — browser SpeechRecognition path is implemented; server STT not configured' });
+
+test('addClip appends/inserts a fresh pending 15s segment with a new idempotency key', () => {
+  const p = createProject('Film', 60, '9:16');
+  const appended = addClip(p.clips);
+  assert.equal(appended.length, 5);
+  assert.equal(appended[4].status, 'pending');
+  assert.equal(appended[4].sourceDuration, 15);
+  assert.equal(appended[4].label, 'Clip 5');
+  assert.notEqual(appended[4].idempotencyKey, p.clips[0].idempotencyKey);
+  const inserted = addClip(p.clips, 0);
+  assert.equal(inserted.length, 5);
+  assert.equal(inserted[1].status, 'pending');
+  assert.equal(inserted[0].id, p.clips[0].id);
+  assert.equal(inserted[2].id, p.clips[1].id);
+});
+
+test('shiftCuesForTrim moves in-clip cues with content and clamps at clip start', () => {
+  const cues = [
+    { id: 'a', start: 1, end: 2, text: 'before' },
+    { id: 'b', start: 15.5, end: 17, text: 'inside' },
+    { id: 'c', start: 16, end: 18, text: 'clamped' },
+    { id: 'd', start: 31, end: 32, text: 'after' },
+  ];
+  const out = shiftCuesForTrim(cues, 15, 30, 2);
+  assert.deepEqual(out[0], cues[0]);
+  assert.equal(out[1].start, 15); // 15.5 - 2 = 13.5, clamped to the clip's timeline start
+  assert.equal(out[1].end, 15.05);
+  assert.equal(out[2].start, 15);
+  assert.deepEqual(out[3], cues[3]);
+  assert.deepEqual(shiftCuesForTrim(cues, 15, 30, 0), cues);
+});
+
+test('shiftCuesAfterDelete drops cues in the removed range and shifts later cues earlier', () => {
+  const cues = [
+    { id: 'a', start: 1, end: 2, text: 'keep' },
+    { id: 'b', start: 16, end: 18, text: 'deleted range' },
+    { id: 'c', start: 31, end: 33, text: 'shift me' },
+  ];
+  const out = shiftCuesAfterDelete(cues, 15, 30);
+  assert.equal(out.length, 2);
+  assert.equal(out[0].id, 'a');
+  assert.equal(out[1].id, 'c');
+  assert.equal(out[1].start, 16);
+  assert.equal(out[1].end, 18);
+});

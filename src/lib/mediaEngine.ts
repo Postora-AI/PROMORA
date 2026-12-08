@@ -433,11 +433,12 @@ async function invokeMediaFunction(name: string, body: unknown, signal?: AbortSi
 }
 
 /** Re-invoking with the same client_request_id resumes the same server job. */
-async function pollMediaFunction(name: string, body: unknown, signal?: AbortSignal, maxAttempts = 30): Promise<MediaFunctionResult> {
+async function pollMediaFunction(name: string, body: unknown, signal?: AbortSignal, maxAttempts = 30, onTick?: (data: MediaFunctionResult) => void): Promise<MediaFunctionResult> {
   let last: MediaFunctionResult = {};
   for (let i = 0; i < maxAttempts; i++) {
     if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
     last = await invokeMediaFunction(name, body, signal);
+    onTick?.(last);
     if (last.status === 'succeeded' || last.status === 'failed') return last;
     await new Promise(r => setTimeout(r, 4000));
   }
@@ -513,6 +514,7 @@ export async function renderExportServer(
     workspaceId: string; format: 'mp4' | 'webm'; resolution: '720p' | '1080p';
     clips: ServerRenderClip[]; settings: EditorSettings; captions: CaptionCue[];
     musicStorageKey?: string | null;
+    onProgress?: (fraction: number) => void;
   },
   signal?: AbortSignal,
 ): Promise<ServerRenderResult> {
@@ -535,7 +537,10 @@ export async function renderExportServer(
     },
     captions: args.captions,
     ...(args.musicStorageKey ? { music_storage_key: args.musicStorageKey } : {}),
-  }, signal, 45);
+  }, signal, 45, (d) => {
+    const p = Number((d as { progress?: unknown }).progress);
+    if (Number.isFinite(p)) args.onProgress?.(Math.min(1, Math.max(0, p)));
+  });
   if (data.status === 'failed') throw failedJobError('Server rendering', data);
   if (data.status !== 'succeeded' || !data.storage_key) {
     throw new Error('Server render is still running — export again with the same project to resume. No partial file was produced.');
