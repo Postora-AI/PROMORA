@@ -1,5 +1,5 @@
 import { Link, NavLink, Outlet, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import {
   Menu, X, Sun, Moon, LayoutDashboard, Bot, Share2, PenSquare, Image as ImageIcon, Video, CalendarDays,
   Clock3, Send, BarChart3, Hash, Building2, Bell, CreditCard, Settings, LifeBuoy, User,
@@ -39,6 +39,25 @@ export function PublicLayout() {
   const [open, setOpen] = useState(false);
   const loc = useLocation();
   const isLanding = loc.pathname === '/';
+  useEffect(() => {
+    if (isLanding) return; // homepage runs its own observer
+    const els = [...document.querySelectorAll('[data-reveal]')];
+    if (!els.length || !('IntersectionObserver' in window)) {
+      els.forEach(el => el.classList.add('lp-revealed'));
+      return;
+    }
+    const reveal = (el: Element) => {
+      el.classList.add('lp-revealed');
+      const t = (el as HTMLElement).style.transitionDelay;
+      if (t) setTimeout(() => { (el as HTMLElement).style.transitionDelay = '0ms'; }, 1100);
+    };
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach(e => { if (e.isIntersecting) { reveal(e.target); io.unobserve(e.target); } });
+    }, { threshold: 0.1, rootMargin: '0px 0px -6% 0px' });
+    els.forEach(el => io.observe(el));
+    const fallback = setTimeout(() => els.forEach(reveal), 3500);
+    return () => { io.disconnect(); clearTimeout(fallback); };
+  }, [isLanding, loc.pathname]);
   const [email, setEmail] = useState('');
   const [subscribed, setSubscribed] = useState(false);
   const submitNewsletter = (e: FormEvent) => {
@@ -60,7 +79,7 @@ export function PublicLayout() {
                   {item.label} <ChevronDown size={13} className="transition-transform group-hover:rotate-180" />
                 </button>
                 <div className="absolute left-1/2 -translate-x-1/2 top-full pt-3 opacity-0 invisible translate-y-1 group-hover:opacity-100 group-hover:visible group-hover:translate-y-0 group-focus-within:opacity-100 group-focus-within:visible transition-all duration-150 z-50">
-                  <div className="rounded-xl border p-1.5 min-w-[190px] shadow-2xl" style={isLanding ? { background: 'rgba(11,8,10,.97)', borderColor: 'rgba(255,255,255,.12)' } : { background: 'var(--bg2)', borderColor: 'var(--line2)' }}>
+                  <div className="rounded-xl border p-1.5 min-w-[190px] shadow-2xl dropdown-panel" style={isLanding ? { background: 'rgba(11,8,10,.97)', borderColor: 'rgba(255,255,255,.12)' } : undefined}>
                     {item.children.map(([label, to]) => (
                       <Link key={to} to={to} className="block px-3.5 py-2.5 rounded-lg text-sm hover:bg-white/[.06] transition" style={{ color: loc.pathname === to ? (isLanding ? '#FF1738' : 'var(--gold)') : 'inherit' }}>{label}</Link>
                     ))}
@@ -79,7 +98,7 @@ export function PublicLayout() {
           </div>
         </div>
         {open && (
-          <nav className="lg:hidden border-t px-4 py-4 flex flex-col gap-1 fade-up" style={isLanding ? { borderColor: 'rgba(255,255,255,.09)', background: '#0B080A' } : { borderColor: 'var(--line2)', background: 'var(--bg2)' }} aria-label="Mobile">
+          <nav className="lg:hidden border-t px-4 py-4 flex flex-col gap-1 fade-up backdrop-blur-xl" style={isLanding ? { borderColor: 'rgba(255,255,255,.09)', background: 'rgba(11,8,10,.94)' } : { borderColor: 'var(--line2)', background: 'rgba(9,9,12,.94)' }} aria-label="Mobile">
             {PUBLIC_NAV.map(([label, to]) => (
               <Link key={to} to={to} onClick={() => setOpen(false)} className={`flex justify-between items-center px-3 py-3 rounded-xl text-[.95rem] font-medium ${loc.pathname === to ? (isLanding ? 'lp-red bg-[#FF1738]/10' : 'text-brand bg-brand/10') : ''}`}>{label}<ChevronRight size={16} className="muted" /></Link>
             ))}
@@ -139,7 +158,7 @@ export function PublicLayout() {
         </div>
       </footer>
       ) : (
-      <footer className="border-t mt-4" style={{ borderColor: 'var(--line2)', background: 'var(--bg2)' }}>
+      <footer className="border-t mt-4 backdrop-blur-md" style={{ borderColor: 'var(--line2)', background: 'rgba(9,9,12,.72)' }}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-14 grid gap-10 md:grid-cols-5">
           <div className="md:col-span-2">
             <Logo />
@@ -222,11 +241,11 @@ function Shell({ nav, base, title, admin = false }: { nav: NavItem[]; base: stri
   );
   return (
     <div className="min-h-screen lg:flex" style={{ background: 'var(--bg)' }}>
-      <aside className="hidden lg:block w-[272px] shrink-0 sticky top-0 h-screen border-r" style={{ borderColor: 'var(--line2)', background: 'var(--bg2)' }}>{sidebar}</aside>
+      <aside className="hidden lg:block w-[272px] shrink-0 sticky top-0 h-screen border-r backdrop-blur-xl" style={{ borderColor: 'var(--line2)', background: 'rgba(9,9,12,.78)' }}>{sidebar}</aside>
       {open && (
         <div className="fixed inset-0 z-[80] lg:hidden">
           <button aria-label="Close menu" className="absolute inset-0 bg-black/70" onClick={() => setOpen(false)} />
-          <aside className="absolute left-0 top-0 h-full w-[284px] border-r fade-up" style={{ borderColor: 'var(--line2)', background: 'var(--bg2)' }}>{sidebar}</aside>
+          <aside className="absolute left-0 top-0 h-full w-[284px] border-r fade-up backdrop-blur-xl" style={{ borderColor: 'var(--line2)', background: 'rgba(9,9,12,.9)' }}>{sidebar}</aside>
         </div>
       )}
       <div className="flex-1 min-w-0">

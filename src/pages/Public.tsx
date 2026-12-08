@@ -31,7 +31,7 @@ export function Features() {
           </Link>
         ))}
       </div>
-      <div className="panel-gold p-8 sm:p-10 mt-10 flex flex-col md:flex-row items-start md:items-center gap-6 justify-between">
+      <div className="panel-gold p-8 sm:p-10 mt-10 flex flex-col md:flex-row items-start md:items-center gap-6 justify-between" data-reveal>
         <div><h3 className="font-display text-3xl font-bold mb-2">Ready to put it on autopilot?</h3><p className="muted text-sm max-w-lg">Start with the free plan, connect your accounts when you’re ready, and brief your AI agent in one sentence.</p></div>
         <div className="flex gap-3 flex-wrap"><GoldLink to="/signup">Start Free</GoldLink><GhostLink to="/pricing">See Pricing</GhostLink></div>
       </div>
@@ -57,7 +57,7 @@ export function HowItWorks() {
           {steps.map(([t, d], i) => (
             <div key={t} className="flex gap-5 fade-up" style={{ animationDelay: `${i * 70}ms` }}>
               <span className="w-[52px] h-[52px] rounded-xl border border-brand/30 bg-brand/10 text-brand font-display text-xl font-bold flex items-center justify-center shrink-0 relative z-10">{i + 1}</span>
-              <div className="panel p-6 flex-1">
+              <div className="panel p-6 flex-1" data-reveal>
                 <h3 className="font-display text-2xl font-bold mb-2">{t}</h3>
                 <p className="muted text-sm leading-relaxed">{d}</p>
               </div>
@@ -114,7 +114,7 @@ export function Pricing() {
       </div>
       <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5 items-stretch">
         {PLANS.map(p => (
-          <div key={p.id} className={`p-7 flex flex-col ${p.popular ? 'panel-gold' : 'panel'}`}>
+          <div key={p.id} className={`p-7 flex flex-col ${p.popular ? 'panel-gold' : 'panel'}`} data-reveal>
             {p.popular && <span className="self-start text-[.65rem] font-bold tracking-widest uppercase px-2.5 py-1 rounded-full gold-grad text-white mb-3">Most popular</span>}
             <h3 className="font-display text-2xl font-bold">{p.name}</h3>
             <p className="muted text-sm mt-1">{p.tagline}</p>
@@ -186,7 +186,7 @@ export function Contact() {
             { icon: <MapPin size={19} />, t: 'Where we are', d: 'Dhaka, Bangladesh', s: 'Serving businesses internationally.' },
             { icon: <Clock3 size={19} />, t: 'Response time', d: 'Within 1–2 business days', s: 'Priority support is included with the Business plan.' },
           ].map(c => (
-            <div key={c.t} className="panel p-6 flex gap-4"><span className="w-11 h-11 rounded-xl bg-brand/12 border border-brand/25 text-brand flex items-center justify-center shrink-0">{c.icon}</span><div><h3 className="font-bold">{c.t}</h3><p className="text-sm mt-1">{c.d}</p><p className="text-xs muted mt-1">{c.s}</p></div></div>
+            <div key={c.t} className="panel p-6 flex gap-4" data-reveal><span className="w-11 h-11 rounded-xl bg-brand/12 border border-brand/25 text-brand flex items-center justify-center shrink-0">{c.icon}</span><div><h3 className="font-bold">{c.t}</h3><p className="text-sm mt-1">{c.d}</p><p className="text-xs muted mt-1">{c.s}</p></div></div>
           ))}
         </div>
         <form className="panel-gold p-7 sm:p-8" onSubmit={submit} noValidate>
@@ -303,7 +303,7 @@ export function Legal({ kind }: { kind: 'privacy' | 'terms' | 'cookies' }) {
       <p className="muted leading-relaxed mb-8">{doc.intro}</p>
       <div className="space-y-4">
         {doc.sections.map(([t, d], i) => (
-          <section key={t} className="panel p-6 sm:p-7">
+          <section key={t} className="panel p-6 sm:p-7" data-reveal>
             <h2 className="font-display text-2xl font-bold mb-2.5">{i + 1}. {t}</h2>
             <p className="muted text-sm leading-relaxed">{d}</p>
           </section>

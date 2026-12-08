@@ -1,4 +1,4 @@
-import { Component, type ReactNode } from 'react';
+import { Component, Suspense, lazy, type ReactNode } from 'react';
 import { Routes, Route, Link, Outlet, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from './lib/auth';
 import { resolveGuard } from './lib/pure';
@@ -10,15 +10,49 @@ import { Features, HowItWorks, Solutions, Pricing, About, Contact, Faq, Legal } 
 import { Login, Signup, ForgotPassword, ResetPassword, VerifyEmail } from './pages/Auth';
 import { Overview, ScheduledPosts, PublishedPosts } from './pages/Dashboard';
 import Agent from './pages/Agent';
-import { ContentStudio, ImageStudio } from './pages/Studios';
-import { VideoStudio } from './pages/VideoEditor';
 import CalendarPage from './pages/Calendar';
-import { SocialAccounts, Analytics, SeoHub } from './pages/AccountsAnalytics';
 import { BrandProfile, Notifications, Subscription, Settings, Profile, HelpCenter } from './pages/Workspace';
-import {
-  AdminOverview, AdminUsers, AdminWorkspaces, AdminSubscriptions, AdminPlans, AdminUsage, AdminCredits,
-  AdminIntegrations, AdminLogs, AdminFailed, AdminHealth, AdminSupport, AdminAudit, AdminSecurity,
-} from './pages/Admin';
+import { Skeleton } from './components/ui';
+
+// Route-level code splitting: heavy modules (video engine, studios,
+// recharts-backed analytics/admin) load on demand instead of bloating
+// the initial bundle. Public/landing and core workspace stay eager.
+const VideoStudio = lazy(() => import('./pages/VideoEditor').then((m) => ({ default: m.VideoStudio })));
+const ContentStudio = lazy(() => import('./pages/Studios').then((m) => ({ default: m.ContentStudio })));
+const ImageStudio = lazy(() => import('./pages/Studios').then((m) => ({ default: m.ImageStudio })));
+const SocialAccounts = lazy(() => import('./pages/AccountsAnalytics').then((m) => ({ default: m.SocialAccounts })));
+const Analytics = lazy(() => import('./pages/AccountsAnalytics').then((m) => ({ default: m.Analytics })));
+const SeoHub = lazy(() => import('./pages/AccountsAnalytics').then((m) => ({ default: m.SeoHub })));
+const AdminOverview = lazy(() => import('./pages/Admin').then((m) => ({ default: m.AdminOverview })));
+const AdminUsers = lazy(() => import('./pages/Admin').then((m) => ({ default: m.AdminUsers })));
+const AdminWorkspaces = lazy(() => import('./pages/Admin').then((m) => ({ default: m.AdminWorkspaces })));
+const AdminSubscriptions = lazy(() => import('./pages/Admin').then((m) => ({ default: m.AdminSubscriptions })));
+const AdminPlans = lazy(() => import('./pages/Admin').then((m) => ({ default: m.AdminPlans })));
+const AdminUsage = lazy(() => import('./pages/Admin').then((m) => ({ default: m.AdminUsage })));
+const AdminCredits = lazy(() => import('./pages/Admin').then((m) => ({ default: m.AdminCredits })));
+const AdminIntegrations = lazy(() => import('./pages/Admin').then((m) => ({ default: m.AdminIntegrations })));
+const AdminLogs = lazy(() => import('./pages/Admin').then((m) => ({ default: m.AdminLogs })));
+const AdminFailed = lazy(() => import('./pages/Admin').then((m) => ({ default: m.AdminFailed })));
+const AdminHealth = lazy(() => import('./pages/Admin').then((m) => ({ default: m.AdminHealth })));
+const AdminSupport = lazy(() => import('./pages/Admin').then((m) => ({ default: m.AdminSupport })));
+const AdminAudit = lazy(() => import('./pages/Admin').then((m) => ({ default: m.AdminAudit })));
+const AdminSecurity = lazy(() => import('./pages/Admin').then((m) => ({ default: m.AdminSecurity })));
+
+function PageLoading() {
+  return (
+    <div className="panel p-8" role="status" aria-label="Loading page">
+      <Skeleton lines={2} />
+      <div className="grid sm:grid-cols-3 gap-4 mt-6">
+        <div className="skeleton h-24" /><div className="skeleton h-24" /><div className="skeleton h-24" />
+      </div>
+      <Skeleton lines={3} className="mt-6" />
+    </div>
+  );
+}
+
+function lazyEl(node: ReactNode): ReactNode {
+  return <Suspense fallback={<PageLoading />}>{node}</Suspense>;
+}
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
   state = { hasError: false };
@@ -111,15 +145,15 @@ export default function App() {
         <Route element={<AppLayout />}>
           <Route path="/app" element={<Overview />} />
           <Route path="/app/agent" element={<Agent />} />
-          <Route path="/app/accounts" element={<SocialAccounts />} />
-          <Route path="/app/content" element={<ContentStudio />} />
-          <Route path="/app/image" element={<ImageStudio />} />
-          <Route path="/app/video" element={<VideoStudio />} />
+          <Route path="/app/accounts" element={lazyEl(<SocialAccounts />)} />
+          <Route path="/app/content" element={lazyEl(<ContentStudio />)} />
+          <Route path="/app/image" element={lazyEl(<ImageStudio />)} />
+          <Route path="/app/video" element={lazyEl(<VideoStudio />)} />
           <Route path="/app/calendar" element={<CalendarPage />} />
           <Route path="/app/scheduled" element={<ScheduledPosts />} />
           <Route path="/app/published" element={<PublishedPosts />} />
-          <Route path="/app/analytics" element={<Analytics />} />
-          <Route path="/app/seo" element={<SeoHub />} />
+          <Route path="/app/analytics" element={lazyEl(<Analytics />)} />
+          <Route path="/app/seo" element={lazyEl(<SeoHub />)} />
           <Route path="/app/brand" element={<BrandProfile />} />
           <Route path="/app/notifications" element={<Notifications />} />
           <Route path="/app/subscription" element={<Subscription />} />
@@ -132,20 +166,20 @@ export default function App() {
         {/* Admin (role-guarded in production; demo gate here) */}
         <Route element={<AdminGate />}>
           <Route element={<AdminLayout />}>
-            <Route path="/admin" element={<AdminOverview />} />
-            <Route path="/admin/users" element={<AdminUsers />} />
-            <Route path="/admin/workspaces" element={<AdminWorkspaces />} />
-            <Route path="/admin/subscriptions" element={<AdminSubscriptions />} />
-            <Route path="/admin/plans" element={<AdminPlans />} />
-            <Route path="/admin/credits" element={<AdminCredits />} />
-            <Route path="/admin/usage" element={<AdminUsage />} />
-            <Route path="/admin/integrations" element={<AdminIntegrations />} />
-            <Route path="/admin/logs" element={<AdminLogs />} />
-            <Route path="/admin/failed" element={<AdminFailed />} />
-            <Route path="/admin/health" element={<AdminHealth />} />
-            <Route path="/admin/support" element={<AdminSupport />} />
-            <Route path="/admin/audit" element={<AdminAudit />} />
-            <Route path="/admin/security" element={<AdminSecurity />} />
+            <Route path="/admin" element={lazyEl(<AdminOverview />)} />
+            <Route path="/admin/users" element={lazyEl(<AdminUsers />)} />
+            <Route path="/admin/workspaces" element={lazyEl(<AdminWorkspaces />)} />
+            <Route path="/admin/subscriptions" element={lazyEl(<AdminSubscriptions />)} />
+            <Route path="/admin/plans" element={lazyEl(<AdminPlans />)} />
+            <Route path="/admin/credits" element={lazyEl(<AdminCredits />)} />
+            <Route path="/admin/usage" element={lazyEl(<AdminUsage />)} />
+            <Route path="/admin/integrations" element={lazyEl(<AdminIntegrations />)} />
+            <Route path="/admin/logs" element={lazyEl(<AdminLogs />)} />
+            <Route path="/admin/failed" element={lazyEl(<AdminFailed />)} />
+            <Route path="/admin/health" element={lazyEl(<AdminHealth />)} />
+            <Route path="/admin/support" element={lazyEl(<AdminSupport />)} />
+            <Route path="/admin/audit" element={lazyEl(<AdminAudit />)} />
+            <Route path="/admin/security" element={lazyEl(<AdminSecurity />)} />
           </Route>
         </Route>
       </Routes>

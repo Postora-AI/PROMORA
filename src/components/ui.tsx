@@ -46,6 +46,17 @@ export function StatusBadge({ status }: { status: string }) {
   return <span className={`inline-flex px-2.5 py-1 rounded-full text-[.7rem] font-bold border capitalize ${map[status] || map.draft}`}>{label}</span>;
 }
 
+/** Premium loading placeholder (shimmering dark-glass blocks). */
+export function Skeleton({ lines = 3, className = '' }: { lines?: number; className?: string }) {
+  return (
+    <div className={`space-y-3 ${className}`} aria-hidden="true">
+      {Array.from({ length: lines }).map((_, i) => (
+        <div key={i} className="skeleton h-4" style={{ width: `${100 - i * 18}%` }} />
+      ))}
+    </div>
+  );
+}
+
 export function PageHead({ eyebrow, title, sub, children }: { eyebrow: string; title: string; sub?: string; children?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-end justify-between gap-4 mb-7 fade-up">
