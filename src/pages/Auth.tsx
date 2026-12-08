@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Eye, EyeOff, Lock, Mail, User, Loader2, AlertTriangle, ArrowRight, ShieldCheck, CheckCircle2, Chrome, Apple } from 'lucide-react';
 import { Logo } from '../components/ui';
@@ -254,14 +254,25 @@ export function ResetPassword() {
 
 export function VerifyEmail() {
   const [email, setEmail] = useState(''); const f = useFormState();
+  const [cooldown, setCooldown] = useState(0);
   const auth = useAuth();
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = window.setTimeout(() => setCooldown(value => Math.max(0, value - 1)), 1000);
+    return () => window.clearTimeout(timer);
+  }, [cooldown]);
   const resend = async () => {
+    if (f.busy || cooldown > 0) return;
     if (!emailOk(email)) return f.setError('Enter the email you signed up with, then resend.');
-    f.setError(''); f.setBusy(true);
+    f.setError(''); f.setBusy(true); setCooldown(60);
     const { error } = await auth.resendVerification(email);
     f.setBusy(false);
-    if (error) return f.setError(error);
-    f.setNotice('A new verification email has been requested. Check your inbox (and spam folder).');
+    if (error) {
+      const normalized = error.toLowerCase();
+      if (normalized.includes('rate limit') || normalized.includes('over_email_send_rate_limit')) return f.setError('Supabase email sending limit has been reached. Do not keep retrying. The built-in email service has a low project-wide hourly quota; wait for the quota window to reset. Reliable delivery to all addresses requires custom SMTP.');
+      return f.setError(error);
+    }
+    f.setNotice('A verification email request was accepted. Check your inbox and spam folder. If it does not arrive, the Supabase email sending quota may be exhausted.');
   };
   return (
     <AuthShell title="Verify your email" sub="We sent a confirmation link to your inbox. Verify to activate your workspace — the link expires for your security." foot={<Link to="/login" className="text-brand font-bold">Go to log in</Link>}>
@@ -272,7 +283,7 @@ export function VerifyEmail() {
       </div>
       <label className="block mb-4"><span className="label">Email to re-verify</span>
         <span className="relative block"><Mail size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 muted" /><input type="email" className="input !pl-10" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@business.com" /></span></label>
-      <button disabled={f.busy} className="btn-gold w-full py-3.5 text-sm flex items-center justify-center gap-2 disabled:opacity-60" onClick={resend}>{f.busy && <Loader2 size={17} className="animate-spin" />} Resend verification email</button>
+      <button disabled={f.busy || cooldown > 0} className="btn-gold w-full py-3.5 text-sm flex items-center justify-center gap-2 disabled:opacity-60" onClick={resend}>{f.busy ? <Loader2 size={17} className="animate-spin" /> : null}{cooldown > 0 ? "Wait " + cooldown + "s before retrying" : "Resend verification email"}</button>
     </AuthShell>
   );
 }
