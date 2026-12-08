@@ -16,3 +16,8 @@ export function requireWorkspaceScope(workspaceId: string | null | undefined): s
   }
   return workspaceId;
 }
+
+/** The Staging brand_profiles write policies allow workspace owners/admins only. */
+export function canManageBrandProfile(role: WorkspaceRole): boolean {
+  return role === 'workspace_owner' || role === 'workspace_admin';
+}
