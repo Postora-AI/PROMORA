@@ -107,6 +107,15 @@ test("image-to-image editing sends the authorized private source image to Gemini
 
 
 
+test("long-video editor can reorder stored clips without changing the selected clip identity", () => {
+  assert.match(videoEditor, /const moveSelectedClip = \(direction: -1 \| 1\) =>/);
+  assert.match(videoEditor, /\[next\[active\], next\[target\]\] = \[next\[target\], next\[active\]\]/);
+  assert.match(videoEditor, /Move earlier/);
+  assert.match(videoEditor, /Move later/);
+  assert.match(videoEditor, /disabled=\{busy \|\| clips\.length > 0\} value=\{totalSeconds\}/);
+  assert.match(videoEditor, /disabled=\{busy \|\| clips\.length > 0\} value=\{resolution\}/);
+});
+
 test("long-video editor exports caption cues as synchronized SRT subtitles", () => {
   assert.match(videoEditor, /const exportSubtitles = \(\) => \{/);
   assert.match(videoEditor, /const offset = index \* 15/);
