@@ -26,3 +26,20 @@
 
 ## Remaining live validation
 Hosted end-to-end verification requires a legitimate Staging test account with actual workspace memberships and records. No Staging data or schema is seeded by this change.
+
+## Workspace Content, Calendar and Drafts
+
+- `content_items` is the canonical workspace-owned content record for drafts, scheduled items, approval-pending items, and published history; no duplicate calendar/scheduled-post table is introduced.
+- The Content Calendar displays rows with a non-null `scheduled_at`. Drafts with no schedule remain in the Drafts view and do not appear as calendar events.
+- Calendar create, edit, and drag-to-reschedule actions write `scheduled_at` and status through the authenticated Supabase client. The status is `pending_approval` for approval-required content and `scheduled` for automatic-mode content.
+- Published records are not draggable or editable from the calendar. Workspace Clients see only assigned content allowed by the existing RLS policies and cannot create, schedule, update, or delete content.
+- Workspace Owners/Admins may delete content; Owners/Admins/Members may create and update it, matching the inspected Staging `content_items` policies.
+- Scheduled Posts, Published Posts, Drafts, Overview and Calendar read from the same workspace-scoped query. Every query filters by the selected `workspace_id`; RLS remains authoritative.
+- The local demo store remains active only when Supabase is unconfigured. Configured accounts do not fall back to browser demo posts if workspace membership or database reads fail.
+- Calendar time input is converted from the browser's local timezone into an ISO timestamp for `scheduled_at`. The automation-preferences panel remains a local preview and is not saved to hosted automation settings.
+- These UI changes record schedule metadata only. They do not call Meta APIs, publish posts, start background jobs, or change live publishing infrastructure.
+
+## Content calendar test coverage
+- `tests/workspace/workspace-content-mapping.test.mjs`: database-to-calendar mapping, pending approval status conversion, local schedule serialization, platform/content-type mapping.
+- `tests/workspace/workspace-data.test.mjs`: Owner/Admin/Member content-write permissions and Owner/Admin-only deletion policy.
+- Hosted E2E verification remains blocked until Staging has a legitimate workspace with Owner/Admin/Member/Client membership rows and representative content records.
