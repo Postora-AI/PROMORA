@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canManageBrandProfile, canReadBrandProfile, canReadOperationalWorkspaceData, requireWorkspaceScope } from '../../src/lib/workspaceDataPolicy.ts';
+import { canDeleteWorkspaceContent, canManageBrandProfile, canManageWorkspaceContent, canReadBrandProfile, canReadOperationalWorkspaceData, requireWorkspaceScope } from '../../src/lib/workspaceDataPolicy.ts';
 
 test('clients cannot request brand profile or operational workspace data', () => {
   assert.equal(canReadBrandProfile('workspace_client'), false);
@@ -25,4 +25,18 @@ test('only workspace owners and admins can manage brand profiles', () => {
   assert.equal(canManageBrandProfile('workspace_admin'), true);
   assert.equal(canManageBrandProfile('workspace_member'), false);
   assert.equal(canManageBrandProfile('workspace_client'), false);
+});
+
+test('workspace members can create and update content but Clients cannot', () => {
+  for (const role of ['workspace_owner', 'workspace_admin', 'workspace_member']) {
+    assert.equal(canManageWorkspaceContent(role), true);
+  }
+  assert.equal(canManageWorkspaceContent('workspace_client'), false);
+});
+
+test('only Owners and Admins can delete workspace content', () => {
+  assert.equal(canDeleteWorkspaceContent('workspace_owner'), true);
+  assert.equal(canDeleteWorkspaceContent('workspace_admin'), true);
+  assert.equal(canDeleteWorkspaceContent('workspace_member'), false);
+  assert.equal(canDeleteWorkspaceContent('workspace_client'), false);
 });
