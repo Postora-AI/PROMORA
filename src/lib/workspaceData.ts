@@ -1,8 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, Tables } from './database.types';
 import type { WorkspaceRole } from './workspaceContext';
+import type { BrandProfileValues } from './brandProfileMapping';
+import { toBrandProfilePayload } from './brandProfileMapping';
 import { supabase } from './supabase';
-import { canReadBrandProfile, canReadOperationalWorkspaceData, requireWorkspaceScope } from './workspaceDataPolicy';
+import { canManageBrandProfile, canReadBrandProfile, canReadOperationalWorkspaceData, requireWorkspaceScope } from './workspaceDataPolicy';
 
 type Client = SupabaseClient<Database>;
 type BrandProfileRow = Tables<'brand_profiles'>;
@@ -97,4 +99,21 @@ export async function listNotifications(
     .select('*').eq('workspace_id', scope).eq('user_id', userId)
     .order('created_at', { ascending: false });
   return assertRows(data, error);
+}
+
+/** Persist the selected workspace's brand profile; RLS remains authoritative. */
+export async function saveBrandProfile(
+  workspaceId: string,
+  role: WorkspaceRole,
+  brand: BrandProfileValues,
+  client?: SupabaseClient | null,
+): Promise<BrandProfileRow> {
+  const scope = requireWorkspaceScope(workspaceId);
+  if (!canManageBrandProfile(role)) throw new Error('BRAND_PROFILE_WRITE_FORBIDDEN');
+  const { data, error } = await getClient(client).from('brand_profiles')
+    .upsert(toBrandProfilePayload(scope, brand), { onConflict: 'workspace_id' })
+    .select('*')
+    .single();
+  if (error || !data) throw new Error('BRAND_PROFILE_WRITE_FAILED');
+  return data;
 }
