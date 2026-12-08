@@ -39,3 +39,16 @@ export function buildSubtitleCues(clips: readonly SubtitleClip[], clipDurationSe
 export function shouldDrawExportFrame(isPlaybackActive: boolean, readyState: number): boolean {
   return isPlaybackActive && Number.isFinite(readyState) && readyState >= 2;
 }
+
+/** Clear stale pixels whenever the current export source cannot provide a frame. */
+export function clearExportFrameIfUnavailable(
+  context: Pick<CanvasRenderingContext2D, 'clearRect'>,
+  isPlaybackActive: boolean,
+  readyState: number,
+  width: number,
+  height: number,
+): boolean {
+  if (shouldDrawExportFrame(isPlaybackActive, readyState)) return false;
+  context.clearRect(0, 0, width, height);
+  return true;
+}
