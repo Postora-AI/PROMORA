@@ -45,11 +45,14 @@ Source migration observations:
 - Migration 004 defines `generation_jobs`, which is absent from Staging; Staging instead uses `ai_generation_requests`.
 - Migration 005 adds the workspace-prefix media storage constraint as NOT VALID.
 
-Staging observations already recorded in the read-only reconciliation:
+Staging observations verified directly through read-only Supabase schema inspection on 2026-12-09:
 - Staging has 44 applied migration ledger entries, 21 public tables with RLS enabled, and 54 public policies.
-- Staging supports the four workspace roles `workspace_owner`, `workspace_admin`, `workspace_member`, and `workspace_client`.
+- `workspace_members.role` has a validated CHECK allowing exactly `workspace_owner`, `workspace_admin`, `workspace_member`, and `workspace_client`; `profiles.role` separately allows platform roles only.
+- The `workspaces.owner_id` column comment says it is a legacy creator reference and that workspace authorization is derived only from `workspace_members.role`.
+- RLS permits a member to see membership rows only when they are not a workspace client, except that each user can see their own membership row; the client-specific self-row exception must be preserved in the UI.
 - Staging has `ai_tasks`, `content_items`, `media_assets`, `media_asset_inspections`, and the current `ai_generation_requests` model.
 - The media workspace-prefix constraint is present but not yet validated.
+- Exact row counts at inspection time: `workspaces=0`, `workspace_members=0`, `content_items=0`, `ai_tasks=0`, `media_assets=0`, `ai_generation_requests=0`. This staging database therefore cannot yet prove a real user-to-workspace resolution flow or populated application data.
 - The deployed Edge Function contracts depend on schema and RPCs that are not fully represented by the five source migration files.
 
 Consequently, do not infer that the old source role check or old RLS policy definitions describe the current Staging authorization model.
@@ -68,7 +71,7 @@ Consequently, do not infer that the old source role check or old RLS policy defi
 
 ## 4. Safe implementation sequence
 
-1. **Workspace context (first):** Add a dedicated workspace data layer that loads the signed-in user's actual memberships and owner-owned workspaces, resolves a deterministic active workspace, and exposes `workspaceId` plus the membership role. Do not infer the workspace role from `profiles.role`.
+1. **Workspace context (first):** Add a dedicated workspace data layer that loads only the signed-in user's actual `workspace_members` rows (filter by the authenticated `user_id`), joins the corresponding `workspaces` metadata under RLS, resolves an active workspace, and exposes `workspaceId` plus the membership role. Do not infer membership from `workspaces.owner_id`: Staging explicitly comments that `owner_id` is a legacy creator reference and workspace authorization is derived only from `workspace_members.role`. Never infer the workspace role from `profiles.role`.
 2. **No-workspace and ambiguity states:** Handle no memberships, multiple memberships, revoked access, session/account switches, and loading/error states. Never silently fall back to a demo workspace for an authenticated user.
 3. **Membership list:** Query actual workspace membership data under the current user's JWT and Staging RLS. Map roles from the canonical Staging contract; do not rely on migration 001's obsolete two-role check.
 4. **Persisted content read model:** Add workspace-scoped queries for `content_items`, `ai_tasks`, `brand_profiles`, and `media_assets`; keep demo seed data visibly separate and never merge demo rows into live results.
@@ -80,7 +83,7 @@ Consequently, do not infer that the old source role check or old RLS policy defi
 
 - A reviewed, source-controlled canonical Staging schema baseline (including membership roles, table columns, indexes, constraints, triggers, RPC definitions, grants, and RLS policies).
 - A clear migration-history strategy that explains all 44 applied Staging migrations and resolves source-only migration 004.
-- A tested workspace-context resolver using actual Staging memberships.
+- A tested workspace-context resolver using actual Staging memberships. Because current counts are zero, first provision/confirm a legitimate test user and workspace through the intended signup/onboarding path in an isolated test setup; do not seed or invent records in the hosted staging project as part of this audit.
 - A schema-derived TypeScript data model rather than hand-guessed row shapes.
 - Automated tests against a disposable database matching the reconciled schema.
 - No hosted migration or Edge Function deployment as part of this work until separately reviewed and approved.
