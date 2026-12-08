@@ -125,4 +125,6 @@ test('invalid clip removal leaves clip identities and order unchanged', () => {
   const clips = [{ id: 'a', slot: 0 }, { id: 'b', slot: 1 }];
   assert.deepEqual(removeClipAt(clips, -1), { clips, activeIndex: 0 });
   assert.deepEqual(removeClipAt(clips, 4), { clips, activeIndex: 1 });
+  assert.deepEqual(removeClipAt(clips, Number.NaN), { clips, activeIndex: 0 });
+  assert.deepEqual(removeClipAt(clips, 0.5), { clips, activeIndex: 0 });
 });
