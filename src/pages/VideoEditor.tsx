@@ -104,6 +104,10 @@ export default function VideoEditor() {
       return;
     }
     setExporting(true);
+    let canvasStream: MediaStream | null = null;
+    let recorder: MediaRecorder | null = null;
+    let animationFrame = 0;
+    let audioDestination: MediaStreamAudioDestinationNode | null = null;
     try {
       const width = exportQuality === '1080p' ? 1080 : 720;
       const height = Math.round(width * 16 / 9);
@@ -111,16 +115,13 @@ export default function VideoEditor() {
       canvas.height = height;
       const context = canvas.getContext('2d');
       if (!context) throw new Error('canvas_unavailable');
-      const canvasStream = canvas.captureStream(30);
-      // Route the source video's audio through Web Audio so the export keeps audio
-      // while the canvas provides the filtered/captioned video track.
+      canvasStream = canvas.captureStream(30);
+      // A media element can be wrapped by createMediaElementSource only once.
+      // Reuse the node/context across exports instead of throwing on the second export.
       const AudioContextClass = window.AudioContext || (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       const audioContext = audioContextRef.current ?? (AudioContextClass ? new AudioContextClass() : null);
       if (audioContext && !audioContextRef.current) audioContextRef.current = audioContext;
-      let audioDestination: MediaStreamAudioDestinationNode | null = null;
       if (audioContext) {
-        // A media element can be wrapped by createMediaElementSource only once.
-        // Reuse the node/context across exports instead of throwing on the second export.
         const source = audioSourceRef.current ?? audioContext.createMediaElementSource(video);
         if (!audioSourceRef.current) {
           audioSourceRef.current = source;
@@ -129,12 +130,12 @@ export default function VideoEditor() {
         audioDestination = audioContext.createMediaStreamDestination();
         source.connect(audioDestination);
         await audioContext.resume();
-        audioDestination.stream.getAudioTracks().forEach(track => canvasStream.addTrack(track));
+        audioDestination.stream.getAudioTracks().forEach(track => canvasStream?.addTrack(track));
       }
-      const recorder = new MediaRecorder(canvasStream, { mimeType: MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus') ? 'video/webm;codecs=vp9,opus' : 'video/webm' });
+      recorder = new MediaRecorder(canvasStream, { mimeType: MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus') ? 'video/webm;codecs=vp9,opus' : 'video/webm' });
       const chunks: BlobPart[] = [];
       recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
-      const stopped = new Promise<void>(resolve => { recorder.onstop = () => resolve(); });
+      const stopped = new Promise<void>(resolve => { recorder!.onstop = () => resolve(); });
       let exportClipIndex = 0;
       const draw = () => {
         if (video.readyState >= 2) {
@@ -169,28 +170,29 @@ export default function VideoEditor() {
           }
         }
       };
-      let frame = 0;
-      const drawLoop = () => { draw(); frame = requestAnimationFrame(drawLoop); };
+      const drawLoop = () => { draw(); animationFrame = requestAnimationFrame(drawLoop); };
       recorder.start(250);
       drawLoop();
       for (let index = 0; index < clips.length; index += 1) {
         exportClipIndex = index;
-        // Keep React's selected preview source stable while the exporter drives this media element.
-        // Changing active state here can cause React to replace video.src mid-export.
+        // Register media listeners before load()/play() so cached clips cannot
+        // dispatch metadata or ended events before the exporter is listening.
+        const metadataReady = new Promise<void>((resolve, reject) => {
+          video.addEventListener('loadedmetadata', () => resolve(), { once: true });
+          video.addEventListener('error', () => reject(new Error('clip_load_failed')), { once: true });
+        });
         video.src = clips[index].url;
         video.load();
-        await new Promise<void>((resolve, reject) => {
-          video.onloadedmetadata = () => resolve();
-          video.onerror = () => reject(new Error('clip_load_failed'));
+        await metadataReady;
+        const playbackEnded = new Promise<void>(resolve => {
+          video.addEventListener('ended', () => resolve(), { once: true });
         });
         await video.play();
-        await new Promise<void>(resolve => { video.onended = () => resolve(); });
+        await playbackEnded;
       }
-      cancelAnimationFrame(frame);
+      cancelAnimationFrame(animationFrame);
       recorder.stop();
       await stopped;
-      canvasStream.getTracks().forEach(track => track.stop());
-      if (audioDestination && audioSourceRef.current) audioSourceRef.current.disconnect(audioDestination);
       const blob = new Blob(chunks, { type: recorder.mimeType || 'video/webm' });
       if (!blob.size) throw new Error('empty_export');
       const url = URL.createObjectURL(blob);
@@ -198,11 +200,17 @@ export default function VideoEditor() {
       anchor.href = url;
       anchor.download = 'promora-edited-video.webm';
       anchor.click();
-      URL.revokeObjectURL(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       toast('Edited video exported as WebM with source audio when available. MP4 export still requires a server-side muxing pipeline.');
     } catch (error) {
       toast(error instanceof Error ? 'Export failed: ' + error.message : 'Video export failed.', 'err');
-    } finally { setExporting(false); }
+    } finally {
+      cancelAnimationFrame(animationFrame);
+      if (recorder && recorder.state !== 'inactive') recorder.stop();
+      canvasStream?.getTracks().forEach(track => track.stop());
+      if (audioDestination && audioSourceRef.current) audioSourceRef.current.disconnect(audioDestination);
+      setExporting(false);
+    }
   };
 
   const progress = useMemo(() => Math.min(100, Math.round(clips.length / clipCount * 100)), [clips.length, clipCount]);
