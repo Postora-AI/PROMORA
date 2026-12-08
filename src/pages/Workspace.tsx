@@ -42,7 +42,7 @@ export function BrandProfile() {
             <input className="input" value={form.colors} onChange={set('colors')} aria-label="Brand colours" />
             <div className="flex gap-2 mt-3">
               {form.colors.split(',').map((c, i) => { const v = c.trim(); return v.startsWith('#') ? <span key={i} className="w-10 h-10 rounded-xl border border-white/15" style={{ background: v }} title={v} /> : null; })}
-              {['#C9A961', '#08090C', '#521D2A', '#101D36', '#F7F5F0'].map(c => <button type="button" key={c} aria-label={`Add colour ${c}`} className="w-10 h-10 rounded-xl border border-white/15 transition-opacity hover:opacity-80" style={{ background: c }} onClick={() => setForm({ ...form, colors: [...form.colors.split(',').map(x => x.trim()).filter(Boolean), c].join(', ') })} />)}
+              {['#FF1738', '#08090C', '#521D2A', '#141416', '#F7F5F0'].map(c => <button type="button" key={c} aria-label={`Add colour ${c}`} className="w-10 h-10 rounded-xl border border-white/15 transition-opacity hover:opacity-80" style={{ background: c }} onClick={() => setForm({ ...form, colors: [...form.colors.split(',').map(x => x.trim()).filter(Boolean), c].join(', ') })} />)}
             </div>
             <p className="text-xs muted mt-2.5">Tap a PROMORA swatch to add it. The agent keeps media briefs on-palette.</p>
           </div>
@@ -59,7 +59,7 @@ export function BrandProfile() {
             <p className="text-xs font-bold tracking-widest uppercase muted mb-2">Live preview</p>
             <p className="font-display text-3xl font-bold">{form.name || 'Your brand'}</p>
             <p className="muted text-sm mt-1.5">{form.industry} · {form.location}</p>
-            <p className="text-gold text-sm mt-2.5">“{form.tone}” voice · {form.language}</p>
+            <p className="text-brand text-sm mt-2.5">“{form.tone}” voice · {form.language}</p>
           </div>
         </div>
       </form>
@@ -86,14 +86,14 @@ export function Notifications() {
           {notifs.length === 0
             ? <div className="p-6"><EmptyState icon={<Bell size={24} />} title="All quiet" body="New publishing results, approvals and agent updates will appear here." /></div>
             : notifs.map(n => (
-              <div key={n.id} className={`flex gap-4 px-6 py-4.5 py-4 border-b last:border-0 ${n.read ? 'opacity-70' : ''}`} style={{ borderColor: 'var(--line2)', background: n.read ? 'transparent' : 'rgba(201,169,97,.05)' }}>
-                <span className="w-10 h-10 rounded-lg border border-gold/30 bg-gold/10 text-gold flex items-center justify-center shrink-0">{KIND_ICON[n.kind] || <Bell size={16} />}</span>
+              <div key={n.id} className={`flex gap-4 px-6 py-4.5 py-4 border-b last:border-0 ${n.read ? 'opacity-70' : ''}`} style={{ borderColor: 'var(--line2)', background: n.read ? 'transparent' : 'rgba(255,23,56,.05)' }}>
+                <span className="w-10 h-10 rounded-lg border border-brand/30 bg-brand/10 text-brand flex items-center justify-center shrink-0">{KIND_ICON[n.kind] || <Bell size={16} />}</span>
                 <div className="flex-1 min-w-0">
-                  <p className="font-semibold text-sm flex items-center gap-2">{n.title}{!n.read && <span className="w-2 h-2 rounded-full bg-gold pulse-dot" />}</p>
+                  <p className="font-semibold text-sm flex items-center gap-2">{n.title}{!n.read && <span className="w-2 h-2 rounded-full bg-brand pulse-dot" />}</p>
                   <p className="muted text-sm mt-1 leading-relaxed">{n.body}</p>
                   <p className="text-xs muted mt-1.5">{n.time} · {n.kind}</p>
                 </div>
-                {!n.read && <button className="text-gold text-xs font-bold shrink-0" onClick={() => setNotifs(prev => prev.map(x => x.id === n.id ? { ...x, read: true } : x))}>Mark read</button>}
+                {!n.read && <button className="text-brand text-xs font-bold shrink-0" onClick={() => setNotifs(prev => prev.map(x => x.id === n.id ? { ...x, read: true } : x))}>Mark read</button>}
               </div>
             ))}
         </div>
@@ -147,11 +147,11 @@ export function Subscription() {
       <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-5 items-stretch">
         {PLANS.map(p => (
           <div key={p.id} className={`p-6 flex flex-col ${p.popular ? 'panel-gold' : 'panel'}`}>
-            {p.popular && <span className="self-start text-[.65rem] font-bold tracking-widest uppercase px-2.5 py-1 rounded-full gold-grad text-obsidian mb-3">Most popular</span>}
+            {p.popular && <span className="self-start text-[.65rem] font-bold tracking-widest uppercase px-2.5 py-1 rounded-full gold-grad text-white mb-3">Most popular</span>}
             <h3 className="font-display text-2xl font-bold">{p.name}</h3>
             <p className="font-display text-3xl font-bold mt-3">{priceLabel(p, yearly)}<span className="text-sm muted font-sans font-medium">{p.id === 'free' ? '' : yearly ? ' /yr' : ' /mo'}</span></p>
             <ul className="space-y-2 mt-5 text-sm flex-1">
-              {p.features.map(f => <li key={f} className="flex gap-2.5"><Check size={15} className="text-gold shrink-0 mt-0.5" /><span>{f}</span></li>)}
+              {p.features.map(f => <li key={f} className="flex gap-2.5"><Check size={15} className="text-brand shrink-0 mt-0.5" /><span>{f}</span></li>)}
               {p.limits.map(f => <li key={f} className="flex gap-2.5 muted"><Check size={15} className="shrink-0 mt-0.5 opacity-60" /><span>{f}</span></li>)}
             </ul>
             <button className={`${p.popular ? 'btn-gold' : 'btn-ghost'} py-3 text-sm mt-6`} onClick={() => setPlan(p.name)}>{p.id === 'free' ? 'Current Plan' : `Upgrade to ${p.name}`}</button>
@@ -183,7 +183,7 @@ export function Settings() {
       <div className="grid xl:grid-cols-2 gap-5 items-start">
         <div className="space-y-5">
           <form className="panel p-7 space-y-4" onSubmit={e => { e.preventDefault(); toast('Workspace settings saved.'); }}>
-            <h3 className="font-display text-2xl font-bold flex items-center gap-2"><SettingsIcon size={19} className="text-gold" /> Workspace</h3>
+            <h3 className="font-display text-2xl font-bold flex items-center gap-2"><SettingsIcon size={19} className="text-brand" /> Workspace</h3>
             <Field label="Workspace name"><input className="input" value={wsName} onChange={e => setWsName(e.target.value)} /></Field>
             <Field label="Default publishing mode" hint="Per-account and per-campaign modes can override this.">
               <select className="input" value={defMode} onChange={e => setDefMode(e.target.value)}><option>Automatic</option><option>Approval required</option></select>
@@ -197,7 +197,7 @@ export function Settings() {
             <div className="space-y-3 text-sm">
               {[['Demo User', 'Workspace Owner', 'You'], ['Team Member', 'Workspace Member', 'Invite pending']].map(([n, r, s]) => (
                 <div key={n} className="flex items-center gap-3 rounded-xl px-4 py-3" style={{ background: 'var(--bg2)', border: '1px solid var(--line2)' }}>
-                  <span className="w-9 h-9 rounded-full gold-grad text-obsidian font-display font-bold flex items-center justify-center shrink-0">{n.charAt(0)}</span>
+                  <span className="w-9 h-9 rounded-full gold-grad text-white font-display font-bold flex items-center justify-center shrink-0">{n.charAt(0)}</span>
                   <span className="flex-1"><b>{n}</b><span className="block text-xs muted">{r}</span></span>
                   <span className="text-xs muted">{s}</span>
                 </div>
@@ -208,15 +208,15 @@ export function Settings() {
         </div>
         <div className="space-y-5">
           <div className="panel p-7">
-            <h3 className="font-display text-2xl font-bold mb-4 flex items-center gap-2"><ShieldCheck size={19} className="text-gold" /> Security</h3>
+            <h3 className="font-display text-2xl font-bold mb-4 flex items-center gap-2"><ShieldCheck size={19} className="text-brand" /> Security</h3>
             <label className="flex items-center justify-between gap-3 text-sm mb-4"><span>Two-factor authentication<span className="block text-xs muted mt-0.5">Recommended for Workspace Owners</span></span><Toggle on={twoFa} onChange={v => { setTwoFa(v); toast(v ? '2FA setup starts with your authenticator app once real auth is connected.' : '2FA turned off (demo).'); }} label="Two-factor authentication" /></label>
             <div className="space-y-2.5 text-sm muted">
-              <p className="flex gap-2.5"><Check size={16} className="text-gold shrink-0 mt-0.5" /> Passwords hashed by Supabase Auth — never stored by PROMORA.</p>
-              <p className="flex gap-2.5"><Check size={16} className="text-gold shrink-0 mt-0.5" /> Social tokens encrypted server-side; this browser never holds them.</p>
-              <p className="flex gap-2.5"><Check size={16} className="text-gold shrink-0 mt-0.5" /> Row Level Security isolates every workspace’s data.</p>
+              <p className="flex gap-2.5"><Check size={16} className="text-brand shrink-0 mt-0.5" /> Passwords hashed by Supabase Auth — never stored by PROMORA.</p>
+              <p className="flex gap-2.5"><Check size={16} className="text-brand shrink-0 mt-0.5" /> Social tokens encrypted server-side; this browser never holds them.</p>
+              <p className="flex gap-2.5"><Check size={16} className="text-brand shrink-0 mt-0.5" /> Row Level Security isolates every workspace’s data.</p>
             </div>
             <button className="btn-danger px-4 py-2.5 text-sm mt-5 inline-flex items-center gap-2" onClick={async () => { if (configured) { const { error } = await signOut(); if (error) toast(`Signed out locally, but server revocation failed: ${error}`, 'err'); else toast('Signed out everywhere — refresh token revoked.'); navigate('/login'); } else toast('Demo mode: no real session exists to sign out of.', 'info'); }}><LogOut size={15} /> Log out everywhere</button>
-            <Link to="/admin" className="block text-sm text-gold font-semibold mt-4">Platform administration (restricted) →</Link>
+            <Link to="/admin" className="block text-sm text-brand font-semibold mt-4">Platform administration (restricted) →</Link>
           </div>
           <div className="panel p-7 border !border-red-300/25">
             <h3 className="font-display text-2xl font-bold mb-2 text-red-200">Danger zone</h3>
@@ -242,7 +242,7 @@ export function Profile() {
       <div className="grid xl:grid-cols-2 gap-5 items-start">
         <form className="panel p-7 space-y-4" onSubmit={e => { e.preventDefault(); toast('Profile saved locally (demo). Connect Supabase Auth to persist across devices.'); }}>
           <div className="flex items-center gap-4 mb-2">
-            <span className="w-16 h-16 rounded-xl border border-gold/30 bg-gold/10 text-gold font-display text-3xl font-bold flex items-center justify-center shrink-0">{name.charAt(0) || 'P'}</span>
+            <span className="w-16 h-16 rounded-xl border border-brand/30 bg-brand/10 text-brand font-display text-3xl font-bold flex items-center justify-center shrink-0">{name.charAt(0) || 'P'}</span>
             <div><p className="font-display text-2xl font-bold">{name}</p><p className="text-sm muted">Workspace Owner · Demo account</p></div>
           </div>
           <Field label="Full name"><input className="input" value={name} onChange={e => setName(e.target.value)} /></Field>
@@ -252,11 +252,11 @@ export function Profile() {
           <button type="button" className="btn-ghost px-5 py-3 text-sm ml-2" onClick={() => toast('Verification status: demo account — email verification applies to real accounts.', 'info')}>Email verification status</button>
         </form>
         <form className="panel-gold p-7 space-y-4" onSubmit={async e => { e.preventDefault(); if (!configured) { toast('Password change requires the auth backend — configure Supabase to enable it.', 'info'); return; } if (pw2.length < 8) { toast('New password must be at least 8 characters.', 'err'); return; } const { error: reauthError } = await signIn(email, pw); if (reauthError) { toast('Current password is incorrect.', 'err'); return; } const { error } = await updatePassword(pw2); if (error) { toast(error, 'err'); return; } toast('Password updated successfully.'); setPw(''); setPw2(''); }}>
-          <h3 className="font-display text-2xl font-bold flex items-center gap-2"><ShieldCheck size={19} className="text-gold" /> Change password</h3>
+          <h3 className="font-display text-2xl font-bold flex items-center gap-2"><ShieldCheck size={19} className="text-brand" /> Change password</h3>
           <Field label="Current password"><input type="password" className="input" value={pw} onChange={e => setPw(e.target.value)} autoComplete="current-password" /></Field>
           <Field label="New password" hint="At least 8 characters."><input type="password" className="input" value={pw2} onChange={e => setPw2(e.target.value)} autoComplete="new-password" /></Field>
           <button className="btn-gold px-6 py-3 text-sm">Update Password</button>
-          <p className="text-xs muted">Forgot it? <Link to="/forgot-password" className="text-gold font-semibold">Reset via email</Link> — secure logout is available from Settings.</p>
+          <p className="text-xs muted">Forgot it? <Link to="/forgot-password" className="text-brand font-semibold">Reset via email</Link> — secure logout is available from Settings.</p>
         </form>
       </div>
     </div>
@@ -286,7 +286,7 @@ export function HelpCenter() {
         ].map(([t, d, to]) => (
           <Link key={t} to={to} className="panel p-6 block transition-colors">
             <h3 className="font-display text-xl font-bold mb-1.5">{t}</h3><p className="muted text-sm">{d}</p>
-            <span className="inline-flex items-center gap-1.5 text-gold text-sm font-semibold mt-3">Open guide <ArrowRight size={14} /></span>
+            <span className="inline-flex items-center gap-1.5 text-brand text-sm font-semibold mt-3">Open guide <ArrowRight size={14} /></span>
           </Link>
         ))}
       </div>
@@ -294,13 +294,13 @@ export function HelpCenter() {
         <div className="space-y-3">
           {HELP_FAQS.map(([q, a], i) => (
             <div key={q} className="panel overflow-hidden">
-              <button className="w-full flex items-center justify-between gap-4 px-6 py-4.5 py-4 text-left font-semibold text-[.95rem]" aria-expanded={open === i} onClick={() => setOpen(open === i ? -1 : i)}>{q}<ChevronDown size={17} className={`text-gold shrink-0 transition-transform ${open === i ? 'rotate-180' : ''}`} /></button>
+              <button className="w-full flex items-center justify-between gap-4 px-6 py-4.5 py-4 text-left font-semibold text-[.95rem]" aria-expanded={open === i} onClick={() => setOpen(open === i ? -1 : i)}>{q}<ChevronDown size={17} className={`text-brand shrink-0 transition-transform ${open === i ? 'rotate-180' : ''}`} /></button>
               {open === i && <p className="px-6 pb-5 muted text-sm leading-relaxed fade-up">{a}</p>}
             </div>
           ))}
         </div>
         <form className="panel-gold p-6 space-y-4" onSubmit={e => { e.preventDefault(); if (msg.trim().length < 10) { toast('Please write a little more detail (10+ characters).', 'err'); return; } toast('Message ready — connect a mail service to deliver support requests in production.'); setMsg(''); }}>
-          <h3 className="font-display text-2xl font-bold flex items-center gap-2"><LifeBuoy size={19} className="text-gold" /> Contact support</h3>
+          <h3 className="font-display text-2xl font-bold flex items-center gap-2"><LifeBuoy size={19} className="text-brand" /> Contact support</h3>
           <Field label="How can we help?"><textarea className="input min-h-[120px]" value={msg} onChange={e => setMsg(e.target.value)} placeholder="Describe your question…" /></Field>
           <button className="btn-gold w-full py-3 text-sm inline-flex items-center justify-center gap-2"><Send size={15} /> Send to Support</button>
           <p className="text-xs muted">Business plan members receive priority support.</p>

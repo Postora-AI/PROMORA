@@ -50,7 +50,7 @@ const seedNotifs: Notif[] = [
 export const defaultBrand: Brand = {
   name: 'Demo Bistro', website: '', industry: 'Restaurant & Hospitality', description: 'A premium dining experience built around fresh, seasonal ingredients.',
   audience: 'Food lovers aged 25–45 in our city', location: 'Dhaka, Bangladesh', language: 'English', tone: 'Luxury & warm',
-  colors: '#C9A961, #08090C', products: 'Signature dishes, weekend specials, seasonal menus', objectives: 'Grow reservations and repeat visits', preferences: 'One post + short videos daily, evenings preferred',
+  colors: '#FF1738, #08090C', products: 'Signature dishes, weekend specials, seasonal menus', objectives: 'Grow reservations and repeat visits', preferences: 'One post + short videos daily, evenings preferred',
 };
 
 function load<T>(key: string, fallback: T): T {
@@ -110,7 +110,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       {children}
       <div className="fixed bottom-5 right-5 z-[100] flex flex-col gap-2 max-w-[90vw]" aria-live="polite">
         {toasts.map(t => (
-          <div key={t.id} className={`px-4 py-3 rounded-xl text-sm font-semibold shadow-lg fade-up ${t.kind === 'err' ? 'bg-[#521D2A] text-white border border-red-300/30' : t.kind === 'info' ? 'bg-[#101D36] text-white border border-gold/30' : 'bg-[#17130A] text-[#E3C98C] border border-gold/40'}`}>{t.msg}</div>
+          <div key={t.id} className={`px-4 py-3 rounded-xl text-sm font-semibold shadow-lg fade-up ${t.kind === 'err' ? 'bg-[#521D2A] text-white border border-red-300/30' : t.kind === 'info' ? 'bg-[#141416] text-white border border-brand/30' : 'bg-[#26060E] text-[#FF6B81] border border-brand/40'}`}>{t.msg}</div>
         ))}
       </div>
     </StoreCtx.Provider>

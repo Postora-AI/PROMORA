@@ -16,7 +16,7 @@ function AuthShell({ title, sub, children, foot }: { title: string; sub: string;
           <p className="text-white/60 mt-5 max-w-md leading-relaxed">Brief your AI agent once — it plans, creates, schedules and publishes a month of content for Facebook and Instagram.</p>
           <ul className="mt-8 space-y-3 text-sm text-white/80">
             {['Autonomous AI Agent workspace', 'Content, image & video studios', 'Automatic or approval-first publishing'].map(s => (
-              <li key={s} className="flex gap-3"><CheckCircle2 size={17} className="text-gold shrink-0 mt-0.5" />{s}</li>
+              <li key={s} className="flex gap-3"><CheckCircle2 size={17} className="text-brand shrink-0 mt-0.5" />{s}</li>
             ))}
           </ul>
         </div>
@@ -39,12 +39,12 @@ function AuthShell({ title, sub, children, foot }: { title: string; sub: string;
 function BackendNotice() {
   const { demoEnabled } = useAuth();
   return (
-    <div role="alert" className="rounded-xl border border-gold/40 bg-gold/10 px-4 py-3.5 text-sm mb-5 flex gap-3">
-      <AlertTriangle size={18} className="text-gold shrink-0 mt-0.5" />
+    <div role="alert" className="rounded-xl border border-brand/40 bg-brand/10 px-4 py-3.5 text-sm mb-5 flex gap-3">
+      <AlertTriangle size={18} className="text-brand shrink-0 mt-0.5" />
       <div>
         <p className="font-semibold">Authentication backend not configured</p>
-        <p className="muted text-[.82rem] mt-1 leading-relaxed">Set <code className="text-gold">VITE_SUPABASE_URL</code> and <code className="text-gold">VITE_SUPABASE_ANON_KEY</code> to enable real accounts. Until then{demoEnabled ? ', explore the clearly-labelled demo workspace instead — no fake sign-in' : ''}.</p>
-        {demoEnabled && <Link to="/app" className="inline-flex items-center gap-1.5 text-gold font-bold text-sm mt-2.5">Open demo workspace <ArrowRight size={14} /></Link>}
+        <p className="muted text-[.82rem] mt-1 leading-relaxed">Set <code className="text-brand">VITE_SUPABASE_URL</code> and <code className="text-brand">VITE_SUPABASE_ANON_KEY</code> to enable real accounts. Until then{demoEnabled ? ', explore the clearly-labelled demo workspace instead — no fake sign-in' : ''}.</p>
+        {demoEnabled && <Link to="/app" className="inline-flex items-center gap-1.5 text-brand font-bold text-sm mt-2.5">Open demo workspace <ArrowRight size={14} /></Link>}
       </div>
     </div>
   );
@@ -67,7 +67,7 @@ function PasswordField({ value, onChange, placeholder = '•••••••�
     <div className="relative">
       <Lock size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 muted" />
       <input type={show ? 'text' : 'password'} className="input !pl-10 !pr-11" value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} autoComplete={autoComplete} aria-label="Password" />
-      <button type="button" onClick={() => setShow(!show)} aria-label={show ? 'Hide password' : 'Show password'} className="absolute right-3 top-1/2 -translate-y-1/2 muted hover:text-gold">{show ? <EyeOff size={17} /> : <Eye size={17} />}</button>
+      <button type="button" onClick={() => setShow(!show)} aria-label={show ? 'Hide password' : 'Show password'} className="absolute right-3 top-1/2 -translate-y-1/2 muted hover:text-brand">{show ? <EyeOff size={17} /> : <Eye size={17} />}</button>
     </div>
   );
 }
@@ -100,18 +100,18 @@ export function Login() {
   };
   const google = async () => { const { error } = await auth.signInWithGoogle(next); if (error) f.setError(error); };
   return (
-    <AuthShell title="Welcome back" sub="Log in to your workspace and let your AI agent get back to work." foot={<>New to PROMORA? <Link to="/signup" className="text-gold font-bold">Create an account</Link></>}>
+    <AuthShell title="Welcome back" sub="Log in to your workspace and let your AI agent get back to work." foot={<>New to PROMORA? <Link to="/signup" className="text-brand font-bold">Create an account</Link></>}>
       <ErrBox error={f.error} />
-      <button type="button" onClick={google} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2.5"><Chrome size={17} className="text-gold" /> Continue with Google</button>
+      <button type="button" onClick={google} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2.5"><Chrome size={17} className="text-brand" /> Continue with Google</button>
       <Divider />
       <form onSubmit={submit} noValidate className="space-y-4">
         <label className="block"><span className="label">Email</span>
           <span className="relative block"><Mail size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 muted" /><input type="email" className="input !pl-10" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@business.com" autoComplete="email" /></span></label>
         <label className="block"><span className="label">Password</span><PasswordField value={pw} onChange={(v) => setPw(v)} autoComplete="current-password" /></label>
-        <div className="flex justify-end"><Link to="/forgot-password" className="text-sm text-gold font-semibold">Forgot password?</Link></div>
+        <div className="flex justify-end"><Link to="/forgot-password" className="text-sm text-brand font-semibold">Forgot password?</Link></div>
         <button disabled={f.busy} className="btn-gold w-full py-3.5 text-sm flex items-center justify-center gap-2 disabled:opacity-60">{f.busy && <Loader2 size={17} className="animate-spin" />} Log In</button>
       </form>
-      <p className="flex items-center justify-center gap-2 text-xs muted mt-5"><ShieldCheck size={14} className="text-gold" /> Sessions are issued and refreshed by Supabase Auth.</p>
+      <p className="flex items-center justify-center gap-2 text-xs muted mt-5"><ShieldCheck size={14} className="text-brand" /> Sessions are issued and refreshed by Supabase Auth.</p>
     </AuthShell>
   );
 }
@@ -138,9 +138,9 @@ export function Signup() {
   };
   const google = async () => { const { error } = await auth.signInWithGoogle(next); if (error) f.setError(error); };
   return (
-    <AuthShell title="Create your workspace" sub="Start free — basic AI content workspace, calendar and scheduling included. No card required." foot={<>Already have an account? <Link to="/login" className="text-gold font-bold">Log in</Link></>}>
+    <AuthShell title="Create your workspace" sub="Start free — basic AI content workspace, calendar and scheduling included. No card required." foot={<>Already have an account? <Link to="/login" className="text-brand font-bold">Log in</Link></>}>
       <ErrBox error={f.error} /><NoticeBox notice={f.notice} />
-      <button type="button" onClick={google} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2.5"><Chrome size={17} className="text-gold" /> Continue with Google</button>
+      <button type="button" onClick={google} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2.5"><Chrome size={17} className="text-brand" /> Continue with Google</button>
       <Divider />
       <form onSubmit={submit} noValidate className="space-y-4">
         <label className="block"><span className="label">Full name</span>
@@ -148,7 +148,7 @@ export function Signup() {
         <label className="block"><span className="label">Work email</span>
           <span className="relative block"><Mail size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 muted" /><input type="email" className="input !pl-10" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@business.com" autoComplete="email" /></span></label>
         <label className="block"><span className="label">Password</span><PasswordField value={pw} onChange={setPw} autoComplete="new-password" /><span className="block text-xs muted mt-1.5">At least 8 characters. Use a unique password.</span></label>
-        <label className="flex gap-3 text-sm muted leading-relaxed cursor-pointer"><input type="checkbox" checked={agree} onChange={e => setAgree(e.target.checked)} className="mt-0.5 accent-[#C9A961] w-4 h-4 shrink-0" />I agree to the <Link to="/terms" className="text-gold font-semibold">Terms of Service</Link> and <Link to="/privacy" className="text-gold font-semibold">Privacy Policy</Link>.</label>
+        <label className="flex gap-3 text-sm muted leading-relaxed cursor-pointer"><input type="checkbox" checked={agree} onChange={e => setAgree(e.target.checked)} className="mt-0.5 accent-[#FF1738] w-4 h-4 shrink-0" />I agree to the <Link to="/terms" className="text-brand font-semibold">Terms of Service</Link> and <Link to="/privacy" className="text-brand font-semibold">Privacy Policy</Link>.</label>
         <button disabled={f.busy} className="btn-gold w-full py-3.5 text-sm flex items-center justify-center gap-2 disabled:opacity-60">{f.busy && <Loader2 size={17} className="animate-spin" />} Create Free Account</button>
       </form>
     </AuthShell>
@@ -168,7 +168,7 @@ export function ForgotPassword() {
     f.setNotice('If an account exists for that email, a reset link is on its way.');
   };
   return (
-    <AuthShell title="Forgot password?" sub="Enter your account email and we’ll send you a secure reset link." foot={<Link to="/login" className="text-gold font-bold">← Back to log in</Link>}>
+    <AuthShell title="Forgot password?" sub="Enter your account email and we’ll send you a secure reset link." foot={<Link to="/login" className="text-brand font-bold">← Back to log in</Link>}>
       <ErrBox error={f.error} /><NoticeBox notice={f.notice} />
       <form onSubmit={submit} noValidate className="space-y-4">
         <label className="block"><span className="label">Email</span>
@@ -197,11 +197,11 @@ export function ResetPassword() {
     navigate('/login', { replace: true });
   };
   return (
-    <AuthShell title="Reset password" sub="Choose a new password for your PROMORA account. This page requires a valid recovery link from your email." foot={<Link to="/login" className="text-gold font-bold">← Back to log in</Link>}>
+    <AuthShell title="Reset password" sub="Choose a new password for your PROMORA account. This page requires a valid recovery link from your email." foot={<Link to="/login" className="text-brand font-bold">← Back to log in</Link>}>
       <ErrBox error={f.error} />
       {auth.configured && !auth.loading && !auth.session && (
         <p role="alert" className="text-sm text-red-200 bg-burgundy/50 border border-red-300/30 rounded-xl px-4 py-3 mb-5">
-          This reset link is invalid or has expired. <Link to="/forgot-password" className="text-gold font-bold">Request a new one</Link>.
+          This reset link is invalid or has expired. <Link to="/forgot-password" className="text-brand font-bold">Request a new one</Link>.
         </p>
       )}
       <form onSubmit={submit} noValidate className="space-y-4">
@@ -225,10 +225,10 @@ export function VerifyEmail() {
     f.setNotice('A new verification email has been requested. Check your inbox (and spam folder).');
   };
   return (
-    <AuthShell title="Verify your email" sub="We sent a confirmation link to your inbox. Verify to activate your workspace — the link expires for your security." foot={<Link to="/login" className="text-gold font-bold">Go to log in</Link>}>
+    <AuthShell title="Verify your email" sub="We sent a confirmation link to your inbox. Verify to activate your workspace — the link expires for your security." foot={<Link to="/login" className="text-brand font-bold">Go to log in</Link>}>
       <ErrBox error={f.error} /><NoticeBox notice={f.notice} />
       <div className="panel p-6 text-center mb-5">
-        <span className="mx-auto w-12 h-12 rounded-xl border border-gold/30 bg-gold/10 text-gold flex items-center justify-center mb-4"><Mail size={24} /></span>
+        <span className="mx-auto w-12 h-12 rounded-xl border border-brand/30 bg-brand/10 text-brand flex items-center justify-center mb-4"><Mail size={24} /></span>
         <p className="muted text-sm leading-relaxed">Check your inbox for the PROMORA verification email, then return here to log in.</p>
       </div>
       <label className="block mb-4"><span className="label">Email to re-verify</span>

@@ -7,7 +7,7 @@ import { useStore, fmtDate, type Post } from '../lib/store';
 function PostRow({ p, actions }: { p: Post; actions?: React.ReactNode }) {
   return (
     <div className="flex flex-wrap items-center gap-3 px-5 py-4 border-b last:border-0" style={{ borderColor: 'var(--line2)' }}>
-      <span className="w-11 h-11 rounded-lg border border-gold/30 bg-gold/10 text-gold font-display font-bold flex items-center justify-center shrink-0 text-lg">{p.title.charAt(0)}</span>
+      <span className="w-11 h-11 rounded-lg border border-brand/30 bg-brand/10 text-brand font-display font-bold flex items-center justify-center shrink-0 text-lg">{p.title.charAt(0)}</span>
       <div className="flex-1 min-w-[180px]">
         <p className="font-semibold text-sm">{p.title}</p>
         <p className="text-xs muted mt-0.5 line-clamp-1">{p.caption}</p>
@@ -47,7 +47,7 @@ export function Overview() {
             <div className="h-full gold-grad rounded-full transition-all" style={{ width: `${pct}%` }} />
           </div>
           <p className="text-xs muted mt-2.5">{pct}% of this cycle’s demo allowance used.</p>
-          <Link to="/app/subscription" className="inline-flex items-center gap-1.5 text-gold text-sm font-semibold mt-4">View subscription <ArrowRight size={14} /></Link>
+          <Link to="/app/subscription" className="inline-flex items-center gap-1.5 text-brand text-sm font-semibold mt-4">View subscription <ArrowRight size={14} /></Link>
         </div>
         <div className="panel p-6 lg:col-span-2">
           <h3 className="font-display text-2xl font-bold mb-4">AI recommendations</h3>
@@ -57,27 +57,27 @@ export function Overview() {
               ['Add one short video this week', 'Reels-style content is your strongest demo format — the agent has a draft ready for approval.'],
               ['Connect Instagram to unlock publishing', 'Your accounts show as not connected until Meta OAuth is authorised.'],
             ].map(([t, d]) => (
-              <li key={t} className="flex gap-3"><Sparkles size={17} className="text-gold shrink-0 mt-0.5" /><span><b>{t}.</b> <span className="muted">{d}</span></span></li>
+              <li key={t} className="flex gap-3"><Sparkles size={17} className="text-brand shrink-0 mt-0.5" /><span><b>{t}.</b> <span className="muted">{d}</span></span></li>
             ))}
           </ul>
-          <Link to="/app/seo" className="inline-flex items-center gap-1.5 text-gold text-sm font-semibold mt-4">Open marketing intelligence <ArrowRight size={14} /></Link>
+          <Link to="/app/seo" className="inline-flex items-center gap-1.5 text-brand text-sm font-semibold mt-4">Open marketing intelligence <ArrowRight size={14} /></Link>
         </div>
       </div>
 
       <div className="grid lg:grid-cols-3 gap-5">
         <div className="panel lg:col-span-2 overflow-hidden">
-          <div className="flex items-center justify-between px-5 pt-5 pb-3"><h3 className="font-display text-2xl font-bold">Upcoming schedule</h3><Link to="/app/scheduled" className="text-gold text-sm font-semibold inline-flex items-center gap-1">View all <ArrowRight size={14} /></Link></div>
+          <div className="flex items-center justify-between px-5 pt-5 pb-3"><h3 className="font-display text-2xl font-bold">Upcoming schedule</h3><Link to="/app/scheduled" className="text-brand text-sm font-semibold inline-flex items-center gap-1">View all <ArrowRight size={14} /></Link></div>
           {upcoming.length ? upcoming.map(p => <PostRow key={p.id} p={p} />) : <p className="px-5 pb-6 muted text-sm">Nothing scheduled yet. Brief your agent or create a post.</p>}
         </div>
         <div className="panel p-6">
           <h3 className="font-display text-2xl font-bold mb-4">Recent activity</h3>
           <ul className="space-y-3.5">
             {activity.slice(0, 6).map((a, i) => (
-              <li key={i} className="flex gap-3 text-sm"><span className="w-2 h-2 rounded-full bg-gold mt-2 shrink-0" /><span className="muted leading-relaxed">{a}</span></li>
+              <li key={i} className="flex gap-3 text-sm"><span className="w-2 h-2 rounded-full bg-brand mt-2 shrink-0" /><span className="muted leading-relaxed">{a}</span></li>
             ))}
           </ul>
-          <div className="mt-6 rounded-xl p-4 border border-dashed border-gold/40 bg-gold/5">
-            <p className="text-sm font-semibold flex items-center gap-2"><Zap size={15} className="text-gold" /> Engagement overview (demo)</p>
+          <div className="mt-6 rounded-xl p-4 border border-dashed border-brand/40 bg-brand/5">
+            <p className="text-sm font-semibold flex items-center gap-2"><Zap size={15} className="text-brand" /> Engagement overview (demo)</p>
             <p className="text-xs muted mt-1.5 leading-relaxed">Demo posts reached {published.reduce((s, p) => s + (p.reach || 0), 0).toLocaleString()} accounts with {published.reduce((s, p) => s + (p.engagement || 0), 0).toLocaleString()} engagements. Real numbers appear once accounts are connected.</p>
           </div>
         </div>

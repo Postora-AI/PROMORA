@@ -68,7 +68,7 @@ export function PublicLayout() {
                 </div>
               </div>
             ) : (
-              <NavLink key={item.label} to={item.to as string} className={({ isActive }) => `navlink ${isActive ? (isLanding ? 'lp-navlink-active' : 'text-gold') : ''}`} style={{ color: 'inherit' }}>{item.label}</NavLink>
+              <NavLink key={item.label} to={item.to as string} className={({ isActive }) => `navlink ${isActive ? (isLanding ? 'lp-navlink-active' : 'text-brand') : ''}`} style={{ color: 'inherit' }}>{item.label}</NavLink>
             ))}
           </nav>
           <div className="flex items-center gap-2.5">
@@ -81,7 +81,7 @@ export function PublicLayout() {
         {open && (
           <nav className="lg:hidden border-t px-4 py-4 flex flex-col gap-1 fade-up" style={isLanding ? { borderColor: 'rgba(255,255,255,.09)', background: '#0B080A' } : { borderColor: 'var(--line2)', background: 'var(--bg2)' }} aria-label="Mobile">
             {PUBLIC_NAV.map(([label, to]) => (
-              <Link key={to} to={to} onClick={() => setOpen(false)} className={`flex justify-between items-center px-3 py-3 rounded-xl text-[.95rem] font-medium ${loc.pathname === to ? (isLanding ? 'lp-red bg-[#FF1738]/10' : 'text-gold bg-gold/10') : ''}`}>{label}<ChevronRight size={16} className="muted" /></Link>
+              <Link key={to} to={to} onClick={() => setOpen(false)} className={`flex justify-between items-center px-3 py-3 rounded-xl text-[.95rem] font-medium ${loc.pathname === to ? (isLanding ? 'lp-red bg-[#FF1738]/10' : 'text-brand bg-brand/10') : ''}`}>{label}<ChevronRight size={16} className="muted" /></Link>
             ))}
             <div className="flex gap-2 mt-3">
               <Link to="/login" onClick={() => setOpen(false)} className={`flex-1 py-3 text-sm text-center ${isLanding ? 'lp-btn-outline' : 'btn-ghost'}`}>Log in</Link>
@@ -151,9 +151,9 @@ export function PublicLayout() {
             ['Legal', [['Privacy Policy', '/privacy'], ['Terms of Service', '/terms'], ['Cookie Policy', '/cookies']]],
           ] as [string, [string, string][]][]).map(([h, links]) => (
             <nav key={h} aria-label={h}>
-              <h4 className="text-xs font-bold tracking-[.2em] uppercase text-gold mb-4">{h}</h4>
+              <h4 className="text-xs font-bold tracking-[.2em] uppercase text-brand mb-4">{h}</h4>
               <ul className="space-y-2.5 text-sm">
-                {links.map(([l, t]) => <li key={t + l}><Link to={t} className="muted hover:text-gold transition">{l}</Link></li>)}
+                {links.map(([l, t]) => <li key={t + l}><Link to={t} className="muted hover:text-brand transition">{l}</Link></li>)}
               </ul>
             </nav>
           ))}
@@ -203,13 +203,13 @@ function Shell({ nav, base, title, admin = false }: { nav: NavItem[]; base: stri
         <Link to="/" onClick={() => setOpen(false)}><Logo size={38} /></Link>
         <p className="text-[.65rem] tracking-[.25em] uppercase muted mt-4 font-bold">{admin ? 'Administration' : 'Workspace'}</p>
         <p className="font-semibold text-sm mt-1 truncate">{admin ? 'PROMORA Admin' : brand.name}</p>
-        <span className="inline-flex mt-2 text-[.62rem] font-bold tracking-widest uppercase px-2 py-1 rounded-full border border-gold/40 text-gold bg-gold/10">Demo workspace</span>
+        <span className="inline-flex mt-2 text-[.62rem] font-bold tracking-widest uppercase px-2 py-1 rounded-full border border-brand/40 text-brand bg-brand/10">Demo workspace</span>
       </div>
       <nav className="flex-1 overflow-y-auto p-3 space-y-1" aria-label={title}>
         {nav.map(n => (
           <NavLink key={n.to} to={n.to} end={n.to === base} onClick={() => setOpen(false)} className={({ isActive }) => `side-item ${isActive ? 'active' : ''}`}>
             {n.icon}<span className="flex-1">{n.label}</span>
-            {n.badge && <span className="text-[.65rem] font-bold px-1.5 py-0.5 rounded-md bg-gold text-obsidian">{n.badge}</span>}
+            {n.badge && <span className="text-[.65rem] font-bold px-1.5 py-0.5 rounded-md bg-brand text-white">{n.badge}</span>}
           </NavLink>
         ))}
       </nav>
@@ -233,20 +233,20 @@ function Shell({ nav, base, title, admin = false }: { nav: NavItem[]; base: stri
         <header className="sticky top-0 z-40 border-b px-4 sm:px-7 h-[68px] flex items-center gap-3" style={{ borderColor: 'var(--line2)', background: 'color-mix(in srgb, var(--bg) 88%, transparent)', backdropFilter: 'blur(14px)' }}>
           <button className="lg:hidden btn-ghost p-2.5" aria-label="Open navigation" onClick={() => setOpen(true)}><Menu size={19} /></button>
           <p className="font-display text-xl font-bold hidden sm:block">{title}</p>
-          <span className="hidden md:inline-flex text-[.62rem] font-bold tracking-widest uppercase px-2 py-1 rounded-full border border-gold/40 text-gold bg-gold/10">Demo</span>
+          <span className="hidden md:inline-flex text-[.62rem] font-bold tracking-widest uppercase px-2 py-1 rounded-full border border-brand/40 text-brand bg-brand/10">Demo</span>
           <div className="ml-auto flex items-center gap-2.5">
             <button onClick={toggleTheme} aria-label="Toggle theme" className="btn-ghost p-2.5 !rounded-full">{theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}</button>
             <Link to="/app/notifications" aria-label={`Notifications, ${unread} unread`} className="btn-ghost p-2.5 !rounded-full relative">
               <Bell size={17} />
-              {unread > 0 && <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full gold-grad text-obsidian text-[.65rem] font-bold flex items-center justify-center">{unread}</span>}
+              {unread > 0 && <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full gold-grad text-white text-[.65rem] font-bold flex items-center justify-center">{unread}</span>}
             </Link>
             <Link to="/app/profile" className="flex items-center gap-2.5 pl-1" aria-label="Your profile">
-              <span className="w-10 h-10 rounded-full gold-grad text-obsidian font-display font-bold flex items-center justify-center text-lg">P</span>
+              <span className="w-10 h-10 rounded-full gold-grad text-white font-display font-bold flex items-center justify-center text-lg">P</span>
               <span className="hidden md:block leading-tight text-left"><span className="block text-sm font-semibold">Demo User</span><span className="block text-xs muted">Workspace Owner</span></span>
             </Link>
           </div>
         </header>
-        <main className="p-4 sm:p-7 max-w-[1400px] mx-auto"><Outlet /></main>
+        <main className="p-4 sm:p-7 max-w-[1400px] mx-auto fade-up"><Outlet /></main>
       </div>
     </div>
   );
@@ -279,7 +279,7 @@ export function AdminGuard() {
   return (
     <div className="min-h-screen flex items-center justify-center p-4" style={{ background: 'var(--bg)' }}>
       <div className="panel-gold p-8 max-w-md w-full fade-up text-center">
-        <span className="mx-auto w-16 h-16 rounded-xl border border-gold/30 bg-gold/10 text-gold flex items-center justify-center mb-5"><ShieldCheck size={30} /></span>
+        <span className="mx-auto w-16 h-16 rounded-xl border border-brand/30 bg-brand/10 text-brand flex items-center justify-center mb-5"><ShieldCheck size={30} /></span>
         <p className="eyebrow mb-2">Restricted area</p>
         <h1 className="font-display text-3xl font-bold mb-3">Admin access required</h1>
         <p className="muted text-sm leading-relaxed mb-6">PROMORA administration is role-protected (Super Admin / Admin), enforced server-side via Row Level Security on the `profiles` table. This demo gate exists only because no Supabase project is configured yet — it previews the interface and exposes no real data. With a live backend, only users whose profile role is admin/super_admin can enter.</p>
@@ -290,7 +290,7 @@ export function AdminGuard() {
         </label>
         {err && <p role="alert" className="text-sm text-red-300 bg-burgundy/40 border border-red-300/30 rounded-xl px-4 py-3 mb-4">{err}</p>}
         <button className="btn-gold w-full py-3 text-sm" onClick={() => { if (!role) { setErr('Please select a demo admin role to continue.'); return; } try { sessionStorage.setItem('promora:admin-demo', role); } catch { /* ignore */ } navigate('/admin'); }}>Enter admin demo</button>
-        <Link to="/app" className="inline-block mt-4 text-sm text-gold font-semibold">← Back to workspace</Link>
+        <Link to="/app" className="inline-block mt-4 text-sm text-brand font-semibold">← Back to workspace</Link>
       </div>
     </div>
   );
@@ -312,10 +312,10 @@ export function AdminGate() {
       return (
         <div className="min-h-screen flex items-center justify-center p-4" style={{ background: 'var(--bg)' }}>
           <div className="panel-gold p-8 max-w-md w-full text-center fade-up">
-            <span className="mx-auto w-16 h-16 rounded-xl border border-gold/30 bg-gold/10 text-gold flex items-center justify-center mb-5"><ShieldCheck size={30} /></span>
+            <span className="mx-auto w-16 h-16 rounded-xl border border-brand/30 bg-brand/10 text-brand flex items-center justify-center mb-5"><ShieldCheck size={30} /></span>
             <p className="eyebrow mb-2">Access blocked</p>
             <h1 className="font-display text-3xl font-bold mb-3">Backend not configured</h1>
-            <p className="muted text-sm leading-relaxed mb-6">No Supabase project is configured and demo mode is disabled, so administration (and the workspace) cannot be accessed. Configure <code className="text-gold">VITE_SUPABASE_URL</code> / <code className="text-gold">VITE_SUPABASE_ANON_KEY</code>, or explicitly opt into demo mode for local development only.</p>
+            <p className="muted text-sm leading-relaxed mb-6">No Supabase project is configured and demo mode is disabled, so administration (and the workspace) cannot be accessed. Configure <code className="text-brand">VITE_SUPABASE_URL</code> / <code className="text-brand">VITE_SUPABASE_ANON_KEY</code>, or explicitly opt into demo mode for local development only.</p>
             <Link to="/login" className="btn-gold inline-flex px-6 py-3 text-sm">Go to log in</Link>
           </div>
         </div>
@@ -328,7 +328,7 @@ export function AdminGate() {
   if (loading || roleLoading) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-4" style={{ background: 'var(--bg)' }} role="status">
-        <Loader2 size={28} className="animate-spin text-gold" />
+        <Loader2 size={28} className="animate-spin text-brand" />
         <p className="muted text-sm">Verifying administrator role…</p>
       </div>
     );
@@ -338,7 +338,7 @@ export function AdminGate() {
     return (
       <div className="min-h-screen flex items-center justify-center p-4" style={{ background: 'var(--bg)' }}>
         <div className="panel-gold p-8 max-w-md w-full text-center fade-up">
-          <span className="mx-auto w-16 h-16 rounded-xl border border-gold/30 bg-gold/10 text-gold flex items-center justify-center mb-5"><ShieldCheck size={30} /></span>
+          <span className="mx-auto w-16 h-16 rounded-xl border border-brand/30 bg-brand/10 text-brand flex items-center justify-center mb-5"><ShieldCheck size={30} /></span>
           <p className="eyebrow mb-2">Access denied</p>
           <h1 className="font-display text-3xl font-bold mb-3">Administrator role required</h1>
           <p className="muted text-sm leading-relaxed mb-2">Signed in as <b style={{ color: 'var(--text)' }}>{user?.email}</b>. Your profile role is <b style={{ color: 'var(--text)' }}>{role ?? 'none found'}</b> — administration requires admin or super_admin, granted server-side only.</p>

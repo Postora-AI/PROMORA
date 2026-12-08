@@ -14,7 +14,7 @@ function Table({ head, rows }: { head: string[]; rows: string[][] }) {
         <table className="w-full text-sm min-w-[680px]">
           <thead><tr className="border-b" style={{ borderColor: 'var(--line2)' }}>{head.map(h => <th key={h} className="px-5 py-3.5">{h}</th>)}</tr></thead>
           <tbody>{rows.map((r, i) => (
-            <tr key={i} className="border-b last:border-0 hover:bg-gold/5 transition" style={{ borderColor: 'var(--line2)' }}>
+            <tr key={i} className="border-b last:border-0 hover:bg-brand/5 transition" style={{ borderColor: 'var(--line2)' }}>
               {r.map((c, j) => <td key={j} className={`px-5 py-3.5 ${j === 0 ? 'font-medium' : 'muted'}`}>{c}</td>)}
             </tr>))}
           </tbody>
@@ -24,7 +24,7 @@ function Table({ head, rows }: { head: string[]; rows: string[][] }) {
   );
 }
 const axis = { fontSize: 11, fill: '#A7A29A' };
-const tip = { background: '#111318', border: '1px solid rgba(201,169,97,.35)', borderRadius: 12, color: '#F7F5F0' };
+const tip = { background: '#111318', border: '1px solid rgba(255,23,56,.35)', borderRadius: 12, color: '#F7F5F0' };
 
 export function AdminOverview() {
   const { posts, tasks } = useStore();
@@ -55,8 +55,8 @@ export function AdminOverview() {
                 <XAxis dataKey="d" tick={axis} tickLine={false} axisLine={false} />
                 <YAxis tick={axis} tickLine={false} axisLine={false} width={36} />
                 <Tooltip contentStyle={tip} />
-                <Area type="monotone" dataKey="jobs" name="Jobs" stroke="#C9A961" fill="rgba(201,169,97,.18)" strokeWidth={2.5} />
-                <Area type="monotone" dataKey="users" name="New users" stroke="#8FA8D8" fill="rgba(16,29,54,.5)" strokeWidth={2.5} />
+                <Area type="monotone" dataKey="jobs" name="Jobs" stroke="#FF1738" fill="rgba(255,23,56,.18)" strokeWidth={2.5} />
+                <Area type="monotone" dataKey="users" name="New users" stroke="#D8D2D6" fill="rgba(255,255,255,.05)" strokeWidth={2.5} />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -65,7 +65,7 @@ export function AdminOverview() {
           <h3 className="font-display text-2xl font-bold mb-4">System status</h3>
           <ul className="space-y-3.5 text-sm">
             {[['Web application', 'Operational'], ['Database (planned Supabase)', 'Not configured'], ['Meta Graph API', 'Awaiting app credentials'], ['AI provider', 'Awaiting server key'], ['Media storage (R2 planned)', 'Not configured']].map(([s, v]) => (
-              <li key={s} className="flex items-center gap-3"><span className={`w-2.5 h-2.5 rounded-full shrink-0 ${v === 'Operational' ? 'bg-emerald-300' : 'bg-gold'}`} /><span className="flex-1">{s}</span><span className={v === 'Operational' ? 'text-emerald-300 font-semibold text-xs' : 'text-gold font-semibold text-xs'}>{v}</span></li>
+              <li key={s} className="flex items-center gap-3"><span className={`w-2.5 h-2.5 rounded-full shrink-0 ${v === 'Operational' ? 'bg-emerald-300' : 'bg-brand'}`} /><span className="flex-1">{s}</span><span className={v === 'Operational' ? 'text-emerald-300 font-semibold text-xs' : 'text-brand font-semibold text-xs'}>{v}</span></li>
             ))}
           </ul>
           <p className="text-xs muted mt-5 leading-relaxed">Roles enforced server-side in production: Super Admin, Admin, User, Workspace Owner, Workspace Member. Ordinary users never reach this area.</p>
@@ -152,7 +152,7 @@ export function AdminPlans() {
       <form onSubmit={save} className="grid md:grid-cols-2 xl:grid-cols-4 gap-5 items-start">
         {PLANS.map(p => (
           <div key={p.id} className="panel p-6 space-y-3.5">
-            <h3 className="font-display text-2xl font-bold flex items-center gap-2"><CreditCard size={18} className="text-gold" /> {p.name}</h3>
+            <h3 className="font-display text-2xl font-bold flex items-center gap-2"><CreditCard size={18} className="text-brand" /> {p.name}</h3>
             {p.id !== 'free' && <>
               <Field label="Monthly price (TBD until launch)"><input className="input" value={vals[`${p.id === 'starter' ? 'starter' : p.id === 'pro' ? 'pro' : 'biz'}M` as keyof typeof vals]} onChange={set(`${p.id === 'starter' ? 'starter' : p.id === 'pro' ? 'pro' : 'biz'}M` as keyof typeof vals)} placeholder="TBD" /></Field>
               <Field label="Yearly price"><input className="input" value={vals[`${p.id === 'starter' ? 'starter' : p.id === 'pro' ? 'pro' : 'biz'}Y` as keyof typeof vals]} onChange={set(`${p.id === 'starter' ? 'starter' : p.id === 'pro' ? 'pro' : 'biz'}Y` as keyof typeof vals)} placeholder="TBD" /></Field>
@@ -190,7 +190,7 @@ export function AdminUsage() {
               <XAxis dataKey="d" tick={axis} tickLine={false} axisLine={false} />
               <YAxis tick={axis} tickLine={false} axisLine={false} width={44} />
               <Tooltip contentStyle={tip} />
-              <Area type="monotone" dataKey="credits" name="Credits" stroke="#C9A961" fill="rgba(201,169,97,.18)" strokeWidth={2.5} />
+              <Area type="monotone" dataKey="credits" name="Credits" stroke="#FF1738" fill="rgba(255,23,56,.18)" strokeWidth={2.5} />
             </AreaChart>
           </ResponsiveContainer>
         </div>
@@ -216,9 +216,9 @@ export function AdminIntegrations() {
       <div className="panel overflow-hidden">
         {rows.map(([name, status, note]) => (
           <div key={name} className="flex flex-wrap items-center gap-3 px-6 py-4.5 py-4 border-b last:border-0" style={{ borderColor: 'var(--line2)' }}>
-            <Plug2 size={18} className="text-gold shrink-0" />
+            <Plug2 size={18} className="text-brand shrink-0" />
             <div className="flex-1 min-w-[200px]"><p className="font-semibold text-sm">{name}</p><p className="text-xs muted mt-0.5">{note}</p></div>
-            <span className={`text-[.7rem] font-bold px-2.5 py-1 rounded-full border ${status === 'Operational' ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30' : 'bg-gold/10 text-gold border-gold/35'}`}>{status}</span>
+            <span className={`text-[.7rem] font-bold px-2.5 py-1 rounded-full border ${status === 'Operational' ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30' : 'bg-brand/10 text-brand border-brand/35'}`}>{status}</span>
             <button className="btn-ghost px-3 py-1.5 text-xs" onClick={() => toast('See README → “Connecting real services” for step-by-step setup.')}>Setup guide</button>
           </div>
         ))}
@@ -280,8 +280,8 @@ export function AdminHealth() {
       <div className="grid md:grid-cols-2 gap-4">
         {checks.map(([name, status, note]) => (
           <div key={name} className="panel p-6 flex gap-4">
-            <span className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${status === 'Operational' || status === 'Ready' ? 'gold-grad text-obsidian' : 'border border-gold/40 text-gold'}`}><HeartPulse size={19} /></span>
-            <div><p className="font-semibold">{name}</p><p className="text-sm text-gold font-semibold mt-0.5">{status}</p><p className="text-xs muted mt-1 leading-relaxed">{note}</p></div>
+            <span className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${status === 'Operational' || status === 'Ready' ? 'gold-grad text-white' : 'border border-brand/40 text-brand'}`}><HeartPulse size={19} /></span>
+            <div><p className="font-semibold">{name}</p><p className="text-sm text-brand font-semibold mt-0.5">{status}</p><p className="text-xs muted mt-1 leading-relaxed">{note}</p></div>
           </div>
         ))}
       </div>
@@ -303,9 +303,9 @@ export function AdminSupport() {
       <div className="space-y-3">
         {tickets.map((t, i) => (
           <div key={t.id} className="panel p-5 flex flex-wrap items-center gap-3">
-            <span className="w-11 h-11 rounded-lg border border-gold/30 bg-gold/10 text-gold flex items-center justify-center shrink-0"><LifeBuoy size={19} /></span>
+            <span className="w-11 h-11 rounded-lg border border-brand/30 bg-brand/10 text-brand flex items-center justify-center shrink-0"><LifeBuoy size={19} /></span>
             <div className="flex-1 min-w-[220px]"><p className="font-semibold text-sm">{t.subject}</p><p className="text-xs muted mt-0.5">{t.id} · {t.from}</p></div>
-            <span className={`text-[.7rem] font-bold px-2.5 py-1 rounded-full border ${t.status === 'Resolved' ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30' : t.status === 'Open' ? 'bg-burgundy/50 text-red-200 border-red-300/30' : 'bg-gold/15 text-gold border-gold/40'}`}>{t.status}</span>
+            <span className={`text-[.7rem] font-bold px-2.5 py-1 rounded-full border ${t.status === 'Resolved' ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30' : t.status === 'Open' ? 'bg-burgundy/50 text-red-200 border-red-300/30' : 'bg-brand/15 text-brand border-brand/40'}`}>{t.status}</span>
             <button className="btn-ghost px-3.5 py-2 text-xs" onClick={() => { setTickets(prev => prev.map((x, j) => j === i ? { ...x, status: next(x.status) } : x)); toast(`Ticket ${t.id} → ${next(t.status)} (demo).`); }}>Move to {next(t.status)}</button>
             <button className="btn-ghost px-3.5 py-2 text-xs" onClick={() => toast('Reply composer connects to your support inbox / helpdesk in production.')}>Reply</button>
           </div>
@@ -335,7 +335,7 @@ export function AdminSecurity() {
   const [s, setS] = useState({ rls: true, rateLimit: true, csrf: true, audit: true, force2fa: false, strictTokens: true });
   const row = (k: keyof typeof s, label: string, desc: string) => (
     <label key={k} className="flex items-center justify-between gap-4 py-4 border-b last:border-0" style={{ borderColor: 'var(--line2)' }}>
-      <span><span className="font-semibold text-sm flex items-center gap-2"><Lock size={14} className="text-gold" />{label}</span><span className="block text-xs muted mt-1 leading-relaxed">{desc}</span></span>
+      <span><span className="font-semibold text-sm flex items-center gap-2"><Lock size={14} className="text-brand" />{label}</span><span className="block text-xs muted mt-1 leading-relaxed">{desc}</span></span>
       <Toggle on={s[k]} onChange={v => { setS({ ...s, [k]: v }); toast(`${label} ${v ? 'enabled' : 'disabled'} (demo setting).`); }} label={label} />
     </label>
   );
@@ -496,14 +496,14 @@ export function AdminCredits() {
 
       {!live && !demo && (
         <div className="panel p-6 flex gap-3 text-sm muted" role="note">
-          <ShieldAlert size={18} className="text-gold shrink-0 mt-0.5" />
+          <ShieldAlert size={18} className="text-brand shrink-0 mt-0.5" />
           <p>Credit control needs the live backend. Configure Supabase (migration 003 applied) and sign in with a platform-admin profile — adjustments then execute through audited RPCs. Nothing here can silently change balances without a server.</p>
         </div>
       )}
 
       <div className="grid xl:grid-cols-2 gap-5 items-start">
         <div className="panel-gold p-6 space-y-4">
-          <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Coins size={19} className="text-gold" /> Adjust credits</h3>
+          <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Coins size={19} className="text-brand" /> Adjust credits</h3>
           <Field label="Workspace">
             <select className="input" value={wsId} onChange={e => { setWsId(e.target.value); if (demo) setBalance(500); }}>
               {workspaces.length === 0 && <option value="">No workspaces visible</option>}
@@ -512,7 +512,7 @@ export function AdminCredits() {
           </Field>
           <div className="rounded-xl px-4 py-3.5 flex items-center justify-between" style={{ background: 'var(--bg2)', border: '1px solid var(--line2)' }}>
             <span className="text-sm muted">Current balance</span>
-            <span className="font-display text-2xl font-bold text-gold">{balance === null ? '—' : balance.toLocaleString()}</span>
+            <span className="font-display text-2xl font-bold text-brand">{balance === null ? '—' : balance.toLocaleString()}</span>
           </div>
           <form onSubmit={submitAdjust} className="space-y-4">
             <div className="grid grid-cols-[1fr_1.6fr] gap-3">
@@ -526,13 +526,13 @@ export function AdminCredits() {
 
         <div className="panel p-6 space-y-4">
           <h3 className="font-display text-2xl font-bold">Feature grants & custom limits</h3>
-          <p className="text-sm muted leading-relaxed">Grant or revoke capabilities per workspace (e.g. <code className="text-gold">long_video</code>, <code className="text-gold">image_studio</code>) with an optional usage limit. Blank limit = unlimited. No hardcoded admin caps.</p>
+          <p className="text-sm muted leading-relaxed">Grant or revoke capabilities per workspace (e.g. <code className="text-brand">long_video</code>, <code className="text-brand">image_studio</code>) with an optional usage limit. Blank limit = unlimited. No hardcoded admin caps.</p>
           <form onSubmit={submitEntitlement} className="space-y-4">
             <div className="grid grid-cols-[1.4fr_1fr_1fr] gap-3">
               <Field label="Feature"><input className="input" value={feature} onChange={e => setFeature(e.target.value)} required /></Field>
               <Field label="Custom limit (blank = none)"><input className="input" type="number" min={0} step={1} value={entLimit} onChange={e => setEntLimit(e.target.value)} placeholder="Unlimited" /></Field>
               <Field label="Enabled">
-                <button type="button" onClick={() => setEntEnabled(v => !v)} className={`w-full py-2.5 rounded-xl text-sm font-semibold border ${entEnabled ? 'gold-grad text-obsidian border-transparent' : 'btn-ghost'}`}>{entEnabled ? 'Enabled' : 'Revoked'}</button>
+                <button type="button" onClick={() => setEntEnabled(v => !v)} className={`w-full py-2.5 rounded-xl text-sm font-semibold border ${entEnabled ? 'gold-grad text-white border-transparent' : 'btn-ghost'}`}>{entEnabled ? 'Enabled' : 'Revoked'}</button>
               </Field>
             </div>
             <button className="btn-ghost px-5 py-3 text-sm inline-flex items-center gap-2" disabled={busy || !wsId}><Check size={15} /> Save Entitlement</button>
@@ -549,7 +549,7 @@ export function AdminCredits() {
           ? <p className="muted text-sm panel p-6">No adjustments recorded for this workspace yet. Every admin adjustment (and service refund) appears here and in Audit Logs.</p>
           : <Table head={['When', 'Delta', 'Balance after', 'Reason']} rows={history.map(h => [new Date(h.at).toLocaleString(), h.delta > 0 ? `+${h.delta}` : String(h.delta), String(h.balanceAfter), h.reason])} />}
       </div>
-      <p className="text-xs muted mt-4">Payments & subscriptions are managed separately and are untouched by this panel. Failed-generation refunds are issued server-side via <code className="text-gold">refund_credits</code> (service role) — members cannot mint credits.</p>
+      <p className="text-xs muted mt-4">Payments & subscriptions are managed separately and are untouched by this panel. Failed-generation refunds are issued server-side via <code className="text-brand">refund_credits</code> (service role) — members cannot mint credits.</p>
     </div>
   );
 }

@@ -3,19 +3,23 @@
 @tailwind utilities;
 
 /* ============================================================
-   PROMORA Design System v2 — enterprise, restrained, precise.
-   Flat surfaces · hairline borders · champagne-gold accent only.
+   PROMORA Global Design System — Cinematic Black + Neon Red.
+   The homepage (.lp) is the master visual reference; every other
+   route consumes these same tokens/components. Accent: neon red
+   (#FF1738) → crimson (#C8102E) gradients on pure cinematic black.
    Typography: Plus Jakarta Sans (display) + Inter (UI/body).
    ============================================================ */
 :root{
-  --bg:#0B0B0C; --bg2:#0E0E10; --panel:#121214; --panel2:#141416;
-  --line:rgba(201,169,97,.22); --line2:rgba(255,255,255,.07);
-  --text:#F4F2ED; --muted:#9C978E; --gold:#C9A961;
+  --bg:#050506; --bg2:#0B0B0D; --panel:#0F0F12; --panel2:#15151A;
+  --brand:#FF1738; --brand-soft:#FF5C74; --crimson:#C8102E; --deep:#8F0E24;
+  --line:rgba(255,23,56,.22); --line2:rgba(255,255,255,.07);
+  --text:#FFFFFF; --muted:#A6A0A4;
+  --gold:#FF1738; /* legacy alias — former gold accent now resolves to brand red */
 }
 html.light{
-  --bg:#FAF9F6; --bg2:#F3F1EB; --panel:#FFFFFF; --panel2:#FFFFFF;
-  --line:rgba(82,29,42,.16); --line2:rgba(20,18,14,.09);
-  --text:#171512; --muted:#6E6A61;
+  --bg:#FAF7F7; --bg2:#F4EEEE; --panel:#FFFFFF; --panel2:#FFFFFF;
+  --line:rgba(200,16,46,.20); --line2:rgba(23,17,20,.09);
+  --text:#171114; --muted:#6E666B;
 }
 *{-webkit-tap-highlight-color:transparent}
 html{scroll-behavior:smooth}
@@ -26,64 +30,84 @@ body{
   -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
   transition:background .2s ease,color .2s ease;
 }
+/* Slow ambient crimson atmosphere behind every page (opacity/transform only) */
+body::before{
+  content:''; position:fixed; inset:-10%; z-index:-1; pointer-events:none;
+  background:
+    radial-gradient(900px 520px at 88% -8%, rgba(255,23,56,.10), transparent 62%),
+    radial-gradient(760px 480px at -8% 32%, rgba(200,16,46,.07), transparent 62%),
+    radial-gradient(640px 420px at 55% 112%, rgba(143,14,36,.06), transparent 62%);
+  animation:ambientDrift 26s ease-in-out infinite alternate;
+}
+@keyframes ambientDrift{from{transform:translate3d(0,0,0);opacity:.75}to{transform:translate3d(2%,1.5%,0);opacity:1}}
+html.light body::before{
+  background:
+    radial-gradient(900px 520px at 88% -8%, rgba(255,23,56,.07), transparent 62%),
+    radial-gradient(760px 480px at -8% 32%, rgba(200,16,46,.05), transparent 62%);
+}
 /* Display type: tight tracking, semibold — never oversized-black */
 .font-display{font-weight:600; letter-spacing:-0.02em; line-height:1.18}
 h1,h2,h3{letter-spacing:-0.02em}
-::selection{background:#C9A961;color:#141310}
+::selection{background:#FF1738;color:#FFFFFF}
 ::-webkit-scrollbar{width:9px;height:9px}
-::-webkit-scrollbar-thumb{background:#2A2A2C;border-radius:99px;border:2px solid var(--bg)}
+::-webkit-scrollbar-thumb{background:#2A2A2E;border-radius:99px;border:2px solid var(--bg)}
+::-webkit-scrollbar-thumb:hover{background:rgba(255,23,56,.55)}
 ::-webkit-scrollbar-track{background:transparent}
 
-/* Gold is a flat accent now — no metallic gradients, no glow */
-.gold-text{color:#C9A961}
-.gold-grad{background:#C9A961}
+/* Brand accents (legacy .gold-* names kept for compatibility, now red) */
+.gold-text,.brand-text{color:#FF5C74}
+.gold-grad,.brand-grad{background:linear-gradient(135deg,#FF1738,#C8102E);color:#FFFFFF}
 .gold-border{border:1px solid var(--line)}
-.panel{background:var(--panel);border:1px solid var(--line2);border-radius:12px;transition:border-color .15s ease}
-.panel:hover{border-color:var(--line)}
-.panel-gold{background:var(--panel);border:1px solid var(--line);border-radius:12px}
-.glass{background:var(--panel);border:1px solid var(--line2)}
+/* Cards: dark glass surfaces, hairline red borders, soft neon hover */
+.panel{background:linear-gradient(180deg,rgba(255,255,255,.025),transparent 55%),var(--panel);border:1px solid var(--line2);border-radius:12px;transition:border-color .18s ease,box-shadow .18s ease,transform .18s ease}
+.panel:hover{border-color:var(--line);box-shadow:0 14px 34px rgba(0,0,0,.5),0 0 22px rgba(255,23,56,.10);transform:translateY(-2px)}
+.panel-gold{background:linear-gradient(180deg,rgba(255,255,255,.025),transparent 55%),var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 0 24px rgba(255,23,56,.08)}
+.glass{background:linear-gradient(180deg,rgba(255,255,255,.03),transparent 55%),var(--panel);border:1px solid var(--line2)}
 .muted{color:var(--muted)}
 .input{width:100%;background:var(--bg2);border:1px solid var(--line2);border-radius:10px;padding:.6rem .9rem;font-size:.9rem;color:var(--text);outline:none;transition:border-color .15s ease, box-shadow .15s ease}
-.input:focus{border-color:#C9A961;box-shadow:0 0 0 3px rgba(201,169,97,.14)}
+.input:focus{border-color:#FF1738;box-shadow:0 0 0 3px rgba(255,23,56,.18)}
 .input::placeholder{color:var(--muted)}
 select.input option{background:var(--panel);color:var(--text)}
 .label{display:block;font-size:.72rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:.4rem}
-.btn-gold{background:#C9A961;color:#171512;font-weight:600;border-radius:10px;transition:background .15s ease;border:1px solid #C9A961}
-.btn-gold:hover{background:#B8944F}
-.btn-ghost{border:1px solid var(--line2);color:var(--text);border-radius:10px;font-weight:500;transition:border-color .15s ease,background .15s ease;background:transparent}
-.btn-ghost:hover{border-color:rgba(201,169,97,.55);background:rgba(201,169,97,.05)}
-.btn-danger{border:1px solid rgba(216,110,128,.35);color:#E298A6;border-radius:10px;font-weight:500;transition:background .15s ease}
-.btn-danger:hover{background:rgba(82,29,42,.3)}
+/* Primary buttons: red→crimson gradient, white text, soft neon glow */
+.btn-gold,.btn-primary{background:linear-gradient(135deg,#FF1738,#C8102E);color:#FFFFFF;font-weight:600;border-radius:10px;border:1px solid rgba(255,92,116,.55);box-shadow:0 0 18px rgba(255,23,56,.32),inset 0 1px 0 rgba(255,255,255,.22);transition:transform .15s ease,box-shadow .15s ease,filter .15s ease}
+.btn-gold:hover,.btn-primary:hover{filter:brightness(1.08);box-shadow:0 0 26px rgba(255,23,56,.5),inset 0 1px 0 rgba(255,255,255,.25);transform:translateY(-1px)}
+.btn-gold:active,.btn-primary:active{transform:scale(.98)}
+.btn-ghost{border:1px solid var(--line2);color:var(--text);border-radius:10px;font-weight:500;transition:border-color .15s ease,background .15s ease,box-shadow .15s ease;background:transparent}
+.btn-ghost:hover{border-color:rgba(255,23,56,.55);background:rgba(255,23,56,.06);box-shadow:0 0 14px rgba(255,23,56,.14)}
+.btn-danger{border:1px solid rgba(255,23,56,.35);color:#FF8FA3;border-radius:10px;font-weight:500;transition:background .15s ease}
+.btn-danger:hover{background:rgba(255,23,56,.12)}
 .chip{border:1px solid var(--line2);border-radius:8px;padding:.4rem .8rem;font-size:.8rem;font-weight:500;cursor:pointer;transition:all .15s ease;background:transparent;color:var(--muted)}
-.chip:hover{border-color:rgba(201,169,97,.5);color:var(--text)}
-.chip.active{background:#C9A961;color:#171512;border-color:transparent;font-weight:600}
-.eyebrow{letter-spacing:.18em;text-transform:uppercase;font-size:.68rem;font-weight:600;color:#C9A961}
-/* Decorative pattern removed in v2 — flat surfaces only */
+.chip:hover{border-color:rgba(255,23,56,.5);color:var(--text)}
+.chip.active{background:linear-gradient(135deg,#FF1738,#C8102E);color:#FFFFFF;border-color:transparent;font-weight:600;box-shadow:0 0 14px rgba(255,23,56,.35)}
+.eyebrow{letter-spacing:.18em;text-transform:uppercase;font-size:.68rem;font-weight:600;color:#FF5C74}
 .pattern{background-image:none}
-.glow{box-shadow:none}
+.glow{box-shadow:0 0 22px rgba(255,23,56,.25)}
 @keyframes fadeUp{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 .fade-up{animation:fadeUp .3s ease both}
+@keyframes modalPop{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}
+.modal-pop{animation:modalPop .22s cubic-bezier(.2,.9,.3,1.2) both}
 @keyframes pulseDot{0%,100%{opacity:1}50%{opacity:.4}}
 .pulse-dot{animation:pulseDot 2.2s ease-in-out infinite}
 .navlink{position:relative}
-.navlink:after{content:'';position:absolute;left:0;bottom:-4px;height:1px;width:0;background:#C9A961;transition:width .2s ease}
+.navlink:after{content:'';position:absolute;left:0;bottom:-4px;height:1px;width:0;background:#FF1738;transition:width .2s ease}
 .navlink:hover:after{width:100%}
-/* Sidebar: quiet rows, champagne wash for active — no filled pill blocks */
-.side-item{display:flex;align-items:center;gap:.65rem;padding:.55rem .7rem;border-radius:8px;font-size:.875rem;font-weight:500;color:var(--muted);transition:background .15s ease,color .15s ease;white-space:nowrap}
+/* Sidebar: black rows, red wash + illuminated bar for the active item */
+.side-item{display:flex;align-items:center;gap:.65rem;padding:.55rem .7rem;border-radius:8px;font-size:.875rem;font-weight:500;color:var(--muted);transition:background .15s ease,color .15s ease,box-shadow .15s ease;white-space:nowrap}
 .side-item:hover{color:var(--text);background:rgba(255,255,255,.04)}
-html.light .side-item:hover{background:rgba(20,18,14,.04)}
-.side-item.active{color:#E3C98C;background:rgba(201,169,97,.1);font-weight:600}
-html.light .side-item.active{color:#7A5F22;background:rgba(201,169,97,.14)}
-.side-item.active svg{color:#C9A961}
+html.light .side-item:hover{background:rgba(23,17,20,.04)}
+.side-item.active{color:#FFFFFF;background:linear-gradient(90deg,rgba(255,23,56,.18),rgba(255,23,56,.05));font-weight:600;box-shadow:inset 2px 0 0 #FF1738,0 0 16px rgba(255,23,56,.12)}
+html.light .side-item.active{color:#B30D28;background:linear-gradient(90deg,rgba(255,23,56,.12),rgba(255,23,56,.03))}
+.side-item.active svg{color:#FF1738}
 table th{font-size:.7rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:600;text-align:left}
-:focus-visible{outline:2px solid #C9A961;outline-offset:2px}
+:focus-visible{outline:2px solid #FF1738;outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 
-/* Light-theme gold needs a deeper champagne for legibility on ivory */
-html.light .gold-text, html.light .eyebrow{color:#8A6D2F}
-html.light .text-gold{color:#8A6D2F}
-html.light .chip.active{color:#171512}
-
+/* Light-theme accents use deeper crimson for legibility on ivory */
+html.light .gold-text, html.light .brand-text, html.light .eyebrow{color:#C8102E}
+html.light .text-brand{color:#C8102E}
+html.light .chip.active{color:#FFFFFF}
+html.light .side-item.active svg{color:#E0112F}
 
 /* ============================================================
    PROMORA Landing — cinematic red/black reference theme.

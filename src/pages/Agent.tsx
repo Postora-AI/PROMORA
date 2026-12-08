@@ -78,14 +78,14 @@ export default function Agent() {
         {/* CHAT */}
         <div className="panel overflow-hidden flex flex-col">
           <div className="flex items-center gap-3 px-5 py-4 border-b" style={{ borderColor: 'var(--line2)' }}>
-            <span className="w-11 h-11 rounded-xl border border-gold/30 bg-gold/10 text-gold flex items-center justify-center"><Bot size={20} /></span>
+            <span className="w-11 h-11 rounded-xl border border-brand/30 bg-brand/10 text-brand flex items-center justify-center"><Bot size={20} /></span>
             <div><p className="font-semibold">PROMORA Agent</p><p className="text-xs muted flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-emerald-300 pulse-dot" /> Online · planning preview</p></div>
             <span className="ml-auto text-xs muted hidden sm:block">{notifs.filter(n => !n.read).length} unread</span>
           </div>
           <div className="p-5 space-y-3.5 max-h-[380px] overflow-y-auto" aria-live="polite">
             {chat.map((m, i) => (
               <div key={i} className={`flex ${m.from === 'user' ? 'justify-end' : 'justify-start'}`}>
-                <div className={`max-w-[85%] px-4 py-3 rounded-xl text-sm leading-relaxed fade-up ${m.from === 'user' ? 'gold-grad text-obsidian font-medium rounded-br-md' : 'rounded-bl-md'}`} style={m.from === 'agent' ? { background: 'var(--bg2)', border: '1px solid var(--line2)' } : undefined}>{m.text}</div>
+                <div className={`max-w-[85%] px-4 py-3 rounded-xl text-sm leading-relaxed fade-up ${m.from === 'user' ? 'gold-grad text-white font-medium rounded-br-md' : 'rounded-bl-md'}`} style={m.from === 'agent' ? { background: 'var(--bg2)', border: '1px solid var(--line2)' } : undefined}>{m.text}</div>
               </div>
             ))}
           </div>
@@ -102,7 +102,7 @@ export default function Agent() {
 
         {/* TASK BUILDER */}
         <form className="panel-gold p-6 space-y-4" onSubmit={e => { e.preventDefault(); createTask(instruction); }}>
-          <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Sparkles size={19} className="text-gold" /> Task builder</h3>
+          <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Sparkles size={19} className="text-brand" /> Task builder</h3>
           <Field label="Your instruction"><textarea className="input min-h-[96px]" value={instruction} onChange={e => setInstruction(e.target.value)} required /></Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Start date"><input type="date" className="input" value={start} onChange={e => setStart(e.target.value)} required /></Field>
@@ -114,12 +114,12 @@ export default function Agent() {
           <Field label="Publishing mode" hint="Fully Automatic publishes on schedule. Approval Required queues every item for your review.">
             <div className="grid grid-cols-2 gap-2">
               {(['Automatic', 'Approval required'] as const).map(m => (
-                <button type="button" key={m} onClick={() => setMode(m)} className={`py-2.5 rounded-xl text-sm font-semibold border transition ${mode === m ? 'gold-grad text-obsidian border-transparent' : 'btn-ghost'}`}>{m === 'Automatic' ? 'Fully Automatic' : 'Approval Required'}</button>
+                <button type="button" key={m} onClick={() => setMode(m)} className={`py-2.5 rounded-xl text-sm font-semibold border transition ${mode === m ? 'gold-grad text-white border-transparent' : 'btn-ghost'}`}>{m === 'Automatic' ? 'Fully Automatic' : 'Approval Required'}</button>
               ))}
             </div>
           </Field>
           <button disabled={busy} className="btn-gold w-full py-3.5 text-sm disabled:opacity-60">{busy ? 'Agent is planning…' : 'Create Task & Build Calendar'}</button>
-          <p className="text-xs muted flex gap-2"><Zap size={14} className="text-gold shrink-0 mt-0.5" /> Creates planned drafts in your calendar now; server-side AI generation and publishing activate with your provider keys.</p>
+          <p className="text-xs muted flex gap-2"><Zap size={14} className="text-brand shrink-0 mt-0.5" /> Creates planned drafts in your calendar now; server-side AI generation and publishing activate with your provider keys.</p>
         </form>
       </div>
 
@@ -130,10 +130,10 @@ export default function Agent() {
           {PIPELINE.map((s, i) => (
             <div key={s} className="flex-1 flex items-center gap-2">
               <div className="flex-1 text-center rounded-xl px-2 py-3" style={{ background: 'var(--bg2)', border: '1px solid var(--line2)' }}>
-                <p className="text-gold font-display font-bold">{String(i + 1).padStart(2, '0')}</p>
+                <p className="text-brand font-display font-bold">{String(i + 1).padStart(2, '0')}</p>
                 <p className="text-[.68rem] font-semibold leading-tight mt-1">{s}</p>
               </div>
-              {i < PIPELINE.length - 1 && <ChevronRight size={14} className="text-gold shrink-0" />}
+              {i < PIPELINE.length - 1 && <ChevronRight size={14} className="text-brand shrink-0" />}
             </div>
           ))}
         </div>
@@ -181,7 +181,7 @@ export default function Agent() {
               {tasks.flatMap(t => [
                 `${t.status} — ${t.instruction.slice(0, 48)}…`,
                 `Planned ${t.dailyPosts + t.dailyVideos}/day · ${t.platforms} · ${t.mode}`,
-              ]).slice(0, 7).map((s, i) => <li key={i} className="flex gap-2.5 text-sm muted"><Bot size={15} className="text-gold shrink-0 mt-0.5" /><span className="leading-relaxed">{s}</span></li>)}
+              ]).slice(0, 7).map((s, i) => <li key={i} className="flex gap-2.5 text-sm muted"><Bot size={15} className="text-brand shrink-0 mt-0.5" /><span className="leading-relaxed">{s}</span></li>)}
             </ul>
           </div>
         </div>

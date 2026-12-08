@@ -3,11 +3,11 @@ import { X, Sparkles } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 export function Logo({ size = 40, withWord = true, variant = 'gold' }: { size?: number; withWord?: boolean; variant?: 'gold' | 'red' }) {
-  const accent = variant === 'red' ? '#FF1738' : '#C9A961';
+  const accent = variant === 'red' ? '#FF1738' : '#FF1738';
   return (
     <span className="inline-flex items-center gap-3 shrink-0">
       <svg width={size} height={size} viewBox="0 0 64 64" role="img" aria-label="PROMORA logo" className="shrink-0">
-        <rect width="64" height="64" rx="14" fill="#0B0B0C" stroke={variant === 'red' ? 'rgba(255,23,56,.55)' : 'rgba(201,169,97,.4)'} strokeWidth="1.5" />
+        <rect width="64" height="64" rx="14" fill="#0B0B0C" stroke={variant === 'red' ? 'rgba(255,23,56,.55)' : 'rgba(255,23,56,.4)'} strokeWidth="1.5" />
         <path d="M22 50V14h13.5c7.7 0 13 4.6 13 11.4 0 6.7-5.3 11.1-13 11.1H29V50h-7zm7-19.6h6.2c3.6 0 6-1.9 6-5 0-3.2-2.4-5.2-6-5.2H29v10.2z" fill={accent} />
         <path d="M48 14 42.5 23" stroke={accent} strokeWidth="1.4" />
         <circle cx="48" cy="14" r="2.8" fill={accent} /><circle cx="42.5" cy="23" r="1.8" fill={accent} />
@@ -23,23 +23,23 @@ export function Logo({ size = 40, withWord = true, variant = 'gold' }: { size?: 
 }
 
 export function DemoBadge() {
-  return <span className="inline-flex items-center gap-1 text-[.65rem] font-bold tracking-widest uppercase px-2.5 py-1 rounded-full border border-gold/40 text-gold bg-gold/10"><Sparkles size={11} /> Demo data</span>;
+  return <span className="inline-flex items-center gap-1 text-[.65rem] font-bold tracking-widest uppercase px-2.5 py-1 rounded-full border border-brand/40 text-brand bg-brand/10"><Sparkles size={11} /> Demo data</span>;
 }
 
 export function StatusBadge({ status }: { status: string }) {
   const map: Record<string, string> = {
     published: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30',
-    scheduled: 'bg-[#101D36] text-sky-200 border-sky-400/30',
+    scheduled: 'bg-[#1A0A10] text-[#FF8FA3] border-brand/30',
     draft: 'bg-white/5 text-zinc-300 border-white/15',
-    'pending-approval': 'bg-gold/15 text-gold border-gold/40',
+    'pending-approval': 'bg-brand/15 text-brand border-brand/40',
     failed: 'bg-[#521D2A]/60 text-red-200 border-red-300/30',
     Running: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30',
     Paused: 'bg-white/5 text-zinc-300 border-white/15',
-    Planning: 'bg-gold/15 text-gold border-gold/40',
-    Completed: 'bg-[#101D36] text-sky-200 border-sky-400/30',
+    Planning: 'bg-brand/15 text-brand border-brand/40',
+    Completed: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30',
     'Needs attention': 'bg-[#521D2A]/60 text-red-200 border-red-300/30',
     ready: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30',
-    running: 'bg-gold/15 text-gold border-gold/40',
+    running: 'bg-brand/15 text-brand border-brand/40',
     pending: 'bg-white/5 text-zinc-300 border-white/15',
   };
   const label = status === 'pending-approval' ? 'Pending approval' : status;
@@ -64,7 +64,7 @@ export function Modal({ open, onClose, title, children }: { open: boolean; onClo
   return (
     <div className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center p-0 sm:p-6" role="dialog" aria-modal="true" aria-label={title}>
       <button aria-label="Close dialog" className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative panel w-full sm:max-w-lg max-h-[92vh] overflow-y-auto p-6 fade-up rounded-b-none sm:rounded-b-[12px]">
+      <div className="relative panel w-full sm:max-w-lg max-h-[92vh] overflow-y-auto p-6 modal-pop rounded-b-none sm:rounded-b-[12px]">
         <div className="flex items-start justify-between gap-4 mb-4">
           <h3 className="font-display text-2xl font-bold">{title}</h3>
           <button onClick={onClose} aria-label="Close" className="btn-ghost p-2 !rounded-lg shrink-0"><X size={16} /></button>
@@ -78,7 +78,7 @@ export function Modal({ open, onClose, title, children }: { open: boolean; onClo
 export function EmptyState({ icon, title, body, action }: { icon: ReactNode; title: string; body: string; action?: ReactNode }) {
   return (
     <div className="panel p-10 text-center">
-      <div className="mx-auto w-14 h-14 rounded-xl gold-grad flex items-center justify-center text-obsidian mb-4">{icon}</div>
+      <div className="mx-auto w-14 h-14 rounded-xl gold-grad flex items-center justify-center text-white mb-4">{icon}</div>
       <h3 className="font-display text-2xl font-bold mb-2">{title}</h3>
       <p className="muted max-w-md mx-auto text-sm leading-relaxed">{body}</p>
       {action && <div className="mt-5 flex justify-center gap-2 flex-wrap">{action}</div>}
@@ -114,7 +114,7 @@ export function StatCard({ label, value, sub, icon }: { label: string; value: st
           <p className="font-display text-3xl font-bold mt-2">{value}</p>
           {sub && <p className="text-xs muted mt-1.5">{sub}</p>}
         </div>
-        <span className="w-11 h-11 rounded-xl bg-gold/12 border border-gold/25 text-gold flex items-center justify-center shrink-0">{icon}</span>
+        <span className="w-11 h-11 rounded-xl bg-brand/12 border border-brand/25 text-brand flex items-center justify-center shrink-0">{icon}</span>
       </div>
     </div>
   );

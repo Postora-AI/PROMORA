@@ -6,10 +6,11 @@ export default {
       // PROMORA v2 design tokens — two families only.
       // Display/editorial: Plus Jakarta Sans · Body/UI: Inter
       colors: {
-        obsidian: '#0B0B0C',
-        gold: '#C9A961', // refined champagne — accent only
-        burgundy: '#521D2A',
-        navy: '#101D36',
+        // PROMORA global tokens — cinematic black + neon red (homepage reference)
+        obsidian: '#050506',
+        brand: '#FF1738',
+        crimson: '#C8102E',
+        deepred: '#8F0E24',
         ivory: '#F7F5F0',
       },
       fontFamily: {

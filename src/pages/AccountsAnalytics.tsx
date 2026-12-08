@@ -56,12 +56,12 @@ export function SocialAccounts() {
         {cards.map(c => (
           <div key={c.name} className="panel-gold p-7">
             <div className="flex items-start justify-between gap-3 mb-4">
-              <span className="w-13 h-13 min-w-[52px] min-h-[52px] rounded-xl border border-gold/30 bg-gold/10 text-gold flex items-center justify-center">{c.icon}</span>
+              <span className="w-13 h-13 min-w-[52px] min-h-[52px] rounded-xl border border-brand/30 bg-brand/10 text-brand flex items-center justify-center">{c.icon}</span>
               <span className="inline-flex items-center gap-1.5 text-[.68rem] font-bold tracking-widest uppercase px-2.5 py-1.5 rounded-full border border-white/15 muted"><span className="w-1.5 h-1.5 rounded-full bg-zinc-400" /> Not connected</span>
             </div>
             <h3 className="font-display text-2xl font-bold mb-2">{c.title}</h3>
             <p className="muted text-sm leading-relaxed mb-4">{c.desc}</p>
-            <p className="text-xs muted mb-4">Minimum permissions: {c.perms.map(p => <code key={p} className="text-gold/90">{p} </code>)}</p>
+            <p className="text-xs muted mb-4">Minimum permissions: {c.perms.map(p => <code key={p} className="text-brand/90">{p} </code>)}</p>
             <div className="flex flex-wrap gap-2">
               <button className="btn-gold px-5 py-2.5 text-sm inline-flex items-center gap-2" onClick={() => connectClick(c.name)}><KeyRound size={15} /> Connect {c.name}</button>
               <button className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2" onClick={() => toast('Disconnect appears here once an account is authorised. Tokens are revoked server-side on disconnect.')}><Unplug size={15} /> Disconnect</button>
@@ -83,14 +83,14 @@ export function SocialAccounts() {
             <div key={f} className="rounded-xl p-5 text-center" style={{ background: 'var(--bg2)', border: '1px dashed var(--line2)' }}>
               <p className="font-display text-xl font-bold">{f}</p>
               <p className="text-[.65rem] tracking-widest uppercase muted font-bold mt-1.5">Planned</p>
-              <button className="text-gold text-xs font-bold mt-3" onClick={() => toast(`${f} integration is on the roadmap. Facebook & Instagram come first.`)}>Notify me</button>
+              <button className="text-brand text-xs font-bold mt-3" onClick={() => toast(`${f} integration is on the roadmap. Facebook & Instagram come first.`)}>Notify me</button>
             </div>
           ))}
         </div>
       </div>
 
       <div className="panel p-7 flex gap-4">
-        <ShieldCheck size={26} className="text-gold shrink-0 mt-0.5" />
+        <ShieldCheck size={26} className="text-brand shrink-0 mt-0.5" />
         <div className="text-sm muted leading-relaxed space-y-2">
           <p><b style={{ color: 'var(--text)' }}>Security commitments:</b> official Meta OAuth (no password handling), encrypted server-side token storage with refresh handling, minimum necessary permissions, expired/revoked token handling, and respect for platform publishing limits and policies. Connected Pages/accounts are manageable here at any time — disconnecting revokes PROMORA’s access immediately.</p>
         </div>
@@ -108,7 +108,7 @@ export function SocialAccounts() {
             </Field>
           )}
           <ol className="space-y-2 muted leading-relaxed list-decimal pl-5">
-            <li>Create a Meta app and add your App ID server-side (<code className="text-gold">META_APP_ID</code> / secret in your Worker).</li>
+            <li>Create a Meta app and add your App ID server-side (<code className="text-brand">META_APP_ID</code> / secret in your Worker).</li>
             <li>Register the OAuth redirect URI for this domain and request the publishing permissions for review.</li>
             <li>Press connect — tokens land encrypted on the server; this browser never stores them.</li>
           </ol>
@@ -116,7 +116,7 @@ export function SocialAccounts() {
             <button className="btn-gold flex-1 py-3 text-sm inline-flex items-center justify-center gap-2" onClick={attemptOAuth}><KeyRound size={15} /> Continue with Meta</button>
             <button className="btn-ghost px-5 text-sm" onClick={() => setPlatform(null)}>Cancel</button>
           </div>
-          <p className="text-xs muted flex items-center gap-1.5"><Settings2 size={13} className="text-gold" /> Until a Meta App ID is configured, this stays an honest “not connected” state — never a fake success.</p>
+          <p className="text-xs muted flex items-center gap-1.5"><Settings2 size={13} className="text-brand" /> Until a Meta App ID is configured, this stays an honest “not connected” state — never a fake success.</p>
         </div>
       </Modal>
     </div>
@@ -185,10 +185,10 @@ export function Analytics() {
                 <CartesianGrid stroke="rgba(255,255,255,.06)" vertical={false} />
                 <XAxis dataKey="label" tick={axis} tickLine={false} axisLine={false} />
                 <YAxis tick={axis} tickLine={false} axisLine={false} width={44} />
-                <Tooltip contentStyle={{ background: '#111318', border: '1px solid rgba(201,169,97,.35)', borderRadius: 12, color: '#F7F5F0' }} />
+                <Tooltip contentStyle={{ background: '#111318', border: '1px solid rgba(255,23,56,.35)', borderRadius: 12, color: '#F7F5F0' }} />
                 <Legend wrapperStyle={{ fontSize: 12 }} />
-                <Line type="monotone" dataKey="reach" name="Reach" stroke="#C9A961" strokeWidth={2.5} dot={false} />
-                <Line type="monotone" dataKey="engagement" name="Engagement" stroke="#8FA8D8" strokeWidth={2.5} dot={false} />
+                <Line type="monotone" dataKey="reach" name="Reach" stroke="#FF1738" strokeWidth={2.5} dot={false} />
+                <Line type="monotone" dataKey="engagement" name="Engagement" stroke="#D8D2D6" strokeWidth={2.5} dot={false} />
               </LineChart>
             </ResponsiveContainer>
           </div>
@@ -202,8 +202,8 @@ export function Analytics() {
                 <CartesianGrid stroke="rgba(255,255,255,.06)" vertical={false} />
                 <XAxis dataKey="name" tick={axis} tickLine={false} axisLine={false} />
                 <YAxis tick={axis} tickLine={false} axisLine={false} width={52} />
-                <Tooltip contentStyle={{ background: '#111318', border: '1px solid rgba(201,169,97,.35)', borderRadius: 12, color: '#F7F5F0' }} />
-                <Bar dataKey="reach" name="Reach" fill="#C9A961" radius={[8, 8, 0, 0]} />
+                <Tooltip contentStyle={{ background: '#111318', border: '1px solid rgba(255,23,56,.35)', borderRadius: 12, color: '#F7F5F0' }} />
+                <Bar dataKey="reach" name="Reach" fill="#FF1738" radius={[8, 8, 0, 0]} />
                 <Bar dataKey="engagement" name="Engagement" fill="#521D2A" radius={[8, 8, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
@@ -218,10 +218,10 @@ export function Analytics() {
             <thead><tr className="border-b" style={{ borderColor: 'var(--line2)' }}>{['Post', 'Platform', 'Type', 'Reach', 'Engagement', 'Eng. rate'].map(h => <th key={h} className="px-6 py-3">{h}</th>)}</tr></thead>
             <tbody>
               {published.map(p => (
-                <tr key={p.id} className="border-b last:border-0 hover:bg-gold/5 transition" style={{ borderColor: 'var(--line2)' }}>
+                <tr key={p.id} className="border-b last:border-0 hover:bg-brand/5 transition" style={{ borderColor: 'var(--line2)' }}>
                   <td className="px-6 py-4 font-medium">{p.title}</td><td className="px-6 py-4 muted">{p.platform}</td><td className="px-6 py-4 muted">{p.type}</td>
                   <td className="px-6 py-4">{p.reach?.toLocaleString()}</td><td className="px-6 py-4">{p.engagement?.toLocaleString()}</td>
-                  <td className="px-6 py-4 text-gold font-semibold">{p.reach ? ((p.engagement || 0) / p.reach * 100).toFixed(1) + '%' : '—'}</td>
+                  <td className="px-6 py-4 text-brand font-semibold">{p.reach ? ((p.engagement || 0) / p.reach * 100).toFixed(1) + '%' : '—'}</td>
                 </tr>
               ))}
             </tbody>
@@ -261,12 +261,12 @@ export function SeoHub() {
 
       <div className="grid xl:grid-cols-2 gap-5 items-start mb-5">
         <div className="panel-gold p-6 space-y-4">
-          <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Hash size={19} className="text-gold" /> Hashtag generator</h3>
+          <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Hash size={19} className="text-brand" /> Hashtag generator</h3>
           <Field label="Topic or keyword"><input className="input" value={topic} onChange={e => setTopic(e.target.value)} /></Field>
           <button className="btn-gold w-full py-3 text-sm inline-flex items-center justify-center gap-2" onClick={() => { setTags(hashtagsFor(topic, brand)); toast('Hashtags refreshed for your topic.'); }}><Sparkles size={15} /> Generate Hashtags</button>
           <div className="rounded-xl p-4 text-sm leading-relaxed" style={{ background: 'var(--bg2)', border: '1px solid var(--line2)' }}>
-            <p className="text-sky-300">{tags}</p>
-            <button className="text-gold font-bold text-xs mt-3" onClick={() => { navigator.clipboard?.writeText(tags); toast('Hashtags copied to clipboard.'); }}>Copy hashtags</button>
+            <p className="text-[#FF8FA3]">{tags}</p>
+            <button className="text-brand font-bold text-xs mt-3" onClick={() => { navigator.clipboard?.writeText(tags); toast('Hashtags copied to clipboard.'); }}>Copy hashtags</button>
           </div>
           <div>
             <p className="label">Trending in your niche (demo)</p>
@@ -281,12 +281,12 @@ export function SeoHub() {
         <div className="panel p-6 space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="font-display text-2xl font-bold">Caption SEO score</h3>
-            <span className={`font-display text-3xl font-bold ${score >= 80 ? 'text-emerald-300' : score >= 55 ? 'text-gold' : 'text-red-300'}`}>{score}<span className="text-base muted font-sans">/100</span></span>
+            <span className={`font-display text-3xl font-bold ${score >= 80 ? 'text-emerald-300' : score >= 55 ? 'text-brand' : 'text-red-300'}`}>{score}<span className="text-base muted font-sans">/100</span></span>
           </div>
           <div className="h-2.5 rounded-full bg-white/10 overflow-hidden" role="progressbar" aria-valuenow={score} aria-valuemin={0} aria-valuemax={100} aria-label="Caption SEO score"><div className="h-full gold-grad transition-all" style={{ width: `${score}%` }} /></div>
           <Field label="Caption to optimise"><textarea className="input min-h-[110px]" value={caption} onChange={e => setCaption(e.target.value)} /></Field>
           <ul className="space-y-2 text-sm">
-            {checks.map(([label, ok]) => <li key={label as string} className="flex gap-2.5"><span className={`w-5 h-5 rounded-full flex items-center justify-center text-[.65rem] font-bold shrink-0 ${ok ? 'gold-grad text-obsidian' : 'border border-white/20 muted'}`}>{ok ? '✓' : '·'}</span><span className={ok ? '' : 'muted'}>{label}</span></li>)}
+            {checks.map(([label, ok]) => <li key={label as string} className="flex gap-2.5"><span className={`w-5 h-5 rounded-full flex items-center justify-center text-[.65rem] font-bold shrink-0 ${ok ? 'gold-grad text-white' : 'border border-white/20 muted'}`}>{ok ? '✓' : '·'}</span><span className={ok ? '' : 'muted'}>{label}</span></li>)}
           </ul>
           <button className="btn-ghost w-full py-2.5 text-sm" onClick={() => { setCaption(c => c + `\n\n${tags}`); toast('Hashtags appended to caption.'); log('Optimised caption with hashtags'); }}>Append hashtags & re-score</button>
         </div>
@@ -294,7 +294,7 @@ export function SeoHub() {
 
       <div className="grid xl:grid-cols-2 gap-5 items-start">
         <div className="panel p-6">
-          <h3 className="font-display text-2xl font-bold mb-1 flex items-center gap-2"><Clock3 size={19} className="text-gold" /> Best posting times</h3>
+          <h3 className="font-display text-2xl font-bold mb-1 flex items-center gap-2"><Clock3 size={19} className="text-brand" /> Best posting times</h3>
           <p className="text-xs muted mb-4">Recommended local hour by weekday (demo insights)</p>
           <div className="h-[220px]">
             <ResponsiveContainer width="100%" height="100%">
@@ -302,8 +302,8 @@ export function SeoHub() {
                 <CartesianGrid stroke="rgba(255,255,255,.06)" vertical={false} />
                 <XAxis dataKey="day" tick={{ fontSize: 11, fill: '#A7A29A' }} tickLine={false} axisLine={false} />
                 <YAxis tick={{ fontSize: 11, fill: '#A7A29A' }} tickLine={false} axisLine={false} width={40} domain={[0, 24]} tickFormatter={(v: number) => `${v}:00`} />
-                <Tooltip contentStyle={{ background: '#111318', border: '1px solid rgba(201,169,97,.35)', borderRadius: 12, color: '#F7F5F0' }} formatter={(v: number) => [`${v}:00`, 'Best hour']} />
-                <Bar dataKey="hour" name="Best hour" fill="#C9A961" radius={[8, 8, 0, 0]} />
+                <Tooltip contentStyle={{ background: '#111318', border: '1px solid rgba(255,23,56,.35)', borderRadius: 12, color: '#F7F5F0' }} formatter={(v: number) => [`${v}:00`, 'Best hour']} />
+                <Bar dataKey="hour" name="Best hour" fill="#FF1738" radius={[8, 8, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -315,13 +315,13 @@ export function SeoHub() {
             <h3 className="font-display text-2xl font-bold mb-3">Audience insights</h3>
             <div className="grid grid-cols-3 gap-3 text-center">
               {[['25–34', 'Top age (demo)'], ['Food lovers', 'Top interest'], ['18:00', 'Peak hour']].map(([v, l]) => (
-                <div key={l} className="rounded-xl py-4 px-2" style={{ background: 'var(--bg2)', border: '1px solid var(--line2)' }}><p className="font-display text-xl font-bold text-gold">{v}</p><p className="text-[.65rem] tracking-widest uppercase muted font-bold mt-1">{l}</p></div>
+                <div key={l} className="rounded-xl py-4 px-2" style={{ background: 'var(--bg2)', border: '1px solid var(--line2)' }}><p className="font-display text-xl font-bold text-brand">{v}</p><p className="text-[.65rem] tracking-widest uppercase muted font-bold mt-1">{l}</p></div>
               ))}
             </div>
             <p className="text-xs muted mt-3 leading-relaxed">Real audience demographics require connected accounts with insights permissions.</p>
           </div>
           <div className="panel p-6">
-            <h3 className="font-display text-2xl font-bold mb-3 flex items-center gap-2"><Swords size={18} className="text-gold" /> Competitor research</h3>
+            <h3 className="font-display text-2xl font-bold mb-3 flex items-center gap-2"><Swords size={18} className="text-brand" /> Competitor research</h3>
             <p className="muted text-sm leading-relaxed mb-4">Track public competitor themes and posting patterns. This interface is ready — live competitor data needs a configured research source.</p>
             <form className="flex gap-2" onSubmit={(e: FormEvent) => { e.preventDefault(); toast('Competitor lookup queued. Connect a research data source to return live results.', 'info'); }}>
               <input className="input flex-1" placeholder="Competitor Page name or handle…" aria-label="Competitor name" required />

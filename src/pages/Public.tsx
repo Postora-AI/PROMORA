@@ -23,11 +23,11 @@ export function Features() {
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
         {items.map(f => (
           <Link key={f.t} to={f.to} className="panel p-7 block group transition-colors">
-            <span className="w-12 h-12 rounded-xl border border-gold/30 bg-gold/10 text-gold flex items-center justify-center mb-5">{f.icon}</span>
+            <span className="w-12 h-12 rounded-xl border border-brand/30 bg-brand/10 text-brand flex items-center justify-center mb-5">{f.icon}</span>
             <h3 className="font-display text-2xl font-bold mb-2.5">{f.t}</h3>
             <p className="muted text-sm leading-relaxed">{f.d}</p>
-            <div className="flex flex-wrap gap-1.5 mt-4">{f.tags.map(t => <span key={t} className="text-[.68rem] font-bold px-2 py-1 rounded-full border border-gold/30 text-gold bg-gold/5">{t}</span>)}</div>
-            <span className="inline-flex items-center gap-1.5 text-gold text-sm font-semibold mt-5 group-hover:gap-2.5 transition-all">Open in workspace <ArrowRight size={14} /></span>
+            <div className="flex flex-wrap gap-1.5 mt-4">{f.tags.map(t => <span key={t} className="text-[.68rem] font-bold px-2 py-1 rounded-full border border-brand/30 text-brand bg-brand/5">{t}</span>)}</div>
+            <span className="inline-flex items-center gap-1.5 text-brand text-sm font-semibold mt-5 group-hover:gap-2.5 transition-all">Open in workspace <ArrowRight size={14} /></span>
           </Link>
         ))}
       </div>
@@ -52,11 +52,11 @@ export function HowItWorks() {
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
       <PageHead eyebrow="How it works" title="From one sentence to a month of content." sub="Six steps between you and a social presence that runs itself." />
       <div className="relative pl-2">
-        <div className="absolute left-[27px] top-2 bottom-6 w-px" style={{ background: 'rgba(201,169,97,.3)' }} aria-hidden />
+        <div className="absolute left-[27px] top-2 bottom-6 w-px" style={{ background: 'rgba(255,23,56,.3)' }} aria-hidden />
         <div className="space-y-5">
           {steps.map(([t, d], i) => (
             <div key={t} className="flex gap-5 fade-up" style={{ animationDelay: `${i * 70}ms` }}>
-              <span className="w-[52px] h-[52px] rounded-xl border border-gold/30 bg-gold/10 text-gold font-display text-xl font-bold flex items-center justify-center shrink-0 relative z-10">{i + 1}</span>
+              <span className="w-[52px] h-[52px] rounded-xl border border-brand/30 bg-brand/10 text-brand font-display text-xl font-bold flex items-center justify-center shrink-0 relative z-10">{i + 1}</span>
               <div className="panel p-6 flex-1">
                 <h3 className="font-display text-2xl font-bold mb-2">{t}</h3>
                 <p className="muted text-sm leading-relaxed">{d}</p>
@@ -88,10 +88,10 @@ export function Solutions() {
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
         {items.map(s => (
           <div key={s.t} className="panel p-7 transition-colors">
-            <span className="w-12 h-12 rounded-xl border border-gold/30 bg-gold/10 text-gold flex items-center justify-center mb-5">{s.icon}</span>
+            <span className="w-12 h-12 rounded-xl border border-brand/30 bg-brand/10 text-brand flex items-center justify-center mb-5">{s.icon}</span>
             <h3 className="font-display text-2xl font-bold mb-2.5">{s.t}</h3>
             <p className="muted text-sm leading-relaxed">{s.d}</p>
-            <p className="mt-4 text-sm text-gold border-l-2 border-gold/50 pl-3">{s.ex}</p>
+            <p className="mt-4 text-sm text-brand border-l-2 border-brand/50 pl-3">{s.ex}</p>
           </div>
         ))}
       </div>
@@ -110,18 +110,18 @@ export function Pricing() {
       <div className="flex items-center justify-center gap-4 mb-10">
         <span className={!yearly ? 'font-bold' : 'muted'}>Monthly</span>
         <button role="switch" aria-checked={yearly} aria-label="Toggle yearly billing" onClick={() => setYearly(!yearly)} className={`w-14 h-8 rounded-full p-1 transition ${yearly ? 'gold-grad' : 'bg-white/10 border border-white/15'}`}><span className={`block w-6 h-6 rounded-full bg-white shadow transition-transform ${yearly ? 'translate-x-6' : ''}`} /></button>
-        <span className={yearly ? 'font-bold' : 'muted'}>Yearly <span className="text-[.65rem] font-bold px-2 py-1 rounded-full bg-gold/15 text-gold border border-gold/30 ml-1">2 months free*</span></span>
+        <span className={yearly ? 'font-bold' : 'muted'}>Yearly <span className="text-[.65rem] font-bold px-2 py-1 rounded-full bg-brand/15 text-brand border border-brand/30 ml-1">2 months free*</span></span>
       </div>
       <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5 items-stretch">
         {PLANS.map(p => (
           <div key={p.id} className={`p-7 flex flex-col ${p.popular ? 'panel-gold' : 'panel'}`}>
-            {p.popular && <span className="self-start text-[.65rem] font-bold tracking-widest uppercase px-2.5 py-1 rounded-full gold-grad text-obsidian mb-3">Most popular</span>}
+            {p.popular && <span className="self-start text-[.65rem] font-bold tracking-widest uppercase px-2.5 py-1 rounded-full gold-grad text-white mb-3">Most popular</span>}
             <h3 className="font-display text-2xl font-bold">{p.name}</h3>
             <p className="muted text-sm mt-1">{p.tagline}</p>
             <p className="font-display text-3xl font-bold mt-5">{priceLabel(p, yearly)}<span className="text-base muted font-sans font-medium"> {p.id === 'free' ? '' : yearly ? '/yr' : '/mo'}</span></p>
             <p className="text-xs muted mt-1.5">{priceLabel(p, yearly) === 'TBD' ? 'Launch price to be announced' : yearly ? 'Billed yearly' : 'Billed monthly'}</p>
             <ul className="space-y-2.5 mt-6 text-sm flex-1">
-              {p.features.map(f => <li key={f} className="flex gap-2.5"><Check size={16} className="text-gold shrink-0 mt-0.5" /><span>{f}</span></li>)}
+              {p.features.map(f => <li key={f} className="flex gap-2.5"><Check size={16} className="text-brand shrink-0 mt-0.5" /><span>{f}</span></li>)}
               {p.limits.map(f => <li key={f} className="flex gap-2.5 muted"><Check size={16} className="shrink-0 mt-0.5 opacity-60" /><span>{f}</span></li>)}
             </ul>
             <button className={`${p.popular ? 'btn-gold' : 'btn-ghost'} py-3 text-sm mt-7`} onClick={() => p.id === 'free' ? setCheckout('free') : setCheckout(p.name)}>{p.id === 'free' ? 'Start Free' : `Choose ${p.name}`}</button>
@@ -158,7 +158,7 @@ export function About() {
       </div>
       <div className="grid sm:grid-cols-2 gap-5">
         {vals.map(([t, d]) => (
-          <div key={t} className="panel p-7"><span className="w-10 h-10 rounded-lg border border-gold/30 bg-gold/10 text-gold flex items-center justify-center mb-4"><ShieldCheck size={18} /></span><h3 className="font-display text-2xl font-bold mb-2">{t}</h3><p className="muted text-sm leading-relaxed">{d}</p></div>
+          <div key={t} className="panel p-7"><span className="w-10 h-10 rounded-lg border border-brand/30 bg-brand/10 text-brand flex items-center justify-center mb-4"><ShieldCheck size={18} /></span><h3 className="font-display text-2xl font-bold mb-2">{t}</h3><p className="muted text-sm leading-relaxed">{d}</p></div>
         ))}
       </div>
       <div className="text-center mt-12"><GoldLink to="/signup">Start Free <ArrowRight size={16} /></GoldLink></div>
@@ -186,13 +186,13 @@ export function Contact() {
             { icon: <MapPin size={19} />, t: 'Where we are', d: 'Dhaka, Bangladesh', s: 'Serving businesses internationally.' },
             { icon: <Clock3 size={19} />, t: 'Response time', d: 'Within 1–2 business days', s: 'Priority support is included with the Business plan.' },
           ].map(c => (
-            <div key={c.t} className="panel p-6 flex gap-4"><span className="w-11 h-11 rounded-xl bg-gold/12 border border-gold/25 text-gold flex items-center justify-center shrink-0">{c.icon}</span><div><h3 className="font-bold">{c.t}</h3><p className="text-sm mt-1">{c.d}</p><p className="text-xs muted mt-1">{c.s}</p></div></div>
+            <div key={c.t} className="panel p-6 flex gap-4"><span className="w-11 h-11 rounded-xl bg-brand/12 border border-brand/25 text-brand flex items-center justify-center shrink-0">{c.icon}</span><div><h3 className="font-bold">{c.t}</h3><p className="text-sm mt-1">{c.d}</p><p className="text-xs muted mt-1">{c.s}</p></div></div>
           ))}
         </div>
         <form className="panel-gold p-7 sm:p-8" onSubmit={submit} noValidate>
           {sent ? (
             <div className="text-center py-8">
-              <span className="mx-auto w-14 h-14 rounded-xl border border-gold/30 bg-gold/10 text-gold flex items-center justify-center mb-4"><Check size={26} /></span>
+              <span className="mx-auto w-14 h-14 rounded-xl border border-brand/30 bg-brand/10 text-brand flex items-center justify-center mb-4"><Check size={26} /></span>
               <h3 className="font-display text-2xl font-bold mb-2">Thank you, {form.name.split(' ')[0]}.</h3>
               <p className="muted text-sm max-w-sm mx-auto">Your message is ready. In production this form delivers to our support inbox via the configured mail service.</p>
               <button type="button" className="btn-ghost px-5 py-2.5 text-sm mt-5" onClick={() => { setSent(false); setForm({ name: '', email: '', subject: 'General enquiry', message: '' }); }}>Send another</button>
@@ -237,7 +237,7 @@ export function Faq() {
       <div className="space-y-3">
         {FAQ_ITEMS.map(([q, a], i) => (
           <div key={q} className="panel overflow-hidden">
-            <button className="w-full flex items-center justify-between gap-4 px-6 py-5 text-left font-semibold" aria-expanded={open === i} onClick={() => setOpen(open === i ? -1 : i)}>{q}<ChevronDown size={18} className={`text-gold shrink-0 transition-transform ${open === i ? 'rotate-180' : ''}`} /></button>
+            <button className="w-full flex items-center justify-between gap-4 px-6 py-5 text-left font-semibold" aria-expanded={open === i} onClick={() => setOpen(open === i ? -1 : i)}>{q}<ChevronDown size={18} className={`text-brand shrink-0 transition-transform ${open === i ? 'rotate-180' : ''}`} /></button>
             {open === i && <p className="px-6 pb-6 muted text-sm leading-relaxed fade-up">{a}</p>}
           </div>
         ))}

@@ -89,18 +89,18 @@ export default function CalendarPage() {
     return (
       <div key={key}
         onDragOver={e => e.preventDefault()} onDrop={e => onDrop(e, key)}
-        className={`min-h-[104px] p-2 rounded-xl border transition ${isToday ? 'border-gold/60 bg-gold/5' : ''}`}
+        className={`min-h-[104px] p-2 rounded-xl border transition ${isToday ? 'border-brand/60 bg-brand/5' : ''}`}
         style={{ borderColor: isToday ? undefined : 'var(--line2)', background: 'var(--bg2)' }}>
         <div className="flex items-center justify-between mb-1.5 px-0.5">
-          <span className={`text-xs font-bold ${isToday ? 'text-gold' : 'muted'}`}>{date.getDate()} {compact && <span className="hidden sm:inline font-medium">{date.toLocaleDateString('en-GB', { weekday: 'short' })}</span>}</span>
-          <button aria-label={`Schedule on ${fmtDate(key)}`} className="text-gold transition-opacity hover:opacity-80" onClick={() => openCompose(key)}><Plus size={15} /></button>
+          <span className={`text-xs font-bold ${isToday ? 'text-brand' : 'muted'}`}>{date.getDate()} {compact && <span className="hidden sm:inline font-medium">{date.toLocaleDateString('en-GB', { weekday: 'short' })}</span>}</span>
+          <button aria-label={`Schedule on ${fmtDate(key)}`} className="text-brand transition-opacity hover:opacity-80" onClick={() => openCompose(key)}><Plus size={15} /></button>
         </div>
         <div className="space-y-1">
           {items.slice(0, compact ? 4 : 2).map(p => (
             <button key={p.id} draggable onDragStart={e => { setDragId(p.id); e.dataTransfer.setData('text/plain', p.id); }}
               onClick={() => openCompose(p.date, p)}
               className="w-full text-left rounded-lg px-2 py-1.5 text-[.68rem] leading-tight font-semibold cursor-grab active:cursor-grabbing hover:ring-1 ring-gold/50 transition"
-              style={{ background: p.status === 'failed' ? 'rgba(82,29,42,.75)' : p.status === 'pending-approval' ? 'rgba(201,169,97,.22)' : 'rgba(16,29,54,.85)', color: '#F7F5F0' }}
+              style={{ background: p.status === 'failed' ? 'rgba(82,29,42,.75)' : p.status === 'pending-approval' ? 'rgba(255,23,56,.45)' : 'rgba(120,10,28,.78)', color: '#F7F5F0' }}
               title={`${p.title} — drag to reschedule`}>
               <span className="block truncate">{p.title}</span>
               <span className="opacity-70 font-medium">{p.time} · {p.platform}</span>
@@ -150,12 +150,12 @@ export default function CalendarPage() {
           {view === 'Day' && (
             <div>
               <div className="grid sm:grid-cols-2 gap-1.5 max-w-xl">{dayCell(cursor)}</div>
-              <p className="text-xs muted mt-3 flex items-center gap-1.5"><Clock3 size={13} className="text-gold" /> Recommended today: 12:30 &amp; 18:00–19:15 (demo insights).</p>
+              <p className="text-xs muted mt-3 flex items-center gap-1.5"><Clock3 size={13} className="text-brand" /> Recommended today: 12:30 &amp; 18:00–19:15 (demo insights).</p>
             </div>
           )}
           <div className="flex flex-wrap gap-4 mt-4 text-xs muted">
-            <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded" style={{ background: 'rgba(16,29,54,.9)' }} /> Scheduled</span>
-            <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded" style={{ background: 'rgba(201,169,97,.5)' }} /> Pending approval</span>
+            <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded" style={{ background: 'rgba(120,10,28,.9)' }} /> Scheduled</span>
+            <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded" style={{ background: 'rgba(255,23,56,.5)' }} /> Pending approval</span>
             <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded" style={{ background: 'rgba(82,29,42,.9)' }} /> Failed</span>
             <span className="ml-auto hidden sm:block">Tip: drag any post to another day.</span>
           </div>
@@ -165,7 +165,7 @@ export default function CalendarPage() {
           <div className="panel p-6">
             <h3 className="font-display text-2xl font-bold mb-1">{fmtDate(selDate)}</h3>
             <p className="text-xs muted mb-4">{dayPosts.length} item(s) this day</p>
-            {dayPosts.length === 0 ? <p className="muted text-sm">Nothing scheduled. <button className="text-gold font-semibold" onClick={() => openCompose(selDate)}>Add a post</button>.</p>
+            {dayPosts.length === 0 ? <p className="muted text-sm">Nothing scheduled. <button className="text-brand font-semibold" onClick={() => openCompose(selDate)}>Add a post</button>.</p>
               : dayPosts.map(p => (
                 <div key={p.id} className="flex items-start gap-3 py-3 border-b last:border-0" style={{ borderColor: 'var(--line2)' }}>
                   <div className="flex-1 min-w-0">
@@ -181,7 +181,7 @@ export default function CalendarPage() {
           </div>
 
           <form className="panel-gold p-6 space-y-4" onSubmit={e => { e.preventDefault(); toast('Automation preferences saved for this workspace.'); log('Updated automation preferences'); }}>
-            <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Sparkles size={18} className="text-gold" /> Automation preferences</h3>
+            <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Sparkles size={18} className="text-brand" /> Automation preferences</h3>
             <div className="grid grid-cols-2 gap-3">
               <Field label="Posts / day"><input type="number" min={0} max={5} className="input" value={auto.dailyPosts} onChange={e => setAuto({ ...auto, dailyPosts: Number(e.target.value) })} /></Field>
               <Field label="Videos / day"><input type="number" min={0} max={5} className="input" value={auto.dailyVideos} onChange={e => setAuto({ ...auto, dailyVideos: Number(e.target.value) })} /></Field>

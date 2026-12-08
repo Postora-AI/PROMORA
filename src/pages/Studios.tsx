@@ -55,13 +55,13 @@ export function ContentStudio() {
       <div className="grid xl:grid-cols-[1fr_1.15fr] gap-5 items-start">
         <div className="space-y-5">
           <form className="panel-gold p-6 space-y-4" onSubmit={generate}>
-            <h3 className="font-display text-2xl font-bold flex items-center gap-2"><PenSquare size={19} className="text-gold" /> AI post generator</h3>
+            <h3 className="font-display text-2xl font-bold flex items-center gap-2"><PenSquare size={19} className="text-brand" /> AI post generator</h3>
             <Field label="Topic / idea"><input className="input" value={topic} onChange={e => setTopic(e.target.value)} placeholder="e.g. Weekend special — two-for-one desserts" /></Field>
             <Field label="Platforms"><PlatformChips value={platform} onChange={setPlatform} /></Field>
             <Field label="Publishing mode">
               <div className="grid grid-cols-2 gap-2">
                 {(['Automatic', 'Approval required'] as const).map(m => (
-                  <button type="button" key={m} onClick={() => setMode(m)} className={`py-2.5 rounded-xl text-sm font-semibold border ${mode === m ? 'gold-grad text-obsidian border-transparent' : 'btn-ghost'}`}>{m === 'Automatic' ? 'Fully Automatic' : 'Approval Required'}</button>
+                  <button type="button" key={m} onClick={() => setMode(m)} className={`py-2.5 rounded-xl text-sm font-semibold border ${mode === m ? 'gold-grad text-white border-transparent' : 'btn-ghost'}`}>{m === 'Automatic' ? 'Fully Automatic' : 'Approval Required'}</button>
                 ))}
               </div>
             </Field>
@@ -96,18 +96,18 @@ export function ContentStudio() {
             <div className="grid sm:grid-cols-2 gap-4">
               {previewFor('Facebook') && (
                 <div className="rounded-xl overflow-hidden border" style={{ borderColor: 'var(--line2)', background: 'var(--bg2)' }}>
-                  <div className="px-4 py-3 flex items-center gap-2.5"><span className="w-9 h-9 rounded-full gold-grad text-obsidian font-display font-bold flex items-center justify-center">{brand.name.charAt(0)}</span><div><p className="text-sm font-semibold leading-none">{brand.name}</p><p className="text-[.68rem] muted mt-1">Sponsored · {time}</p></div><Facebook size={16} className="ml-auto text-sky-300" /></div>
-                  <div className="mx-4 mb-3 rounded-xl h-28 gold-grad flex items-center justify-center text-obsidian/70 font-display text-lg px-4 text-center">{attach || 'Your media preview'}</div>
+                  <div className="px-4 py-3 flex items-center gap-2.5"><span className="w-9 h-9 rounded-full gold-grad text-white font-display font-bold flex items-center justify-center">{brand.name.charAt(0)}</span><div><p className="text-sm font-semibold leading-none">{brand.name}</p><p className="text-[.68rem] muted mt-1">Sponsored · {time}</p></div><Facebook size={16} className="ml-auto text-[#FF8FA3]" /></div>
+                  <div className="mx-4 mb-3 rounded-xl h-28 gold-grad flex items-center justify-center text-white/70 font-display text-lg px-4 text-center">{attach || 'Your media preview'}</div>
                   <p className="px-4 text-sm leading-relaxed whitespace-pre-line">{caption}</p>
-                  <p className="px-4 pb-4 pt-2 text-sm text-sky-300">{tags}</p>
+                  <p className="px-4 pb-4 pt-2 text-sm text-[#FF8FA3]">{tags}</p>
                 </div>
               )}
               {previewFor('Instagram') && (
                 <div className="rounded-xl overflow-hidden border" style={{ borderColor: 'var(--line2)', background: 'var(--bg2)' }}>
-                  <div className="px-4 py-3 flex items-center gap-2.5"><span className="w-9 h-9 rounded-full gold-grad text-obsidian font-display font-bold flex items-center justify-center">{brand.name.charAt(0)}</span><div><p className="text-sm font-semibold leading-none">{brand.name.toLowerCase().replace(/\s/g, '')}</p><p className="text-[.68rem] muted mt-1">Original audio · {time}</p></div><Instagram size={16} className="ml-auto text-pink-300" /></div>
-                  <div className="mx-4 mb-3 rounded-xl aspect-square gold-grad flex items-center justify-center text-obsidian/70 font-display text-lg px-4 text-center" style={{ background: 'linear-gradient(150deg,#521D2A,#101D36 60%,#08090C)' }}><span className="text-gold">{attach || 'Your media preview'}</span></div>
+                  <div className="px-4 py-3 flex items-center gap-2.5"><span className="w-9 h-9 rounded-full gold-grad text-white font-display font-bold flex items-center justify-center">{brand.name.charAt(0)}</span><div><p className="text-sm font-semibold leading-none">{brand.name.toLowerCase().replace(/\s/g, '')}</p><p className="text-[.68rem] muted mt-1">Original audio · {time}</p></div><Instagram size={16} className="ml-auto text-pink-300" /></div>
+                  <div className="mx-4 mb-3 rounded-xl aspect-square gold-grad flex items-center justify-center text-white/70 font-display text-lg px-4 text-center" style={{ background: 'linear-gradient(150deg,#521D2A,#141416 60%,#08090C)' }}><span className="text-brand">{attach || 'Your media preview'}</span></div>
                   <p className="px-4 text-sm leading-relaxed whitespace-pre-line"><b>{brand.name.toLowerCase().replace(/\s/g, '')}</b> {caption}</p>
-                  <p className="px-4 pb-4 pt-2 text-sm text-sky-300">{tags}</p>
+                  <p className="px-4 pb-4 pt-2 text-sm text-[#FF8FA3]">{tags}</p>
                 </div>
               )}
               {!previewFor('Facebook') && !previewFor('Instagram') && <p className="muted text-sm">Select a platform to preview.</p>}
@@ -133,13 +133,13 @@ export function ContentStudio() {
 }
 
 const IMAGE_STYLES = [
-  { name: 'Luxury advertising', grad: 'linear-gradient(150deg,#C9A961,#521D2A)', hint: 'cinematic light, obsidian backdrop, gold rim lighting' },
+  { name: 'Luxury advertising', grad: 'linear-gradient(150deg,#FF1738,#521D2A)', hint: 'cinematic light, obsidian backdrop, gold rim lighting' },
   { name: 'Food photography', grad: 'linear-gradient(150deg,#8A4B2A,#521D2A)', hint: 'overhead styling, steam, rich texture, natural light' },
-  { name: 'Product photography', grad: 'linear-gradient(150deg,#101D36,#08090C)', hint: 'studio product shot, soft shadows, premium reflections' },
-  { name: 'Minimalist design', grad: 'linear-gradient(150deg,#F7F5F0,#C9A961)', hint: 'clean composition, generous negative space, ivory tones' },
-  { name: 'Business promotion', grad: 'linear-gradient(150deg,#101D36,#C9A961)', hint: 'confident corporate composition, navy and gold palette' },
-  { name: 'Lifestyle marketing', grad: 'linear-gradient(150deg,#521D2A,#101D36)', hint: 'warm lifestyle scene, authentic moments, golden hour' },
-  { name: 'Seasonal campaigns', grad: 'linear-gradient(150deg,#521D2A,#C9A961)', hint: 'seasonal props, festive warmth, premium styling' },
+  { name: 'Product photography', grad: 'linear-gradient(150deg,#141416,#08090C)', hint: 'studio product shot, soft shadows, premium reflections' },
+  { name: 'Minimalist design', grad: 'linear-gradient(150deg,#F7F5F0,#FF1738)', hint: 'clean composition, generous negative space, ivory tones' },
+  { name: 'Business promotion', grad: 'linear-gradient(150deg,#141416,#FF1738)', hint: 'confident corporate composition, crimson and black palette' },
+  { name: 'Lifestyle marketing', grad: 'linear-gradient(150deg,#521D2A,#141416)', hint: 'warm lifestyle scene, authentic moments, golden hour' },
+  { name: 'Seasonal campaigns', grad: 'linear-gradient(150deg,#521D2A,#FF1738)', hint: 'seasonal props, festive warmth, premium styling' },
 ];
 
 interface SessionImage { name: string; url?: string; storageKey?: string }
@@ -248,10 +248,10 @@ export function ImageStudio() {
       <PageHead eyebrow="AI Image Studio" title="Visuals worthy of your brand." sub="Prompt, style and format your marketing imagery in all ten production ratios. Uploads are validated and stored privately per workspace; AI generation/editing runs through your configured server endpoint — until then, briefs and your library work fully." />
       <div className="grid xl:grid-cols-[1fr_1.1fr] gap-5 items-start">
         <div className="panel-gold p-6 space-y-4">
-          <h3 className="font-display text-2xl font-bold flex items-center gap-2"><ImageIcon size={19} className="text-gold" /> Text-to-image</h3>
-          <div className="rounded-xl border border-gold/30 bg-gold/10 px-4 py-3.5 text-sm flex gap-3" role="note">
-            <AlertTriangle size={18} className="text-gold shrink-0 mt-0.5" />
-            <p className="leading-relaxed">Image provider not connected. <button className="text-gold font-bold underline underline-offset-2" onClick={() => setShowSetup(true)}>View setup steps</button> — prompts, all 10 aspect ratios, uploads, editing sources and your library work now; rendered images arrive with the API.</p>
+          <h3 className="font-display text-2xl font-bold flex items-center gap-2"><ImageIcon size={19} className="text-brand" /> Text-to-image</h3>
+          <div className="rounded-xl border border-brand/30 bg-brand/10 px-4 py-3.5 text-sm flex gap-3" role="note">
+            <AlertTriangle size={18} className="text-brand shrink-0 mt-0.5" />
+            <p className="leading-relaxed">Image provider not connected. <button className="text-brand font-bold underline underline-offset-2" onClick={() => setShowSetup(true)}>View setup steps</button> — prompts, all 10 aspect ratios, uploads, editing sources and your library work now; rendered images arrive with the API.</p>
           </div>
           <Field label="Prompt"><textarea className="input min-h-[96px]" value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="Describe the image you want…" /></Field>
           <Field label="Enhanced prompt (sent to provider)"><div className="input !cursor-default text-[.82rem] leading-relaxed muted min-h-[64px]">{enhanced}</div></Field>
@@ -298,7 +298,7 @@ export function ImageStudio() {
           </div>
 
           <div className="panel p-6 space-y-3">
-            <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Wand2 size={19} className="text-gold" /> AI edit</h3>
+            <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Wand2 size={19} className="text-brand" /> AI edit</h3>
             <p className="text-sm muted leading-relaxed">
               Source: <b className="text-white">{selectedImage ? selectedImage.name : 'none selected'}</b>
               {selectedImage && !selectedImage.url ? ' — this library entry is a text brief without an image file. Upload the image to edit it.' : ' — the original is preserved; the edit is saved as a new image.'}
@@ -318,9 +318,9 @@ export function ImageStudio() {
               ? <p className="muted text-sm">Nothing saved yet. Save a brief or upload an image above.</p>
               : <ul className="space-y-2.5">{images.map((m, i) => (
                 <li key={`${m.name}-${i}`}>
-                  <button type="button" onClick={() => setSelected(m.name)} className={`w-full flex items-center gap-3 rounded-xl px-4 py-3 text-sm text-left border transition ${selected === m.name ? 'border-gold/50 bg-gold/10' : ''}`}
+                  <button type="button" onClick={() => setSelected(m.name)} className={`w-full flex items-center gap-3 rounded-xl px-4 py-3 text-sm text-left border transition ${selected === m.name ? 'border-brand/50 bg-brand/10' : ''}`}
                     style={selected === m.name ? undefined : { background: 'var(--bg2)', borderColor: 'var(--line2)' }}>
-                    <ImageIcon size={16} className="text-gold shrink-0" />
+                    <ImageIcon size={16} className="text-brand shrink-0" />
                     <span className="flex-1 line-clamp-1">{m.name}</span>
                     <span className="text-[.65rem] font-bold tracking-widest uppercase shrink-0" style={{ color: 'var(--muted)' }}>{m.url ? 'Image' : 'Brief'}</span>
                   </button>
@@ -333,9 +333,9 @@ export function ImageStudio() {
         <div className="space-y-3 text-sm muted leading-relaxed">
           <p>To render and edit real images, PROMORA needs a server-side image API (keys never in browser code):</p>
           <ol className="list-decimal pl-5 space-y-2">
-            <li>Deploy an endpoint that accepts <code className="text-gold">POST {'{'}prompt|image, instruction, aspectRatio{'}'}</code> with the user’s Supabase bearer token and returns the rendered image.</li>
-            <li>Store the provider key as a server secret (e.g. <code className="text-gold">IMAGE_PROVIDER_API_KEY</code> on your Edge/Worker backend) — never with a <code className="text-gold">VITE_</code> prefix.</li>
-            <li>Set <code className="text-gold">VITE_IMAGE_EDIT_ENDPOINT</code> to the public endpoint URL. Results are saved as new assets in the private <code className="text-gold">media</code> storage bucket; sources are never overwritten.</li>
+            <li>Deploy an endpoint that accepts <code className="text-brand">POST {'{'}prompt|image, instruction, aspectRatio{'}'}</code> with the user’s Supabase bearer token and returns the rendered image.</li>
+            <li>Store the provider key as a server secret (e.g. <code className="text-brand">IMAGE_PROVIDER_API_KEY</code> on your Edge/Worker backend) — never with a <code className="text-brand">VITE_</code> prefix.</li>
+            <li>Set <code className="text-brand">VITE_IMAGE_EDIT_ENDPOINT</code> to the public endpoint URL. Results are saved as new assets in the private <code className="text-brand">media</code> storage bucket; sources are never overwritten.</li>
           </ol>
           <p>Until then, briefs you save here are production-ready and attach to posts as image briefs.</p>
           <button className="btn-gold w-full py-3 text-sm mt-2" onClick={() => setShowSetup(false)}>Got it</button>

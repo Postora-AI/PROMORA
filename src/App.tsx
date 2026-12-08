@@ -48,7 +48,7 @@ function RequireAuth() {
   if (decision === 'loading') {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-4" style={{ background: 'var(--bg)' }} role="status" aria-label="Checking your session">
-        <Loader2 size={28} className="animate-spin text-gold" />
+        <Loader2 size={28} className="animate-spin text-brand" />
         <p className="muted text-sm">Checking your session…</p>
       </div>
     );

@@ -500,9 +500,9 @@ export function VideoStudio() {
         </div>
         {!VIDEO_GEN_ENDPOINT && (
           <p className="text-xs muted mt-3 flex items-center gap-2">
-            <AlertTriangle size={14} className="text-gold shrink-0" />
+            <AlertTriangle size={14} className="text-brand shrink-0" />
             AI clip generation needs a server endpoint (VITE_VIDEO_GEN_ENDPOINT). Uploading your own clips works now — nothing is faked.
-            <button className="text-gold font-bold underline underline-offset-2" onClick={() => setShowSetup(true)}>Setup steps</button>
+            <button className="text-brand font-bold underline underline-offset-2" onClick={() => setShowSetup(true)}>Setup steps</button>
           </p>
         )}
       </div>
@@ -519,8 +519,8 @@ export function VideoStudio() {
               {activeClip?.status === 'ready' && activeClip.srcUrl ? (
                 <video ref={videoRef} className="absolute inset-0 w-full h-full object-cover" playsInline style={{ filter: buildFilter(settings) || undefined }} />
               ) : (
-                <div className="absolute inset-0 flex flex-col items-center justify-center px-8 text-center" style={{ background: 'linear-gradient(170deg,#521D2A,#101D36 55%,#08090C)' }}>
-                  <Film size={36} className="text-gold mb-3" />
+                <div className="absolute inset-0 flex flex-col items-center justify-center px-8 text-center" style={{ background: 'linear-gradient(170deg,#521D2A,#141416 55%,#08090C)' }}>
+                  <Film size={36} className="text-brand mb-3" />
                   <p className="text-white font-semibold text-sm">{activeClip ? `${activeClip.label} has no footage yet` : 'No clips yet'}</p>
                   <p className="text-white/60 text-xs mt-1.5 leading-relaxed">Upload a video to this clip or generate it, then press play. The timeline keeps moving so you can review timing and captions.</p>
                   <video ref={videoRef} className="hidden" playsInline />
@@ -547,10 +547,10 @@ export function VideoStudio() {
               <audio ref={musicRef} loop src={musicUrl} className="hidden" />
             </div>
             <div className="flex items-center gap-3 mt-4">
-              <button aria-label={playing ? 'Pause preview' : 'Play preview'} className="w-11 h-11 rounded-full gold-grad text-obsidian flex items-center justify-center shrink-0" onClick={togglePlay}>
+              <button aria-label={playing ? 'Pause preview' : 'Play preview'} className="w-11 h-11 rounded-full gold-grad text-white flex items-center justify-center shrink-0" onClick={togglePlay}>
                 {playing ? <Pause size={18} /> : <Play size={18} className="ml-0.5" />}
               </button>
-              <input type="range" min={0} max={Math.max(0.1, totalPlanned)} step={0.1} value={playhead} onChange={e => seek(Number(e.target.value))} className="flex-1 accent-[#C9A961]" aria-label="Seek timeline" />
+              <input type="range" min={0} max={Math.max(0.1, totalPlanned)} step={0.1} value={playhead} onChange={e => seek(Number(e.target.value))} className="flex-1 accent-[#FF1738]" aria-label="Seek timeline" />
               <span className="text-xs muted font-bold shrink-0">{fmt(playhead)} / {fmt(totalPlanned)}</span>
             </div>
             <p className="text-xs muted mt-3 leading-relaxed">Preview plays clips in order with trims applied. Filters, overlay text and captions above are exactly what export renders.</p>
@@ -559,13 +559,13 @@ export function VideoStudio() {
           {/* timeline */}
           <div className="panel p-6">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Scissors size={19} className="text-gold" /> Timeline</h3>
+              <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Scissors size={19} className="text-brand" /> Timeline</h3>
               <span className="text-xs muted">{clips.length} × 15s segments · {settings.transition} transitions</span>
             </div>
             <div className="flex gap-3 overflow-x-auto pb-2 max-w-full">
               {clips.map((c, i) => (
                 <div key={c.id} onClick={() => { setSelectedId(c.id); seek(offsets[i] ?? 0); }}
-                  className={`shrink-0 w-[168px] rounded-xl border p-3 cursor-pointer transition ${selectedClip?.id === c.id ? 'border-gold/60 bg-gold/10' : ''}`}
+                  className={`shrink-0 w-[168px] rounded-xl border p-3 cursor-pointer transition ${selectedClip?.id === c.id ? 'border-brand/60 bg-brand/10' : ''}`}
                   style={selectedClip?.id === c.id ? undefined : { background: 'var(--bg2)', borderColor: 'var(--line2)' }}>
                   <div className="rounded-lg overflow-hidden bg-black mb-2.5 flex items-center justify-center" style={{ aspectRatio: '16/9' }}>
                     {c.status === 'ready' && c.srcUrl
@@ -603,11 +603,11 @@ export function VideoStudio() {
                 </Field>
                 <div className="grid sm:grid-cols-2 gap-4">
                   <Field label={`Trim start · ${selectedClip.trimStart.toFixed(1)}s`}>
-                    <input type="range" min={0} max={Math.max(0, selectedClip.sourceDuration - 0.1)} step={0.1} value={selectedClip.trimStart} className="w-full accent-[#C9A961]"
+                    <input type="range" min={0} max={Math.max(0, selectedClip.sourceDuration - 0.1)} step={0.1} value={selectedClip.trimStart} className="w-full accent-[#FF1738]"
                       onChange={e => { const t = clampTrim(selectedClip.sourceDuration, Number(e.target.value), selectedClip.trimEnd); updClip(selectedClip.id, t); }} />
                   </Field>
                   <Field label={`Trim end · ${selectedClip.trimEnd.toFixed(1)}s`}>
-                    <input type="range" min={0.1} max={selectedClip.sourceDuration} step={0.1} value={selectedClip.trimEnd} className="w-full accent-[#C9A961]"
+                    <input type="range" min={0.1} max={selectedClip.sourceDuration} step={0.1} value={selectedClip.trimEnd} className="w-full accent-[#FF1738]"
                       onChange={e => { const t = clampTrim(selectedClip.sourceDuration, selectedClip.trimStart, Number(e.target.value)); updClip(selectedClip.id, t); }} />
                   </Field>
                 </div>
@@ -621,7 +621,7 @@ export function VideoStudio() {
 
           {/* planner */}
           <div className="panel p-6">
-            <h3 className="font-display text-2xl font-bold flex items-center gap-2 mb-4"><Wand2 size={19} className="text-gold" /> Idea & script planner</h3>
+            <h3 className="font-display text-2xl font-bold flex items-center gap-2 mb-4"><Wand2 size={19} className="text-brand" /> Idea & script planner</h3>
             <div className="grid sm:grid-cols-[1.4fr_1fr] gap-4">
               <Field label="Topic"><input className="input" value={topic} onChange={e => setTopic(e.target.value)} /></Field>
               <Field label="Goal">
@@ -645,7 +645,7 @@ export function VideoStudio() {
               <div className="mt-4 space-y-2">
                 {scenes.map((s, i) => (
                   <p key={i} className="text-sm rounded-xl px-4 py-2.5" style={{ background: 'var(--bg2)', border: '1px solid var(--line2)' }}>
-                    <b className="text-gold text-xs tracking-widest uppercase">Scene {i + 1} · {s.time}</b><br />
+                    <b className="text-brand text-xs tracking-widest uppercase">Scene {i + 1} · {s.time}</b><br />
                     <span className="muted">{s.visual} — “{s.vo}”</span>
                   </p>
                 ))}
@@ -666,13 +666,13 @@ export function VideoStudio() {
             </Field>
             <div className="grid grid-cols-3 gap-3">
               <Field label={`Brightness ${settings.brightness.toFixed(2)}`}>
-                <input type="range" min={0.5} max={1.5} step={0.05} value={settings.brightness} className="w-full accent-[#C9A961]" onChange={e => updSettings({ brightness: Number(e.target.value) })} />
+                <input type="range" min={0.5} max={1.5} step={0.05} value={settings.brightness} className="w-full accent-[#FF1738]" onChange={e => updSettings({ brightness: Number(e.target.value) })} />
               </Field>
               <Field label={`Contrast ${settings.contrast.toFixed(2)}`}>
-                <input type="range" min={0.5} max={1.5} step={0.05} value={settings.contrast} className="w-full accent-[#C9A961]" onChange={e => updSettings({ contrast: Number(e.target.value) })} />
+                <input type="range" min={0.5} max={1.5} step={0.05} value={settings.contrast} className="w-full accent-[#FF1738]" onChange={e => updSettings({ contrast: Number(e.target.value) })} />
               </Field>
               <Field label={`Saturation ${settings.saturation.toFixed(2)}`}>
-                <input type="range" min={0.5} max={1.5} step={0.05} value={settings.saturation} className="w-full accent-[#C9A961]" onChange={e => updSettings({ saturation: Number(e.target.value) })} />
+                <input type="range" min={0.5} max={1.5} step={0.05} value={settings.saturation} className="w-full accent-[#FF1738]" onChange={e => updSettings({ saturation: Number(e.target.value) })} />
               </Field>
             </div>
             <Field label="Overlay text (burned into export)">
@@ -685,20 +685,20 @@ export function VideoStudio() {
                 </select>
               </Field>
               <Field label={`Size ${settings.overlay.fontSize}px`}>
-                <input type="range" min={14} max={64} step={1} value={settings.overlay.fontSize} className="w-full accent-[#C9A961]" onChange={e => updSettings({ overlay: { ...settings.overlay, fontSize: Number(e.target.value) } })} />
+                <input type="range" min={14} max={64} step={1} value={settings.overlay.fontSize} className="w-full accent-[#FF1738]" onChange={e => updSettings({ overlay: { ...settings.overlay, fontSize: Number(e.target.value) } })} />
               </Field>
               <Field label="Color"><input type="color" value={settings.overlay.color} className="input !p-1 h-[42px]" onChange={e => updSettings({ overlay: { ...settings.overlay, color: e.target.value } })} /></Field>
             </div>
             <Field label={`Opacity ${Math.round(settings.overlay.opacity * 100)}%`}>
-              <input type="range" min={0} max={1} step={0.05} value={settings.overlay.opacity} className="w-full accent-[#C9A961]" onChange={e => updSettings({ overlay: { ...settings.overlay, opacity: Number(e.target.value) } })} />
+              <input type="range" min={0} max={1} step={0.05} value={settings.overlay.opacity} className="w-full accent-[#FF1738]" onChange={e => updSettings({ overlay: { ...settings.overlay, opacity: Number(e.target.value) } })} />
             </Field>
           </div>
 
           {/* audio */}
           <div className="panel p-6 space-y-4">
-            <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Music size={19} className="text-gold" /> Audio</h3>
+            <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Music size={19} className="text-brand" /> Audio</h3>
             <label className="flex items-center gap-3 text-sm cursor-pointer">
-              <input type="checkbox" checked={settings.preserveOriginalAudio} onChange={e => updSettings({ preserveOriginalAudio: e.target.checked })} className="accent-[#C9A961] w-4 h-4" />
+              <input type="checkbox" checked={settings.preserveOriginalAudio} onChange={e => updSettings({ preserveOriginalAudio: e.target.checked })} className="accent-[#FF1738] w-4 h-4" />
               Preserve original clip audio in preview & export
             </label>
             <div className="grid grid-cols-2 gap-4">
@@ -707,7 +707,7 @@ export function VideoStudio() {
                   <button type="button" className="btn-ghost p-2" aria-label="Mute original audio" onClick={() => updSettings({ originalMuted: !settings.originalMuted })}>
                     {settings.originalMuted ? <VolumeX size={15} /> : <Volume2 size={15} />}
                   </button>
-                  <input type="range" min={0} max={1} step={0.05} value={settings.originalVolume} className="flex-1 accent-[#C9A961]" disabled={settings.originalMuted} onChange={e => updSettings({ originalVolume: Number(e.target.value) })} />
+                  <input type="range" min={0} max={1} step={0.05} value={settings.originalVolume} className="flex-1 accent-[#FF1738]" disabled={settings.originalMuted} onChange={e => updSettings({ originalVolume: Number(e.target.value) })} />
                 </div>
               </Field>
               <Field label={`Music volume ${Math.round(settings.musicVolume * 100)}%`}>
@@ -715,7 +715,7 @@ export function VideoStudio() {
                   <button type="button" className="btn-ghost p-2" aria-label="Mute music" onClick={() => updSettings({ musicMuted: !settings.musicMuted })}>
                     {settings.musicMuted ? <VolumeX size={15} /> : <Volume2 size={15} />}
                   </button>
-                  <input type="range" min={0} max={1} step={0.05} value={settings.musicVolume} className="flex-1 accent-[#C9A961]" disabled={settings.musicMuted} onChange={e => updSettings({ musicVolume: Number(e.target.value) })} />
+                  <input type="range" min={0} max={1} step={0.05} value={settings.musicVolume} className="flex-1 accent-[#FF1738]" disabled={settings.musicMuted} onChange={e => updSettings({ musicVolume: Number(e.target.value) })} />
                 </div>
               </Field>
             </div>
@@ -738,7 +738,7 @@ export function VideoStudio() {
 
           {/* captions */}
           <div className="panel p-6 space-y-4">
-            <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Captions size={19} className="text-gold" /> Auto captions</h3>
+            <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Captions size={19} className="text-brand" /> Auto captions</h3>
             <p className="text-sm muted leading-relaxed">
               Real transcription of the spoken audio — never invented from your prompt.
               {!STT_ENDPOINT && !srAvailable && ' No speech-to-text is available in this browser: configure the server STT endpoint (VITE_STT_ENDPOINT) or edit cues manually below.'}
@@ -755,7 +755,7 @@ export function VideoStudio() {
               )}
               <button className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2" onClick={addCueAtPlayhead}><Plus size={15} /> Cue at playhead</button>
             </div>
-            {interim && <p className="text-sm rounded-xl px-4 py-3" style={{ background: 'var(--bg2)', border: '1px solid var(--line2)' }}><span className="text-gold font-bold text-xs tracking-widest uppercase">Hearing… </span>{interim}</p>}
+            {interim && <p className="text-sm rounded-xl px-4 py-3" style={{ background: 'var(--bg2)', border: '1px solid var(--line2)' }}><span className="text-brand font-bold text-xs tracking-widest uppercase">Hearing… </span>{interim}</p>}
             <div className="grid grid-cols-2 gap-3">
               <Field label="Caption font">
                 <select className="input" value={st.fontFamily} onChange={e => updSettings({ captionStyle: { ...st, fontFamily: e.target.value } })}>
@@ -768,12 +768,12 @@ export function VideoStudio() {
                 </select>
               </Field>
               <Field label={`Size ${st.fontSize}px`}>
-                <input type="range" min={14} max={44} step={1} value={st.fontSize} className="w-full accent-[#C9A961]" onChange={e => updSettings({ captionStyle: { ...st, fontSize: Number(e.target.value) } })} />
+                <input type="range" min={14} max={44} step={1} value={st.fontSize} className="w-full accent-[#FF1738]" onChange={e => updSettings({ captionStyle: { ...st, fontSize: Number(e.target.value) } })} />
               </Field>
               <Field label="Text color"><input type="color" value={st.color} className="input !p-1 h-[42px]" onChange={e => updSettings({ captionStyle: { ...st, color: e.target.value } })} /></Field>
             </div>
             <label className="flex items-center gap-3 text-sm cursor-pointer">
-              <input type="checkbox" checked={st.background} onChange={e => updSettings({ captionStyle: { ...st, background: e.target.checked } })} className="accent-[#C9A961] w-4 h-4" />
+              <input type="checkbox" checked={st.background} onChange={e => updSettings({ captionStyle: { ...st, background: e.target.checked } })} className="accent-[#FF1738] w-4 h-4" />
               Caption background box
               {st.background && <input type="color" value={st.backgroundColor} className="input !p-1 h-[34px] w-16 ml-1" onChange={e => updSettings({ captionStyle: { ...st, backgroundColor: e.target.value } })} aria-label="Caption background color" />}
             </label>
@@ -799,7 +799,7 @@ export function VideoStudio() {
 
           {/* export */}
           <div className="panel-gold p-6 space-y-4">
-            <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Download size={19} className="text-gold" /> Export video</h3>
+            <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Download size={19} className="text-brand" /> Export video</h3>
             <div className="grid grid-cols-2 gap-3">
               <Field label="Format">
                 <select className="input" value={exportFmt} onChange={e => setExportFmt(e.target.value as 'webm' | 'mp4')}>
@@ -840,7 +840,7 @@ export function VideoStudio() {
             )}
             {exportResult && (
               <div className="rounded-xl px-4 py-3.5 text-sm space-y-2" style={{ background: 'var(--bg2)', border: '1px solid var(--line2)' }}>
-                <p className="font-bold flex items-center gap-2"><Check size={15} className="text-gold" /> Export ready — {exportResult.format.toUpperCase()} · {(exportResult.blob.size / 1024 / 1024).toFixed(1)} MB · {exportResult.durationSec.toFixed(1)}s</p>
+                <p className="font-bold flex items-center gap-2"><Check size={15} className="text-brand" /> Export ready — {exportResult.format.toUpperCase()} · {(exportResult.blob.size / 1024 / 1024).toFixed(1)} MB · {exportResult.durationSec.toFixed(1)}s</p>
                 {exportResult.validation.notes.map((n, i) => <p key={i} className="text-xs muted">{n}</p>)}
                 {exportResult.storageKey && <p className="text-xs muted">Saved to private workspace storage (authenticated download).</p>}
                 <a href={exportResult.url} download={`${project.title.replace(/[^a-zA-Z0-9_-]+/g, '-').slice(0, 40) || 'promora-video'}.${exportFmt}`} className="btn-gold px-4 py-2.5 text-sm inline-flex items-center gap-2 mt-1">
@@ -856,9 +856,9 @@ export function VideoStudio() {
         <div className="space-y-3 text-sm muted leading-relaxed">
           <p>Sequential clip generation runs on a server you control (your provider key never enters browser code). To enable it:</p>
           <ol className="list-decimal pl-5 space-y-1.5">
-            <li>Deploy a small endpoint that accepts <code className="text-gold">POST {'{'}prompt, durationSeconds: 15, idempotencyKey, aspectRatio{'}'}</code> with the user’s Supabase bearer token, calls your video provider, stores the MP4 privately, and returns <code className="text-gold">{'{'} url {'}'}</code>.</li>
-            <li>Charge credits server-side via the <code className="text-gold">spend_credits</code> RPC (migration 003) using the same idempotency key; refund with the service role on failure.</li>
-            <li>Set <code className="text-gold">VITE_VIDEO_GEN_ENDPOINT</code> to that public URL (no secret in it) and optionally <code className="text-gold">VITE_VIDEO_CLIP_CREDITS</code> for the per-clip price.</li>
+            <li>Deploy a small endpoint that accepts <code className="text-brand">POST {'{'}prompt, durationSeconds: 15, idempotencyKey, aspectRatio{'}'}</code> with the user’s Supabase bearer token, calls your video provider, stores the MP4 privately, and returns <code className="text-brand">{'{'} url {'}'}</code>.</li>
+            <li>Charge credits server-side via the <code className="text-brand">spend_credits</code> RPC (migration 003) using the same idempotency key; refund with the service role on failure.</li>
+            <li>Set <code className="text-brand">VITE_VIDEO_GEN_ENDPOINT</code> to that public URL (no secret in it) and optionally <code className="text-brand">VITE_VIDEO_CLIP_CREDITS</code> for the per-clip price.</li>
           </ol>
           <p>Until then, upload your own footage to any clip — trimming, captions, audio and export all work for real.</p>
           <button className="btn-gold w-full py-3 text-sm mt-2" onClick={() => setShowSetup(false)}>Got it</button>
