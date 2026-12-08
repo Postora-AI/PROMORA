@@ -105,6 +105,7 @@ html.light .chip.active{color:#171512}
 .lp-robot-img{mix-blend-mode:screen;-webkit-mask-image:radial-gradient(ellipse 72% 72% at 50% 48%,#000 58%,transparent 82%);mask-image:radial-gradient(ellipse 72% 72% at 50% 48%,#000 58%,transparent 82%)}
 .lp-orbit{position:absolute;border:1.5px solid rgba(255,23,56,.42);border-radius:50%;pointer-events:none}
 .lp-orbit-glow{position:absolute;border-radius:50%;background:radial-gradient(ellipse at center,rgba(255,23,56,.30),transparent 68%);filter:blur(6px);pointer-events:none}
+.lp-hero-edge{position:absolute;left:0;right:0;bottom:0;height:1px;background:linear-gradient(90deg,transparent,rgba(255,23,56,.55) 28%,rgba(255,23,56,.95) 50%,rgba(255,23,56,.55) 72%,transparent);box-shadow:0 0 20px rgba(255,23,56,.55);pointer-events:none}
 .lp-streak{position:absolute;height:2px;border-radius:99px;background:linear-gradient(90deg,transparent,rgba(255,23,56,.85),transparent);filter:blur(.6px);pointer-events:none}
 .lp-dash-scene{perspective:1700px}
 .lp-dash{transform:rotateY(-14deg) rotateX(4deg) rotateZ(-1deg);transform-style:preserve-3d;box-shadow:0 40px 90px rgba(0,0,0,.75),0 0 60px rgba(255,23,56,.18)}

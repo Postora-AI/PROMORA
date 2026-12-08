@@ -13,7 +13,7 @@ import { isAdminRole } from '../lib/pure';
 import { Loader2 } from 'lucide-react';
 
 const PUBLIC_NAV = [
-  ['Features', '/features'], ['How It Works', '/how-it-works'], ['Solutions', '/solutions'],
+  ['Home', '/'], ['Features', '/features'], ['How It Works', '/how-it-works'], ['Solutions', '/solutions'],
   ['Pricing', '/pricing'], ['About', '/about'], ['FAQ', '/faq'], ['Contact', '/contact'],
 ];
 
@@ -41,7 +41,7 @@ export function PublicLayout() {
   return (
     <div className="min-h-screen flex flex-col" style={{ background: 'var(--bg)' }}>
       <header className={`sticky top-0 z-50 border-b ${isLanding ? 'lp-chrome-header' : ''}`} style={isLanding ? { color: '#FFFFFF' } : { borderColor: 'var(--line2)', background: 'color-mix(in srgb, var(--bg) 86%, transparent)', backdropFilter: 'blur(16px)' }}>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+        <div className="max-w-[1360px] mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-4">
           <Link to="/" aria-label="PROMORA home"><Logo variant={isLanding ? 'red' : 'gold'} /></Link>
           <nav className="hidden lg:flex items-center gap-7 text-sm font-medium" aria-label="Primary">
             {PUBLIC_NAV.map(([label, to]) => (
@@ -70,7 +70,7 @@ export function PublicLayout() {
       <main className="flex-1"><Outlet /></main>
       {isLanding ? (
       <footer className="lp-chrome-footer border-t text-white">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-14 grid gap-10 md:grid-cols-2 lg:grid-cols-[1.35fr_1fr_1fr_1.35fr]">
+        <div className="max-w-[1360px] mx-auto px-4 sm:px-8 py-14 grid gap-10 md:grid-cols-2 lg:grid-cols-[1.35fr_1fr_1fr_1.35fr]">
           <div>
             <Logo variant="red" />
             <p className="text-sm mt-4 max-w-xs leading-relaxed" style={{ color: '#A6A0A4' }}>Create. Automate. Grow. PROMORA is your AI-powered social media workspace for Facebook &amp; Instagram.</p>
@@ -104,7 +104,7 @@ export function PublicLayout() {
           </div>
         </div>
         <div className="border-t py-5" style={{ borderColor: 'rgba(255,255,255,.09)' }}>
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-wrap items-center justify-between gap-3 text-xs" style={{ color: '#A6A0A4' }}>
+          <div className="max-w-[1360px] mx-auto px-4 sm:px-8 flex flex-wrap items-center justify-between gap-3 text-xs" style={{ color: '#A6A0A4' }}>
             <span>© {new Date().getFullYear()} PROMORA. All rights reserved.</span>
             <span className="flex items-center gap-4">
               <Link to="/terms" className="hover:text-[#FF1738] transition">Terms of Service</Link>

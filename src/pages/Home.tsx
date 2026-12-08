@@ -19,7 +19,7 @@ function Sparkline() {
     <svg viewBox="0 0 120 42" className="w-full h-10" aria-hidden>
       <defs>
         <linearGradient id="lpSparkFill" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#FF1738" stopOpacity="0.45" />
+          <stop offset="0%" stopColor="#FF1738" stopOpacity="0.62" />
           <stop offset="100%" stopColor="#FF1738" stopOpacity="0" />
         </linearGradient>
       </defs>
@@ -166,19 +166,20 @@ export default function Home() {
     <div className="lp">
       {/* ============ SECTION 02 — HERO ============ */}
       <section className="relative overflow-x-clip">
+        <div className="lp-hero-edge" aria-hidden />
         <div className="absolute -top-40 -left-40 w-[560px] h-[560px] rounded-full pointer-events-none" style={{ background: 'radial-gradient(circle,rgba(255,23,56,.16),transparent 65%)' }} aria-hidden />
         <div className="absolute top-24 right-[-120px] w-[520px] h-[520px] rounded-full pointer-events-none" style={{ background: 'radial-gradient(circle,rgba(143,16,40,.5),transparent 65%)' }} aria-hidden />
         <div className="lp-streak" style={{ width: '46%', top: '16%', left: '-6%', transform: 'rotate(-14deg)' }} aria-hidden />
         <div className="lp-streak" style={{ width: '34%', bottom: '10%', right: '-4%', transform: 'rotate(-14deg)' }} aria-hidden />
 
-        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 pt-12 pb-16 sm:pt-16 lg:pt-20 lg:pb-24 grid lg:grid-cols-[1fr_1.1fr] gap-12 lg:gap-6 items-center">
+        <div className="relative max-w-[1360px] mx-auto px-4 sm:px-8 pt-12 pb-16 sm:pt-16 lg:pt-20 lg:pb-24 grid lg:grid-cols-[1.08fr_1fr] gap-12 lg:gap-6 items-center">
           {/* left copy */}
           <div className="max-w-xl">
             <p className="lp-eyebrow"><span className="w-1.5 h-1.5 rounded-full bg-[#FF1738]" /> AI-Powered Social Media Workspace</p>
-            <h1 className="font-display text-[2.6rem] leading-[1.06] sm:text-6xl xl:text-[4.2rem] mt-6">
+            <h1 className="font-display text-[2.3rem] leading-[1.08] sm:text-5xl lg:text-[2.75rem] xl:text-[3.35rem] mt-6">
               Create. Automate.<br />Grow with <span className="lp-red lp-glow-text">PROMORA.</span>
             </h1>
-            <p className="mt-6 text-base sm:text-lg leading-relaxed" style={{ color: '#A6A0A4' }}>
+            <p className="mt-6 text-base sm:text-lg leading-relaxed max-w-[29rem]" style={{ color: '#A6A0A4' }}>
               The all-in-one AI platform to generate stunning content, automate your social media &amp; grow your brand faster than ever.
             </p>
             <div className="flex flex-wrap items-center gap-3.5 mt-9">
@@ -216,7 +217,7 @@ export default function Home() {
             </div>
 
             {/* floating panel: Data Insights */}
-            <div className="lp-glass lp-float absolute z-20 left-0 lg:-left-12 xl:-left-20 bottom-[30%] w-[150px] sm:w-52 p-3 sm:p-3.5 flex items-center gap-2.5 sm:gap-3" style={{ animationDelay: '2s' }}>
+            <div className="lp-glass lp-float absolute z-20 left-0 lg:-left-6 xl:-left-10 bottom-[24%] w-[150px] sm:w-52 p-3 sm:p-3.5 flex items-center gap-2.5 sm:gap-3" style={{ animationDelay: '2s' }}>
               <Donut />
               <span>
                 <span className="block text-[11px] font-bold">Data Insights</span>
@@ -237,7 +238,7 @@ export default function Home() {
 
       {/* ============ SECTION 03 — PLATFORM STRIP ============ */}
       <section className="border-y border-white/[.08]" style={{ background: '#070507' }}>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-9">
+        <div className="max-w-[1360px] mx-auto px-4 sm:px-8 py-9">
           <p className="text-center text-[10px] sm:text-[11px] font-bold tracking-[.32em] uppercase" style={{ color: '#8A828A' }}>Connected via official Meta Graph APIs</p>
           <div className="flex flex-wrap items-center justify-center gap-x-10 gap-y-4 mt-6">
             <span className="flex items-center gap-2.5 font-display text-lg font-bold text-white/85"><Facebook size={21} style={{ color: '#5B9BF5' }} /> Facebook Pages</span>
@@ -278,7 +279,7 @@ export default function Home() {
       {/* ============ SECTION 05 — DASHBOARD SHOWCASE ============ */}
       <section id="lp-dashboard" className="relative overflow-x-clip border-t border-white/[.07]" style={{ background: 'linear-gradient(180deg,#070507,#050505)' }}>
         <div className="absolute top-1/3 -left-40 w-[560px] h-[560px] rounded-full pointer-events-none" style={{ background: 'radial-gradient(circle,rgba(255,23,56,.19),transparent 65%)' }} aria-hidden />
-        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 py-20 lg:py-28 grid lg:grid-cols-[1.55fr_1fr] gap-16 lg:gap-10 items-center">
+        <div className="relative max-w-[1360px] mx-auto px-4 sm:px-8 py-20 lg:py-28 grid lg:grid-cols-[1.55fr_1fr] gap-16 lg:gap-10 items-center">
           {/* angled dashboard scene */}
           <div className="relative lp-dash-scene pt-12 sm:pt-16 pb-6">
             <div className="lp-orbit" style={{ width: '125%', height: '58%', left: '-14%', top: '22%', transform: 'rotate(-8deg)' }} aria-hidden />
@@ -337,7 +338,7 @@ export default function Home() {
 
       {/* ============ SECTION 06 — INTEGRATIONS ============ */}
       <section id="lp-integrations" className="relative overflow-x-clip">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-16 lg:py-24">
+        <div className="max-w-[1360px] mx-auto px-4 sm:px-8 py-16 lg:py-24">
           <div className="lp-card relative overflow-hidden p-6 sm:p-10">
             <div className="absolute -top-24 -right-24 w-96 h-96 rounded-full pointer-events-none" style={{ background: 'radial-gradient(circle,rgba(255,23,56,.18),transparent 65%)' }} aria-hidden />
             <div className="relative flex flex-wrap items-center justify-between gap-8">
@@ -377,7 +378,7 @@ export default function Home() {
 
       {/* ============ SECTION 07 — PRODUCT BENEFITS (testimonial composition, no fabricated reviews) ============ */}
       <section className="relative overflow-x-clip border-t border-white/[.07]" style={{ background: '#070507' }}>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-20 lg:py-28">
+        <div className="max-w-[1360px] mx-auto px-4 sm:px-8 py-20 lg:py-28">
           <div className="text-center">
             <p className="lp-eyebrow"><Sparkles size={12} /> Why PROMORA</p>
             <h2 className="font-display text-4xl sm:text-5xl mt-6">
@@ -403,7 +404,7 @@ export default function Home() {
 
       {/* ============ SECTION 08 — FINAL CTA ============ */}
       <section className="relative overflow-x-clip">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-16 lg:py-24">
+        <div className="max-w-[1360px] mx-auto px-4 sm:px-8 py-16 lg:py-24">
           <div className="relative overflow-hidden rounded-[28px] border border-[#FF1738]/35 px-7 py-12 sm:p-14 lg:p-16" style={{ background: 'radial-gradient(ellipse 70% 120% at 18% 50%,rgba(143,16,40,.5),transparent 60%),linear-gradient(120deg,#14090D,#070507 55%)' }}>
             <div className="lp-streak" style={{ width: '55%', top: '12%', right: '-10%', transform: 'rotate(-10deg)' }} aria-hidden />
             <div className="relative grid md:grid-cols-[1.4fr_1fr] gap-10 items-center">
