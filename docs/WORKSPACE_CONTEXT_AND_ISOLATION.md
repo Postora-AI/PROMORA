@@ -72,3 +72,5 @@ Hosted end-to-end verification requires a legitimate Staging test account with a
 - Client members cannot open the local Video Studio editor because video projects are not yet persisted as shared review records. This avoids exposing another role's browser-local project data; Clients should review assigned content in Content Studio.
 - Saving a Reel draft from Video Studio writes a workspace-scoped content_items draft for authenticated Owner/Admin/Member roles. In unconfigured demo mode it remains a clearly labelled local demo draft.
 - Video project settings remain browser-local; uploaded media can be stored in private workspace storage. No media provider, publishing, or production integration was enabled by this change.
+
+- Server-side clip generation and tab-audio transcription require the active verified workspace ID; local demo mode cannot send either request without workspace context.
