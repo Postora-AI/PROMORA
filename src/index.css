@@ -124,3 +124,169 @@ html.light .chip.active{color:#171512}
 .lp-input::placeholder{color:#8A828A}
 /* Landing headlines carry the reference's heavy grotesque weight. */
 .lp .font-display{font-weight:800}
+
+
+/* ============================================================
+   PROMORA ambient motion system — slow, premium, non-distracting.
+   Motion is decorative only: layout, reading and controls remain stable.
+   ============================================================ */
+.lp{
+  position:relative;
+  isolation:isolate;
+}
+.lp::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:0;
+  pointer-events:none;
+  opacity:.15;
+  background-image:
+    radial-gradient(circle,rgba(255,72,101,.78) 1px,transparent 1.8px),
+    radial-gradient(circle,rgba(255,255,255,.42) .8px,transparent 1.6px);
+  background-size:74px 74px,113px 113px;
+  background-position:0 0,31px 19px;
+  animation:lp-particle-drift 54s linear infinite;
+}
+@keyframes lp-particle-drift{
+  0%{background-position:0 0,31px 19px}
+  50%{background-position:37px -42px,-24px 76px}
+  100%{background-position:74px -74px,-82px 132px}
+}
+
+/* Robot: slow hover, tiny idle lean and soft light breathing.
+   The original uploaded image and its proportions remain untouched. */
+.lp-robot-motion{
+  transform-origin:50% 58%;
+  translate:0 0;
+  rotate:0deg;
+  animation:lp-robot-idle 12s ease-in-out infinite,lp-robot-light 5.5s ease-in-out infinite;
+  will-change:translate,rotate,filter;
+}
+@keyframes lp-robot-idle{
+  0%,100%{translate:0 0;rotate:0deg}
+  22%{translate:0 -7px;rotate:.45deg}
+  43%{translate:1px -10px;rotate:-.55deg}
+  53%{translate:0 -4px;rotate:1deg}
+  66%{translate:-1px -8px;rotate:-.35deg}
+  82%{translate:0 -3px;rotate:.25deg}
+}
+@keyframes lp-robot-light{
+  0%,100%{filter:drop-shadow(0 0 10px rgba(255,23,56,.12))}
+  50%{filter:drop-shadow(0 0 22px rgba(255,23,56,.3))}
+}
+
+/* Glass panels drift on independent paths, never across the robot's face. */
+.lp-float-analytics{animation:lp-panel-drift-a 8.5s ease-in-out infinite}
+.lp-float-social{animation:lp-panel-drift-b 9.5s ease-in-out infinite}
+.lp-float-insights{animation:lp-panel-drift-c 10s ease-in-out infinite}
+.lp-float-performance{animation:lp-panel-drift-d 9s ease-in-out infinite}
+@keyframes lp-panel-drift-a{
+  0%,100%{translate:0 0;rotate:0deg}
+  50%{translate:5px -9px;rotate:.45deg}
+}
+@keyframes lp-panel-drift-b{
+  0%,100%{translate:0 0;rotate:0deg}
+  50%{translate:-5px 8px;rotate:-.4deg}
+}
+@keyframes lp-panel-drift-c{
+  0%,100%{translate:0 0;rotate:0deg}
+  50%{translate:5px 7px;rotate:.35deg}
+}
+@keyframes lp-panel-drift-d{
+  0%,100%{translate:0 0;rotate:0deg}
+  50%{translate:-5px -8px;rotate:-.45deg}
+}
+.lp-glass{
+  box-shadow:0 18px 44px rgba(0,0,0,.6),0 0 26px rgba(255,23,56,.14);
+  animation-name:lp-glass-breathe;
+  animation-duration:7s;
+  animation-timing-function:ease-in-out;
+  animation-iteration-count:infinite;
+}
+@keyframes lp-glass-breathe{
+  0%,100%{border-color:rgba(255,90,120,.26);box-shadow:0 18px 44px rgba(0,0,0,.6),0 0 20px rgba(255,23,56,.11)}
+  50%{border-color:rgba(255,90,120,.48);box-shadow:0 18px 44px rgba(0,0,0,.6),0 0 31px rgba(255,23,56,.22)}
+}
+
+/* Ambient neon: orbit rings, red streaks, platform glow and edge light. */
+.lp-orbit{
+  transform-origin:center;
+  animation:lp-orbit-turn 42s linear infinite,lp-orbit-pulse 6s ease-in-out infinite;
+}
+@keyframes lp-orbit-turn{from{rotate:0deg}to{rotate:360deg}}
+@keyframes lp-orbit-pulse{
+  0%,100%{border-color:rgba(255,23,56,.28);filter:drop-shadow(0 0 2px rgba(255,23,56,.1))}
+  50%{border-color:rgba(255,70,100,.62);filter:drop-shadow(0 0 7px rgba(255,23,56,.32))}
+}
+.lp-orbit-glow{
+  animation:lp-orbit-breathe 5.8s ease-in-out infinite;
+}
+@keyframes lp-orbit-breathe{
+  0%,100%{opacity:.55;scale:.96}
+  50%{opacity:1;scale:1.04}
+}
+.lp-streak{
+  animation:lp-streak-travel 11s ease-in-out infinite;
+}
+@keyframes lp-streak-travel{
+  0%,100%{opacity:.24;translate:-2% 0}
+  50%{opacity:.9;translate:3% -3px}
+}
+.lp-hero-edge{
+  animation:lp-edge-glow 4.8s ease-in-out infinite;
+}
+@keyframes lp-edge-glow{
+  0%,100%{opacity:.58;box-shadow:0 0 12px rgba(255,23,56,.32)}
+  50%{opacity:1;box-shadow:0 0 28px rgba(255,23,56,.72)}
+}
+.lp-pulse-dot,
+.lp-eyebrow > span:first-child,
+.lp-glass .rounded-full.bg-\[\#FF1738\]{
+  animation:lp-dot-pulse 2.6s ease-in-out infinite;
+}
+@keyframes lp-dot-pulse{
+  0%,100%{opacity:.55;scale:.82;box-shadow:0 0 2px rgba(255,23,56,.2)}
+  50%{opacity:1;scale:1.18;box-shadow:0 0 12px rgba(255,23,56,.8)}
+}
+
+/* Subtle movement is carried through feature tiles and dashboard accents. */
+.lp-icon-tile{
+  animation:lp-icon-glow 6s ease-in-out infinite;
+}
+@keyframes lp-icon-glow{
+  0%,100%{box-shadow:0 0 12px rgba(255,23,56,.12)}
+  50%{box-shadow:0 0 22px rgba(255,23,56,.3)}
+}
+.lp-btn-red{
+  animation:lp-button-aura 5.5s ease-in-out infinite;
+}
+@keyframes lp-button-aura{
+  0%,100%{box-shadow:0 0 17px rgba(255,23,56,.32),inset 0 1px 0 rgba(255,255,255,.24)}
+  50%{box-shadow:0 0 27px rgba(255,23,56,.52),inset 0 1px 0 rgba(255,255,255,.3)}
+}
+.lp-chrome-header{
+  animation:lp-header-aura 8s ease-in-out infinite;
+}
+@keyframes lp-header-aura{
+  0%,100%{box-shadow:0 4px 24px rgba(255,23,56,.025)}
+  50%{box-shadow:0 4px 30px rgba(255,23,56,.1)}
+}
+.lp-social{
+  transition:transform .25s ease,border-color .25s ease,box-shadow .25s ease,color .25s ease;
+}
+.lp-social:hover{transform:translateY(-3px) scale(1.04)}
+
+/* Motion accessibility: honor the visitor's OS-level reduced-motion choice. */
+@media (prefers-reduced-motion:reduce){
+  .lp::before,.lp-robot-motion,.lp-float,.lp-float-analytics,.lp-float-social,
+  .lp-float-insights,.lp-float-performance,.lp-glass,.lp-orbit,.lp-orbit-glow,
+  .lp-streak,.lp-hero-edge,.lp-pulse-dot,.lp-eyebrow > span:first-child,
+  .lp-icon-tile,.lp-btn-red,.lp-chrome-header{
+    animation:none!important;
+    translate:none!important;
+    rotate:none!important;
+    scale:1!important;
+    will-change:auto!important;
+  }
+}
