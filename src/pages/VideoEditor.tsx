@@ -190,17 +190,25 @@ export default function VideoEditor() {
         video.src = clips[index].url;
         video.load();
         await metadataReady;
+        let cleanupPlaybackListeners = () => {};
         const playbackEnded = new Promise<void>((resolve, reject) => {
           const cleanup = () => {
             video.removeEventListener('ended', onEnded);
             video.removeEventListener('error', onError);
+            cleanupPlaybackListeners = () => {};
           };
           const onEnded = () => { cleanup(); resolve(); };
           const onError = () => { cleanup(); reject(new Error('clip_playback_failed')); };
+          cleanupPlaybackListeners = cleanup;
           video.addEventListener('ended', onEnded, { once: true });
           video.addEventListener('error', onError, { once: true });
         });
-        await video.play();
+        try {
+          await video.play();
+        } catch (error) {
+          cleanupPlaybackListeners();
+          throw error;
+        }
         await playbackEnded;
       }
       cancelAnimationFrame(animationFrame);
