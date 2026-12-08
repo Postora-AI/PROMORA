@@ -38,6 +38,11 @@ export function canManageWorkspaceContent(role: WorkspaceRole): boolean {
   return role !== 'workspace_client';
 }
 
+/** Draft editing follows the same workspace content update policy; Clients are read-only. */
+export function canEditWorkspaceDraft(role: WorkspaceRole): boolean {
+  return role === 'workspace_owner' || role === 'workspace_admin' || role === 'workspace_member';
+}
+
 /** Staging content_items DELETE policy is restricted to workspace Owner/Admin. */
 export function canDeleteWorkspaceContent(role: WorkspaceRole): boolean {
   return role === 'workspace_owner' || role === 'workspace_admin';
