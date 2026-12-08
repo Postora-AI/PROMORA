@@ -8,8 +8,8 @@ import { useStore } from '../lib/store';
 
 function AuthShell({ title, sub, children, foot }: { title: string; sub: string; children: ReactNode; foot: ReactNode }) {
   return (
-    <div className="min-h-screen grid lg:grid-cols-[1.05fr_1fr]" style={{ background: 'var(--bg)' }}>
-      <aside className="hidden lg:flex flex-col justify-between p-12 relative overflow-hidden border-r" style={{ background: '#0B0B0C', borderColor: 'rgba(255,255,255,.07)' }}>
+    <div className="auth-cinematic min-h-screen grid lg:grid-cols-[1.05fr_1fr]" style={{ background: 'var(--bg)' }}>
+      <aside className="auth-cinematic-aside hidden lg:flex flex-col justify-between p-12 relative overflow-hidden border-r" style={{ background: '#0B0B0C', borderColor: 'rgba(255,255,255,.07)' }}>
         <Link to="/" className="relative"><Logo /></Link>
         <div className="relative">
           <h2 className="font-display text-4xl font-bold leading-tight text-white">Your Social Media.<br /><span className="gold-text">Your AI. Your Growth.</span></h2>
