@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildSubtitleCues,
+  buildSrtDocument,
+  formatSrtTimestamp,
   clearExportFrameIfUnavailable,
   getMissingClipSlots,
   reorderClipSlots,
@@ -70,4 +72,22 @@ test('export canvas clears stale pixels while a clip is inactive or not ready', 
     [0, 0, 1280, 720],
     [0, 0, 1280, 720],
   ]);
+});
+
+test('SRT timestamps preserve millisecond rounding and durations beyond one hour', () => {
+  assert.equal(formatSrtTimestamp(1.2346), '00:00:01,235');
+  assert.equal(formatSrtTimestamp(3661.007), '01:01:01,007');
+  assert.equal(formatSrtTimestamp(-2), '00:00:00,000');
+  assert.equal(formatSrtTimestamp(Number.NaN), '00:00:00,000');
+});
+
+test('SRT document numbers cues and normalizes multiline caption text', () => {
+  assert.equal(
+    buildSrtDocument([
+      { start: 0, end: 1.5, text: 'First line\\nSecond line' },
+      { start: 61, end: 62, text: 'Next cue' },
+    ]),
+    '1\\r\\n00:00:00,000 --> 00:00:01,500\\r\\nFirst line Second line\\r\\n\\r\\n' +
+      '2\\r\\n00:01:01,000 --> 00:01:02,000\\r\\nNext cue\\r\\n',
+  );
 });
