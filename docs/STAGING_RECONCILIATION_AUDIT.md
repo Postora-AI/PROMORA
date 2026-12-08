@@ -98,7 +98,7 @@ The timestamped migration ledger is evidence of what was applied to this staging
 
 ## Required next reconciliation work
 
-- Recover/commit the SQL source for the 39 staging-only migration records, or produce a reviewed consolidated baseline that exactly describes the current schema and policies.
+- Recover/commit the SQL source for the 41 staging-only migration records, or produce a reviewed consolidated baseline that exactly describes the current schema and policies.
 - Decide whether migration 004 is obsolete/superseded; if obsolete, remove it only through a reviewed source change and document the replacement model.
 - Compare all table definitions, indexes, constraints, functions, triggers, grants, RLS policies, Storage policies, and cron configuration between source and staging.
 - Add a clean-database bootstrap test using the canonical migration set. The test must create a disposable database and must not target the hosted staging project.
