@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Download, Film, Wand2, Loader2, Trash2 } from 'lucide-react';
 import { PageHead, Field } from '../components/ui';
@@ -25,6 +25,13 @@ export default function VideoEditor() {
   const [exportQuality, setExportQuality] = useState<'720p' | '1080p'>('720p');
   const previewRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const audioSourceRef = useRef<MediaElementAudioSourceNode | null>(null);
+
+  useEffect(() => () => {
+    const audioContext = audioContextRef.current;
+    if (audioContext && audioContext.state !== 'closed') void audioContext.close();
+  }, []);
 
   const clipCount = totalSeconds / 15;
   const selected = clips[active];
@@ -108,13 +115,19 @@ export default function VideoEditor() {
       // Route the source video's audio through Web Audio so the export keeps audio
       // while the canvas provides the filtered/captioned video track.
       const AudioContextClass = window.AudioContext || (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      const audioContext = AudioContextClass ? new AudioContextClass() : null;
+      const audioContext = audioContextRef.current ?? (AudioContextClass ? new AudioContextClass() : null);
+      if (audioContext && !audioContextRef.current) audioContextRef.current = audioContext;
       let audioDestination: MediaStreamAudioDestinationNode | null = null;
       if (audioContext) {
-        const source = audioContext.createMediaElementSource(video);
+        // A media element can be wrapped by createMediaElementSource only once.
+        // Reuse the node/context across exports instead of throwing on the second export.
+        const source = audioSourceRef.current ?? audioContext.createMediaElementSource(video);
+        if (!audioSourceRef.current) {
+          audioSourceRef.current = source;
+          source.connect(audioContext.destination);
+        }
         audioDestination = audioContext.createMediaStreamDestination();
         source.connect(audioDestination);
-        source.connect(audioContext.destination);
         await audioContext.resume();
         audioDestination.stream.getAudioTracks().forEach(track => canvasStream.addTrack(track));
       }
@@ -177,7 +190,7 @@ export default function VideoEditor() {
       recorder.stop();
       await stopped;
       canvasStream.getTracks().forEach(track => track.stop());
-      if (audioContext && audioContext.state !== 'closed') await audioContext.close();
+      if (audioDestination && audioSourceRef.current) audioSourceRef.current.disconnect(audioDestination);
       const blob = new Blob(chunks, { type: recorder.mimeType || 'video/webm' });
       if (!blob.size) throw new Error('empty_export');
       const url = URL.createObjectURL(blob);
