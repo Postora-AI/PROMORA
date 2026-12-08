@@ -4,7 +4,7 @@ import { ArrowLeft, Download, Film, Wand2, Loader2, Trash2 } from 'lucide-react'
 import { PageHead, Field } from '../components/ui';
 import { useStore } from '../lib/store';
 import { supabase, config } from '../lib/supabase';
-import { buildSubtitleCues, clearExportFrameIfUnavailable, getMissingClipSlots, reorderClipSlots, shouldDrawExportFrame } from '../lib/video-editor-timeline';
+import { buildSrtDocument, buildSubtitleCues, clearExportFrameIfUnavailable, getMissingClipSlots, reorderClipSlots, shouldDrawExportFrame } from '../lib/video-editor-timeline';
 
 type Clip = { id: string; slot: number; mediaId: string; url: string; prompt: string; caption: string; captionStartSeconds: number; captionEndSeconds: number };
 type FilterName = 'none' | 'warm' | 'mono' | 'vivid' | 'soft';
@@ -280,17 +280,9 @@ export default function VideoEditor() {
   };
 
   const exportSubtitles = () => {
-    const formatSrtTime = (seconds: number) => {
-      const milliseconds = Math.max(0, Math.round(seconds * 1000));
-      const hours = Math.floor(milliseconds / 3_600_000);
-      const minutes = Math.floor((milliseconds % 3_600_000) / 60_000);
-      const wholeSeconds = Math.floor((milliseconds % 60_000) / 1000);
-      const remainder = milliseconds % 1000;
-      return [hours, minutes, wholeSeconds].map(value => String(value).padStart(2, '0')).join(':') + ',' + String(remainder).padStart(3, '0');
-    };
     const cues = buildSubtitleCues(clips);
     if (!cues.length) { toast('Add at least one caption before exporting subtitles.', 'err'); return; }
-    const srt = cues.map((cue, index) => (index + 1) + '\r\n' + formatSrtTime(cue.start) + ' --> ' + formatSrtTime(cue.end) + '\r\n' + cue.text.replace(/\r?\n/g, ' ') + '\r\n').join('\r\n');
+    const srt = buildSrtDocument(cues);
     const url = URL.createObjectURL(new Blob([srt], { type: 'text/plain;charset=utf-8' }));
     const anchor = document.createElement('a');
     anchor.href = url;
