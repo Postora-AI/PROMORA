@@ -209,6 +209,13 @@ export default function VideoEditor() {
       if (recorder && recorder.state !== 'inactive') recorder.stop();
       canvasStream?.getTracks().forEach(track => track.stop());
       if (audioDestination && audioSourceRef.current) audioSourceRef.current.disconnect(audioDestination);
+      // Export temporarily drives the preview element through every clip.
+      // Restore the clip selected in the editor so the preview matches the timeline again.
+      const selectedPreviewUrl = clips[active]?.url;
+      if (selectedPreviewUrl && video.src !== selectedPreviewUrl) {
+        video.src = selectedPreviewUrl;
+        video.load();
+      }
       setExporting(false);
     }
   };
