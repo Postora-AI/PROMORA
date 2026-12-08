@@ -50,7 +50,11 @@ Deno.serve(async (req: Request) => {
       const asset = await core.getAssetRow(service, workspaceId, job.result_asset_id).catch(() => null);
       return core.json(core.publicJob(job, { storage_key: asset?.storage_key ?? null, resumed: true }));
     }
-    if (job && job.status === 'failed') return core.json(core.publicJob(job, { resumed: true }));
+    if (job && job.status === 'failed') {
+      // Retry a transiently failed refund before returning the terminal job.
+      job = await core.refundJobOnce(service, job, 'render failed; retrying pending refund');
+      return core.json(core.publicJob(job, { resumed: true }), 200);
+    }
 
     const cfg = rendererConfig();
     const creditCost = core.intEnv('RENDER_CREDITS', 0);
