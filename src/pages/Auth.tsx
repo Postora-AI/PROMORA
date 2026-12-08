@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Eye, EyeOff, Lock, Mail, User, Loader2, AlertTriangle, ArrowRight, ShieldCheck, CheckCircle2, Chrome } from 'lucide-react';
+import { Eye, EyeOff, Lock, Mail, User, Loader2, AlertTriangle, ArrowRight, ShieldCheck, CheckCircle2, Chrome, Apple } from 'lucide-react';
 import { Logo } from '../components/ui';
 import { useAuth } from '../lib/auth';
 import { sanitizeNextPath } from '../lib/pure';
@@ -59,7 +59,7 @@ function NoticeBox({ notice }: { notice: string }) {
   if (!notice) return null;
   return <p role="status" className="text-sm text-emerald-200 bg-emerald-500/10 border border-emerald-400/30 rounded-xl px-4 py-3 mb-5 flex gap-2"><CheckCircle2 size={17} className="shrink-0" />{notice}</p>;
 }
-const Divider = () => <div className="flex items-center gap-3 my-5" aria-hidden><span className="flex-1 h-px bg-white/10" /><span className="text-xs muted font-bold tracking-widest">OR</span><span className="flex-1 h-px bg-white/10" /></div>;
+const Divider = () => <div className="flex items-center gap-3 my-5" aria-hidden><span className="flex-1 h-px bg-white/10" /><span className="text-xs muted font-bold tracking-widest">CONTINUE WITH EMAIL</span><span className="flex-1 h-px bg-white/10" /></div>;
 
 function PasswordField({ value, onChange, placeholder = '••••••••', autoComplete }: { value: string; onChange: (v: string) => void; placeholder?: string; autoComplete?: string }) {
   const [show, setShow] = useState(false);
@@ -99,10 +99,11 @@ export function Login() {
     navigate(next, { replace: true });
   };
   const google = async () => { const { error } = await auth.signInWithGoogle(next); if (error) f.setError(error); };
+  const apple = async () => { const { error } = await auth.signInWithApple(next); if (error) f.setError(error); };
   return (
-    <AuthShell title="Welcome back" sub="Log in to your workspace and let your AI agent get back to work." foot={<>New to PROMORA? <Link to="/signup" className="text-brand font-bold">Create an account</Link></>}>
+    <AuthShell title="Welcome back" sub="Log in to your workspace and let your AI agent get back to work." foot={<>New to PROMORA? <Link to="/signup" className="text-brand font-bold">Create an account</Link><span className="mx-2">·</span><Link to="/admin/login" className="text-brand font-bold">Admin portal</Link></>}>
       <ErrBox error={f.error} />
-      <button type="button" onClick={google} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2.5"><Chrome size={17} className="text-brand" /> Continue with Google</button>
+      <div className="grid gap-3"><button type="button" onClick={google} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2"><Chrome size={17} /> Continue with Google</button><button type="button" onClick={apple} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2"><Apple size={17} /> Continue with Apple</button></div>
       <Divider />
       <form onSubmit={submit} noValidate className="space-y-4">
         <label className="block"><span className="label">Email</span>
@@ -112,6 +113,43 @@ export function Login() {
         <button disabled={f.busy} className="btn-gold w-full py-3.5 text-sm flex items-center justify-center gap-2 disabled:opacity-60">{f.busy && <Loader2 size={17} className="animate-spin" />} Log In</button>
       </form>
       <p className="flex items-center justify-center gap-2 text-xs muted mt-5"><ShieldCheck size={14} className="text-brand" /> Sessions are issued and refreshed by Supabase Auth.</p>
+    </AuthShell>
+  );
+}
+
+export function AdminLogin() {
+  const [email, setEmail] = useState(''); const [pw, setPw] = useState('');
+  const f = useFormState();
+  const auth = useAuth();
+  const navigate = useNavigate();
+  const google = async () => { const { error } = await auth.signInWithGoogle('/admin'); if (error) f.setError(error); };
+  const apple = async () => { const { error } = await auth.signInWithApple('/admin'); if (error) f.setError(error); };
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!emailOk(email)) return f.setError('Please enter a valid email address.');
+    if (pw.length < 6) return f.setError('Password must be at least 6 characters.');
+    f.setError(''); f.setBusy(true);
+    const { error } = await auth.signIn(email, pw);
+    f.setBusy(false);
+    if (error) return f.setError(error);
+    navigate('/admin', { replace: true });
+  };
+  return (
+    <AuthShell title="Administrator access" sub="Sign in with your authorised PROMORA platform administrator account." foot={<>Client account? <Link to="/login" className="text-brand font-bold">Client login</Link></>}>
+      <ErrBox error={f.error} />
+      <div className="grid gap-3">
+        <button type="button" onClick={google} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2"><Chrome size={17} /> Continue with Google</button>
+        <button type="button" onClick={apple} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2"><Apple size={17} /> Continue with Apple</button>
+      </div>
+      <Divider />
+      <form onSubmit={submit} noValidate className="space-y-4">
+        <label className="block"><span className="label">Administrator email</span>
+          <span className="relative block"><Mail size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 muted" /><input type="email" className="input !pl-10" value={email} onChange={e => setEmail(e.target.value)} placeholder="admin@yourcompany.com" autoComplete="username" /></span></label>
+        <label className="block"><span className="label">Password</span><PasswordField value={pw} onChange={setPw} autoComplete="current-password" /></label>
+        <div className="flex justify-end"><Link to="/forgot-password" className="text-sm text-brand font-semibold">Forgot password?</Link></div>
+        <button disabled={f.busy} className="btn-gold w-full py-3.5 text-sm flex items-center justify-center gap-2 disabled:opacity-60">{f.busy && <Loader2 size={17} className="animate-spin" />} Verify &amp; Open Admin</button>
+      </form>
+      <p className="flex items-center justify-center gap-2 text-xs muted mt-5"><ShieldCheck size={14} className="text-brand" /> Admin access is checked against the protected platform role.</p>
     </AuthShell>
   );
 }
@@ -137,10 +175,11 @@ export function Signup() {
     navigate(next, { replace: true });
   };
   const google = async () => { const { error } = await auth.signInWithGoogle(next); if (error) f.setError(error); };
+  const apple = async () => { const { error } = await auth.signInWithApple(next); if (error) f.setError(error); };
   return (
     <AuthShell title="Create your workspace" sub="Start free — basic AI content workspace, calendar and scheduling included. No card required." foot={<>Already have an account? <Link to="/login" className="text-brand font-bold">Log in</Link></>}>
       <ErrBox error={f.error} /><NoticeBox notice={f.notice} />
-      <button type="button" onClick={google} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2.5"><Chrome size={17} className="text-brand" /> Continue with Google</button>
+      <div className="grid gap-3"><button type="button" onClick={google} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2"><Chrome size={17} /> Continue with Google</button><button type="button" onClick={apple} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2"><Apple size={17} /> Continue with Apple</button></div>
       <Divider />
       <form onSubmit={submit} noValidate className="space-y-4">
         <label className="block"><span className="label">Full name</span>

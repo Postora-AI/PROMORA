@@ -27,6 +27,7 @@ interface AuthCtx {
   updatePassword: (password: string) => Promise<{ error: string | null }>;
   resendVerification: (email: string) => Promise<{ error: string | null }>;
   signInWithGoogle: (next?: string | null) => Promise<{ error: string | null }>;
+  signInWithApple: (next?: string | null) => Promise<{ error: string | null }>;
 }
 
 const Ctx = createContext<AuthCtx | null>(null);
@@ -177,13 +178,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { error: error ? error.message : null };
   }, []);
 
+  const signInWithApple = useCallback(async (next?: string | null) => {
+    if (!supabase) return { error: 'BACKEND_NOT_CONFIGURED' };
+    const dest = sanitizeNextPath(next, '/app');
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'apple',
+      options: { redirectTo: `${config.siteUrl}${dest}` },
+    });
+    return { error: error ? error.message : null };
+  }, []);
+
   const value: AuthCtx = useMemo(() => ({
     configured: supabaseConfigured,
     demoEnabled: config.demoEnabled,
     loading, session, user: session?.user ?? null,
     role, roleLoading, isAdmin: isAdminRole(role), isRecovery,
-    signIn, signUp, signOut, sendPasswordReset, updatePassword, resendVerification, signInWithGoogle,
-  }), [loading, session, role, roleLoading, isRecovery, signIn, signUp, signOut, sendPasswordReset, updatePassword, resendVerification, signInWithGoogle]);
+    signIn, signUp, signOut, sendPasswordReset, updatePassword, resendVerification, signInWithGoogle, signInWithApple,
+  }), [loading, session, role, roleLoading, isRecovery, signIn, signUp, signOut, sendPasswordReset, updatePassword, resendVerification, signInWithGoogle, signInWithApple]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
