@@ -6,7 +6,7 @@
 // fails the job and refunds any credits.
 import * as core from '../_shared/core.mjs';
 import {
-  CONTAINER_EXT, CONTAINER_TYPE, isUuid, resolutionHeight, sniffMedia, validateRenderBody,
+  CONTAINER_EXT, CONTAINER_TYPE, isUuid, isWorkspaceStorageKey, resolutionHeight, sniffMedia, validateRenderBody,
 } from '../_shared/validate.mjs';
 
 const PROVIDER = 'ffmpeg_renderer';
@@ -48,7 +48,11 @@ Deno.serve(async (req: Request) => {
       const asset = await core.getAssetRow(service, workspaceId, job.result_asset_id).catch(() => null);
       return core.json(core.publicJob(job, { storage_key: asset?.storage_key ?? null, resumed: true }));
     }
-    if (job && job.status === 'failed') return core.json(core.publicJob(job, { resumed: true }));
+    if (job && job.status === 'failed') {
+      // Retry a transiently failed refund before returning the terminal job.
+      job = await core.refundJobOnce(service, job, 'render failed; retrying pending refund');
+      return core.json(core.publicJob(job, { resumed: true }), 200);
+    }
 
     const cfg = rendererConfig();
     const creditCost = core.intEnv('RENDER_CREDITS', 0);
@@ -79,11 +83,11 @@ Deno.serve(async (req: Request) => {
             if (!isUuid(c.asset_id)) throw new core.HttpError(400, 'bad_request', `clips[${i}].asset_id must be a uuid.`);
             const row = await core.getAssetRow(service, workspaceId, c.asset_id);
             storageKey = row.storage_key;
-          } else if (typeof c.storage_key === 'string' && c.storage_key.startsWith(`${workspaceId}/`)) {
+          } else if (isWorkspaceStorageKey(c.storage_key, workspaceId)) {
             storageKey = c.storage_key;
           }
           if (!storageKey) throw new core.HttpError(400, 'bad_request', `clips[${i}] must reference a workspace asset_id or workspace storage_key.`);
-          const bytes = await core.downloadAssetBytes(service, storageKey);
+          const bytes = await core.downloadAssetBytes(service, workspaceId, storageKey);
           const sniffed = sniffMedia(bytes);
           if (sniffed !== 'mp4' && sniffed !== 'webm') {
             throw new core.HttpError(400, 'bad_request', `clips[${i}] is not a valid MP4/WebM (sniffed: ${sniffed}).`);
@@ -98,11 +102,11 @@ Deno.serve(async (req: Request) => {
         let musicKey: string | null = null;
         if (body.music_asset_id && isUuid(body.music_asset_id)) {
           musicKey = (await core.getAssetRow(service, workspaceId, body.music_asset_id)).storage_key;
-        } else if (typeof body.music_storage_key === 'string' && body.music_storage_key.startsWith(`${workspaceId}/`)) {
+        } else if (isWorkspaceStorageKey(body.music_storage_key, workspaceId)) {
           musicKey = body.music_storage_key;
         }
         if (musicKey) {
-          const mBytes = await core.downloadAssetBytes(service, musicKey);
+          const mBytes = await core.downloadAssetBytes(service, workspaceId, musicKey);
           form.append('music', new Blob([mBytes], { type: 'audio/mpeg' }), 'music.mp3');
         }
         const spec = {
