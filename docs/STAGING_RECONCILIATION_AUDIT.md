@@ -104,6 +104,47 @@ The timestamped migration ledger is evidence of what was applied to this staging
 - Add a clean-database bootstrap test using the canonical migration set. The test must create a disposable database and must not target the hosted staging project.
 - Keep this audit as documentation only until the reconciliation is complete.
 
+## Edge Function source/deployment reconciliation
+
+The inspected Git source branch contains these function directories:
+
+- `ai-image-edit`
+- `ai-render`
+- `ai-stt-transcribe`
+- `ai-video-generate`
+
+The connected staging project reports eight active deployed functions:
+
+| Staging function | Version | Present in inspected Git function tree |
+|---|---:|---|
+| `media-storage` | 2 | No |
+| `ai-image-generate` | 3 | No (source has `ai-image-edit`, a different slug) |
+| `workspace-invite` | 4 | No |
+| `publishing-worker` | 3 | No |
+| `ai-agent` | 5 | No |
+| `ai-video-generate` | 7 | Yes |
+| `meta-oauth` | 9 | No |
+| `ai-generate` | 5 | No |
+
+This is a material source/deployment drift. Do not deploy the four checked-in function directories over staging as a bulk operation, and do not infer that a deployed function is safely reproducible from the current Git branch. Recover the exact source for each deployed function (including shared modules) and decide which generation/image/STT/render architecture is canonical before changing deployments.
+
+### Runtime environment-variable names observed in deployed code
+
+The following names were extracted from the deployed Edge Function source, not from Secret values:
+
+- `meta-oauth`: `META_APP_ID`, `META_APP_SECRET`, `META_FRONTEND_RETURN_URL`, `META_GRAPH_API_VERSION`, `META_REDIRECT_URI`, `META_TOKEN_ENCRYPTION_KEY`, `PROMORA_ALLOWED_ORIGINS`, and Supabase runtime keys.
+- `publishing-worker`: `META_GRAPH_API_VERSION`, `META_TOKEN_ENCRYPTION_KEY`, `PROMORA_ALLOWED_ORIGINS`, and Supabase runtime keys.
+- `ai-video-generate`: `GEMINI_API_KEY`, `GEMINI_VIDEO_MODEL`, `PROMORA_ALLOWED_ORIGINS`, and Supabase runtime keys.
+- `ai-image-generate`: `GEMINI_API_KEY`, `GEMINI_IMAGE_MODEL`, `PROMORA_ALLOWED_ORIGINS`, and Supabase runtime keys.
+- `ai-agent`: `GEMINI_API_KEY`, `GEMINI_AGENT_MODEL`, `GEMINI_MODEL`, `PROMORA_ALLOWED_ORIGINS`, and Supabase runtime keys.
+- `ai-generate`: `GEMINI_API_KEY`, `GEMINI_MODEL`, `PROMORA_ALLOWED_ORIGINS`, and Supabase runtime keys.
+- `media-storage`: `PROMORA_ALLOWED_ORIGINS` and Supabase runtime keys.
+- `workspace-invite`: `PROMORA_ALLOWED_ORIGINS`, `PROMORA_INVITE_REDIRECT_URL`, and Supabase runtime keys.
+
+The current source `.env.example` and `docs/PROVIDER_AND_META_SETUP.md` describe a different provider naming/slug scheme (for example `VIDEO_PROVIDER_BASE_URL`, `IMAGE_PROVIDER_BASE_URL`, `STT_PROVIDER_BASE_URL`, `RENDER_SERVICE_URL`, `ai-image-edit`, `ai-stt-transcribe`, and `ai-render`). The staging deployed code instead references Gemini key/model variables for text, image, video, and agent generation. This must be reconciled in source documentation and function code before any secrets are configured or a provider test is claimed.
+
+Secret values were not queried. Presence/absence of any listed secret remains unverified.
+
 ## Verification boundary
 
 This report records read-only observations available through the connected GitHub and Supabase integrations. It does not claim that live Gemini generation, STT, image editing, Meta OAuth, or social publishing has passed. Secret values were not read or disclosed.
