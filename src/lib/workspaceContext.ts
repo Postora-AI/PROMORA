@@ -71,3 +71,8 @@ export function resolveSelectedWorkspaceId(
   if (!requestedId) return getInitialActiveWorkspaceId(workspaces);
   return workspaces.some((workspace) => workspace.id === requestedId) ? requestedId : null;
 }
+
+/** Hide a previously loaded account's data until the current user's lookup resolves. */
+export function isWorkspaceContextCurrent(resolvedForUserId: string | null, currentUserId: string | null): boolean {
+  return resolvedForUserId === currentUserId;
+}
