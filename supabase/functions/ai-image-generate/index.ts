@@ -51,6 +51,7 @@ Deno.serve(async (request: Request) => {
   const { data: authData, error: authError } = await userClient.auth.getUser(bearer[1]);
   if (authError || !authData.user) return json({ error: "unauthorized" }, 401, origin);
   const { workspace_id: workspaceId, request_id: requestId, prompt, aspect_ratio: aspectRatio, source_media_id: sourceMediaId } = validated.value;
+  const generationPrompt = sourceMediaId ? prompt.trim() : prompt.trim();
   const { data: membership, error: membershipError } = await userClient.from("workspace_members")
     .select("role").eq("workspace_id", workspaceId).eq("user_id", authData.user.id).maybeSingle();
   if (membershipError || !membership) return json({ error: "workspace_access_denied" }, 403, origin);
@@ -123,7 +124,12 @@ Deno.serve(async (request: Request) => {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: `Create one polished, original marketing image for this brand brief. Do not add logos, watermarks, text, prices, discounts or factual claims unless explicitly present in the prompt.\n\n${prompt}` }] }],
+        contents: [{ role: "user", parts: [
+          { text: sourceMediaId
+            ? `Edit the supplied reference image according to this instruction. Preserve the main subject and composition unless the instruction asks to change them. Do not add logos, watermarks, prices, discounts or unsupported factual claims.\n\n${prompt}`
+            : `Create one polished, original marketing image for this brand brief. Do not add logos, watermarks, text, prices, discounts or factual claims unless explicitly present in the prompt.\n\n${prompt}` },
+          ...(referencePart ? [referencePart] : []),
+        ] }],
         generationConfig: { responseModalities: ["TEXT", "IMAGE"], imageConfig: { aspectRatio, imageSize: "1K" } },
       }),
       signal: AbortSignal.timeout(90000),
