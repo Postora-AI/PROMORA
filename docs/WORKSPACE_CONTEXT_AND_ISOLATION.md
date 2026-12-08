@@ -43,3 +43,12 @@ Hosted end-to-end verification requires a legitimate Staging test account with a
 - `tests/workspace/workspace-content-mapping.test.mjs`: database-to-calendar mapping, pending approval status conversion, local schedule serialization, platform/content-type mapping.
 - `tests/workspace/workspace-data.test.mjs`: Owner/Admin/Member content-write permissions and Owner/Admin-only deletion policy.
 - Hosted E2E verification remains blocked until Staging has a legitimate workspace with Owner/Admin/Member/Client membership rows and representative content records.
+
+## Workspace draft editor
+
+- Workspace Drafts links open Content Studio with the exact `content_items.id` in the query string.
+- Content Studio resolves that ID only from the active workspace's authenticated, RLS-filtered content list; it accepts only rows whose status is `draft` and whose `scheduled_at` is null.
+- Saving an existing draft updates that same row with explicit `workspace_id` and `id` filters, plus database filters requiring an unscheduled draft. The row ID and draft status are preserved; the operation never inserts a duplicate.
+- Owners/Admins/Members can edit; Clients and unresolved workspace contexts are read-only. Client editor fields are disabled and the Drafts list presents a view-only action.
+- Configured workspaces save drafts through the database adapter; they do not silently fall back to browser-local posts. Scheduling is routed to Calendar, while unconfigured demo mode retains its local preview behavior.
+- A row that is no longer an unscheduled draft, is outside the active workspace, or is not visible under RLS cannot be loaded or updated through this editor.
