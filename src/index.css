@@ -397,3 +397,29 @@ html.light .side-item.active svg{color:#E0112F}
 .marketing-page .chip{border-radius:999px;border-color:rgba(255,90,120,.25);color:#D8CDD1}
 .marketing-page .chip.active{background:linear-gradient(135deg,#FF1738,#8F0E24);color:#fff}
 @media(prefers-reduced-motion:reduce){.marketing-page .panel,.marketing-page .panel-gold{transition:none}.marketing-page .panel:hover,.marketing-page .panel-gold:hover{transform:none}.marketing-page .panel > span.w-12,.marketing-page .panel > span.w-11{animation:none}}
+
+
+/* Authenticated workspace + administration: homepage cinematic language. */
+.app-cinematic{position:relative;isolation:isolate;overflow:clip;background:#050506!important}
+.app-cinematic::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(900px 520px at 92% 5%,rgba(255,23,56,.15),transparent 68%),radial-gradient(720px 520px at 5% 88%,rgba(143,14,36,.16),transparent 70%),radial-gradient(2px 2px at 12% 18%,rgba(255,80,110,.35) 45%,transparent 60%),radial-gradient(2px 2px at 68% 72%,rgba(255,80,110,.24) 45%,transparent 60%),linear-gradient(180deg,#050506,#090609 58%,#050506)}
+.app-cinematic aside.hidden.lg\:block{background:linear-gradient(180deg,rgba(13,8,11,.98),rgba(5,5,6,.98))!important;border-color:rgba(255,80,110,.16)!important;box-shadow:12px 0 46px rgba(0,0,0,.28)}
+.app-cinematic aside .border-b,.app-cinematic aside .border-t{border-color:rgba(255,80,110,.16)!important}
+.app-cinematic header.sticky{background:rgba(7,6,8,.78)!important;border-color:rgba(255,80,110,.18)!important;box-shadow:0 8px 32px rgba(255,23,56,.045)}
+.app-cinematic .app-cinematic-content{position:relative;isolation:isolate}
+.app-cinematic .app-cinematic-content::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(520px 260px at 92% 0%,rgba(255,23,56,.075),transparent 72%)}
+.app-cinematic .panel,.app-cinematic .panel-gold{position:relative;overflow:hidden;isolation:isolate;background:linear-gradient(150deg,rgba(38,15,22,.92),rgba(15,10,13,.96) 58%,rgba(8,7,9,.98));border:1px solid rgba(255,90,120,.19);border-radius:18px;box-shadow:0 16px 40px rgba(0,0,0,.42),0 0 22px rgba(255,23,56,.065);backdrop-filter:blur(12px);transition:transform .22s ease,border-color .22s ease,box-shadow .22s ease}
+.app-cinematic .panel::before,.app-cinematic .panel-gold::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(440px circle at 50% -15%,rgba(255,23,56,.14),transparent 60%);opacity:.7}
+.app-cinematic .panel:hover,.app-cinematic .panel-gold:hover{border-color:rgba(255,23,56,.48);box-shadow:0 20px 44px rgba(0,0,0,.5),0 0 28px rgba(255,23,56,.14)}
+.app-cinematic .side-item{border:1px solid transparent;transition:background .2s ease,border-color .2s ease,color .2s ease,box-shadow .2s ease}
+.app-cinematic .side-item:hover{background:rgba(255,23,56,.07);border-color:rgba(255,23,56,.16)}
+.app-cinematic .side-item.active{background:linear-gradient(100deg,rgba(255,23,56,.2),rgba(143,14,36,.08));border-color:rgba(255,23,56,.3);box-shadow:inset 3px 0 #FF1738,0 0 22px rgba(255,23,56,.08);color:#FF7189}
+.app-cinematic .btn-gold,.app-cinematic .gold-grad{background:linear-gradient(115deg,#FF1738,#C8102E 58%,#8F0E24)!important;color:#fff!important;box-shadow:0 0 20px rgba(255,23,56,.24)}
+.app-cinematic .btn-ghost{border-color:rgba(255,255,255,.2);background:rgba(255,255,255,.025)}
+.app-cinematic .btn-ghost:hover{border-color:rgba(255,23,56,.55);background:rgba(255,23,56,.08)}
+.app-cinematic .input,.app-cinematic input,.app-cinematic textarea,.app-cinematic select{background:rgba(10,9,11,.88)}
+.app-cinematic .input:focus,.app-cinematic input:focus,.app-cinematic textarea:focus,.app-cinematic select:focus{border-color:rgba(255,23,56,.72);box-shadow:0 0 0 3px rgba(255,23,56,.11)}
+.app-cinematic .chip{border-color:rgba(255,90,120,.24)}
+.app-cinematic .chip.active{background:linear-gradient(120deg,#FF1738,#8F0E24);border-color:transparent;color:#fff;box-shadow:0 0 16px rgba(255,23,56,.2)}
+.app-cinematic .eyebrow{color:#FF7189}
+.app-cinematic .app-cinematic-content .font-display{text-shadow:0 0 24px rgba(255,23,56,.055)}
+@media(prefers-reduced-motion:reduce){.app-cinematic .panel,.app-cinematic .panel-gold,.app-cinematic .side-item{transition:none}}
