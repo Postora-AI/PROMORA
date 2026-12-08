@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canDeleteWorkspaceContent, canManageBrandProfile, canManageWorkspaceContent, canReadBrandProfile, canReadOperationalWorkspaceData, requireWorkspaceScope } from '../../src/lib/workspaceDataPolicy.ts';
+import { canDeleteWorkspaceContent, canEditWorkspaceDraft, canManageBrandProfile, canManageWorkspaceContent, canReadBrandProfile, canReadOperationalWorkspaceData, requireWorkspaceScope } from '../../src/lib/workspaceDataPolicy.ts';
 
 test('clients cannot request brand profile or operational workspace data', () => {
   assert.equal(canReadBrandProfile('workspace_client'), false);
@@ -39,4 +39,11 @@ test('only Owners and Admins can delete workspace content', () => {
   assert.equal(canDeleteWorkspaceContent('workspace_admin'), true);
   assert.equal(canDeleteWorkspaceContent('workspace_member'), false);
   assert.equal(canDeleteWorkspaceContent('workspace_client'), false);
+});
+
+test('workspace draft editing is allowed for Owner/Admin/Member but denied to Clients', () => {
+  assert.equal(canEditWorkspaceDraft('workspace_owner'), true);
+  assert.equal(canEditWorkspaceDraft('workspace_admin'), true);
+  assert.equal(canEditWorkspaceDraft('workspace_member'), true);
+  assert.equal(canEditWorkspaceDraft('workspace_client'), false);
 });
