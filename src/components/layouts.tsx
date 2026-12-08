@@ -9,6 +9,7 @@ import {
 import { Logo } from './ui';
 import { useStore } from '../lib/store';
 import { useAuth } from '../lib/auth';
+import { useWorkspace } from '../lib/WorkspaceProvider';
 import { isAdminRole } from '../lib/pure';
 import { Loader2 } from 'lucide-react';
 
@@ -213,7 +214,9 @@ const APP_NAV: NavItem[] = [
 function Shell({ nav, base, title, admin = false }: { nav: NavItem[]; base: string; title: string; admin?: boolean }) {
   const [open, setOpen] = useState(false);
   const { notifs, theme, toggleTheme, toast, brand } = useStore();
-  const { configured, signOut } = useAuth();
+  const { configured, demoEnabled, user, signOut } = useAuth();
+  const { status: workspaceStatus, workspaces, activeWorkspace, activeWorkspaceId, workspaceRole, selectWorkspace } = useWorkspace();
+  const workspaceLabel = activeWorkspace?.name ?? (workspaceStatus === 'no-workspace' ? 'No workspace assigned' : workspaceStatus === 'loading' ? 'Loading workspace…' : configured ? 'Workspace unavailable' : demoEnabled ? brand.name : 'No workspace');
   const navigate = useNavigate();
   const unread = notifs.filter(n => !n.read).length;
   const sidebar = (
@@ -221,8 +224,17 @@ function Shell({ nav, base, title, admin = false }: { nav: NavItem[]; base: stri
       <div className="px-5 pt-6 pb-5 border-b" style={{ borderColor: 'var(--line2)' }}>
         <Link to="/" onClick={() => setOpen(false)}><Logo size={38} /></Link>
         <p className="text-[.65rem] tracking-[.25em] uppercase muted mt-4 font-bold">{admin ? 'Administration' : 'Workspace'}</p>
-        <p className="font-semibold text-sm mt-1 truncate">{admin ? 'PROMORA Admin' : brand.name}</p>
-        <span className="inline-flex mt-2 text-[.62rem] font-bold tracking-widest uppercase px-2 py-1 rounded-full border border-brand/40 text-brand bg-brand/10">Demo workspace</span>
+        <p className="font-semibold text-sm mt-1 truncate">{admin ? 'PROMORA Admin' : workspaceLabel}</p>
+        <span className="inline-flex mt-2 text-[.62rem] font-bold tracking-widest uppercase px-2 py-1 rounded-full border border-brand/40 text-brand bg-brand/10">{admin ? 'Platform administration' : activeWorkspace ? workspaceRole?.replaceAll('_', ' ') : workspaceStatus === 'no-workspace' ? 'No membership' : !configured && demoEnabled ? 'Demo workspace' : workspaceStatus === 'loading' ? 'Resolving access' : 'Workspace unavailable'}</span>
+        {!admin && workspaces.length > 1 && (
+          <label className="block mt-3">
+            <span className="sr-only">Select workspace</span>
+            <select className="input text-xs" aria-label="Select workspace" value={activeWorkspaceId ?? ''} onChange={(event) => selectWorkspace(event.target.value)}>
+              <option value="" disabled>Choose a workspace…</option>
+              {workspaces.map((workspace) => <option key={workspace.id} value={workspace.id}>{workspace.name} · {workspace.role.replaceAll('_', ' ')}</option>)}
+            </select>
+          </label>
+        )}
       </div>
       <nav className="flex-1 overflow-y-auto p-3 space-y-1" aria-label={title}>
         {nav.map(n => (
@@ -252,7 +264,7 @@ function Shell({ nav, base, title, admin = false }: { nav: NavItem[]; base: stri
         <header className="sticky top-0 z-40 border-b px-4 sm:px-7 h-[68px] flex items-center gap-3" style={{ borderColor: 'var(--line2)', background: 'color-mix(in srgb, var(--bg) 88%, transparent)', backdropFilter: 'blur(14px)' }}>
           <button className="lg:hidden btn-ghost p-2.5" aria-label="Open navigation" onClick={() => setOpen(true)}><Menu size={19} /></button>
           <p className="font-display text-xl font-bold hidden sm:block">{title}</p>
-          <span className="hidden md:inline-flex text-[.62rem] font-bold tracking-widest uppercase px-2 py-1 rounded-full border border-brand/40 text-brand bg-brand/10">Demo</span>
+          <span className="hidden md:inline-flex text-[.62rem] font-bold tracking-widest uppercase px-2 py-1 rounded-full border border-brand/40 text-brand bg-brand/10">{admin ? 'Platform' : activeWorkspace ? workspaceRole?.replaceAll('_', ' ') : !configured && demoEnabled ? 'Demo' : workspaceStatus === 'no-workspace' ? 'No workspace' : workspaceStatus === 'loading' ? 'Loading' : 'Unavailable'}</span>
           <div className="ml-auto flex items-center gap-2.5">
             <button onClick={toggleTheme} aria-label="Toggle theme" className="btn-ghost p-2.5 !rounded-full">{theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}</button>
             <Link to="/app/notifications" aria-label={`Notifications, ${unread} unread`} className="btn-ghost p-2.5 !rounded-full relative">
@@ -261,7 +273,7 @@ function Shell({ nav, base, title, admin = false }: { nav: NavItem[]; base: stri
             </Link>
             <Link to="/app/profile" className="flex items-center gap-2.5 pl-1" aria-label="Your profile">
               <span className="w-10 h-10 rounded-full gold-grad text-white font-display font-bold flex items-center justify-center text-lg">P</span>
-              <span className="hidden md:block leading-tight text-left"><span className="block text-sm font-semibold">Demo User</span><span className="block text-xs muted">Workspace Owner</span></span>
+              <span className="hidden md:block leading-tight text-left"><span className="block text-sm font-semibold">{user?.email ?? (demoEnabled ? 'Demo User' : 'Account')}</span><span className="block text-xs muted">{admin ? 'Platform administrator' : workspaceRole?.replaceAll('_', ' ') ?? (!configured && demoEnabled ? 'Demo workspace' : 'No workspace selected')}</span></span>
             </Link>
           </div>
         </header>
