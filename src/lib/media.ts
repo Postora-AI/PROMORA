@@ -17,6 +17,7 @@ export interface VideoClip {
   trimEnd: number;
   status: ClipStatus;
   srcUrl?: string;
+  storageKey?: string; // private Supabase Storage key (survives reloads)
   error?: string;
   idempotencyKey: string;
 }
