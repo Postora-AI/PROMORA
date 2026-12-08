@@ -5,8 +5,6 @@ import App from './App';
 import { StoreProvider } from './lib/store';
 import { AuthProvider } from './lib/auth';
 import { WorkspaceProvider, useWorkspace } from './lib/WorkspaceProvider';
-import { useAuth } from './lib/auth';
-import { resolveWorkspaceStorageNamespace } from './lib/workspaceStorage';
 import './index.css';
 
 function ScopedStoreProvider({ children }: { children: React.ReactNode }) {
@@ -24,9 +22,9 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     <BrowserRouter>
       <AuthProvider>
         <WorkspaceProvider>
-          <StoreProvider>
+          <ScopedStoreProvider>
             <App />
-          </StoreProvider>
+          </ScopedStoreProvider>
         </WorkspaceProvider>
       </AuthProvider>
     </BrowserRouter>
