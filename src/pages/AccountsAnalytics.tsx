@@ -22,7 +22,6 @@ export function SocialAccounts() {
   const [modes, setModes] = useState({ Facebook: 'Automatic', Instagram: 'Automatic' } as Record<'Facebook' | 'Instagram', string>);
   const [pageChoice, setPageChoice] = useState('');
   const canManage = !configured || (workspaceRole ? canManageSocialAccounts(workspaceRole) : false);
-  const canRead = !configured || workspaceRole !== 'workspace_client';
 
   useEffect(() => {
     let cancelled = false;
