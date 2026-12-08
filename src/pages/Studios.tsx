@@ -6,9 +6,9 @@ import { useStore, uid, addDays, generateCaption, hashtagsFor, cap, type Platfor
 import { useAuth } from '../lib/auth';
 import { supabase } from '../lib/supabase';
 import { useWorkspace } from '../lib/WorkspaceProvider';
-import { assignContentToClient, createWorkspaceContent, updateWorkspaceDraft, listClientContentAssignments, listContentItems, listContentReviews, submitContentReview, type ClientContentAssignmentRow, type ContentReviewRow } from '../lib/workspaceData';
+import { assignContentToClient, createWorkspaceContent, updateWorkspaceDraft, listClientContentAssignments, listContentItems, listContentReviews, listMediaAssets, submitContentReview, type ClientContentAssignmentRow, type ContentReviewRow } from '../lib/workspaceData';
 import { ASPECT_RATIOS, validateMediaFile } from '../lib/media';
-import { serverMediaReady, editImageRemote, recordMediaAsset, uploadMediaObject } from '../lib/mediaEngine';
+import { serverMediaReady, editImageRemote, recordMediaAsset, signedMediaUrl, uploadMediaObject } from '../lib/mediaEngine';
 import { canEditWorkspaceDraft } from '../lib/workspaceDataPolicy';
 
 const PLATFORM_CHIPS: Platform[] = ['Facebook', 'Instagram', 'Both'];
@@ -349,8 +349,17 @@ function blobToDataUrl(blob: Blob): Promise<string> {
 }
 
 export function ImageStudio() {
+  const { configured, user } = useAuth();
+  const workspace = useWorkspace();
+  if (configured && workspace.workspaceRole === 'workspace_client') {
+    return <section className="panel p-8 max-w-2xl"><p className="eyebrow mb-2">Client access</p><h2 className="font-display text-2xl font-bold mb-3">Image Studio is not available in review-only mode</h2><p className="muted text-sm leading-relaxed">Image uploads and editing are workspace creation tools. Client members can review assigned content in Content Studio, but cannot create or modify media assets.</p></section>;
+  }
+  const scopeKey = `${user?.id ?? 'demo'}:${workspace.activeWorkspaceId ?? 'demo'}:${workspace.workspaceRole ?? 'none'}`;
+  return <ImageStudioEditor key={scopeKey} workspaceId={workspace.activeWorkspaceId} workspaceRole={workspace.workspaceRole} configured={configured} />;
+}
+
+function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspaceId: string | null; workspaceRole: import('../lib/workspaceContext').WorkspaceRole | null; configured: boolean }) {
   const { toast, log, media, setMedia, brand, setPosts } = useStore();
-  const { user } = useAuth();
   const [prompt, setPrompt] = useState(`Signature dish on a dark slate plate, ${brand.name}, cinematic`);
   const [style, setStyle] = useState(IMAGE_STYLES[1].name);
   const [ratio, setRatio] = useState('4:5');
@@ -360,29 +369,56 @@ export function ImageStudio() {
   const [selected, setSelected] = useState('');
   const [editInstruction, setEditInstruction] = useState('');
   const [editing, setEditing] = useState(false);
-  const [workspaceId, setWorkspaceId] = useState<string | null>(null);
   const sel = IMAGE_STYLES.find(s => s.name === style) || IMAGE_STYLES[0];
   const enhanced = useMemo(() => `${prompt.trim() || 'Premium marketing visual'} — ${sel.hint}, ${ratio} composition, ultra-detailed, brand palette of obsidian black and royal gold.`, [prompt, sel, ratio]);
   const selectedImage = images.find(i => i.name === selected);
 
   useEffect(() => {
-    if (!supabase || !user) { setWorkspaceId(null); return; }
-    let live = true;
-    supabase.from('workspace_members').select('workspace_id').eq('user_id', user.id).limit(1).maybeSingle()
-      .then(({ data, error }) => { if (live) setWorkspaceId(error ? null : (data?.workspace_id as string) || null); });
-    return () => { live = false; };
-  }, [user]);
+    if (!configured || !workspaceId || !workspaceRole) return;
+    let cancelled = false;
+    void listMediaAssets(workspaceId, workspaceRole).then(async rows => {
+      const assets = await Promise.all(rows.filter(row => row.kind === 'image').map(async row => ({
+        name: row.prompt || `Workspace image ${row.id.slice(0, 8)}`,
+        url: row.storage_key ? (await signedMediaUrl(row.storage_key)) ?? undefined : undefined,
+        storageKey: row.storage_key ?? undefined,
+      })));
+      if (!cancelled) {
+        setImages(current => {
+          const localEntries = current.filter(item => !item.storageKey);
+          return [...assets, ...localEntries];
+        });
+      }
+    }).catch(() => {
+      if (!cancelled) toast('Could not load the selected workspace media library.', 'err');
+    });
+    return () => { cancelled = true; };
+  }, [configured, workspaceId, workspaceRole]);
 
-  const attachToPost = () => {
-    setPosts(prev => [{
-      id: uid(), title: `Image post — ${prompt.slice(0, 36) || 'Untitled'}`, caption: generateCaption(prompt, brand, 'Both'), hashtags: hashtagsFor(prompt, brand),
-      platform: 'Both', date: addDays(1), time: '18:00', status: 'draft', type: 'Post', mode: 'Automatic', media: selectedImage?.name || `${style} · ${ratio}`,
-    }, ...prev]);
-    toast('Image brief attached to a new draft post. Find it in Content Studio drafts.');
-    log(`Image attached to post: ${style}`);
+  const attachToPost = async () => {
+    const title = `Image post — ${prompt.slice(0, 36) || 'Untitled'}`;
+    const caption = generateCaption(prompt, brand, 'Both');
+    const hashtags = hashtagsFor(prompt, brand);
+    if (configured) {
+      if (!workspaceId || !workspaceRole) { toast('A verified workspace is required to create a post draft.', 'err'); return; }
+      try {
+        await createWorkspaceContent(workspaceId, workspaceRole, { title, caption, hashtags, platform: 'Both', publishingMode: 'approval_required' });
+        toast('Workspace post draft created. The selected image remains in the media library; linking media directly to content is not available yet.');
+      } catch (cause) {
+        toast(cause instanceof Error ? cause.message : 'Could not create the workspace post draft.', 'err');
+        return;
+      }
+    } else {
+      setPosts(prev => [{
+        id: uid(), title, caption, hashtags,
+        platform: 'Both', date: addDays(1), time: '18:00', status: 'draft', type: 'Post', mode: 'Automatic', media: selectedImage?.name || `${style} · ${ratio}`,
+      }, ...prev]);
+      toast('Image brief added to a local demo draft.');
+    }
+    log(`Image post draft created: ${style}`);
   };
 
   const onUpload = async (f: File) => {
+    if (configured && !workspaceId) { toast('A verified workspace is required to upload media.', 'err'); return; }
     const v = validateMediaFile(f, 'image');
     if (!v.ok) { toast(v.error as string, 'err'); return; }
     const url = URL.createObjectURL(f);
@@ -398,18 +434,19 @@ export function ImageStudio() {
     setImages(prev => [{ name: f.name, url, storageKey }, ...prev]);
     setMedia(m => [f.name, ...m]);
     setSelected(f.name);
-    toast(`“${f.name}” added to your workspace library${storageKey ? ' (private storage)' : ''}.`);
+    toast(storageKey ? `“${f.name}” saved to the selected workspace’s private media storage.` : `“${f.name}” is available in this browser only; private workspace storage was not saved.`, storageKey ? 'ok' : 'info');
     log(`Uploaded image: ${f.name}`);
   };
 
   const saveBrief = () => {
     setImages(prev => [{ name: enhanced }, ...prev]);
     setMedia(m => [enhanced, ...m]);
-    toast('Brief saved to your media library.');
+    toast('Brief saved to this browser’s local media library.', 'info');
     log('Image brief saved to library');
   };
 
   const aiEdit = async () => {
+    if (configured && !workspaceId) { toast('A verified workspace is required for image editing.', 'err'); return; }
     const src = selectedImage;
     if (!src?.url) { toast('Pick an uploaded image as the edit source first — text briefs have no pixels to edit.', 'err'); return; }
     if (editInstruction.trim().length < 3) { toast('Describe the edit first — e.g. “warmer light, darker background”.', 'err'); return; }
@@ -440,7 +477,7 @@ export function ImageStudio() {
 
   return (
     <div>
-      <PageHead eyebrow="AI Image Studio" title="Visuals worthy of your brand." sub="Prompt, style and format your marketing imagery in all ten production ratios. Uploads are validated and stored privately per workspace; AI generation/editing runs through your configured server endpoint — until then, briefs and your library work fully." />
+      <PageHead eyebrow="AI Image Studio" title="Visuals worthy of your brand." sub="Prompt, style and format your marketing imagery in all ten production ratios. Uploaded assets are stored in private workspace storage when connected; saved text briefs remain browser-local. AI editing runs through your configured server endpoint." />
       <div className="grid xl:grid-cols-[1fr_1.1fr] gap-5 items-start">
         <div className="panel-gold p-6 space-y-4">
           <h3 className="font-display text-2xl font-bold flex items-center gap-2"><ImageIcon size={19} className="text-brand" /> Text-to-image</h3>
@@ -459,10 +496,10 @@ export function ImageStudio() {
           <div className="flex flex-wrap gap-2">
             <button className="btn-gold px-5 py-3 text-sm inline-flex items-center gap-2" onClick={() => { setShowSetup(true); }}><Wand2 size={16} /> Generate Image</button>
             <button className="btn-ghost px-4 py-3 text-sm inline-flex items-center gap-2" onClick={() => { setSeed(s => s + 1); toast('Prompt variation created — same brief, fresh composition seed.'); }}><RefreshCw size={15} /> Regenerate Brief</button>
-            <button className="btn-ghost px-4 py-3 text-sm inline-flex items-center gap-2" onClick={attachToPost}><Check size={15} /> Attach to Post Draft</button>
+            <button className="btn-ghost px-4 py-3 text-sm inline-flex items-center gap-2" disabled={configured && (!workspaceId || !workspaceRole)} onClick={() => void attachToPost()}><Check size={15} /> {configured ? 'Create Workspace Post Draft' : 'Add to Demo Post Draft'}</button>
           </div>
           <button className="btn-ghost w-full py-3 text-sm inline-flex items-center justify-center gap-2" onClick={saveBrief}>
-            <Save size={15} /> Save Brief to Media Library
+            <Save size={15} /> Save Brief to Local Media Library
           </button>
         </div>
 
@@ -508,7 +545,7 @@ export function ImageStudio() {
           </div>
 
           <div className="panel p-6">
-            <h3 className="font-display text-2xl font-bold mb-4">Workspace media library</h3>
+            <h3 className="font-display text-2xl font-bold mb-4">{configured ? 'Workspace media library' : 'Local media library'}</h3>
             {images.length === 0
               ? <p className="muted text-sm">Nothing saved yet. Save a brief or upload an image above.</p>
               : <ul className="space-y-2.5">{images.map((m, i) => (
@@ -532,7 +569,7 @@ export function ImageStudio() {
             <li>Store provider credentials only as Edge Function secrets (<code className="text-brand">IMAGE_PROVIDER_BASE_URL / IMAGE_PROVIDER_API_KEY / IMAGE_PROVIDER_MODEL</code>) — never with a <code className="text-brand">VITE_</code> prefix.</li>
             <li>Apply migrations 001–004 so job tracking, credits and the private <code className="text-brand">media</code> bucket policies are in place. See <code className="text-brand">docs/MEDIA_INFRASTRUCTURE.md</code>.</li>
           </ol>
-          <p>Until then, briefs you save here are production-ready and attach to posts as image briefs.</p>
+          <p>Until then, text briefs are saved in this browser. Workspace post drafts can be created, but media-to-content attachment is not yet implemented.</p>
           <button className="btn-gold w-full py-3 text-sm mt-2" onClick={() => setShowSetup(false)}>Got it</button>
         </div>
       </Modal>
