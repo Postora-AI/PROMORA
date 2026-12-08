@@ -78,7 +78,7 @@ Deno.serve(async (request:Request) => {
       body:JSON.stringify({
         model,
         input:[{type:"text",text:`Generate a single polished ${durationSeconds}-second marketing video clip. No subtitles, logos, watermarks, prices or unsupported factual claims unless explicitly requested.\n\n${prompt}`}],
-        response_format:{type:"video",duration:`${durationSeconds}s`,resolution,aspect_ratio:aspectRatio,delivery:"inline"},
+        response_format:{type:"video",delivery:"inline",duration:`${durationSeconds}s`,resolution,aspect_ratio:aspectRatio},
         store:false,
       }),
       signal:AbortSignal.timeout(180000),
