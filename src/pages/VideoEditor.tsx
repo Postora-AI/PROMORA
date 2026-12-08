@@ -341,6 +341,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
 
   // ---- captions: server STT via tab-audio capture ----
   const startCapture = async () => {
+    if (!workspaceId) { toast('Server speech-to-text needs a verified workspace. Use live browser captions or manual captions in local mode.', 'info'); return; }
     if (!serverMediaReady) { toast('Server speech-to-text (Edge Function) is not deployed/configured. Use live browser captioning or manual captions.', 'info'); return; }
     try {
       const stream = await navigator.mediaDevices.getDisplayMedia({ audio: true, video: false });
