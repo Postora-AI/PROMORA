@@ -5,7 +5,7 @@ import App from './App';
 import { StoreProvider } from './lib/store';
 import { AuthProvider, useAuth } from './lib/auth';
 import { WorkspaceProvider, useWorkspace } from './lib/WorkspaceProvider';
-import { resolveWorkspaceStorageNamespace } from './lib/workspaceStorage';
+import { getWorkspaceStoreMountKey, resolveWorkspaceStorageNamespace } from './lib/workspaceStorage';
 import './index.css';
 
 function ScopedStoreProvider({ children }: { children: React.ReactNode }) {
@@ -14,7 +14,7 @@ function ScopedStoreProvider({ children }: { children: React.ReactNode }) {
   const storageNamespace = resolveWorkspaceStorageNamespace({
     configured, demoEnabled, status, userId: user?.id ?? null, workspaceId: activeWorkspaceId, role: workspaceRole,
   });
-  const scopeKey = storageNamespace ?? `locked:${user?.id ?? 'anonymous'}:${status}`;
+  const scopeKey = getWorkspaceStoreMountKey(storageNamespace, user?.id ?? null, status, activeWorkspaceId, workspaceRole);
   return <StoreProvider key={scopeKey} storageNamespace={storageNamespace} demoMode={!configured && demoEnabled}>{children}</StoreProvider>;
 }
 
