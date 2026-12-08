@@ -60,3 +60,5 @@ Hosted end-to-end verification requires a legitimate Staging test account with a
 - The update adapter applies a database-side status allowlist (scheduled, pending_approval, failed) in addition to the workspace and row-ID filters. Published, currently publishing, draft, and unknown-status rows cannot be changed through the Calendar schedule editor.
 - The Calendar UI hides the edit action and blocks opening the editor when the source row is not in an editable status. The database filter remains the final guard if UI state is stale or a request is made directly.
 - Client review actions remain separate from editing and only operate on content visible under the Client's explicit-assignment RLS policy. Review decisions append history and do not publish or change scheduling status.
+
+- Calendar modal deletion now calls the workspace delete adapter and refreshes the workspace query; the local preview store is used only in unconfigured demo mode. The modal delete control is hidden from workspace Members and Clients, matching the Owner/Admin delete policy.
