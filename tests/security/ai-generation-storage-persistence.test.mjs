@@ -74,6 +74,7 @@ test("long-video export registers media events before loading and cleans up capt
   assert.match(videoEditor, /canvasStream\?\.getTracks\(\)\.forEach\(track\s*=>\s*track\.stop\(\)\)/);
   assert.match(videoEditor, /if\s*\(recorder\s*&&\s*recorder\.state\s*!==\s*'inactive'\)\s*recorder\.stop\(\)/);
   assert.match(videoEditor, /disconnect\(audioDestination\)/);
+  assert.match(videoEditor, /catch\s*\(error\)\s*\{\s*cleanupPlaybackListeners\(\);\s*throw\s+error;\s*\}/);
 });
 
 
