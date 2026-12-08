@@ -198,7 +198,7 @@ export function validateRenderBody(body) {
  */
 export function isWorkspaceStorageKey(storageKey, workspaceId) {
   if (!isUuid(workspaceId) || typeof storageKey !== 'string') return false;
-  if (!storageKey.startsWith(`${workspaceId}/`) || storageKey.includes('\\\\')) return false;
+  if (!storageKey.startsWith(`${workspaceId}/`) || storageKey.includes('\\')) return false;
   const segments = storageKey.split('/');
   return segments.length >= 2 && segments.every((part) => part !== '' && part !== '.' && part !== '..');
 }
