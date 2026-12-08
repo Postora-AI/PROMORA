@@ -12,15 +12,13 @@ import { useStore, hashtagsFor, BEST_TIMES } from '../lib/store';
 const FUTURE = ['YouTube', 'TikTok', 'LinkedIn', 'Pinterest'];
 
 export function SocialAccounts() {
-  const { toast, log } = useStore();
+  const { toast } = useStore();
   const { configured, user } = useAuth();
   const { status: workspaceStatus, activeWorkspace, workspaceRole } = useWorkspace();
   const [accounts, setAccounts] = useState<SocialAccountSummary[]>([]);
   const [loadingAccounts, setLoadingAccounts] = useState(configured);
   const [accountError, setAccountError] = useState(false);
   const [platform, setPlatform] = useState<'Facebook' | 'Instagram' | null>(null);
-  const [modes, setModes] = useState({ Facebook: 'Automatic', Instagram: 'Automatic' } as Record<'Facebook' | 'Instagram', string>);
-  const [pageChoice, setPageChoice] = useState('');
   const canManage = !configured || (workspaceRole ? canManageSocialAccounts(workspaceRole) : false);
 
   useEffect(() => {
@@ -47,18 +45,8 @@ export function SocialAccounts() {
     setPlatform(p);
   };
 
-  const attemptOAuth = () => {
-    // OAuth callback currently verifies browser state only. Until the server-side
-    // workspace-bound token exchange is deployed, do not start a flow that
-    // could be mistaken for a completed account connection.
-    toast('Workspace-bound Meta token exchange is not deployed yet. No connection was started.', 'info');
-  };
 
-  const changeMode = async (account: SocialAccountRow, value: string) => {
-    if (!configured) {
-      setModes(previous => ({ ...previous, [account.platform === 'instagram' ? 'Instagram' : 'Facebook']: value }));
-      return;
-    }
+  const changeMode = async (account: SocialAccountSummary, value: string) => {
     if (!activeWorkspace || !workspaceRole || !canManageSocialAccounts(workspaceRole)) {
       toast('Only workspace owners and admins can change publishing mode.', 'err');
       return;
@@ -72,16 +60,6 @@ export function SocialAccounts() {
     }
   };
 
-  const disconnect = async (account: SocialAccountRow) => {
-    if (!activeWorkspace || !workspaceRole || !canManageSocialAccounts(workspaceRole)) return;
-    try {
-      await disconnectWorkspaceSocialAccount(activeWorkspace.id, workspaceRole, account.id);
-      setAccounts(previous => previous.filter(row => row.id !== account.id));
-      toast('Social account disconnected from this workspace.');
-    } catch {
-      toast('Account could not be disconnected. No local success was assumed.', 'err');
-    }
-  };
 
   const cards = [
     { name: 'Facebook' as const, icon: <Facebook size={24} />, title: 'Facebook Pages', desc: 'Publish posts and videos to the Pages you authorise. PROMORA selects only Pages you pick — never your personal password.', perms: ['pages_show_list', 'pages_manage_posts', 'publish_video'] },
@@ -124,7 +102,7 @@ export function SocialAccounts() {
           <div key={c.name} className="panel-gold p-7">
             <div className="flex items-start justify-between gap-3 mb-4">
               <span className="w-13 h-13 min-w-[52px] min-h-[52px] rounded-xl border border-brand/30 bg-brand/10 text-brand flex items-center justify-center">{c.icon}</span>
-              <span className="inline-flex items-center gap-1.5 text-[.68rem] font-bold tracking-widest uppercase px-2.5 py-1.5 rounded-full border border-white/15 muted"><span className="w-1.5 h-1.5 rounded-full bg-zinc-400" /> {configured ? (accounts.some(a => a.platform === c.name.toLowerCase()) ? 'Workspace connected' : 'Not connected') : 'Demo preview'}</span>
+              <span className="inline-flex items-center gap-1.5 text-[.68rem] font-bold tracking-widest uppercase px-2.5 py-1.5 rounded-full border border-white/15 muted"><span className="w-1.5 h-1.5 rounded-full bg-zinc-400" /> {configured ? (accounts.some(a => a.platform === c.name.toLowerCase() && a.status === 'connected') ? 'Connected' : 'No active connection') : 'Demo preview'}</span>
             </div>
             <h3 className="font-display text-2xl font-bold mb-2">{c.title}</h3>
             <p className="muted text-sm leading-relaxed mb-4">{c.desc}</p>
@@ -154,13 +132,13 @@ export function SocialAccounts() {
       <div className="panel p-7 flex gap-4">
         <ShieldCheck size={26} className="text-brand shrink-0 mt-0.5" />
         <div className="text-sm muted leading-relaxed space-y-2">
-          <p><b style={{ color: 'var(--text)' }}>Security commitments:</b> Meta account rows are filtered by selected workspace and database RLS. Owner/Admin can change publishing mode or disconnect through the workspace-scoped RPC; Members are read-only; Clients cannot read the connection list. OAuth/token exchange remains a separate server-side deployment step.</p>
+          <p><b style={{ color: 'var(--text)' }}>Security commitments:</b> Meta account rows are filtered by selected workspace and database RLS. Owner/Admin can change publishing mode; Members are read-only; Clients cannot read the connection list. Disconnect remains server-only because browser roles cannot access the token vault. OAuth/token exchange remains a separate server-side deployment step.</p>
         </div>
       </div>
       <Modal open={!!platform} onClose={() => setPlatform(null)} title={`Connect ${platform || ''}`}>
         <div className="space-y-4 text-sm">
           <p className="muted leading-relaxed">Workspace-bound Meta token exchange is not deployed yet. PROMORA will not redirect or claim a connection until the server can bind the OAuth session to this selected workspace and safely exchange the code.</p>
-          <div className="flex gap-2 pt-1"><button className="btn-ghost flex-1 py-3 text-sm" onClick={() => setPlatform(null)}>Close</button><button className="btn-gold flex-1 py-3 text-sm" disabled onClick={attemptOAuth}>Continue with Meta</button></div>
+          <div className="flex gap-2 pt-1"><button className="btn-ghost flex-1 py-3 text-sm" onClick={() => setPlatform(null)}>Close</button><button className="btn-gold flex-1 py-3 text-sm" disabled>Continue with Meta</button></div>
         </div>
       </Modal>
     </div>
