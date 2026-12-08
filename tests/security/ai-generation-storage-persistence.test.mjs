@@ -105,3 +105,14 @@ test("image-to-image editing sends the authorized private source image to Gemini
   assert.match(image, /Edit the supplied reference image according to this instruction/);
 });
 
+
+
+test("long-video editor exports caption cues as synchronized SRT subtitles", () => {
+  assert.match(videoEditor, /const exportSubtitles = \\(\\) => \\{/);
+  assert.match(videoEditor, /const offset = index \\* 15/);
+  assert.match(videoEditor, /formatSrtTime\\(cue\\.start\\)/);
+  assert.match(videoEditor, /formatSrtTime\\(cue\\.end\\)/);
+  assert.match(videoEditor, /promora-subtitles\\.srt/);
+  assert.match(videoEditor, /Export subtitles \\(\\.srt\\)/);
+  assert.match(videoEditor, /cue\\.text\\.replace/);
+});
