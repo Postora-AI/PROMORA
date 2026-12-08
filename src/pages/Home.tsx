@@ -216,6 +216,7 @@ export default function Home() {
             <div className="lp-orbit" style={{ width: '118%', height: '44%', left: '-9%', top: '36%', transform: 'rotate(-8deg)' }} aria-hidden />
             <div className="lp-robot-glow" aria-hidden />
             <div className="lp-robot-stage absolute inset-0 pointer-events-none" aria-hidden="true"><img src="/robot-hero.png" alt="PROMORA 3D-styled robot mascot hovering above a glowing holographic platform" className="lp-robot-img lp-robot-motion absolute left-1/2 top-[47%] -translate-x-1/2 -translate-y-1/2 h-auto w-[132%] sm:w-[min(700px,138%)] lg:w-[160%] xl:w-[min(860px,170%)] max-w-none object-contain select-none" draggable={false} /></div>
+            <div className="lp-platform-base" aria-hidden="true" />
             <div className="lp-ring-spin top-[73%] sm:top-[77%] lg:top-[73%] xl:top-[80%] w-[88%] sm:w-[70%] lg:w-[115%] xl:w-[121%]" aria-hidden />
 
             {/* floating panel: AI Analytics */}
