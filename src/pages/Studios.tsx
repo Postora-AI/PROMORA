@@ -13,8 +13,8 @@ import { canEditWorkspaceDraft } from '../lib/workspaceDataPolicy';
 
 const PLATFORM_CHIPS: Platform[] = ['Facebook', 'Instagram', 'Both'];
 
-function PlatformChips({ value, onChange }: { value: Platform; onChange: (p: Platform) => void }) {
-  return <div className="flex gap-2 flex-wrap">{PLATFORM_CHIPS.map(p => <button type="button" key={p} onClick={() => onChange(p)} className={`chip ${value === p ? 'active' : ''}`}>{p === 'Both' ? 'Both platforms' : p}</button>)}</div>;
+function PlatformChips({ value, onChange, disabled = false }: { value: Platform; onChange: (p: Platform) => void; disabled?: boolean }) {
+  return <div className="flex gap-2 flex-wrap">{PLATFORM_CHIPS.map(p => <button type="button" key={p} disabled={disabled} onClick={() => onChange(p)} className={`chip ${value === p ? 'active' : ''}`}>{p === 'Both' ? 'Both platforms' : p}</button>)}</div>;
 }
 
 export function ContentStudio() {
@@ -35,6 +35,7 @@ export function ContentStudio() {
   const [date, setDate] = useState(addDays(2)); const [time, setTime] = useState('18:00');
   const [attach, setAttach] = useState('');
   const [busy, setBusy] = useState(false);
+  const editorReadOnly = configured && (!workspaceRole || !canEditWorkspaceDraft(workspaceRole));
 
   useEffect(() => {
     let live = true;
@@ -97,7 +98,8 @@ export function ContentStudio() {
     }, 700);
   };
   const save = (status: Post['status']) => {
-    if (configured && activeWorkspaceId && workspaceRole) {
+    if (configured) {
+      if (!activeWorkspaceId || !workspaceRole) { toast('Workspace access is still being verified. No local fallback was saved.', 'err'); return; }
       if (status === 'draft') { void saveWorkspaceDraft(); return; }
       toast('Workspace scheduling is managed from the Calendar to avoid creating a local-only schedule.', 'err');
       return;
@@ -133,36 +135,38 @@ export function ContentStudio() {
         <div className="space-y-5">
           <form className="panel-gold p-6 space-y-4" onSubmit={generate}>
             <h3 className="font-display text-2xl font-bold flex items-center gap-2"><PenSquare size={19} className="text-brand" /> AI post generator</h3>
-            <Field label="Topic / idea"><input className="input" value={topic} onChange={e => setTopic(e.target.value)} placeholder="e.g. Weekend special — two-for-one desserts" /></Field>
-            <Field label="Platforms"><PlatformChips value={platform} onChange={setPlatform} /></Field>
+            <Field label="Topic / idea"><input disabled={editorReadOnly} className="input" value={topic} onChange={e => setTopic(e.target.value)} placeholder="e.g. Weekend special — two-for-one desserts" /></Field>
+            <Field label="Platforms"><PlatformChips value={platform} disabled={editorReadOnly} onChange={setPlatform} /></Field>
             <Field label="Publishing mode">
               <div className="grid grid-cols-2 gap-2">
                 {(['Automatic', 'Approval required'] as const).map(m => (
-                  <button type="button" key={m} onClick={() => setMode(m)} className={`py-2.5 rounded-xl text-sm font-semibold border ${mode === m ? 'gold-grad text-white border-transparent' : 'btn-ghost'}`}>{m === 'Automatic' ? 'Fully Automatic' : 'Approval Required'}</button>
+                  <button type="button" key={m} disabled={editorReadOnly} onClick={() => setMode(m)} className={`py-2.5 rounded-xl text-sm font-semibold border ${mode === m ? 'gold-grad text-white border-transparent' : 'btn-ghost'}`}>{m === 'Automatic' ? 'Fully Automatic' : 'Approval Required'}</button>
                 ))}
               </div>
             </Field>
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Date"><input type="date" className="input" value={date} onChange={e => setDate(e.target.value)} /></Field>
-              <Field label="Time"><input type="time" className="input" value={time} onChange={e => setTime(e.target.value)} /></Field>
+              <Field label="Date"><input disabled={editorReadOnly} type="date" className="input" value={date} onChange={e => setDate(e.target.value)} /></Field>
+              <Field label="Time"><input disabled={editorReadOnly} type="time" className="input" value={time} onChange={e => setTime(e.target.value)} /></Field>
             </div>
             <Field label="Attach media" hint="Choose from your media library or add an image brief in the Image Studio.">
-              <select className="input" value={attach} onChange={e => setAttach(e.target.value)}>
+              <select disabled={editorReadOnly} className="input" value={attach} onChange={e => setAttach(e.target.value)}>
                 <option value="">No attachment — image brief only</option>
                 {media.map((m, i) => <option key={i} value={`Library media ${i + 1}`}>Library media {i + 1}</option>)}
                 <option>Product photography brief</option><option>Luxury advertising brief</option><option>Food photography brief</option>
               </select>
             </Field>
-            <button disabled={busy} className="btn-gold w-full py-3.5 text-sm disabled:opacity-60 flex items-center justify-center gap-2">{busy ? <><RefreshCw size={16} className="animate-spin" /> Writing…</> : <><Sparkles size={16} /> Generate Caption & Hashtags</>}</button>
+            <button disabled={busy || editorReadOnly} className="btn-gold w-full py-3.5 text-sm disabled:opacity-60 flex items-center justify-center gap-2">{busy ? <><RefreshCw size={16} className="animate-spin" /> Writing…</> : <><Sparkles size={16} /> Generate Caption & Hashtags</>}</button>
           </form>
 
           <div className="panel p-6 space-y-4">
-            <Field label="Caption (editable)"><textarea className="input min-h-[130px]" value={caption} onChange={e => setCaption(e.target.value)} /></Field>
-            <Field label="Hashtags (editable)"><textarea className="input" value={tags} onChange={e => setTags(e.target.value)} /></Field>
+            <Field label="Caption (editable)"><textarea disabled={editorReadOnly} className="input min-h-[130px]" value={caption} onChange={e => setCaption(e.target.value)} /></Field>
+            <Field label="Hashtags (editable)"><textarea disabled={editorReadOnly} className="input" value={tags} onChange={e => setTags(e.target.value)} /></Field>
             <div className="flex flex-wrap gap-2">
               <button className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2" disabled={workspaceSaveBusy || (configured && (!activeWorkspaceId || !workspaceRole || workspaceRole === 'workspace_client' || draftLoadState === 'loading' || draftLoadState === 'error'))} onClick={() => save('draft')}><Save size={15} /> {workspaceSaveBusy ? 'Saving…' : editingDraftId ? 'Update Draft' : 'Save as Draft'}</button>
-              {configured && activeWorkspaceId && workspaceRole
-                ? <Link to="/app/calendar" className="btn-gold px-4 py-2.5 text-sm inline-flex items-center gap-2"><CalendarDays size={15} /> Manage schedule in Calendar</Link>
+              {configured
+                ? activeWorkspaceId && workspaceRole
+                  ? <Link to="/app/calendar" className="btn-gold px-4 py-2.5 text-sm inline-flex items-center gap-2"><CalendarDays size={15} /> Manage schedule in Calendar</Link>
+                  : <button type="button" disabled className="btn-gold px-4 py-2.5 text-sm inline-flex items-center gap-2 opacity-50"><CalendarDays size={15} /> Verify workspace to schedule</button>
                 : <button className="btn-gold px-4 py-2.5 text-sm inline-flex items-center gap-2" onClick={() => save('scheduled')}><CalendarDays size={15} /> {mode === 'Approval required' ? 'Send for Approval' : 'Schedule Post'}</button>}
             </div>
             <p className="text-xs muted">Saved items appear in your calendar, scheduled posts and drafts below.</p>
