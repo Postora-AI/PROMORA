@@ -6,6 +6,7 @@ import {
   markWorkspaceNotificationRead,
   markAllWorkspaceNotificationsRead,
   listSocialAccounts,
+  listNotifications,
 } from '../../src/lib/workspaceData.ts';
 
 function fakeClient() {
@@ -73,4 +74,20 @@ test('mark-all notifications is limited to current workspace and user', async ()
 test('Client role never triggers a social-account database query', async () => {
   const client = { from() { throw new Error('CLIENT_QUERY_MUST_NOT_RUN'); } };
   assert.deepEqual(await listSocialAccounts('workspace-a', 'workspace_client', client), []);
+});
+
+test('social account reads include selected workspace and omit the token vault reference', async () => {
+  const { client, calls } = fakeClient();
+  await listSocialAccounts('workspace-a', 'workspace_member', client);
+  assert.ok(calls.some(call => call.method === 'from' && call.table === 'social_accounts'));
+  assert.ok(calls.some(call => call.method === 'eq' && call.column === 'workspace_id' && call.value === 'workspace-a'));
+  assert.ok(calls.some(call => call.method === 'select' && !call.columns.includes('token_ref')));
+});
+
+test('notification reads include both active workspace and authenticated user', async () => {
+  const { client, calls } = fakeClient();
+  await listNotifications('workspace-a', 'user-a', 'workspace_member', client);
+  assert.ok(calls.some(call => call.method === 'from' && call.table === 'notifications'));
+  assert.ok(calls.some(call => call.method === 'eq' && call.column === 'workspace_id' && call.value === 'workspace-a'));
+  assert.ok(calls.some(call => call.method === 'eq' && call.column === 'user_id' && call.value === 'user-a'));
 });
