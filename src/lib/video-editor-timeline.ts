@@ -41,7 +41,8 @@ export function removeClipAt<T extends { slot: number }>(
   index: number,
 ): { clips: T[]; activeIndex: number } {
   if (!Number.isInteger(index) || index < 0 || index >= clips.length) {
-    return { clips: clips.map(clip => ({ ...clip })), activeIndex: Math.max(0, Math.min(index, clips.length - 1)) };
+    const safeIndex = Number.isFinite(index) ? Math.trunc(index) : 0;
+    return { clips: clips.map(clip => ({ ...clip })), activeIndex: clips.length ? Math.max(0, Math.min(safeIndex, clips.length - 1)) : 0 };
   }
   const next = clips.filter((_, clipIndex) => clipIndex !== index);
   return { clips: next, activeIndex: next.length ? Math.min(index, next.length - 1) : 0 };
