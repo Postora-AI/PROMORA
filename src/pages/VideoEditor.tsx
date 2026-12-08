@@ -456,7 +456,7 @@ export function VideoStudio() {
   const srAvailable = srOk;
 
   return (
-    <div>
+    <div className="video-editor-cinematic space-y-5">
       <PageHead
         eyebrow="Long Video Editor"
         title="60–90 second videos, clip by clip."
