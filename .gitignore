@@ -9,3 +9,6 @@ dist
 *.tsbuildinfo
 
 PROMORA-Complete-Source.zip
+
+# Visual QA captures (generated evidence, not source)
+qa-screenshots/

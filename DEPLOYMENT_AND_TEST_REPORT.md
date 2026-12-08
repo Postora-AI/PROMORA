@@ -158,3 +158,31 @@ all public/auth routes HTTP 200 on the dev server including `/robot-hero.png`.
 (CDN) is outside the permitted outbound hosts — visual comparison against the reference could not be
 executed here; the robot artwork itself was inspected directly and matches the reference treatment.
 Desktop/mobile screenshot capture remains a manual QA step before any production promotion.
+
+
+---
+
+## VISUAL QA ADDENDUM — Browser screenshot verification EXECUTED (supersedes BLOCKED note above)
+
+Real Chromium 158 (headless, via puppeteer-core) screenshots captured against the running app at
+**1440×900, 1920×1080, 390×844, 430×932** plus per-section clips at 1440 (`qa-screenshots/`, gitignored
+evidence). Sandbox provisioning note: no system browser existed and browser CDNs were unreachable, so
+Chromium was provisioned from the npm registry (@sparticuz/chromium) and its three missing NSS system
+libraries (libnss3/libnssutil3/libnspr4) were built from source (mozilla/nss 3.98 + NSPR + zlib/sqlite)
+inside the sandbox only — no project dependencies changed. Google Fonts is unreachable from the sandbox,
+so screenshots used identical local fontsource faces (Inter 400–800, Plus Jakarta Sans 500–800) injected
+at capture time; `document.fonts.check` confirmed both families loaded.
+
+Section-by-section comparison vs the reference (3 correction rounds driven by the captures):
+hero panels repositioned clear of the robot; dashboard mock widened, perspective adjusted
+(rotateY −14°), secondary screen given a real mini-chart and repositioned clear of the copy column;
+features heading wrap matched to the reference 3-line break, cards compacted, icon tiles brightened;
+CTA emblem enlarged; footer logo sub-line wrap fixed. **Bugs found & fixed by QA:** header
+`hidden`-utility overridden by landing button CSS (mobile overflow 506px → 390px exact) and integration
+tiles overflowing their panel on mobile. Final metrics: overflowX=false at all four widths
+(scrollWidth == innerWidth), fonts loaded, page heights 4577 (desktop) / 8427 (390) / 8079 (430).
+Regression: typecheck ✓ · build ✓ · auth 26✓/7 skipped-BLOCKED · DB security 16/16 · routes HTTP 200.
+
+Remaining known diffs vs reference (accepted, documented): nav keeps the 7 existing routes (reference
+shows 5); trusted-strip/testimonial/stats areas use honest PROMORA content instead of the reference's
+unverifiable claims; background nebula texture is CSS gradients rather than painted artwork.

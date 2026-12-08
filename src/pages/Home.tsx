@@ -43,8 +43,8 @@ function MiniBars() {
 
 function Donut() {
   return (
-    <div className="relative w-16 h-16 shrink-0" aria-hidden>
-      <svg viewBox="0 0 64 64" className="w-16 h-16 -rotate-90">
+    <div className="relative w-12 h-12 sm:w-16 sm:h-16 shrink-0" aria-hidden>
+      <svg viewBox="0 0 64 64" className="w-12 h-12 sm:w-16 sm:h-16 -rotate-90">
         <circle cx="32" cy="32" r="26" fill="none" stroke="rgba(255,255,255,.12)" strokeWidth="7" />
         <circle cx="32" cy="32" r="26" fill="none" stroke="#FF1738" strokeWidth="7" strokeLinecap="round" strokeDasharray="101 163" />
       </svg>
@@ -54,12 +54,12 @@ function Donut() {
 }
 
 const FEATURES = [
-  { icon: <Bot size={22} />, t: 'AI Agent', d: 'Give one instruction — the agent plans a month of content, creates posts and videos, picks the best times, and publishes.', to: '/app/agent' },
-  { icon: <PenSquare size={22} />, t: 'AI Content Studio', d: 'Captions, hashtags and marketing copy in your brand voice, formatted for Facebook and Instagram.', to: '/app/content' },
-  { icon: <ImageIcon size={22} />, t: 'AI Image Studio', d: 'On-brand visuals and advertising creatives generated for your campaigns and daily posts.', to: '/app/image' },
-  { icon: <Clapperboard size={22} />, t: 'AI Video Studio', d: 'Short-form video scripts and reels, prepared and scheduled alongside your image posts.', to: '/app/video' },
-  { icon: <CalendarDays size={22} />, t: 'Publishing & Calendar', d: 'Plan, schedule and publish from a monthly, weekly and daily calendar across your connected accounts.', to: '/app/calendar' },
-  { icon: <BarChart3 size={22} />, t: 'Analytics Dashboard', d: 'Performance analytics and AI recommendations — only from genuinely connected account data.', to: '/app/analytics' },
+  { icon: <Bot size={22} />, t: 'AI Agent', d: 'One instruction becomes a month of posts and videos — planned and published.', to: '/app/agent' },
+  { icon: <PenSquare size={22} />, t: 'AI Content Studio', d: 'Captions, hashtags and copy in your brand voice for Facebook & Instagram.', to: '/app/content' },
+  { icon: <ImageIcon size={22} />, t: 'AI Image Studio', d: 'On-brand visuals and ad creatives for campaigns and daily posts.', to: '/app/image' },
+  { icon: <Clapperboard size={22} />, t: 'AI Video Studio', d: 'Short-form scripts and reels, scheduled beside your image posts.', to: '/app/video' },
+  { icon: <CalendarDays size={22} />, t: 'Publishing Calendar', d: 'Plan and publish from a monthly, weekly and daily calendar.', to: '/app/calendar' },
+  { icon: <BarChart3 size={22} />, t: 'Analytics Dashboard', d: 'Performance insights and AI recommendations from connected data.', to: '/app/analytics' },
 ];
 
 const BENEFITS = [
@@ -167,7 +167,7 @@ export default function Home() {
       {/* ============ SECTION 02 — HERO ============ */}
       <section className="relative overflow-x-clip">
         <div className="absolute -top-40 -left-40 w-[560px] h-[560px] rounded-full pointer-events-none" style={{ background: 'radial-gradient(circle,rgba(255,23,56,.16),transparent 65%)' }} aria-hidden />
-        <div className="absolute top-24 right-[-120px] w-[520px] h-[520px] rounded-full pointer-events-none" style={{ background: 'radial-gradient(circle,rgba(143,16,40,.35),transparent 65%)' }} aria-hidden />
+        <div className="absolute top-24 right-[-120px] w-[520px] h-[520px] rounded-full pointer-events-none" style={{ background: 'radial-gradient(circle,rgba(143,16,40,.5),transparent 65%)' }} aria-hidden />
         <div className="lp-streak" style={{ width: '46%', top: '16%', left: '-6%', transform: 'rotate(-14deg)' }} aria-hidden />
         <div className="lp-streak" style={{ width: '34%', bottom: '10%', right: '-4%', transform: 'rotate(-14deg)' }} aria-hidden />
 
@@ -193,20 +193,20 @@ export default function Home() {
           </div>
 
           {/* right robot visual */}
-          <div className="relative h-[460px] sm:h-[560px] lg:h-[620px]" aria-label="PROMORA AI robot mascot with product panels">
+          <div className="relative h-[430px] sm:h-[560px] lg:h-[600px]" aria-label="PROMORA AI robot mascot with product panels">
             <div className="lp-orbit-glow" style={{ width: '80%', height: '34%', left: '10%', bottom: '6%' }} aria-hidden />
             <div className="lp-orbit" style={{ width: '118%', height: '44%', left: '-9%', top: '36%', transform: 'rotate(-8deg)' }} aria-hidden />
-            <img src="/robot-hero.png" alt="PROMORA robot mascot standing on a glowing red holographic platform" className="lp-robot-img absolute inset-0 w-full h-full object-cover object-center select-none" draggable={false} />
+            <img src="/robot-hero.png" alt="PROMORA robot mascot standing on a glowing red holographic platform" className="lp-robot-img absolute inset-0 w-full h-full object-contain sm:object-cover object-center select-none" draggable={false} />
 
             {/* floating panel: AI Analytics */}
-            <div className="lp-glass lp-float absolute z-20 left-0 sm:-left-3 top-[3%] w-[148px] sm:w-44 p-3.5">
+            <div className="lp-glass lp-float absolute z-20 left-0 lg:-left-6 xl:-left-12 top-[2%] w-[132px] sm:w-44 p-3 sm:p-3.5">
               <p className="flex items-center justify-between text-[11px] font-bold">AI Analytics <span className="w-1.5 h-1.5 rounded-full bg-[#FF1738]" /></p>
               <div className="mt-2"><Sparkline /></div>
               <p className="text-[9px] mt-1.5" style={{ color: '#A6A0A4' }}>Content performance</p>
             </div>
 
             {/* floating panel: Social Planner */}
-            <div className="lp-glass lp-float absolute z-20 right-0 sm:-right-2 top-[11%] w-[148px] sm:w-44 p-3.5" style={{ animationDelay: '1.2s' }}>
+            <div className="lp-glass lp-float absolute z-20 right-0 lg:-right-5 xl:-right-9 top-[9%] w-[132px] sm:w-44 p-3 sm:p-3.5" style={{ animationDelay: '1.2s' }}>
               <p className="text-[11px] font-bold">Social Planner</p>
               <div className="flex items-center gap-2 mt-2.5">
                 <span className="w-8 h-8 rounded-full bg-[#1877F2] flex items-center justify-center text-white"><Facebook size={14} /></span>
@@ -216,7 +216,7 @@ export default function Home() {
             </div>
 
             {/* floating panel: Data Insights */}
-            <div className="lp-glass lp-float absolute z-20 left-0 sm:-left-5 bottom-[27%] w-[168px] sm:w-52 p-3.5 flex items-center gap-3" style={{ animationDelay: '2s' }}>
+            <div className="lp-glass lp-float absolute z-20 left-0 lg:-left-12 xl:-left-20 bottom-[30%] w-[150px] sm:w-52 p-3 sm:p-3.5 flex items-center gap-2.5 sm:gap-3" style={{ animationDelay: '2s' }}>
               <Donut />
               <span>
                 <span className="block text-[11px] font-bold">Data Insights</span>
@@ -227,7 +227,7 @@ export default function Home() {
             </div>
 
             {/* floating panel: Performance */}
-            <div className="lp-glass lp-float absolute z-20 right-0 sm:-right-2 bottom-[4%] w-[148px] sm:w-44 p-3.5" style={{ animationDelay: '.6s' }}>
+            <div className="lp-glass lp-float absolute z-20 right-0 lg:-right-6 xl:-right-10 bottom-[3%] w-[132px] sm:w-44 p-3 sm:p-3.5" style={{ animationDelay: '.6s' }}>
               <p className="text-[11px] font-bold mb-2">Performance</p>
               <MiniBars />
             </div>
@@ -251,10 +251,10 @@ export default function Home() {
       {/* ============ SECTION 04 — FEATURES ============ */}
       <section id="lp-features" className="relative overflow-x-clip scroll-mt-24">
         <div className="lp-streak" style={{ width: '36%', top: '8%', right: '-8%', transform: 'rotate(-12deg)' }} aria-hidden />
-        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 py-20 lg:py-28 grid lg:grid-cols-[1fr_1.65fr] gap-12 lg:gap-16">
-          <div>
+        <div className="relative max-w-[1400px] mx-auto px-4 sm:px-6 py-16 lg:py-24 grid lg:grid-cols-[1fr_1.85fr] gap-12 lg:gap-14">
+          <div className="lg:self-center">
             <p className="lp-eyebrow"><Zap size={12} /> Powerful Features</p>
-            <h2 className="font-display text-4xl sm:text-5xl leading-[1.12] mt-6">
+            <h2 className="font-display text-4xl lg:text-[2.3rem] xl:text-[2.35rem] leading-[1.12] mt-6">
               Everything You Need to <span className="lp-red lp-glow-text">Supercharge Your Content.</span>
             </h2>
             <p className="mt-5 leading-relaxed max-w-md" style={{ color: '#A6A0A4' }}>
@@ -264,10 +264,10 @@ export default function Home() {
           </div>
           <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
             {FEATURES.map((f) => (
-              <Link key={f.t} to={f.to} className="lp-card p-6 block group">
-                <span className="lp-icon-tile mb-5">{f.icon}</span>
+              <Link key={f.t} to={f.to} className="lp-card p-5 block group">
+                <span className="lp-icon-tile mb-4">{f.icon}</span>
                 <h3 className="font-display text-lg font-bold leading-snug">{f.t}</h3>
-                <p className="text-sm leading-relaxed mt-2" style={{ color: '#A6A0A4' }}>{f.d}</p>
+                <p className="text-sm leading-snug mt-2" style={{ color: '#A6A0A4' }}>{f.d}</p>
                 <span className="inline-flex items-center gap-1.5 text-sm font-semibold mt-4 lp-red opacity-0 -translate-x-1 transition-all group-hover:opacity-100 group-hover:translate-x-0">Open workspace <ArrowRight size={14} /></span>
               </Link>
             ))}
@@ -277,27 +277,29 @@ export default function Home() {
 
       {/* ============ SECTION 05 — DASHBOARD SHOWCASE ============ */}
       <section id="lp-dashboard" className="relative overflow-x-clip border-t border-white/[.07]" style={{ background: 'linear-gradient(180deg,#070507,#050505)' }}>
-        <div className="absolute top-1/3 -left-40 w-[560px] h-[560px] rounded-full pointer-events-none" style={{ background: 'radial-gradient(circle,rgba(255,23,56,.13),transparent 65%)' }} aria-hidden />
-        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 py-20 lg:py-28 grid lg:grid-cols-[1.5fr_1fr] gap-16 lg:gap-12 items-center">
+        <div className="absolute top-1/3 -left-40 w-[560px] h-[560px] rounded-full pointer-events-none" style={{ background: 'radial-gradient(circle,rgba(255,23,56,.19),transparent 65%)' }} aria-hidden />
+        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 py-20 lg:py-28 grid lg:grid-cols-[1.55fr_1fr] gap-16 lg:gap-10 items-center">
           {/* angled dashboard scene */}
-          <div className="relative lp-dash-scene pt-8 pb-6">
+          <div className="relative lp-dash-scene pt-12 sm:pt-16 pb-6">
             <div className="lp-orbit" style={{ width: '125%', height: '58%', left: '-14%', top: '22%', transform: 'rotate(-8deg)' }} aria-hidden />
             <div className="lp-orbit-glow" style={{ width: '80%', height: '26%', left: '8%', bottom: '-2%' }} aria-hidden />
             {/* secondary overlapping screen */}
-            <div className="lp-dash-back absolute top-14 -right-2 sm:-right-6 w-[58%] rounded-2xl border border-white/10 p-4 hidden sm:block" style={{ background: 'linear-gradient(150deg,#120C10,#090709)' }} aria-hidden>
-              <p className="text-[10px] font-bold text-white/80">Content preview</p>
+            <div className="lp-dash-back absolute -top-4 right-[-3%] sm:-right-[4%] w-[54%] rounded-2xl border border-[#FF1738]/25 p-4 hidden sm:block shadow-[0_24px_60px_rgba(0,0,0,.6)]" style={{ background: 'linear-gradient(150deg,#160E12,#0B080A)' }} aria-hidden>
+              <div className="flex items-center justify-between">
+                <p className="text-[10px] font-bold text-white/85">Content preview</p>
+                <span className="flex gap-1"><span className="w-1.5 h-1.5 rounded-full bg-[#FF1738]" /><span className="w-1.5 h-1.5 rounded-full bg-white/25" /></span>
+              </div>
+              <svg viewBox="0 0 200 64" className="w-full h-14 mt-3" preserveAspectRatio="none">
+                <polyline points="0,48 34,38 68,44 102,26 136,33 170,16 200,20" fill="none" stroke="#FF3355" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+                <polygon points="0,48 34,38 68,44 102,26 136,33 170,16 200,20 200,64 0,64" fill="rgba(255,23,56,.14)" />
+              </svg>
               <div className="space-y-2 mt-3">
-                <div className="h-2 rounded bg-white/12 w-4/5" />
-                <div className="h-2 rounded bg-white/12 w-3/5" />
+                <div className="h-2 rounded bg-white/15 w-4/5" />
+                <div className="h-2 rounded bg-white/15 w-3/5" />
                 <div className="h-2 rounded bg-[#FF1738]/60 w-2/3" />
               </div>
-              <div className="flex items-end gap-1.5 h-14 mt-4">
-                {[40, 62, 52, 78, 66, 92].map((h, i) => (
-                  <div key={i} className="flex-1 rounded-t-sm bg-white/15" style={{ height: `${h}%` }} />
-                ))}
-              </div>
             </div>
-            <div className="relative z-10 w-[94%] sm:w-[86%]">
+            <div className="relative z-10 w-full sm:w-[90%]">
               <DashboardMock />
             </div>
             {/* floating platform badges */}
@@ -308,7 +310,7 @@ export default function Home() {
           </div>
 
           {/* right copy */}
-          <div>
+          <div className="relative z-10">
             <p className="lp-eyebrow"><Sparkles size={12} /> Inside the Workspace</p>
             <h2 className="font-display text-4xl sm:text-5xl leading-[1.12] mt-6">
               Create. Automate.<br />Grow Your <span className="lp-red lp-glow-text">Brand.</span>
@@ -336,7 +338,7 @@ export default function Home() {
       {/* ============ SECTION 06 — INTEGRATIONS ============ */}
       <section id="lp-integrations" className="relative overflow-x-clip">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-16 lg:py-24">
-          <div className="lp-card relative overflow-hidden p-8 sm:p-12">
+          <div className="lp-card relative overflow-hidden p-6 sm:p-10">
             <div className="absolute -top-24 -right-24 w-96 h-96 rounded-full pointer-events-none" style={{ background: 'radial-gradient(circle,rgba(255,23,56,.18),transparent 65%)' }} aria-hidden />
             <div className="relative flex flex-wrap items-center justify-between gap-8">
               <div className="max-w-md">
@@ -346,23 +348,23 @@ export default function Home() {
                   PROMORA publishes through the official Meta Graph APIs to the Facebook Pages and Instagram Professional Accounts you authorise — so you can do more with less effort.
                 </p>
               </div>
-              <div className="flex items-center gap-3 sm:gap-4">
-                <Link to="/app/accounts" aria-label="Connect Facebook Pages" className="w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-2xl border border-white/10 bg-white/[.03] flex items-center justify-center transition hover:border-[#FF1738]/60 hover:shadow-[0_0_22px_rgba(255,23,56,.35)]">
-                  <Facebook size={27} style={{ color: '#5B9BF5' }} />
+              <div className="flex items-center gap-2.5 sm:gap-4">
+                <Link to="/app/accounts" aria-label="Connect Facebook Pages" className="w-[52px] h-[52px] sm:w-[72px] sm:h-[72px] rounded-2xl border border-white/10 bg-white/[.03] flex items-center justify-center transition hover:border-[#FF1738]/60 hover:shadow-[0_0_22px_rgba(255,23,56,.35)]">
+                  <Facebook size={24} className="sm:w-[27px] sm:h-[27px]" style={{ color: '#5B9BF5' }} />
                 </Link>
-                <Link to="/app/accounts" aria-label="Connect Instagram Professional Accounts" className="w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-2xl border border-white/10 bg-white/[.03] flex items-center justify-center transition hover:border-[#FF1738]/60 hover:shadow-[0_0_22px_rgba(255,23,56,.35)]">
-                  <Instagram size={27} style={{ color: '#E1306C' }} />
+                <Link to="/app/accounts" aria-label="Connect Instagram Professional Accounts" className="w-[52px] h-[52px] sm:w-[72px] sm:h-[72px] rounded-2xl border border-white/10 bg-white/[.03] flex items-center justify-center transition hover:border-[#FF1738]/60 hover:shadow-[0_0_22px_rgba(255,23,56,.35)]">
+                  <Instagram size={24} className="sm:w-[27px] sm:h-[27px]" style={{ color: '#E1306C' }} />
                 </Link>
                 <span className="relative w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-2xl border border-white/10 bg-white/[.02] flex items-center justify-center opacity-40" aria-label="YouTube — planned">
-                  <Youtube size={27} className="text-white" />
+                  <Youtube size={24} className="text-white sm:w-[27px] sm:h-[27px]" />
                   <span className="absolute -top-2 -right-2 text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-[#FF1738] text-white">Soon</span>
                 </span>
                 <span className="relative w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-2xl border border-white/10 bg-white/[.02] flex items-center justify-center opacity-40" aria-label="LinkedIn — planned">
-                  <Linkedin size={26} className="text-white" />
+                  <Linkedin size={24} className="text-white sm:w-[26px] sm:h-[26px]" />
                   <span className="absolute -top-2 -right-2 text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-[#FF1738] text-white">Soon</span>
                 </span>
-                <Link to="/app/accounts" aria-label="Connect a platform" className="w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-2xl border border-[#FF1738]/50 bg-[#FF1738]/10 flex items-center justify-center text-[#FF4D6B] transition hover:bg-[#FF1738] hover:text-white hover:shadow-[0_0_24px_rgba(255,23,56,.5)]">
-                  <Plus size={26} />
+                <Link to="/app/accounts" aria-label="Connect a platform" className="w-[52px] h-[52px] sm:w-[72px] sm:h-[72px] rounded-2xl border border-[#FF1738]/50 bg-[#FF1738]/10 flex items-center justify-center text-[#FF4D6B] transition hover:bg-[#FF1738] hover:text-white hover:shadow-[0_0_24px_rgba(255,23,56,.5)]">
+                  <Plus size={24} className="sm:w-[26px] sm:h-[26px]" />
                 </Link>
               </div>
             </div>
@@ -420,8 +422,8 @@ export default function Home() {
                 <div className="lp-orbit-glow" style={{ width: '85%', height: '55%', bottom: '0%' }} />
                 <div className="lp-orbit" style={{ width: '92%', height: '42%', bottom: '4%', transform: 'rotate(-6deg)' }} />
                 <div className="lp-orbit" style={{ width: '68%', height: '30%', bottom: '10%', transform: 'rotate(-6deg)', opacity: .6 }} />
-                <div className="lp-float relative w-36 h-36 sm:w-44 sm:h-44 rounded-[30px] border border-[#FF1738]/60 bg-black/70 flex items-center justify-center shadow-[0_0_55px_rgba(255,23,56,.45)]">
-                  <svg width="96" height="96" viewBox="0 0 64 64" style={{ filter: 'drop-shadow(0 0 14px rgba(255,23,56,.85))' }}>
+                <div className="lp-float relative w-40 h-40 sm:w-48 sm:h-48 rounded-[30px] border border-[#FF1738]/60 bg-black/70 flex items-center justify-center shadow-[0_0_55px_rgba(255,23,56,.45)]">
+                  <svg width="132" height="132" viewBox="0 0 64 64" style={{ filter: 'drop-shadow(0 0 14px rgba(255,23,56,.85))' }}>
                     <path d="M22 50V14h13.5c7.7 0 13 4.6 13 11.4 0 6.7-5.3 11.1-13 11.1H29V50h-7zm7-19.6h6.2c3.6 0 6-1.9 6-5 0-3.2-2.4-5.2-6-5.2H29v10.2z" fill="#FF1738" />
                     <path d="M48 14 42.5 23" stroke="#FF1738" strokeWidth="1.4" />
                     <circle cx="48" cy="14" r="2.8" fill="#FF1738" /><circle cx="42.5" cy="23" r="1.8" fill="#FF1738" />

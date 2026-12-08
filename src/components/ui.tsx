@@ -15,7 +15,7 @@ export function Logo({ size = 40, withWord = true, variant = 'gold' }: { size?: 
       {withWord && (
         <span className="leading-none">
           <span className="block font-display text-lg font-bold tracking-[.14em]" style={{ color: variant === 'red' ? '#FFFFFF' : 'var(--text)' }}>PROMORA</span>
-          <span className="block text-[.55rem] tracking-[.3em] font-semibold mt-1" style={{ color: variant === 'red' ? '#A6A0A4' : 'var(--muted)' }}>INTELLIGENCE · AUTOMATION · GROWTH</span>
+          <span className="block whitespace-normal xl:whitespace-nowrap text-[.55rem] tracking-[.3em] font-semibold mt-1" style={{ color: variant === 'red' ? '#A6A0A4' : 'var(--muted)' }}>INTELLIGENCE · AUTOMATION · GROWTH</span>
         </span>
       )}
     </span>

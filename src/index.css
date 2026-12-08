@@ -99,17 +99,17 @@ html.light .chip.active{color:#171512}
 .lp-btn-outline{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;background:rgba(255,255,255,.03);color:#FFFFFF;font-weight:600;border-radius:999px;border:1px solid rgba(255,255,255,.28);transition:all .18s ease;white-space:nowrap}
 .lp-btn-outline:hover{border-color:#FF1738;color:#FF6B84;transform:translateY(-1px)}
 .lp-glass{background:linear-gradient(160deg,rgba(42,17,24,.88),rgba(13,8,11,.92));border:1px solid rgba(255,90,120,.30);border-radius:16px;backdrop-filter:blur(10px);box-shadow:0 18px 44px rgba(0,0,0,.6),0 0 26px rgba(255,23,56,.14)}
-.lp-card{background:linear-gradient(180deg,#130D10,#0B080A);border:1px solid rgba(255,255,255,.09);border-radius:18px;transition:all .2s ease}
+.lp-card{background:linear-gradient(180deg,#170E13,#0C090B);border:1px solid rgba(255,255,255,.11);border-radius:18px;transition:all .2s ease}
 .lp-card:hover{border-color:rgba(255,23,56,.55);box-shadow:0 14px 38px rgba(0,0,0,.55),0 0 26px rgba(255,23,56,.16);transform:translateY(-3px)}
-.lp-icon-tile{display:flex;align-items:center;justify-content:center;width:46px;height:46px;border-radius:13px;background:rgba(255,23,56,.13);border:1px solid rgba(255,23,56,.38);color:#FF4D6B;flex-shrink:0}
+.lp-icon-tile{display:flex;align-items:center;justify-content:center;width:46px;height:46px;border-radius:13px;background:rgba(255,23,56,.20);border:1px solid rgba(255,23,56,.48);color:#FF5C74;flex-shrink:0;box-shadow:0 0 16px rgba(255,23,56,.18)}
 .lp-robot-img{mix-blend-mode:screen;-webkit-mask-image:radial-gradient(ellipse 72% 72% at 50% 48%,#000 58%,transparent 82%);mask-image:radial-gradient(ellipse 72% 72% at 50% 48%,#000 58%,transparent 82%)}
 .lp-orbit{position:absolute;border:1.5px solid rgba(255,23,56,.42);border-radius:50%;pointer-events:none}
 .lp-orbit-glow{position:absolute;border-radius:50%;background:radial-gradient(ellipse at center,rgba(255,23,56,.30),transparent 68%);filter:blur(6px);pointer-events:none}
 .lp-streak{position:absolute;height:2px;border-radius:99px;background:linear-gradient(90deg,transparent,rgba(255,23,56,.85),transparent);filter:blur(.6px);pointer-events:none}
 .lp-dash-scene{perspective:1700px}
-.lp-dash{transform:rotateY(-17deg) rotateX(5deg) rotateZ(-1deg);transform-style:preserve-3d;box-shadow:0 40px 90px rgba(0,0,0,.75),0 0 60px rgba(255,23,56,.18)}
-.lp-dash-back{transform:rotateY(-24deg) rotateX(7deg) rotateZ(-2deg)}
-@media (max-width:640px){.lp-dash{transform:rotateY(-8deg) rotateX(3deg)}.lp-dash-back{transform:rotateY(-12deg) rotateX(4deg)}}
+.lp-dash{transform:rotateY(-14deg) rotateX(4deg) rotateZ(-1deg);transform-style:preserve-3d;box-shadow:0 40px 90px rgba(0,0,0,.75),0 0 60px rgba(255,23,56,.18)}
+.lp-dash-back{transform:rotateY(-16deg) rotateX(5deg) rotateZ(-2deg)}
+@media (max-width:640px){.lp-dash{transform:rotateY(-5deg) rotateX(2deg)}.lp-dash-back{transform:rotateY(-8deg) rotateX(3deg)}}
 .lp-float{animation:lp-float 6s ease-in-out infinite}
 @keyframes lp-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
 @media (prefers-reduced-motion:reduce){.lp-float{animation:none}}

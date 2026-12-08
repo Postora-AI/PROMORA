@@ -50,8 +50,8 @@ export function PublicLayout() {
           </nav>
           <div className="flex items-center gap-2.5">
             <ThemeBtn />
-            <Link to="/login" className={`hidden sm:inline-flex px-5 py-2.5 text-sm ${isLanding ? 'lp-btn-outline' : 'btn-ghost'}`}>Log in</Link>
-            <Link to="/signup" className={`hidden sm:inline-flex px-5 py-2.5 text-sm ${isLanding ? 'lp-btn-red' : 'btn-gold'}`}>Start Free</Link>
+            <span className="hidden sm:block"><Link to="/login" className={`inline-flex px-5 py-2.5 text-sm ${isLanding ? 'lp-btn-outline' : 'btn-ghost'}`}>Log in</Link></span>
+            <span className="hidden sm:block"><Link to="/signup" className={`inline-flex px-5 py-2.5 text-sm ${isLanding ? 'lp-btn-red' : 'btn-gold'}`}>Start Free</Link></span>
             <button className="lg:hidden btn-ghost p-2.5" aria-label="Open menu" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? <X size={19} /> : <Menu size={19} />}</button>
           </div>
         </div>
