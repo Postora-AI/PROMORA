@@ -283,7 +283,7 @@ export default function VideoEditor() {
             <video ref={previewRef} src={selected.url} controls playsInline crossOrigin="anonymous" className="w-full max-h-[420px] rounded-xl bg-black" style={{ filter: filterCss }} />
             <Field label="Caption overlay"><textarea className="input min-h-[80px]" value={selected.caption} onChange={event => updateSelected({ caption: event.target.value })} placeholder="Write or draft on-screen captions for this clip…" /></Field>
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Caption starts (seconds)"><input className="input" type="number" min="0" max="14.9" step="0.1" value={selected.captionStartSeconds} onChange={event => updateSelected({ captionStartSeconds: Math.max(0, Math.min(14.9, Number(event.target.value) || 0)) })} /></Field>
+              <Field label="Caption starts (seconds)"><input className="input" type="number" min="0" max="14.9" step="0.1" value={selected.captionStartSeconds} onChange={event => { const start = Math.max(0, Math.min(14.9, Number(event.target.value) || 0)); updateSelected({ captionStartSeconds: start, captionEndSeconds: Math.max(selected.captionEndSeconds, start + 0.1) }); }} /></Field>
               <Field label="Caption ends (seconds)"><input className="input" type="number" min="0.1" max="15" step="0.1" value={selected.captionEndSeconds} onChange={event => updateSelected({ captionEndSeconds: Math.max(selected.captionStartSeconds + 0.1, Math.min(15, Number(event.target.value) || 15)) })} /></Field>
             </div>
             <p className="muted text-xs">Caption is rendered only during this time window of the selected 15-second clip. AI drafts still need manual timing.</p>
