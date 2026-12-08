@@ -3,7 +3,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import {
   Menu, X, Sun, Moon, LayoutDashboard, Bot, Share2, PenSquare, Image as ImageIcon, Video, CalendarDays,
   Clock3, Send, BarChart3, Hash, Building2, Bell, CreditCard, Settings, LifeBuoy, User,
-  ShieldCheck, Users, Layers, Wallet, Gauge, Plug2, ScrollText, HeartPulse, Inbox, Lock, LogOut, ChevronRight,
+  ShieldCheck, Users, Layers, Wallet, Gauge, Plug2, ScrollText, HeartPulse, Inbox, Lock, LogOut, ChevronRight, ChevronDown,
   Facebook, Instagram, ArrowRight, ArrowUp, Check,
 } from 'lucide-react';
 import { Logo } from './ui';
@@ -15,6 +15,15 @@ import { Loader2 } from 'lucide-react';
 const PUBLIC_NAV = [
   ['Home', '/'], ['Features', '/features'], ['How It Works', '/how-it-works'], ['Solutions', '/solutions'],
   ['Pricing', '/pricing'], ['About', '/about'], ['FAQ', '/faq'], ['Contact', '/contact'],
+];
+
+// Desktop header mirrors the reference labels; dropdowns link to real pages.
+const DESKTOP_NAV: { label: string; to?: string; children?: [string, string][] }[] = [
+  { label: 'Home', to: '/' },
+  { label: 'Features', children: [['All Features', '/features'], ['How It Works', '/how-it-works']] },
+  { label: 'Solutions', children: [['Solutions', '/solutions'], ['About', '/about']] },
+  { label: 'Resources', children: [['FAQ', '/faq'], ['Contact', '/contact']] },
+  { label: 'Pricing', to: '/pricing' },
 ];
 
 export function ThemeBtn() {
@@ -44,8 +53,22 @@ export function PublicLayout() {
         <div className="max-w-[1360px] mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-4">
           <Link to="/" aria-label="PROMORA home"><Logo variant={isLanding ? 'red' : 'gold'} /></Link>
           <nav className="hidden lg:flex items-center gap-7 text-sm font-medium" aria-label="Primary">
-            {PUBLIC_NAV.map(([label, to]) => (
-              <NavLink key={to} to={to} className={({ isActive }) => `navlink ${isActive ? (isLanding ? 'lp-navlink-active' : 'text-gold') : ''}`} style={{ color: 'inherit' }}>{label}</NavLink>
+            {DESKTOP_NAV.map(item => item.children ? (
+              <div key={item.label} className="relative group">
+                <button type="button" aria-haspopup="true" className="inline-flex items-center gap-1 hover:opacity-80 transition"
+                  style={{ color: item.children.some(([, to]) => loc.pathname === to) ? (isLanding ? '#FF1738' : 'var(--gold)') : 'inherit' }}>
+                  {item.label} <ChevronDown size={13} className="transition-transform group-hover:rotate-180" />
+                </button>
+                <div className="absolute left-1/2 -translate-x-1/2 top-full pt-3 opacity-0 invisible translate-y-1 group-hover:opacity-100 group-hover:visible group-hover:translate-y-0 group-focus-within:opacity-100 group-focus-within:visible transition-all duration-150 z-50">
+                  <div className="rounded-xl border p-1.5 min-w-[190px] shadow-2xl" style={isLanding ? { background: 'rgba(11,8,10,.97)', borderColor: 'rgba(255,255,255,.12)' } : { background: 'var(--bg2)', borderColor: 'var(--line2)' }}>
+                    {item.children.map(([label, to]) => (
+                      <Link key={to} to={to} className="block px-3.5 py-2.5 rounded-lg text-sm hover:bg-white/[.06] transition" style={{ color: loc.pathname === to ? (isLanding ? '#FF1738' : 'var(--gold)') : 'inherit' }}>{label}</Link>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <NavLink key={item.label} to={item.to as string} className={({ isActive }) => `navlink ${isActive ? (isLanding ? 'lp-navlink-active' : 'text-gold') : ''}`} style={{ color: 'inherit' }}>{item.label}</NavLink>
             ))}
           </nav>
           <div className="flex items-center gap-2.5">

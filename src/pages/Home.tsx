@@ -200,14 +200,14 @@ export default function Home() {
             <img src="/robot-hero.png" alt="PROMORA robot mascot standing on a glowing red holographic platform" className="lp-robot-img absolute inset-0 w-full h-full object-contain sm:object-cover object-center select-none" draggable={false} />
 
             {/* floating panel: AI Analytics */}
-            <div className="lp-glass lp-float absolute z-20 left-0 lg:-left-6 xl:-left-12 top-[2%] w-[132px] sm:w-44 p-3 sm:p-3.5">
+            <div className="lp-glass lp-float absolute z-20 left-0 lg:-left-6 xl:-left-12 top-[2%] w-[132px] sm:w-52 p-3 sm:p-3.5">
               <p className="flex items-center justify-between text-[11px] font-bold">AI Analytics <span className="w-1.5 h-1.5 rounded-full bg-[#FF1738]" /></p>
               <div className="mt-2"><Sparkline /></div>
               <p className="text-[9px] mt-1.5" style={{ color: '#A6A0A4' }}>Content performance</p>
             </div>
 
             {/* floating panel: Social Planner */}
-            <div className="lp-glass lp-float absolute z-20 right-0 lg:-right-5 xl:-right-9 top-[9%] w-[132px] sm:w-44 p-3 sm:p-3.5" style={{ animationDelay: '1.2s' }}>
+            <div className="lp-glass lp-float absolute z-20 right-0 lg:-right-5 xl:-right-9 top-[9%] w-[132px] sm:w-52 p-3 sm:p-3.5" style={{ animationDelay: '1.2s' }}>
               <p className="text-[11px] font-bold">Social Planner</p>
               <div className="flex items-center gap-2 mt-2.5">
                 <span className="w-8 h-8 rounded-full bg-[#1877F2] flex items-center justify-center text-white"><Facebook size={14} /></span>
@@ -217,7 +217,7 @@ export default function Home() {
             </div>
 
             {/* floating panel: Data Insights */}
-            <div className="lp-glass lp-float absolute z-20 left-0 lg:-left-6 xl:-left-10 bottom-[24%] w-[150px] sm:w-52 p-3 sm:p-3.5 flex items-center gap-2.5 sm:gap-3" style={{ animationDelay: '2s' }}>
+            <div className="lp-glass lp-float absolute z-20 left-0 lg:-left-8 xl:-left-14 bottom-[24%] w-[150px] sm:w-60 p-3 sm:p-3.5 flex items-center gap-2.5 sm:gap-3" style={{ animationDelay: '2s' }}>
               <Donut />
               <span>
                 <span className="block text-[11px] font-bold">Data Insights</span>
@@ -228,7 +228,7 @@ export default function Home() {
             </div>
 
             {/* floating panel: Performance */}
-            <div className="lp-glass lp-float absolute z-20 right-0 lg:-right-6 xl:-right-10 bottom-[3%] w-[132px] sm:w-44 p-3 sm:p-3.5" style={{ animationDelay: '.6s' }}>
+            <div className="lp-glass lp-float absolute z-20 right-0 lg:-right-6 xl:-right-10 bottom-[3%] w-[132px] sm:w-52 p-3 sm:p-3.5" style={{ animationDelay: '.6s' }}>
               <p className="text-[11px] font-bold mb-2">Performance</p>
               <MiniBars />
             </div>
