@@ -52,3 +52,11 @@ Hosted end-to-end verification requires a legitimate Staging test account with a
 - Owners/Admins/Members can edit; Clients and unresolved workspace contexts are read-only. Client editor fields are disabled and the Drafts list presents a view-only action.
 - Configured workspaces save drafts through the database adapter; they do not silently fall back to browser-local posts. Scheduling is routed to Calendar, while unconfigured demo mode retains its local preview behavior.
 - A row that is no longer an unscheduled draft, is outside the active workspace, or is not visible under RLS cannot be loaded or updated through this editor.
+
+
+## Calendar edit-state guard
+
+- Calendar edits and drag-to-reschedule operations target the existing content_items.id within the selected workspace_id; they do not insert a replacement row.
+- The update adapter applies a database-side status allowlist (scheduled, pending_approval, failed) in addition to the workspace and row-ID filters. Published, currently publishing, draft, and unknown-status rows cannot be changed through the Calendar schedule editor.
+- The Calendar UI hides the edit action and blocks opening the editor when the source row is not in an editable status. The database filter remains the final guard if UI state is stale or a request is made directly.
+- Client review actions remain separate from editing and only operate on content visible under the Client's explicit-assignment RLS policy. Review decisions append history and do not publish or change scheduling status.
