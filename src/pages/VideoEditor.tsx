@@ -4,7 +4,7 @@ import { ArrowLeft, Download, Film, Wand2, Loader2, Trash2 } from 'lucide-react'
 import { PageHead, Field } from '../components/ui';
 import { useStore } from '../lib/store';
 import { supabase, config } from '../lib/supabase';
-import { buildSubtitleCues, getMissingClipSlots, reorderClipSlots, shouldDrawExportFrame } from '../lib/video-editor-timeline';
+import { buildSubtitleCues, clearExportFrameIfUnavailable, getMissingClipSlots, reorderClipSlots, shouldDrawExportFrame } from '../lib/video-editor-timeline';
 
 type Clip = { id: string; slot: number; mediaId: string; url: string; prompt: string; caption: string; captionStartSeconds: number; captionEndSeconds: number };
 type FilterName = 'none' | 'warm' | 'mono' | 'vivid' | 'soft';
@@ -200,6 +200,8 @@ export default function VideoEditor() {
             lines.forEach((text, index) => context.fillText(text, width / 2, y + (index - (lines.length - 1) / 2) * lineHeight, width * .82));
             context.shadowBlur = 0;
           }
+        } else {
+          clearExportFrameIfUnavailable(context, isExportPlaybackActive, video.readyState, width, height);
         }
       };
       const drawLoop = () => { draw(); animationFrame = requestAnimationFrame(drawLoop); };
