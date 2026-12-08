@@ -87,7 +87,7 @@ export function SocialAccounts() {
                     <p className="text-xs muted capitalize">{account.platform} · {account.status}</p>
                   </div>
                   <label className="text-xs muted flex items-center gap-2">Publishing mode
-                    <select className="input !w-auto !py-2 text-xs" value={account.publishing_mode} disabled={!canManage} onChange={event => void changeMode(account, event.target.value)}>
+                    <select className="input !w-auto !py-2 text-xs" value={account.publishing_mode} disabled={!canManage || account.status !== 'connected'} onChange={event => void changeMode(account, event.target.value)}>
                       <option value="automatic">Automatic</option><option value="approval_required">Approval required</option>
                     </select>
                   </label>
