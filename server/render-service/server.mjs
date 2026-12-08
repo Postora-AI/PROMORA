@@ -61,6 +61,7 @@ function findFont() {
 const FONT = findFont();
 
 const jobs = new Map();
+const MAX_TOTAL_UPLOAD_BYTES = 512 * 1024 * 1024; // 512 MiB across clips + optional music
 
 function run(cmd, args, opts = {}) {
   return new Promise((resolve, reject) => {
@@ -365,6 +366,7 @@ const server = createServer(async (req, res) => {
       let spec = null;
       const bb = Busboy({ headers: req.headers, limits: { fileSize: 200 * 1024 * 1024, files: 16, fields: 4 } });
       const writes = [];
+      let totalUploadBytes = 0;
       bb.on('field', (name, val) => { if (name === 'spec') { try { spec = JSON.parse(val); } catch { spec = null; } } });
       bb.on('file', (name, stream, info) => {
         const safe = `${name.replace(/[^a-zA-Z0-9_-]/g, '_')}.${(info.filename || 'bin').split('.').pop()}`;
@@ -372,7 +374,24 @@ const server = createServer(async (req, res) => {
         files[name] = safe;
         if (name === 'music') musicFile = safe;
         const ws = require('node:fs').createWriteStream(dest);
-        writes.push(new Promise((resolve, reject) => { stream.pipe(ws); ws.on('finish', resolve); ws.on('error', reject); stream.on('limit', () => reject(new Error(`file ${name} exceeds size limit`))); }));
+        writes.push(new Promise((resolve, reject) => {
+          let settled = false;
+          const fail = (err) => { if (!settled) { settled = true; reject(err); } };
+          stream.on('data', (chunk) => {
+            totalUploadBytes += chunk.length;
+            if (totalUploadBytes > MAX_TOTAL_UPLOAD_BYTES) {
+              stream.unpipe(ws);
+              stream.resume();
+              ws.destroy();
+              fail(new Error(`total upload exceeds ${MAX_TOTAL_UPLOAD_BYTES} bytes`));
+            }
+          });
+          stream.pipe(ws);
+          ws.on('finish', () => { if (!settled) { settled = true; resolve(); } });
+          ws.on('error', fail);
+          stream.on('error', fail);
+          stream.on('limit', () => fail(new Error(`file ${name} exceeds size limit`)));
+        }));
       });
       bb.on('finish', async () => {
         try {

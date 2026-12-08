@@ -77,6 +77,8 @@ Deno.serve(async (req: Request) => {
       return core.json(core.publicJob(job, { storage_key: asset?.storage_key ?? null, resumed: true }));
     }
     if (job && job.status === 'failed') {
+      // Retry a transiently failed refund before returning the terminal job.
+      job = await core.refundJobOnce(service, job, 'video generation failed; retrying pending refund');
       return core.json(core.publicJob(job, { resumed: true }), 200);
     }
 

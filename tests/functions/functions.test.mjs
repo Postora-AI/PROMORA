@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  aspectToPixels, isAllowedAspect, isSafeProviderUrl, isUuid, parseImageProviderResponse,
+  aspectToPixels, isAllowedAspect, isSafeProviderUrl, isUuid, isWorkspaceStorageKey, parseImageProviderResponse,
   parseVideoProviderResponse, resolutionHeight, sniffMedia, validateDuration, validateResolution,
 } from '../../supabase/functions/_shared/validate.mjs';
 import { cuesToSRT, cuesToVTT, formatTimestamp, segmentsToCues } from '../../supabase/functions/_shared/subtitles.mjs';
@@ -133,4 +133,17 @@ test('validateRenderBody caps clips/captions and rejects inverted trims', () => 
   const manyCues = Array.from({ length: 201 }, (_, i) => ({ start: i, end: i + 0.5, text: 'x' }));
   assert.equal(validateRenderBody({ format: 'webm', clips: [clip], captions: manyCues }).ok, false);
   assert.equal(validateRenderBody({ format: 'webm', clips: [clip], captions: [{ start: 2, end: 1, text: 'x' }] }).ok, false);
+});
+
+test('private Storage keys are strictly scoped to their workspace', () => {
+  const a = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+  const b = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+  assert.equal(isWorkspaceStorageKey(`${a}/image/photo.png`, a), true);
+  assert.equal(isWorkspaceStorageKey(`${b}/video/clip.mp4`, b), true);
+  assert.equal(isWorkspaceStorageKey(`${b}/image/private.png`, a), false);
+  assert.equal(isWorkspaceStorageKey(`${a}/../${b}/private.png`, a), false);
+  assert.equal(isWorkspaceStorageKey(`${a}//private.png`, a), false);
+  assert.equal(isWorkspaceStorageKey(a + String.fromCharCode(92) + 'private.png', a), false);
+  assert.equal(isWorkspaceStorageKey('legacy/private.png', a), false);
+  assert.equal(isWorkspaceStorageKey(null, a), false);
 });

@@ -1,4 +1,4 @@
-// PROMORA security test suite — runs migrations 001 + 002 + 003 against a disposable
+// PROMORA security test suite — runs migrations 001 through 005 against a disposable
 // embedded Postgres (PGlite/WASM) with a stubbed Supabase `auth` schema.
 // This executes REAL PostgreSQL RLS/trigger/grant enforcement. It does NOT touch
 // any hosted Supabase project. Exit code 0 = all tests passed, 1 = failures.
@@ -24,6 +24,7 @@ const sql001 = stripExt(readFileSync(new URL('../../supabase/migrations/001_init
 const sql002 = readFileSync(new URL('../../supabase/migrations/002_security_hardening.sql', import.meta.url), 'utf8');
 const sql003 = readFileSync(new URL('../../supabase/migrations/003_admin_credits_media.sql', import.meta.url), 'utf8');
 const sql004 = readFileSync(new URL('../../supabase/migrations/004_generation_jobs.sql', import.meta.url), 'utf8');
+const sql005 = readFileSync(new URL('../../supabase/migrations/005_media_storage_tenant_isolation.sql', import.meta.url), 'utf8');
 
 const db = new PGlite();
 const OWNER_A = '11111111-1111-1111-1111-111111111111';
@@ -96,6 +97,7 @@ async function main() {
   await db.exec(sql002);
   await db.exec(sql003);
   await db.exec(sql004);
+  await db.exec(sql005);
   await db.exec(`GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;`); // harness only
   await db.exec(`GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;`); // (003 tables) harness only
 
@@ -403,6 +405,22 @@ async function main() {
   record('34. media provenance (provider/meta/source chain) + job result link',
     t34a.ok && t34b.ok && t34c.rows[0]?.status === 'succeeded',
     `srcOk=${t34a.ok} editOk=${t34b.ok} jobStatus=${t34c.rows[0]?.status} err=${t34b.error || '-'}`);
+
+
+  // ---- 005: storage object keys are bound to the row's workspace ----------
+  await asService();
+  const t35bad = await attempt(() => db.query(
+    `INSERT INTO public.media_assets (workspace_id, kind, storage_key) VALUES ($1, 'image', $2) RETURNING id`,
+    [WS_A, `${WS_B}/image/foreign.png`]));
+  const t35good = await attempt(() => db.query(
+    `INSERT INTO public.media_assets (workspace_id, kind, storage_key) VALUES ($1, 'image', $2) RETURNING id`,
+    [WS_A, `${WS_A}/image/own.png`]));
+  const t35update = await attempt(() => db.query(
+    `UPDATE public.media_assets SET storage_key=$2 WHERE id=$1 RETURNING id`,
+    [t35good.rows[0]?.id, `${WS_B}/image/changed.png`]));
+  record('35. media Storage keys cannot cross workspace boundaries',
+    !t35bad.ok && t35good.ok && !t35update.ok,
+    `foreignInsert=${t35bad.ok} ownInsert=${t35good.ok} foreignUpdate=${t35update.ok}`);
 
   const failed = results.filter(r => !r.pass);
   console.log(`\n=== ${results.length - failed.length}/${results.length} security tests passed ===`);
