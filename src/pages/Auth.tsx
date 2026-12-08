@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Eye, EyeOff, Lock, Mail, User, Loader2, AlertTriangle, ArrowRight, ShieldCheck, CheckCircle2, Chrome, Apple } from 'lucide-react';
 import { Logo } from '../components/ui';
 import { useAuth } from '../lib/auth';
@@ -179,7 +179,7 @@ export function Signup() {
     const { error, needsEmailConfirm } = await auth.signUp(name.trim(), email, pw);
     f.setBusy(false);
     if (error) return f.setError(authErrorMessage(error));
-    if (needsEmailConfirm) { navigate(`/verify-email?email=${encodeURIComponent(email)}&sentAt=${Date.now()}`, { replace: true }); return; }
+    if (needsEmailConfirm) { navigate(`/verify-email?sentAt=${Date.now()}`, { replace: true, state: { email } }); return; }
     navigate(next, { replace: true });
   };
   const google = async () => { const { error } = await auth.signInWithGoogle(next); if (error) f.setError(error); };
@@ -263,7 +263,8 @@ export function ResetPassword() {
 export function VerifyEmail() {
   const [params, setParams] = useSearchParams();
   const sentAt = Number(params.get('sentAt'));
-  const [email, setEmail] = useState(params.get('email') ?? '');
+  const location = useLocation();
+  const [email, setEmail] = useState(typeof location.state?.email === 'string' ? location.state.email : '');
   const [cooldown, setCooldown] = useState(() => Number.isFinite(sentAt) && sentAt > 0 ? Math.max(0, Math.ceil((sentAt + 60_000 - Date.now()) / 1000)) : 0);
   const f = useFormState();
   const auth = useAuth();
@@ -280,7 +281,7 @@ export function VerifyEmail() {
     f.setBusy(false);
     const nextSentAt = Date.now();
     setCooldown(60);
-    setParams(current => { const next = new URLSearchParams(current); next.set('email', email); next.set('sentAt', String(nextSentAt)); return next; }, { replace: true });
+    setParams(current => { const next = new URLSearchParams(current); next.delete('email'); next.set('sentAt', String(nextSentAt)); return next; }, { replace: true });
     if (error) return f.setError(authErrorMessage(error));
     f.setNotice('A new verification email has been requested. Check your inbox (and spam folder).');
   };
