@@ -6,6 +6,7 @@ on:
   pull_request:
     branches:
       - main
+      - arena/05371413-promora
 permissions:
   contents: read
 jobs:
