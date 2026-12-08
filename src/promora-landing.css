@@ -217,3 +217,121 @@
  .pm-final-cta h2{font-size:2.35rem}
  .pm-final-cta .pm-actions{gap:8px}
 }
+
+
+/* Responsive reference composition: preserve section rhythm and visual identity */
+@media (min-width: 1051px){
+  .pm-hero-layout{grid-template-columns:.94fr 1.06fr;min-height:650px}
+  .pm-robot-scene{min-width:0}
+  .pm-feature-layout{grid-template-columns:.82fr 1.18fr}
+  .pm-product-grid{grid-template-columns:1.15fr .85fr}
+  .pm-integration-strip{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .pm-integration-strip>div,.pm-integration-strip>a{min-height:104px;aspect-ratio:auto}
+}
+@media (min-width:761px) and (max-width:1050px){
+  .pm-hero-layout{grid-template-columns:1fr;gap:0}
+  .pm-hero-copy{max-width:760px}
+  .pm-robot-scene{height:480px;width:min(100%,760px);margin:0 auto}
+  .pm-feature-layout{grid-template-columns:1fr;gap:30px}
+  .pm-feature-layout .pm-feature-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .pm-product-grid{grid-template-columns:1fr;gap:36px}
+  .pm-product-art-stack{width:100%;max-width:850px;margin-inline:auto}
+  .pm-product-copy{max-width:760px}
+  .pm-integrations-row{grid-template-columns:1fr;gap:26px}
+  .pm-integration-strip{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .pm-testimonial-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media (max-width:760px){
+  .pm-container{width:calc(100% - 36px)}
+  .pm-hero-layout{padding-top:38px;padding-bottom:20px}
+  .pm-hero-copy h1{font-size:clamp(2.55rem,8.8vw,4rem);line-height:1.02;letter-spacing:-.07em}
+  .pm-hero-copy>p{font-size:13px;line-height:1.7;max-width:540px}
+  .pm-hero-copy .pm-actions{margin-top:22px}
+  .pm-proof{margin-top:22px}
+  .pm-robot-scene{height:390px;width:100%;margin:0 auto -4px;transform:none}
+  .pm-orbit{width:min(88vw,440px);height:150px}
+  .pm-orbit-two{width:min(96vw,500px);height:185px}
+  .pm-platform{width:min(66vw,310px);height:84px}
+  .pm-robot{transform:translate(-50%,-50%) scale(.88);transform-origin:center}
+  .pm-float-card{width:clamp(116px,22vw,145px);padding:10px}
+  .pm-float-card b{font-size:10px}
+  .pm-float-card small{font-size:8px}
+  .pm-float-content{left:0;top:9%}
+  .pm-float-social{right:0;top:11%}
+  .pm-float-video{left:0;bottom:12%}
+  .pm-float-analytics{right:0;bottom:10%}
+  .pm-hero-bottom{height:38px;gap:12px;font-size:8px}
+  .pm-trust{padding:22px 0}
+  .pm-trust-logos{gap:14px 22px;margin-top:17px}
+  .pm-trust-logos span{font-size:12px}
+  .pm-section{padding:68px 0}
+  .pm-feature-layout{grid-template-columns:1fr;gap:27px}
+  .pm-feature-layout .pm-section-heading{max-width:620px}
+  .pm-feature-layout .pm-section-heading h2{font-size:clamp(2.1rem,7vw,3.1rem)}
+  .pm-feature-layout .pm-feature-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+  .pm-feature-layout .pm-feature-card{min-height:185px;padding:16px}
+  .pm-feature-layout .pm-feature-card h3{font-size:14px}
+  .pm-feature-layout .pm-feature-card p{font-size:10px}
+  .pm-product-section{padding:58px 0}
+  .pm-product-grid{grid-template-columns:1fr;gap:28px}
+  .pm-product-art-stack{min-height:440px;padding-bottom:100px}
+  .pm-product-art .pm-dashboard{min-height:320px}
+  .pm-product-art-secondary{left:3%;right:3%;bottom:0}
+  .pm-product-art-secondary .pm-dashboard{min-height:290px}
+  .pm-product-copy h2{font-size:clamp(2.2rem,7vw,3.3rem)}
+  .pm-integrations-row{grid-template-columns:1fr;gap:24px}
+  .pm-integration-strip{grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+  .pm-integration-strip>div,.pm-integration-strip>a{aspect-ratio:1;min-height:0;padding:8px 4px}
+  .pm-integration-strip>div svg,.pm-integration-strip>a svg{width:22px;height:22px}
+  .pm-integration-strip>div span,.pm-integration-strip>a span{font-size:8px}
+  .pm-testimonial-grid{grid-template-columns:1fr;gap:10px}
+  .pm-testimonial-grid article{min-height:0;padding:18px}
+  .pm-testimonial-grid article p{min-height:0}
+  .pm-cta-wrap{padding:20px 0 60px}
+  .pm-final-cta{min-height:260px;padding:36px 24px;align-items:flex-start}
+  .pm-cta-copy{max-width:100%}
+  .pm-final-cta h2{font-size:clamp(2.15rem,7vw,3.2rem)}
+  .pm-cta-mark{right:-25px;bottom:-5px;width:120px;height:120px;font-size:82px;opacity:.32}
+}
+@media (max-width:480px){
+  .pm-container{width:calc(100% - 30px)}
+  .pm-hero-layout{padding-top:32px}
+  .pm-hero-copy h1{font-size:clamp(2.3rem,10vw,3.15rem)}
+  .pm-hero-copy>p{font-size:12px}
+  .pm-actions>a{padding:11px 14px;font-size:11px}
+  .pm-proof{font-size:8px;gap:10px 14px}
+  .pm-robot-scene{height:320px;margin-bottom:-3px}
+  .pm-robot{transform:translate(-50%,-50%) scale(.72)}
+  .pm-float-card{width:112px;padding:8px;border-radius:11px}
+  .pm-float-card>span{font-size:7px;gap:4px}
+  .pm-float-card>span svg{width:11px;height:11px}
+  .pm-float-card b{font-size:9px;margin-top:8px}
+  .pm-float-card small{font-size:7px}
+  .pm-float-content{top:8%}
+  .pm-float-social{top:9%}
+  .pm-float-video{bottom:9%}
+  .pm-float-analytics{bottom:8%}
+  .pm-platform{width:62vw;height:72px}
+  .pm-section{padding:56px 0}
+  .pm-feature-layout .pm-section-heading h2{font-size:2.05rem}
+  .pm-feature-layout .pm-feature-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  .pm-feature-layout .pm-feature-card{min-height:180px;padding:13px}
+  .pm-feature-layout .pm-feature-icon{width:37px;height:37px;margin-top:13px}
+  .pm-feature-layout .pm-feature-card h3{font-size:12px;margin-top:12px}
+  .pm-feature-layout .pm-feature-card p{font-size:9px;line-height:1.55}
+  .pm-feature-arrow{right:10px;bottom:10px;width:27px;height:27px}
+  .pm-product-art-stack{min-height:350px;padding-bottom:78px}
+  .pm-product-art .pm-dashboard{min-height:260px}
+  .pm-product-art-secondary .pm-dashboard{min-height:235px}
+  .pm-product-art-secondary .pm-dash-main{padding:8px}
+  .pm-product-art-secondary .pm-dash-stats{margin-top:10px}
+  .pm-product-art-secondary .pm-dash-chart{padding:8px}
+  .pm-product-orbit-mark{width:76px;height:76px;font-size:54px;right:-5px;bottom:12px}
+  .pm-integration-strip{gap:7px}
+  .pm-integration-strip>div,.pm-integration-strip>a{border-radius:10px;gap:5px}
+  .pm-integration-strip>div span,.pm-integration-strip>a span{font-size:7px}
+  .pm-final-cta{padding:30px 17px;min-height:245px}
+  .pm-final-cta h2{font-size:2.15rem}
+  .pm-final-cta .pm-actions{gap:8px}
+  .pm-site-footer .max-w-7xl{gap:25px}
+}
