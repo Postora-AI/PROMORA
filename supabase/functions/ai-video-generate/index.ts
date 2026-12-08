@@ -48,7 +48,7 @@ Deno.serve(async (request:Request) => {
   if (userFeature !== true && workspaceFeature !== true && userFeature !== false && workspaceFeature !== false) {
     // No explicit override: subscription plan defaults remain authoritative.
   }
-  const promptHash=await sha256(prompt);
+  const promptHash=await sha256(`${prompt}:${aspectRatio}:${durationSeconds}:${resolution}`);
   const {error:claimError}=await admin.from("ai_generation_requests").insert({workspace_id:workspaceId,request_id:requestId,actor_id:authData.user.id,prompt_hash:promptHash,status:"pending"});
   if(claimError){
     if(claimError.code==="23505"){
@@ -75,7 +75,7 @@ Deno.serve(async (request:Request) => {
       method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":apiKey},
       body:JSON.stringify({
         model,
-        input:[{type:"text",text:"Generate a single polished ${durationSeconds}-second marketing video clip. No subtitles, logos, watermarks, prices or unsupported factual claims unless explicitly requested.\n\n"+prompt}],
+        input:[{type:"text",text:`Generate a single polished ${durationSeconds}-second marketing video clip. No subtitles, logos, watermarks, prices or unsupported factual claims unless explicitly requested.\n\n${prompt}`}],
         response_format:{type:"video",duration:`${durationSeconds}s`,resolution,aspect_ratio:aspectRatio,delivery:"inline"},
         store:false,
       }),
