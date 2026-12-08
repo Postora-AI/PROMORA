@@ -110,7 +110,7 @@ export default function Home() {
 
       <section className="pm-section pm-integrations-section"><div className="pm-container pm-integrations-row">
         <div><span className="pm-eyebrow"><i/> SEAMLESS INTEGRATIONS</span><h2>Connect your favorite tools.</h2><p>Bring your social channels and creative workflow together in one place.</p></div>
-        <div className="pm-integration-strip" aria-label="Supported workflow platforms"><div><Facebook/><span>Facebook</span></div><div><Instagram/><span>Instagram</span></div><div><Youtube/><span>YouTube</span></div><div><b>W</b><span>WordPress</span></div><div><b>N</b><span>Notion</span></div><div><b>✣</b><span>Slack</span></div><div><b>▲</b><span>Drive</span></div><Link to="/app/accounts" aria-label="Manage integrations"><Plus/></Link></div>
+        <div className="pm-integration-strip" aria-label="PROMORA social platform connections"><div><Facebook/><span>Facebook Pages</span></div><div><Instagram/><span>Instagram</span></div><div><Layers3/><span>Meta ecosystem</span></div><Link to="/app/accounts" aria-label="Manage social accounts"><Plus/><span>Manage accounts</span></Link></div>
       </div></section>
 
       <section className="pm-section pm-testimonials-section"><div className="pm-container">
