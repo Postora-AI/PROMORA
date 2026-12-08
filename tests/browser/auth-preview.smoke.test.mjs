@@ -70,7 +70,7 @@ test('authenticated non-admin account cannot enter the protected admin area',
   });
 
 test('Video Studio switches between portrait and landscape previews without calling AI services',
-  { skip: !enabled ? 'requires PROMORA_E2E_BASE_URL and dedicated staging user secrets' : false },
+  { skip: !authenticatedTestsEnabled ? 'requires PROMORA_E2E_BASE_URL and dedicated staging user secrets' : false },
   async t => {
     const page = await launchPage(t);
     await signIn(page, '/app/video');
@@ -86,7 +86,7 @@ test('Video Studio switches between portrait and landscape previews without call
   });
 
 test('Long Video Editor allows portrait and landscape project ratios before generation',
-  { skip: !enabled ? 'requires PROMORA_E2E_BASE_URL and dedicated staging user secrets' : false },
+  { skip: !authenticatedTestsEnabled ? 'requires PROMORA_E2E_BASE_URL and dedicated staging user secrets' : false },
   async t => {
     const page = await launchPage(t);
     await signIn(page, '/app/video-editor');
