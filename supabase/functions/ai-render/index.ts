@@ -6,7 +6,7 @@
 // fails the job and refunds any credits.
 import * as core from '../_shared/core.mjs';
 import {
-  CONTAINER_EXT, CONTAINER_TYPE, RENDER_RESOLUTIONS, isUuid, resolutionHeight, sniffMedia, validateResolution,
+  CONTAINER_EXT, CONTAINER_TYPE, RENDER_RESOLUTIONS, isUuid, isWorkspaceStorageKey, resolutionHeight, sniffMedia, validateResolution,
 } from '../_shared/validate.mjs';
 
 const PROVIDER = 'ffmpeg_renderer';
@@ -81,7 +81,7 @@ Deno.serve(async (req: Request) => {
             if (!isUuid(c.asset_id)) throw new core.HttpError(400, 'bad_request', `clips[${i}].asset_id must be a uuid.`);
             const row = await core.getAssetRow(service, workspaceId, c.asset_id);
             storageKey = row.storage_key;
-          } else if (typeof c.storage_key === 'string' && core.isWorkspaceStorageKey(c.storage_key, workspaceId)) {
+          } else if (typeof c.storage_key === 'string' && isWorkspaceStorageKey(c.storage_key, workspaceId)) {
             storageKey = c.storage_key;
           }
           if (!storageKey) throw new core.HttpError(400, 'bad_request', `clips[${i}] must reference a workspace asset_id or workspace storage_key.`);
