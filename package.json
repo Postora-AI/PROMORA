@@ -10,7 +10,8 @@
     "typecheck": "tsc -b --noEmit",
     "test:security": "node tests/security/run.mjs",
     "test:auth": "node --experimental-strip-types --test tests/auth/auth.test.mjs",
-    "test": "node --experimental-strip-types --test tests/auth/auth.test.mjs tests/media/media.test.mjs && npm run test:security",
+    "test:workspace": "node --experimental-strip-types --test tests/workspace/workspace.test.mjs",
+    "test": "node --experimental-strip-types --test tests/auth/auth.test.mjs tests/media/media.test.mjs tests/workspace/workspace.test.mjs && npm run test:security",
     "test:media": "node --experimental-strip-types --test tests/media/media.test.mjs",
     "test:functions": "node --test tests/functions/functions.test.mjs tests/functions/render-input.test.mjs",
     "test:render": "node --test tests/render/render.test.mjs tests/render/input-safety.test.mjs"
