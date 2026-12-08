@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 700" fill="none" role="img" aria-labelledby="title desc">
+<title id="title">PROMORA cinematic 3D-style robot mascot</title>
+<desc id="desc">A polished white and crimson futuristic assistant robot with a glossy black face visor, glowing red eyes, rounded articulated limbs and a luminous P emblem.</desc>
+<defs>
+ <linearGradient id="shell" x1="120" y1="100" x2="490" y2="610" gradientUnits="userSpaceOnUse"><stop stop-color="#fff"/><stop offset=".24" stop-color="#f8e9eb"/><stop offset=".53" stop-color="#d7bfc5"/><stop offset=".78" stop-color="#fff0f2"/><stop offset="1" stop-color="#8c5965"/></linearGradient>
+ <linearGradient id="shellSide" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff"/><stop offset=".42" stop-color="#d9c0c6"/><stop offset="1" stop-color="#6e3b49"/></linearGradient>
+ <linearGradient id="visor" x1="210" y1="145" x2="410" y2="300" gradientUnits="userSpaceOnUse"><stop stop-color="#343039"/><stop offset=".28" stop-color="#08080d"/><stop offset=".72" stop-color="#12080e"/><stop offset="1" stop-color="#030306"/></linearGradient>
+ <linearGradient id="red" x1="200" y1="0" x2="430" y2="1"><stop stop-color="#ff9bad"/><stop offset=".45" stop-color="#ff315b"/><stop offset="1" stop-color="#9b092b"/></linearGradient>
+ <radialGradient id="faceGlow" cx="0" cy="0" r="1" gradientTransform="matrix(0 100 -180 0 310 225)" gradientUnits="userSpaceOnUse"><stop stop-color="#ff1745" stop-opacity=".22"/><stop offset="1" stop-color="#ff1745" stop-opacity="0"/></radialGradient>
+ <linearGradient id="chest" x1="225" y1="380" x2="395" y2="550" gradientUnits="userSpaceOnUse"><stop stop-color="#fff"/><stop offset=".5" stop-color="#e8d4d9"/><stop offset="1" stop-color="#8b5663"/></linearGradient>
+ <filter id="shadow" x="30" y="25" width="560" height="650" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation="13"/></filter>
+ <filter id="glow" x="0" y="0" width="620" height="700" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+ <filter id="eyeGlow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<ellipse cx="310" cy="640" rx="178" ry="27" fill="#ff1738" opacity=".2" filter="url(#shadow)"/>
+<!-- rear antenna -->
+<path d="M420 132V69" stroke="#d9c4c9" stroke-width="12" stroke-linecap="round"/><path d="M420 128V70" stroke="#fff" stroke-opacity=".8" stroke-width="3" stroke-linecap="round"/><circle cx="420" cy="56" r="17" fill="#ff315b" opacity=".4" filter="url(#glow)"/><circle cx="420" cy="56" r="10" fill="url(#shell)" stroke="#ff7b92" stroke-width="3"/>
+<!-- arms behind body -->
+<g>
+ <path d="M213 382c-29-17-50-2-63 31l-31 86c-8 22 4 45 25 51 21 6 40-7 48-28l37-91c8-20 4-39-16-49Z" fill="url(#shellSide)" stroke="#9e6572" stroke-width="5"/>
+ <path d="m159 475 49 17-16 43-48-17 15-43Z" fill="#a51b3d" opacity=".8"/><path d="m155 484 46 16" stroke="#ffd9df" stroke-width="5" stroke-linecap="round"/>
+ <path d="M407 382c29-17 50-2 63 31l31 86c8 22-4 45-25 51-21 6-40-7-48-28l-37-91c-8-20-4-39 16-49Z" fill="url(#shellSide)" stroke="#9e6572" stroke-width="5"/>
+ <path d="m461 475-49 17 16 43 48-17-15-43Z" fill="#a51b3d" opacity=".8"/><path d="m465 484-46 16" stroke="#ffd9df" stroke-width="5" stroke-linecap="round"/>
+ <path d="M130 554c-5 14 4 28 18 31l15 3c14 3 26-7 27-21l1-13-51-17-10 17Z" fill="url(#shell)" stroke="#a96a78" stroke-width="4"/>
+ <path d="M490 554c5 14-4 28-18 31l-15 3c-14 3-26-7-27-21l-1-13 51-17 10 17Z" fill="url(#shell)" stroke="#a96a78" stroke-width="4"/>
+</g>
+<!-- legs -->
+<path d="M252 531v65c0 22-15 39-36 39h-15c-19 0-31-15-27-33l19-79 59 8Z" fill="url(#shellSide)" stroke="#9e6572" stroke-width="5"/>
+<path d="M368 531v65c0 22 15 39 36 39h15c19 0 31-15 27-33l-19-79-59 8Z" fill="url(#shellSide)" stroke="#9e6572" stroke-width="5"/>
+<path d="M176 620c8-14 19-19 35-19h22c17 0 27 12 24 28l-3 15h-88l10-24Z" fill="url(#shell)" stroke="#9e6572" stroke-width="4"/>
+<path d="M444 620c-8-14-19-19-35-19h-22c-17 0-27 12-24 28l3 15h88l-10-24Z" fill="url(#shell)" stroke="#9e6572" stroke-width="4"/>
+<!-- torso shell -->
+<path d="M226 350c19-25 55-39 84-39s65 14 84 39l24 149c4 30-15 55-44 65-42 15-86 15-128 0-29-10-48-35-44-65l24-149Z" fill="url(#chest)" stroke="#a36b78" stroke-width="6"/>
+<path d="M242 371c19-19 43-28 68-28s49 9 68 28l18 117c3 19-9 34-28 41-38 14-78 14-116 0-19-7-31-22-28-41l18-117Z" fill="#fff" opacity=".18"/>
+<path d="M236 391c-6 36-12 78-15 103" stroke="#fff" stroke-width="9" stroke-linecap="round" opacity=".8"/>
+<path d="M384 391c6 36 12 78 15 103" stroke="#783b4b" stroke-width="7" stroke-linecap="round" opacity=".5"/>
+<!-- chest emblem -->
+<circle cx="310" cy="453" r="54" fill="#5d1428" stroke="#ff8398" stroke-width="6"/><circle cx="310" cy="453" r="44" fill="#160910" stroke="#ff315b" stroke-width="3"/><circle cx="310" cy="453" r="35" fill="url(#faceGlow)"/>
+<path d="M293 479v-53h23c18 0 27 9 27 24 0 16-11 25-29 25h-21Zm13-12h8c10 0 15-5 15-13 0-7-5-12-15-12h-8v25Z" fill="#ff6d88" filter="url(#eyeGlow)"/>
+<path d="M296 426h18c11 0 17 5 17 14 0 10-7 15-19 15h-16" stroke="#ffb4c0" stroke-width="3" stroke-linecap="round" opacity=".8"/>
+<!-- neck -->
+<path d="M275 320v28c0 16 15 27 35 27s35-11 35-27v-28h-70Z" fill="url(#shellSide)" stroke="#9e6572" stroke-width="4"/>
+<!-- head side ear pods -->
+<path d="M186 191c-24-6-39 10-39 35v48c0 25 15 41 39 35l15-5V196l-15-5Z" fill="url(#shellSide)" stroke="#a66b79" stroke-width="6"/>
+<path d="M434 191c24-6 39 10 39 35v48c0 25-15 41-39 35l-15-5V196l15-5Z" fill="url(#shellSide)" stroke="#a66b79" stroke-width="6"/>
+<rect x="151" y="220" width="39" height="58" rx="17" fill="#ff315b" opacity=".45"/><rect x="430" y="220" width="39" height="58" rx="17" fill="#ff315b" opacity=".45"/>
+<!-- head helmet -->
+<path d="M188 177c0-76 52-126 122-126s122 50 122 126v106c0 67-52 111-122 111s-122-44-122-111V177Z" fill="url(#shell)" stroke="#a56b78" stroke-width="7"/>
+<path d="M202 168c11-58 49-96 108-103" stroke="#fff" stroke-width="13" stroke-linecap="round" opacity=".9"/>
+<path d="M414 175c-5-54-33-88-76-103" stroke="#fff" stroke-width="7" stroke-linecap="round" opacity=".65"/>
+<path d="M190 177c4-70 54-120 120-120s116 44 120 120" stroke="#ffb7c2" stroke-width="5" opacity=".65"/>
+<!-- visor frame -->
+<path d="M205 184c0-45 41-75 105-75s105 30 105 75v93c0 49-43 77-105 77s-105-28-105-77v-93Z" fill="#7d5360" opacity=".72"/>
+<path d="M213 185c0-39 38-65 97-65s97 26 97 65v87c0 44-39 68-97 68s-97-24-97-68v-87Z" fill="url(#visor)" stroke="#f6dfe3" stroke-width="5"/>
+<path d="M229 177c15-29 42-42 79-42" stroke="#fff" stroke-opacity=".32" stroke-width="8" stroke-linecap="round"/>
+<path d="M213 185c0-39 38-65 97-65s97 26 97 65v87c0 44-39 68-97 68s-97-24-97-68v-87Z" fill="url(#faceGlow)"/>
+<!-- face expression -->
+<g filter="url(#eyeGlow)" stroke="#ff5274" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
+ <path d="M251 239c8-17 20-24 33-20 10 3 16 11 19 20" />
+ <path d="M318 239c8-17 20-24 33-20 10 3 16 11 19 20"/>
+ <path d="M285 273c16 14 34 14 50 0"/>
+</g>
+<path d="M253 235c8-12 17-17 28-14" stroke="#ffc0cb" stroke-width="3" stroke-linecap="round"/><path d="M321 235c8-12 17-17 28-14" stroke="#ffc0cb" stroke-width="3" stroke-linecap="round"/>
+<!-- cheek rim and micro details -->
+<path d="M220 290c5 21 18 35 36 43M400 290c-5 21-18 35-36 43" stroke="#ff879d" stroke-width="3" opacity=".65"/>
+<circle cx="204" cy="315" r="4" fill="#ff315b"/><circle cx="416" cy="315" r="4" fill="#ff315b"/>
+<path d="M265 382h90" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".65"/>
+<path d="M278 520c20 8 44 8 64 0" stroke="#9f6573" stroke-width="4" stroke-linecap="round" opacity=".5"/>
+</svg>
