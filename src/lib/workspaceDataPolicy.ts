@@ -43,6 +43,11 @@ export function canEditWorkspaceDraft(role: WorkspaceRole): boolean {
   return role === 'workspace_owner' || role === 'workspace_admin' || role === 'workspace_member';
 }
 
+/** Only scheduled, awaiting-approval, or failed items can be edited in Calendar. */
+export function canEditScheduledWorkspaceContent(status: string): boolean {
+  return status === 'scheduled' || status === 'pending_approval' || status === 'failed';
+}
+
 /** Staging content_items DELETE policy is restricted to workspace Owner/Admin. */
 export function canDeleteWorkspaceContent(role: WorkspaceRole): boolean {
   return role === 'workspace_owner' || role === 'workspace_admin';
