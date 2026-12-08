@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { isAllowedVideoOrigin, isValidMp4Bytes, resolveVideoOrigins, validateVideoPayload } from "./ai-video-security.mjs";
+import { isAllowedVideoOrigin, isNativeVideoResolution, isValidMp4Bytes, resolveVideoOrigins, validateVideoPayload } from "./ai-video-security.mjs";
 
 const allowedOrigins = resolveVideoOrigins(Deno.env.get("PROMORA_ALLOWED_ORIGINS"), ["https://promora-preview.pages.dev", "http://localhost:5173"]);
 const headersFor = (origin: string | null) => {
@@ -32,7 +32,9 @@ Deno.serve(async (request:Request) => {
   const userClient=createClient(url,anon,{global:{headers:{Authorization:`Bearer ${bearer[1]}`}},auth:{persistSession:false,autoRefreshToken:false}});
   const {data:authData,error:authError}=await userClient.auth.getUser(bearer[1]);
   if(authError||!authData.user)return json({error:"unauthorized"},401,origin);
-  const {workspace_id:workspaceId,request_id:requestId,prompt,aspect_ratio:aspectRatio}=validated.value;
+  const {workspace_id:workspaceId,request_id:requestId,prompt,aspect_ratio:aspectRatio,duration_seconds:durationSeconds,resolution}=validated.value;
+  // Gemini Omni does not natively accept 240p or 480p. Reject before claiming an idempotency key or charging credits; never mislabel 360p output as a lower resolution.
+  if (!isNativeVideoResolution(resolution)) return json({error:"resolution_requires_transcoding",supported_resolutions:["720p","1080p"]},422,origin);
   const {data:membership,error:membershipError}=await userClient.from("workspace_members").select("role").eq("workspace_id",workspaceId).eq("user_id",authData.user.id).maybeSingle();
   if(membershipError||!membership)return json({error:"workspace_access_denied"},403,origin);
   if(!["workspace_owner","workspace_admin","workspace_member"].includes(membership.role))return json({error:"workspace_ai_permission_denied"},403,origin);
@@ -48,7 +50,7 @@ Deno.serve(async (request:Request) => {
   if (userFeature !== true && workspaceFeature !== true && userFeature !== false && workspaceFeature !== false) {
     // No explicit override: subscription plan defaults remain authoritative.
   }
-  const promptHash=await sha256(prompt);
+  const promptHash=await sha256(`${prompt}:${aspectRatio}:${durationSeconds}:${resolution}`);
   const {error:claimError}=await admin.from("ai_generation_requests").insert({workspace_id:workspaceId,request_id:requestId,actor_id:authData.user.id,prompt_hash:promptHash,status:"pending"});
   if(claimError){
     if(claimError.code==="23505"){
@@ -60,7 +62,7 @@ Deno.serve(async (request:Request) => {
     }
     return json({error:"request_claim_failed"},503,origin);
   }
-  const {data:debitData,error:debitError}=await userClient.rpc("consume_workspace_ai_credits",{p_workspace_id:workspaceId,p_amount:100,p_request_id:requestId,p_reason:"ai_video_generation"});
+  const {data:debitData,error:debitError}=await userClient.rpc("consume_workspace_ai_credits",{p_workspace_id:workspaceId,p_amount:Math.ceil((durationSeconds / 6) * ({ "240p": 0.5, "480p": 0.75, "720p": 1, "1080p": 1.5 }[resolution]) * 100),p_request_id:requestId,p_reason:"ai_video_generation"});
   const debit=Array.isArray(debitData)?debitData[0]:debitData;
   if(debitError||!debit?.transaction_id){
     await admin.from("ai_generation_requests").update({status:"failed",error_code:"credit_debit_failed",updated_at:new Date().toISOString()}).eq("workspace_id",workspaceId).eq("request_id",requestId);
@@ -75,8 +77,8 @@ Deno.serve(async (request:Request) => {
       method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":apiKey},
       body:JSON.stringify({
         model,
-        input:[{type:"text",text:"Generate a single polished 6-second marketing video clip. No subtitles, logos, watermarks, prices or unsupported factual claims unless explicitly requested.\n\n"+prompt}],
-        response_format:{type:"video",duration:"6s",resolution:"720p",aspect_ratio:aspectRatio,delivery:"inline"},
+        input:[{type:"text",text:`Generate a single polished ${durationSeconds}-second marketing video clip. No subtitles, logos, watermarks, prices or unsupported factual claims unless explicitly requested.\n\n${prompt}`}],
+        response_format:{type:"video",delivery:"inline",duration:`${durationSeconds}s`,resolution,aspect_ratio:aspectRatio},
         store:false,
       }),
       signal:AbortSignal.timeout(180000),
@@ -88,10 +90,10 @@ Deno.serve(async (request:Request) => {
     const videoPart=content.find((part)=>part&&typeof part==="object"&&part.type==="video"&&typeof part.data==="string");
     const videoData=videoPart?.data;
     const mimeType=videoPart?.mime_type||"video/mp4";
-    if(typeof videoData!=="string"||videoData.length>20_000_000||mimeType!=="video/mp4")throw new Error("provider_video_invalid");
+    if(typeof videoData!=="string"||videoData.length>64_000_000||mimeType!=="video/mp4")throw new Error("provider_video_invalid");
     const binary=atob(videoData);
     const bytes=Uint8Array.from(binary,ch=>ch.charCodeAt(0));
-    if(!isValidMp4Bytes(bytes)||bytes.length>15_000_000)throw new Error("provider_video_signature_invalid");
+    if(!isValidMp4Bytes(bytes)||bytes.length>45_000_000)throw new Error("provider_video_signature_invalid");
     const mediaId=crypto.randomUUID();
     const storageKey=`${workspaceId}/${mediaId}/generated-${requestId}.mp4`;
     const {error:uploadError}=await admin.storage.from("workspace-media").upload(storageKey,bytes,{contentType:"video/mp4",cacheControl:"3600",upsert:false});
@@ -102,12 +104,12 @@ Deno.serve(async (request:Request) => {
     const now=new Date().toISOString();
     const {error:inspectionError}=await admin.from("media_asset_inspections").insert({media_id:mediaId,workspace_id:workspaceId,expected_content_type:"video/mp4",expected_size_bytes:bytes.length,validation_status:"validated",detected_content_type:"video/mp4",actual_size_bytes:bytes.length,validated_at:now});
     if(inspectionError)throw new Error("media_inspection_record_failed");
-    const metadata={kind:"video",model,mime_type:mimeType,size_bytes:bytes.length,duration:"6s",aspect_ratio:aspectRatio,media_id:mediaId,storage_bucket:"workspace-media",storage_key:storageKey};
+    const metadata={kind:"video",model,mime_type:mimeType,size_bytes:bytes.length,duration:`${durationSeconds}s`,resolution,aspect_ratio:aspectRatio,media_id:mediaId,storage_bucket:"workspace-media",storage_key:storageKey};
     const {error:saveError}=await admin.from("ai_generation_requests").update({status:"succeeded",result:metadata,credit_transaction_id:debit.transaction_id,error_code:null,updated_at:now}).eq("workspace_id",workspaceId).eq("request_id",requestId);
     if(saveError)throw new Error("result_save_failed");
     const {data:signed,error:signedError}=await admin.storage.from("workspace-media").createSignedUrl(storageKey,3600);
     if(signedError||!signed?.signedUrl)throw new Error("media_signed_url_failed");
-    return json({video_data:videoData,mime_type:mimeType,model,request_id:requestId,credits_balance:debit.balance_after,size_bytes:bytes.length,duration:"6s",aspect_ratio:aspectRatio,media_id:mediaId,storage_key:storageKey,signed_url:signed.signedUrl,persistence:"supabase_storage"},200,origin);
+    return json({mime_type:mimeType,model,request_id:requestId,credits_balance:debit.balance_after,size_bytes:bytes.length,duration:`${durationSeconds}s`,resolution,aspect_ratio:aspectRatio,media_id:mediaId,storage_key:storageKey,signed_url:signed.signedUrl,persistence:"supabase_storage"},200,origin);
   }catch{
     if(uploadedStorageKey)await admin.storage.from("workspace-media").remove([uploadedStorageKey]);
     if(generatedMediaId){

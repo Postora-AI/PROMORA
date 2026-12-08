@@ -27,6 +27,7 @@ const Agent = lazy(() => import('./pages/Agent'));
 const ContentStudio = lazy(() => import('./pages/Studios').then(m => ({ default: m.ContentStudio })));
 const ImageStudio = lazy(() => import('./pages/Studios').then(m => ({ default: m.ImageStudio })));
 const VideoStudio = lazy(() => import('./pages/Studios').then(m => ({ default: m.VideoStudio })));
+const VideoEditor = lazy(() => import('./pages/VideoEditor'));
 const CalendarPage = lazy(() => import('./pages/Calendar'));
 const SocialAccounts = lazy(() => import('./pages/AccountsAnalytics').then(m => ({ default: m.SocialAccounts })));
 const Analytics = lazy(() => import('./pages/AccountsAnalytics').then(m => ({ default: m.Analytics })));
@@ -90,7 +91,10 @@ function RequireAuth() {
     return <Navigate to={`/login?next=${next}`} replace />;
   }
   if (decision === 'unconfigured-blocked') {
-    return <Navigate to="/login" replace />;
+    // Keep the intended destination even when auth is not configured yet;
+    // the workspace remains blocked, but login/setup can return users safely.
+    const next = encodeURIComponent(loc.pathname + loc.search);
+    return <Navigate to={`/login?next=${next}`} replace />;
   }
   return <Outlet />;
 }
@@ -148,6 +152,7 @@ export default function App() {
           <Route path="/app/content" element={<ContentStudio />} />
           <Route path="/app/image" element={<ImageStudio />} />
           <Route path="/app/video" element={<VideoStudio />} />
+          <Route path="/app/video-editor" element={<VideoEditor />} />
           <Route path="/app/calendar" element={<CalendarPage />} />
           <Route path="/app/scheduled" element={<ScheduledPosts />} />
           <Route path="/app/published" element={<PublishedPosts />} />

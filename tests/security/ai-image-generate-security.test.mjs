@@ -22,7 +22,9 @@ test("image request validates UUIDs, prompt size and supported aspect ratios", (
   assert.equal(validateImagePayload({ ...base, request_id: "bad" }).reason, "invalid_request_id");
   assert.equal(validateImagePayload({ ...base, prompt: "tiny" }).reason, "invalid_prompt");
   assert.equal(validateImagePayload({ ...base, prompt: "x".repeat(4001) }).reason, "invalid_prompt");
+  for (const ratio of ["1:1","2:3","3:2","3:4","4:3","4:5","5:4","9:16","16:9","21:9"]) assert.equal(validateImagePayload({ ...base, aspect_ratio: ratio }).ok, true, ratio);
   assert.equal(validateImagePayload({ ...base, aspect_ratio: "100:1" }).reason, "invalid_aspect_ratio");
+  assert.equal(validateImagePayload({ ...base, source_media_id: "bad" }).reason, "invalid_source_media_id");
   assert.equal(validateImagePayload({ ...base, extra: true }).reason, "invalid_payload");
 });
 
@@ -32,3 +34,5 @@ test("image signature checks reject spoofed or unsupported bytes", () => {
   assert.equal(isValidImageBytes(new TextEncoder().encode("<html>"), "image/png"), false);
   assert.equal(isValidImageBytes(new Uint8Array([1,2,3]), "image/gif"), false);
 });
+
+test("image edit requests accept a valid workspace media UUID",()=>{assert.equal(validateImagePayload({...base,source_media_id:"cccccccc-cccc-4ccc-8ccc-cccccccccccc"}).ok,true);});

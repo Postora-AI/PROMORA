@@ -1,17 +1,19 @@
-import { useState, type FormEvent } from 'react';
-import { Bot, Send, Play, Pause, Trash2, RefreshCw, Pencil, Sparkles, Zap, ChevronRight } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Bot, Send, Trash2, Pencil, Sparkles, Zap, ChevronRight } from 'lucide-react';
 import { PageHead, StatusBadge, DemoBadge, Field, Modal } from '../components/ui';
 import { useAuth } from '../lib/auth';
 import { supabase, config } from '../lib/supabase';
-import { useStore, uid, addDays, iso, generateCaption, hashtagsFor, type AgentTask, type Platform, type Post } from '../lib/store';
+import { useStore, addDays, iso, type AgentTask, type Platform } from '../lib/store';
 
-const PIPELINE = ['Understand instruction', 'Analyse brand profile', 'Generate content strategy', 'Build monthly calendar', 'Create captions & hashtags', 'Prepare images & video assets', 'Select best publishing times', 'Schedule / publish', 'Monitor performance', 'Recommend improvements'];
+type AgentTaskRow = { id: string; actor_id: string | null; instruction: string; start_date: string | null; end_date: string | null; daily_posts: number | null; daily_videos: number | null; platforms: string | null; publishing_mode: string | null; status: string | null; progress: number | null; created_at: string; credits_used: number | null };
+
+const PIPELINE = ['Validate campaign brief', 'Generate campaign strategy', 'Create captions & hashtags', 'Save calendar drafts', 'Complete campaign planning'];
 
 export default function Agent() {
-  const { tasks, setTasks, posts, setPosts, brand, toast, log, creditsUsed, creditsTotal, notifs, setNotifs, workspaceId } = useStore();
+  const { tasks, setTasks, brand, toast, log, creditsUsed, creditsTotal, notifs, workspaceId } = useStore();
   const { configured, user } = useAuth();
   const [instruction, setInstruction] = useState('From December 1 to December 30, create one image post and two short videos every day about my restaurant, its food, promotions, and special offers. Publish the content on Facebook and Instagram at the best available times.');
-  const [start, setStart] = useState(addDays(1)); const [end, setEnd] = useState(addDays(30));
+  const [start, setStart] = useState(addDays(1)); const [end, setEnd] = useState(addDays(20));
   const [dailyPosts, setDailyPosts] = useState(1); const [dailyVideos, setDailyVideos] = useState(2);
   const [platforms, setPlatforms] = useState<Platform>('Both');
   const [mode, setMode] = useState<AgentTask['mode']>('Automatic');
@@ -23,35 +25,69 @@ export default function Agent() {
   const [editText, setEditText] = useState('');
   const [busy, setBusy] = useState(false);
   const [chatBusy, setChatBusy] = useState(false);
+  const [canManageTasks, setCanManageTasks] = useState(false);
 
-  const createTask = (instr: string) => {
+  useEffect(() => {
+    if (!configured || !user || !workspaceId || !supabase) return;
+    let active = true;
+    void supabase.from('workspace_members').select('role').eq('workspace_id', workspaceId).eq('user_id', user.id).maybeSingle()
+      .then(({ data }) => { if (active) setCanManageTasks(data?.role === 'workspace_owner' || data?.role === 'workspace_admin'); });
+    void supabase.from('ai_tasks').select('*').eq('workspace_id', workspaceId).order('created_at', { ascending: false }).limit(50)
+      .then(({ data, error }) => {
+        if (!active || error || !data) return;
+        setTasks(() => (data as AgentTaskRow[]).map((row) => ({
+          id: row.id, actorId: row.actor_id ?? undefined, instruction: row.instruction, start: row.start_date ?? addDays(0), end: row.end_date ?? addDays(0),
+          dailyPosts: row.daily_posts ?? 0, dailyVideos: row.daily_videos ?? 0,
+          platforms: row.platforms === 'facebook' ? 'Facebook' : row.platforms === 'instagram' ? 'Instagram' : 'Both',
+          mode: row.publishing_mode === 'approval_required' ? 'Approval required' : 'Automatic',
+          status: row.status === 'completed' ? 'Completed' : row.status === 'failed' ? 'Failed' : row.status === 'paused' ? 'Paused' : row.status === 'needs_attention' ? 'Needs attention' : row.status === 'running' ? 'Running' : 'Planning',
+          progress: row.progress ?? 0, createdAt: row.created_at, creditsUsed: row.credits_used ?? 0,
+        })));
+      });
+    return () => { active = false; };
+  }, [configured, user?.id, workspaceId, setTasks]);
+
+  const createTask = async (instr: string) => {
     if (instr.trim().length < 12) { toast('Please describe your campaign in a little more detail.', 'err'); return; }
     if (end < start) { toast('End date must be after the start date.', 'err'); return; }
+    if (!configured || !user || !workspaceId || !supabase || !config.aiGenerationEnabled) {
+      toast('Live AI Agent requires a signed-in workspace and enabled server-side AI.', 'err');
+      return;
+    }
     setBusy(true);
-    setTimeout(() => {
-      const task: AgentTask = {
-        id: uid(), instruction: instr.trim(), start, end, dailyPosts, dailyVideos, platforms, mode,
-        status: 'Planning', progress: 0, createdAt: iso(new Date()), creditsUsed: 0,
-      };
-      setTasks(prev => [task, ...prev]);
-      // Generate a first week of planned drafts from the brief (local planning preview)
-      const topics = ['Signature dish showcase', 'Weekend special announcement', 'Chef story — short video', 'Seasonal menu reveal', 'Morning ritual', 'Behind the counter — reel', 'Customer favourite moment'];
-      const newPosts = Array.from({ length: Math.min(7, dailyPosts + dailyVideos) }, (_, i) => {
-        const topic = topics[i % topics.length];
-        const d = new Date(start + 'T12:00:00'); d.setDate(d.getDate() + i);
-        return {
-          id: uid(), title: topic, caption: generateCaption(topic, brand, platforms), hashtags: hashtagsFor(topic, brand),
-          platform: platforms, date: iso(d), time: i % 2 ? '18:00' : '12:30', type: (i >= dailyPosts ? 'Reel' : 'Post') as Post['type'],
-          status: 'draft' as Post['status'], mode, media: i >= dailyPosts ? 'Video asset' : 'Image brief',
-        };
+    try {
+      const { data, error } = await supabase.functions.invoke('ai-agent', {
+        body: {
+          workspace_id: workspaceId, request_id: crypto.randomUUID(), instruction: instr.trim(),
+          start_date: start, end_date: end, daily_posts: dailyPosts, daily_videos: dailyVideos,
+          platforms: platforms.toLowerCase(), publishing_mode: mode === 'Approval required' ? 'approval_required' : 'automatic',
+          time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          brand: { name: brand.name, industry: brand.industry, tone: brand.tone, audience: brand.audience, location: brand.location, products: brand.products, description: brand.description, language: brand.language, objectives: brand.objectives },
+        },
       });
-      setPosts(prev => [...newPosts, ...prev]);
-      setNotifs(prev => [{ id: uid(), title: 'AI task plan created', body: `“${instr.slice(0, 60)}…” was saved as a local planning preview. No publishing job or credit debit was created.`, kind: 'task', read: false, time: 'Just now' }, ...prev]);
-      log(`Agent task created: ${instr.slice(0, 60)}…`);
-      toast('Planning preview created. Drafts are local only; no publishing or credit usage occurred.', 'info');
-      setChat(c => [...c, { from: 'agent', text: `I created a local planning preview for ${dailyPosts} post(s) and ${dailyVideos} video(s) per day from ${start} to ${end} for ${platforms}. These entries are saved as drafts only: no live AI task, publishing schedule, approval request, provider API call, or credit debit was created.` }]);
+      let message = (data as { error?: string } | null)?.error ?? error?.message ?? '';
+      if (error && error.context && typeof (error.context as Response).clone === 'function') {
+        try { message = ((await (error.context as Response).clone().json()) as { error?: string }).error ?? message; } catch { /* keep SDK message */ }
+      }
+      if (error || !data?.task_id) {
+        toast('AI Agent could not create the campaign: ' + (message || 'unknown_error'), 'err');
+        setChat(items => [...items, { from: 'agent', text: 'The live campaign could not be created. No local preview was substituted for a real task.' }]);
+        return;
+      }
+      const task: AgentTask = {
+        id: data.task_id, actorId: user.id, instruction: instr.trim(), start, end, dailyPosts, dailyVideos, platforms, mode,
+        status: 'Completed', progress: 100, createdAt: iso(new Date()), creditsUsed: 20,
+      };
+      setTasks(prev => [task, ...prev.filter(item => item.id !== task.id)]);
+      const result = data as { items_created?: number; credits_balance?: number; summary?: string };
+      toast('AI campaign plan saved. ' + (result.items_created ?? 0) + ' drafts created; nothing was published.');
+      log('Live AI Agent campaign planned: ' + task.id);
+      setChat(items => [...items, { from: 'agent', text: (result.summary ?? 'Campaign plan generated.') + '\n\n' + (result.items_created ?? 0) + ' content drafts saved to the workspace. 20 credits used. No social posts were published.' }]);
+    } catch {
+      toast('AI Agent service unavailable. No local task was created.', 'err');
+    } finally {
       setBusy(false);
-    }, 900);
+    }
   };
 
   const sendChat = async (e: FormEvent) => {
@@ -110,19 +146,18 @@ export default function Agent() {
     setTimeout(() => setChat(c => [...c, { from: 'agent', text: 'This session is in local planning-preview mode because live AI is disabled here or no signed-in workspace is active. Your brief for ' + brand.name + ' is loaded into the task builder below. Live Gemini generation requires a real workspace and server-side provider configuration.' }]), 400);
   };
 
-  const setStatus = (t: AgentTask, status: AgentTask['status'], msg: string) => { setTasks(prev => prev.map(x => x.id === t.id ? { ...x, status, progress: status === 'Completed' ? 100 : x.progress } : x)); toast(msg); log(msg); };
-  const del = (t: AgentTask) => { setTasks(prev => prev.filter(x => x.id !== t.id)); toast('Task deleted. Its scheduled drafts remain in your calendar.'); log(`Deleted agent task ${t.id}`); };
-  const retry = (t: AgentTask) => { setStatus(t, 'Running', 'Task retried — resuming from the last completed step.'); };
-  const advance = (t: AgentTask) => {
-    const next = Math.min(100, t.progress + 22);
-    setTasks(prev => prev.map(x => x.id === t.id ? { ...x, progress: next, status: next >= 100 ? 'Completed' : 'Running' } : x));
-    toast(next >= 100 ? 'Local preview marked complete.' : `Agent advanced to ${next}%.`);
-    if (next >= 100) log(`Agent task completed: ${t.instruction.slice(0, 50)}…`);
+  const del = async (t: AgentTask) => {
+    if (!supabase || !workspaceId) return;
+    const { error } = await supabase.from('ai_tasks').delete().eq('id', t.id).eq('workspace_id', workspaceId);
+    if (error) { toast('Task could not be deleted. Workspace Admin permission may be required.', 'err'); return; }
+    setTasks(prev => prev.filter(x => x.id !== t.id));
+    toast('AI task deleted. Previously generated content drafts remain in the workspace.');
+    log('Deleted AI Agent task ' + t.id);
   };
 
   return (
     <div>
-      <PageHead eyebrow="AI Agent" title="Brief it once. It does the month." sub="Live Gemini text generation is opt-in for each environment. Calendar planning, scheduling and publishing controls remain preview-only.">
+      <PageHead eyebrow="AI Agent" title="Brief it once. It does the month." sub="Gemini creates a saved campaign plan and workspace drafts. Autonomous execution, scheduling and publishing are separate release steps.">
         <DemoBadge />
       </PageHead>
 
@@ -163,7 +198,7 @@ export default function Agent() {
             <Field label="Videos / day"><input type="number" min={0} max={5} className="input" value={dailyVideos} onChange={e => setDailyVideos(Number(e.target.value))} /></Field>
           </div>
           <Field label="Platforms"><select className="input" value={platforms} onChange={e => setPlatforms(e.target.value as Platform)}><option>Facebook</option><option>Instagram</option><option>Both</option></select></Field>
-          <Field label="Publishing mode" hint="Fully Automatic publishes on schedule. Approval Required queues every item for your review.">
+          <Field label="Publishing mode" hint="Automatic keeps generated items as drafts with an automatic-publishing preference; the live publishing worker is not enabled yet. Approval Required places items in the review queue.">
             <div className="grid grid-cols-2 gap-2">
               {(['Automatic', 'Approval required'] as const).map(m => (
                 <button type="button" key={m} onClick={() => setMode(m)} className={`py-2.5 rounded-xl text-sm font-semibold border transition ${mode === m ? 'gold-grad text-obsidian border-transparent' : 'btn-ghost'}`}>{m === 'Automatic' ? 'Fully Automatic' : 'Approval Required'}</button>
@@ -171,13 +206,13 @@ export default function Agent() {
             </div>
           </Field>
           <button disabled={busy} className="btn-gold w-full py-3.5 text-sm disabled:opacity-60">{busy ? 'Agent is planning…' : 'Create Task & Build Calendar'}</button>
-          <p className="text-xs muted flex gap-2"><Zap size={14} className="text-gold shrink-0 mt-0.5" /> Creates planned drafts in your calendar now; server-side AI generation and publishing activate with your provider keys.</p>
+          <p className="text-xs muted flex gap-2"><Zap size={14} className="text-gold shrink-0 mt-0.5" /> Creates a real campaign plan and saves generated drafts to your workspace. No social posts are published automatically.</p>
         </form>
       </div>
 
       {/* WORKFLOW */}
       <div className="panel p-6 mb-6 overflow-x-auto">
-        <h3 className="font-display text-2xl font-bold mb-4">Planned workflow preview</h3>
+        <h3 className="font-display text-2xl font-bold mb-4">Campaign workflow stages</h3>
         <div className="flex gap-2 min-w-[760px]">
           {PIPELINE.map((s, i) => (
             <div key={s} className="flex-1 flex items-center gap-2">
@@ -208,11 +243,11 @@ export default function Agent() {
               <div className="h-2.5 rounded-full bg-white/10 overflow-hidden mb-2" role="progressbar" aria-valuenow={t.progress} aria-valuemin={0} aria-valuemax={100} aria-label="Task progress">
                 <div className="h-full gold-grad transition-all" style={{ width: `${t.progress}%` }} />
               </div>
-              <p className="text-xs muted mb-4">{t.progress}% complete · Step {Math.min(PIPELINE.length, Math.max(1, Math.ceil(t.progress / 10)))} of {PIPELINE.length}: {PIPELINE[Math.min(PIPELINE.length - 1, Math.max(0, Math.floor(t.progress / 10)))]}</p>
+              <p className="text-xs muted mb-4">{t.progress}% complete · Planning step {Math.min(PIPELINE.length, Math.max(1, Math.ceil(t.progress / 20)))} of {PIPELINE.length}: {PIPELINE[Math.min(PIPELINE.length - 1, Math.max(0, Math.ceil(t.progress / 20) - 1))]}</p>
               <div className="flex flex-wrap gap-2">
-                <p className="text-xs muted w-full">Execution controls are unavailable in preview: no backend agent runner or publishing worker is connected to this task.</p>
-                <button className="btn-ghost px-3.5 py-2 text-xs inline-flex items-center gap-1.5" onClick={() => { setEditTask(t); setEditText(t.instruction); }}><Pencil size={13} /> Edit draft instructions</button>
-                <button className="btn-danger px-3.5 py-2 text-xs inline-flex items-center gap-1.5" onClick={() => del(t)}><Trash2 size={13} /> Delete</button>
+                <p className="text-xs muted w-full">Campaign plan and drafts are persisted. Autonomous task execution, video asset rendering and publishing are not yet connected to this task.</p>
+                {t.actorId === user?.id && <button className="btn-ghost px-3.5 py-2 text-xs inline-flex items-center gap-1.5" onClick={() => { setEditTask(t); setEditText(t.instruction); }}><Pencil size={13} /> Edit draft instructions</button>}
+                {canManageTasks && <button className="btn-danger px-3.5 py-2 text-xs inline-flex items-center gap-1.5" onClick={() => del(t)}><Trash2 size={13} /> Delete</button>}
               </div>
             </article>
           ))}
@@ -237,7 +272,7 @@ export default function Agent() {
       </div>
 
       <Modal open={!!editTask} onClose={() => setEditTask(null)} title="Edit task instructions">
-        <form className="space-y-4" onSubmit={e => { e.preventDefault(); if (!editTask) return; setTasks(prev => prev.map(x => x.id === editTask.id ? { ...x, instruction: editText } : x)); toast('Instructions updated. The agent will replan upcoming items.'); setEditTask(null); }}>
+        <form className="space-y-4" onSubmit={async e => { e.preventDefault(); if (!editTask || !supabase || !workspaceId) return; const { error } = await supabase.from('ai_tasks').update({ instruction: editText.trim(), updated_at: new Date().toISOString() }).eq('id', editTask.id).eq('workspace_id', workspaceId); if (error) { toast('Task instructions could not be saved. Check task ownership or workspace permissions.', 'err'); return; } setTasks(prev => prev.map(x => x.id === editTask.id ? { ...x, instruction: editText.trim() } : x)); toast('Task instructions saved. Existing generated drafts are unchanged.'); setEditTask(null); }}>
           <Field label="Instruction"><textarea className="input min-h-[110px]" value={editText} onChange={e => setEditText(e.target.value)} required /></Field>
           <button className="btn-gold w-full py-3 text-sm">Save Instructions</button>
         </form>

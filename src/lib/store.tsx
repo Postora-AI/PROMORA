@@ -10,8 +10,8 @@ export interface Post {
   mode: 'Automatic' | 'Approval required'; reach?: number; engagement?: number; media?: string;
 }
 export interface AgentTask {
-  id: string; instruction: string; start: string; end: string; dailyPosts: number; dailyVideos: number;
-  platforms: Platform; mode: 'Automatic' | 'Approval required'; status: 'Planning' | 'Running' | 'Paused' | 'Completed' | 'Needs attention';
+  id: string; actorId?: string; instruction: string; start: string; end: string; dailyPosts: number; dailyVideos: number;
+  platforms: Platform; mode: 'Automatic' | 'Approval required'; status: 'Planning' | 'Running' | 'Paused' | 'Completed' | 'Needs attention' | 'Failed';
   progress: number; createdAt: string; creditsUsed: number;
 }
 export interface Notif { id: string; title: string; body: string; kind: string; read: boolean; time: string }

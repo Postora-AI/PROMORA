@@ -1,12 +1,13 @@
-import { useMemo, useState, type DragEvent, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type DragEvent, type FormEvent } from 'react';
 import { ChevronLeft, ChevronRight, Plus, Trash2, Pencil, Clock3, Sparkles } from 'lucide-react';
 import { PageHead, StatusBadge, Field, Modal, Toggle } from '../components/ui';
 import { useStore, uid, iso, addDays, fmtDate, generateCaption, hashtagsFor, type Platform, type Post } from '../lib/store';
+import { supabase } from '../lib/supabase';
 
 type View = 'Month' | 'Week' | 'Day';
 
 export default function CalendarPage() {
-  const { posts, setPosts, brand, toast, log } = useStore();
+  const { posts, setPosts, brand, toast, log, workspaceId } = useStore();
   const [view, setView] = useState<View>('Month');
   const [filter, setFilter] = useState<'All' | Platform>('All');
   const [cursor, setCursor] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
@@ -16,6 +17,31 @@ export default function CalendarPage() {
   const [form, setForm] = useState({ title: '', platform: 'Both' as Platform, time: '18:00', type: 'Post' as Post['type'] });
   const [auto, setAuto] = useState({ dailyPosts: 1, dailyVideos: 2, tz: 'Asia/Dhaka (UTC+06:00)', bestTimes: true, weekdaysOnly: false });
   const [dragId, setDragId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!supabase || !workspaceId) return;
+    let active = true;
+    void supabase.from('content_items').select('id,title,caption,hashtags,platform,content_type,status,scheduled_at,publishing_mode,media_asset_id,created_at')
+      .eq('workspace_id', workspaceId).order('scheduled_at', { ascending: true }).limit(500)
+      .then(({ data, error }) => {
+        if (!active || error || !data) return;
+        const mapped: Post[] = data.map((row) => {
+          const when = new Date(row.scheduled_at ?? row.created_at);
+          const platform: Platform = row.platform === 'facebook' ? 'Facebook' : row.platform === 'instagram' ? 'Instagram' : 'Both';
+          const status: Post['status'] = row.status === 'pending_approval' ? 'pending-approval' : row.status === 'published' ? 'published' : row.status === 'failed' ? 'failed' : row.status === 'scheduled' ? 'scheduled' : 'draft';
+          return {
+            id: row.id, title: row.title ?? 'Untitled content', caption: row.caption ?? '', hashtags: row.hashtags ?? '',
+            platform, date: [when.getFullYear(), String(when.getMonth() + 1).padStart(2, '0'), String(when.getDate()).padStart(2, '0')].join('-'), time: when.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
+            status, type: row.content_type === 'video' || row.content_type === 'reel' ? 'Reel' : 'Post',
+            mode: row.publishing_mode === 'approval_required' ? 'Approval required' : 'Automatic',
+            media: row.media_asset_id ? 'Workspace media asset' : 'AI content draft',
+          };
+        });
+        const ids = new Set(mapped.map(item => item.id));
+        setPosts(prev => [...mapped, ...prev.filter(item => !ids.has(item.id))]);
+      });
+    return () => { active = false; };
+  }, [workspaceId, setPosts]);
 
   const filtered = posts.filter(p => filter === 'All' || p.platform === filter || p.platform === 'Both');
   const byDate = useMemo(() => {
@@ -39,8 +65,13 @@ export default function CalendarPage() {
     e.preventDefault();
     const id = dragId || e.dataTransfer.getData('text/plain');
     if (!id) return;
-    setPosts(prev => prev.map(p => p.id === id ? { ...p, date } : p));
     const p = posts.find(x => x.id === id);
+    if (p && supabase && workspaceId) {
+      const scheduledAt = new Date(`${date}T${p.time}:00`).toISOString();
+      void supabase.from('content_items').update({ scheduled_at: scheduledAt, updated_at: new Date().toISOString() }).eq('id', id).eq('workspace_id', workspaceId)
+        .then(({ error }) => { if (error) toast('Calendar change could not be saved to the workspace.', 'err'); });
+    }
+    setPosts(prev => prev.map(item => item.id === id ? { ...item, date } : item));
     toast(`Moved “${p?.title}” to ${fmtDate(date)}.`);
     log(`Rescheduled “${p?.title}” to ${date} (drag & drop)`);
     setDragId(null);
@@ -116,7 +147,7 @@ export default function CalendarPage() {
 
   return (
     <div>
-      <PageHead eyebrow="Content Calendar" title="Plan the month at a glance." sub="Drag posts between days to reschedule. Click a day (or +) to schedule or edit. Demo data until accounts are connected.">
+      <PageHead eyebrow="Content Calendar" title="Plan the month at a glance." sub="Workspace AI drafts and scheduled content appear here. Drag posts between days to reschedule; live publishing still requires connected social accounts.">
         <span className="flex gap-2 flex-wrap">
           {(['All', 'Facebook', 'Instagram'] as const).map(f => <button key={f} onClick={() => setFilter(f)} className={`chip ${filter === f ? 'active' : ''}`}>{f}</button>)}
         </span>

@@ -50,7 +50,7 @@ Deno.serve(async (request: Request) => {
   });
   const { data: authData, error: authError } = await userClient.auth.getUser(bearer[1]);
   if (authError || !authData.user) return json({ error: "unauthorized" }, 401, origin);
-  const { workspace_id: workspaceId, request_id: requestId, prompt, aspect_ratio: aspectRatio } = validated.value;
+  const { workspace_id: workspaceId, request_id: requestId, prompt, aspect_ratio: aspectRatio, source_media_id: sourceMediaId } = validated.value;
   const { data: membership, error: membershipError } = await userClient.from("workspace_members")
     .select("role").eq("workspace_id", workspaceId).eq("user_id", authData.user.id).maybeSingle();
   if (membershipError || !membership) return json({ error: "workspace_access_denied" }, 403, origin);
@@ -70,7 +70,20 @@ Deno.serve(async (request: Request) => {
   if (userFeature !== true && workspaceFeature !== true && userFeature !== false && workspaceFeature !== false) {
     // No explicit override: subscription plan defaults remain authoritative.
   }
-  const promptHash = await sha256(prompt);
+  let referencePart: Record<string, unknown> | null = null;
+  if (sourceMediaId) {
+    const { data: source, error: sourceError } = await admin.from("media_assets").select("id,workspace_id,kind,storage_key").eq("id", sourceMediaId).eq("workspace_id", workspaceId).eq("kind", "image").maybeSingle();
+    if (sourceError || !source?.storage_key) return json({ error: "source_image_not_found" }, 404, origin);
+    const { data: sourceFile, error: sourceFileError } = await admin.storage.from("workspace-media").download(source.storage_key);
+    if (sourceFileError || !sourceFile) return json({ error: "source_image_unavailable" }, 404, origin);
+    const sourceBytes = new Uint8Array(await sourceFile.arrayBuffer());
+    if (sourceBytes.length < 128 || sourceBytes.length > 6_000_000) return json({ error: "source_image_invalid" }, 400, origin);
+    const sourceMime = sourceFile.type;
+    if (!["image/png", "image/jpeg", "image/webp"].includes(sourceMime) || !isValidImageBytes(sourceBytes, sourceMime)) return json({ error: "source_image_invalid" }, 400, origin);
+    let binary = ""; for (const byte of sourceBytes) binary += String.fromCharCode(byte);
+    referencePart = { inlineData: { mimeType: sourceMime, data: btoa(binary) } };
+  }
+  const promptHash = await sha256(`${sourceMediaId ?? "new"}:${prompt}:${aspectRatio}`);
   const { error: claimError } = await admin.from("ai_generation_requests").insert({
     workspace_id: workspaceId, request_id: requestId, actor_id: authData.user.id,
     prompt_hash: promptHash, status: "pending",
@@ -110,7 +123,12 @@ Deno.serve(async (request: Request) => {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: `Create one polished, original marketing image for this brand brief. Do not add logos, watermarks, text, prices, discounts or factual claims unless explicitly present in the prompt.\n\n${prompt}` }] }],
+        contents: [{ role: "user", parts: [
+          { text: sourceMediaId
+            ? `Edit the supplied reference image according to this instruction. Preserve the main subject and composition unless the instruction asks to change them. Do not add logos, watermarks, prices, discounts or unsupported factual claims.\n\n${prompt}`
+            : `Create one polished, original marketing image for this brand brief. Do not add logos, watermarks, text, prices, discounts or factual claims unless explicitly present in the prompt.\n\n${prompt}` },
+          ...(referencePart ? [referencePart] : []),
+        ] }],
         generationConfig: { responseModalities: ["TEXT", "IMAGE"], imageConfig: { aspectRatio, imageSize: "1K" } },
       }),
       signal: AbortSignal.timeout(90000),

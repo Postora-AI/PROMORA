@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { PenSquare, Image as ImageIcon, Video, Sparkles, Save, CalendarDays, Check, Upload, RefreshCw, Download, Play, Pause, Wand2, Facebook, Instagram, Clock3, AlertTriangle } from 'lucide-react';
+import { PenSquare, Image as ImageIcon, Video, Film, Sparkles, Save, CalendarDays, Check, Upload, RefreshCw, Download, Play, Pause, Wand2, Facebook, Instagram, Clock3, AlertTriangle } from 'lucide-react';
 import { PageHead, StatusBadge, DemoBadge, Field, Modal, EmptyState } from '../components/ui';
 import { useStore, uid, addDays, generateCaption, hashtagsFor, cap, type Platform, type Post } from '../lib/store';
 import { supabase, config } from '../lib/supabase';
@@ -178,15 +178,18 @@ export function ImageStudio() {
   const [seed, setSeed] = useState(1);
   const [generating, setGenerating] = useState(false);
   const [generatedImage, setGeneratedImage] = useState('');
+  const [generatedMediaId, setGeneratedMediaId] = useState<string | null>(null);
+  const [editPrompt, setEditPrompt] = useState('Improve lighting, refine details and keep the main subject unchanged.');
   const sel = IMAGE_STYLES.find(s => s.name === style) || IMAGE_STYLES[0];
   const enhanced = useMemo(() => `${prompt.trim() || 'Premium marketing visual'} — ${sel.hint}, ${ratio} composition, ultra-detailed, brand palette of obsidian black and royal gold.`, [prompt, sel, ratio]);
 
-  const generateImage = () => {
+  const generateImage = (sourceMediaId?: string) => {
     if (!config.aiGenerationEnabled || !supabase || !workspaceId) {
       setShowSetup(true);
       return;
     }
-    if (prompt.trim().length < 8) { toast('Describe the image in at least 8 characters.', 'err'); return; }
+    const requestPrompt = sourceMediaId ? editPrompt.trim() : enhanced;
+    if (requestPrompt.length < 8) { toast(sourceMediaId ? 'Describe the image edit in at least 8 characters.' : 'Describe the image in at least 8 characters.', 'err'); return; }
     setGenerating(true);
     void (async () => {
       try {
@@ -194,8 +197,9 @@ export function ImageStudio() {
           body: {
             workspace_id: workspaceId,
             request_id: crypto.randomUUID(),
-            prompt: enhanced,
-            aspect_ratio: ratio === '4:5' ? '3:4' : ratio,
+            prompt: requestPrompt,
+            aspect_ratio: ratio,
+            ...(sourceMediaId ? { source_media_id: sourceMediaId } : {}),
           },
         });
         if (error || typeof data?.image_data !== 'string' || typeof data?.mime_type !== 'string'
@@ -205,6 +209,7 @@ export function ImageStudio() {
           throw new Error(reason);
         }
         setGeneratedImage('data:' + data.mime_type + ';base64,' + data.image_data);
+        setGeneratedMediaId(data.media_id);
         setMedia(items => [`Saved image · ${data.media_id.slice(0, 8)}`, ...items]);
         toast('AI image generated and saved to private Workspace Storage.');
         log('AI image generated with Gemini');
@@ -248,11 +253,12 @@ export function ImageStudio() {
             <div className="flex flex-wrap gap-2">{IMAGE_STYLES.map(s => <button type="button" key={s.name} onClick={() => setStyle(s.name)} className={`chip ${style === s.name ? 'active' : ''}`}>{s.name}</button>)}</div>
           </Field>
           <Field label="Aspect ratio">
-            <div className="flex gap-2 flex-wrap">{['1:1', '4:5', '16:9', '9:16'].map(r => <button type="button" key={r} onClick={() => setRatio(r)} className={`chip ${ratio === r ? 'active' : ''}`}>{r}</button>)}</div>
+            <div className="flex gap-2 flex-wrap">{['1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9'].map(r => <button type="button" key={r} onClick={() => setRatio(r)} className={`chip ${ratio === r ? 'active' : ''}`}>{r}</button>)}</div>
           </Field>
           <div className="flex flex-wrap gap-2">
-            <button disabled={generating} className="btn-gold px-5 py-3 text-sm inline-flex items-center gap-2 disabled:opacity-60" onClick={generateImage}><Wand2 size={16} /> {generating ? "Generating…" : "Generate Image"}</button>
+            <button disabled={generating} className="btn-gold px-5 py-3 text-sm inline-flex items-center gap-2 disabled:opacity-60" onClick={() => generateImage()}><Wand2 size={16} /> {generating ? "Generating…" : "Generate Image"}</button>
             {generatedImage && <button className="btn-ghost px-4 py-3 text-sm inline-flex items-center gap-2" onClick={downloadImage}><Download size={15} /> Download Image</button>}
+            {generatedMediaId && <div className="w-full space-y-2"><Field label="Edit generated image"><textarea className="input min-h-[72px]" value={editPrompt} onChange={e => setEditPrompt(e.target.value)} /></Field><button disabled={generating || !editPrompt.trim()} className="btn-ghost w-full py-3 text-sm inline-flex items-center justify-center gap-2 disabled:opacity-60" onClick={() => generateImage(generatedMediaId)}><Wand2 size={15} /> {generating ? 'Editing…' : 'Edit This Image'}</button></div>}
             <button className="btn-ghost px-4 py-3 text-sm inline-flex items-center gap-2" onClick={() => { setSeed(s => s + 1); toast('Prompt variation created — same brief, fresh composition seed.'); }}><RefreshCw size={15} /> Regenerate Brief</button>
             <button className="btn-ghost px-4 py-3 text-sm inline-flex items-center gap-2" onClick={attachToPost}><Check size={15} /> Attach to Post Draft</button>
           </div>
@@ -265,7 +271,7 @@ export function ImageStudio() {
           <div className="panel p-6">
             <div className="flex items-center justify-between mb-4"><h3 className="font-display text-2xl font-bold">Preview</h3><span className="text-xs muted">Style frame · {style} · {ratio} · v{seed}</span></div>
             {generatedImage ? <img src={generatedImage} alt="AI-generated PROMORA marketing creative" className="w-full rounded-xl object-contain" /> : (
-              <div className="rounded-xl flex items-center justify-center text-center px-6 transition-all" style={{ background: sel.grad, aspectRatio: ratio === '9:16' ? '9/10' : ratio === '16:9' ? '16/8' : ratio === '1:1' ? '1/1' : '4/4.2' }}>
+              <div className="rounded-xl flex items-center justify-center text-center px-6 transition-all" style={{ background: sel.grad, aspectRatio: ratio.replace(':', '/') }}>
                 <div>
                   <p className="font-display text-xl sm:text-2xl text-white/95 max-w-md leading-snug">“{prompt.trim() || 'Your image prompt'}”</p>
                   <p className="text-white/60 text-xs mt-3 tracking-widest uppercase font-bold">{brand.name} · {style}</p>
@@ -318,6 +324,10 @@ export function VideoStudio() {
   const [busy, setBusy] = useState(false);
   const [rendering, setRendering] = useState(false);
   const [renderedVideo, setRenderedVideo] = useState('');
+  const [renderedMediaId, setRenderedMediaId] = useState<string | null>(null);
+  const [durationSeconds, setDurationSeconds] = useState<10 | 15>(15);
+  const [resolution, setResolution] = useState<'240p' | '480p' | '720p' | '1080p'>('720p');
+  const [aspectRatio, setAspectRatio] = useState<'9:16' | '16:9'>('9:16');
 
   const invokeTextAI = async (prompt: string) => {
     if (!config.aiGenerationEnabled || !supabase || !workspaceId) {
@@ -339,7 +349,7 @@ export function VideoStudio() {
         const result = await invokeTextAI([
           'Act as a professional short-form social video creative director.',
           'Return exactly four distinct video concepts, one per line, with no numbering or markdown bullets.',
-          'Each concept should be a concise, production-ready hook and story idea for a 15-second vertical video.',
+          'Each concept should be a concise, production-ready hook and story idea for a 10–15 second social video in the selected ' + aspectRatio + ' aspect ratio.',
           'Brand: ' + brand.name + '; industry: ' + brand.industry + '; voice: ' + brand.tone + '; audience: ' + brand.audience + '.',
           'Topic: ' + topic.trim() + '. Campaign goal: ' + goal + '.',
           'Do not invent prices, offers, customer testimonials, addresses or factual business claims.',
@@ -361,9 +371,9 @@ export function VideoStudio() {
     void (async () => {
       try {
         const result = await invokeTextAI([
-          'Create a 15-second vertical social video script as strict JSON only.',
+          'Create a ' + durationSeconds + '-second social video script for aspect ratio ' + aspectRatio + ' as strict JSON only.',
           'Return an array of exactly four objects with keys: time, visual, voiceover, subtitle.',
-          'Use time ranges 0:00–0:03, 0:03–0:08, 0:08–0:13, 0:13–0:15 in order.',
+          'Use four scene time ranges covering exactly ' + durationSeconds + ' seconds in order.',
           'Every value must be a concise string. No markdown fences or commentary.',
           'Do not invent prices, discounts, testimonials, addresses or business facts.',
           'Brand: ' + brand.name + '; industry: ' + brand.industry + '; voice: ' + brand.tone + '; location: ' + brand.location + '.',
@@ -394,32 +404,35 @@ export function VideoStudio() {
       return;
     }
     if (!scenes.length) { toast('Generate a video script before rendering.', 'err'); return; }
+    setRenderedVideo('');
+    setRenderedMediaId(null);
     setRendering(true);
     void (async () => {
       try {
         const prompt = [
-          'Create a cinematic 6-second vertical social marketing video from this approved storyboard.',
+          'Create a cinematic ' + durationSeconds + '-second social marketing video in ' + aspectRatio + ' aspect ratio from this approved storyboard.',
           'Use coherent motion, professional lighting and a polished brand-safe visual style.',
           'Do not render captions, text, logos, prices or claims; those can be overlaid later.',
           'Brand: ' + brand.name + '; industry: ' + brand.industry + '; visual voice: ' + brand.tone + '.',
           'Topic: ' + topic.trim() + '.',
-          scenes.map((scene, index) => 'Scene ' + (index + 1) + ': ' + scene.visual + '. Voiceover intent: ' + scene.vo).join('\\n'),
-        ].join('\\n');
+          scenes.map((scene, index) => 'Scene ' + (index + 1) + ': ' + scene.visual + '. Voiceover intent: ' + scene.vo).join('\n'),
+        ].join('\n');
         const { data, error } = await supabase!.functions.invoke('ai-video-generate', {
-          body: { workspace_id: workspaceId, request_id: crypto.randomUUID(), prompt, aspect_ratio: '9:16' },
+          body: { workspace_id: workspaceId, request_id: crypto.randomUUID(), prompt, aspect_ratio: aspectRatio, duration_seconds: durationSeconds, resolution },
         });
-        if (error || typeof data?.video_data !== 'string' || data?.mime_type !== 'video/mp4'
+        if (error || data?.mime_type !== 'video/mp4'
           || typeof data?.media_id !== 'string' || typeof data?.signed_url !== 'string'
           || data?.persistence !== 'supabase_storage') {
           const reason = typeof data?.error === 'string' ? data.error : 'video_generation_or_storage_failed';
           throw new Error(reason);
         }
-        setRenderedVideo('data:video/mp4;base64,' + data.video_data);
+        setRenderedVideo(data.signed_url);
+        setRenderedMediaId(data.media_id);
         toast(`AI video rendered and saved to private Workspace Storage (${data.media_id.slice(0, 8)}).`);
         log('AI video generated with Gemini');
       } catch (error) {
         const reason = error instanceof Error ? error.message : 'video_generation_failed';
-        toast(reason.includes('insufficient_credits') ? 'Not enough workspace AI credits. Video rendering costs 100 credits plus provider usage fees.' : 'Video rendering failed. Provider access may be unavailable; any debited credits are refunded on failure.', 'err');
+        toast(reason.includes('insufficient_credits') ? 'Not enough workspace AI credits. Video credits scale with the selected clip duration and quality.' : 'Video rendering failed. Provider access may be unavailable; any debited credits are refunded on failure.', 'err');
       } finally { setRendering(false); }
     })();
   };
@@ -434,27 +447,44 @@ export function VideoStudio() {
 
 
   const exportScript = () => {
-    const text = `${brand.name} — Video Script\nTopic: ${topic}\nGoal: ${goal}\nFormat: 9:16 Reel / Facebook video\n\n` + scenes.map((s, i) => `Scene ${i + 1} (${s.time})\nVisual: ${s.visual}\nVoiceover: ${s.vo}\nSubtitle: ${s.subtitle}`).join('\n\n');
+    const text = `${brand.name} — Video Script\nTopic: ${topic}\nGoal: ${goal}\nFormat: ${aspectRatio} social video\n\n` + scenes.map((s, i) => `Scene ${i + 1} (${s.time})\nVisual: ${s.visual}\nVoiceover: ${s.vo}\nSubtitle: ${s.subtitle}`).join('\n\n');
     const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
     const a = document.createElement('a'); a.href = url; a.download = 'promora-video-script.txt'; a.click(); URL.revokeObjectURL(url);
     toast('Script exported as a text file.');
   };
   const saveAsPost = () => {
-    setPosts(prev => [{
-      id: uid(), title: `Video — ${topic.slice(0, 40)}`, caption: generateCaption(topic, brand, 'Both'), hashtags: hashtagsFor(topic, brand),
-      platform: 'Both', date: addDays(2), time: '19:15', status: 'draft', type: 'Reel', mode: 'Approval required', media: 'Video brief',
-    }, ...prev]);
-    toast('Saved as a Reel draft — review it in Content Studio or Scheduled Posts.'); log('Video draft saved');
+    const title = `Video — ${topic.slice(0, 40)}`;
+    const caption = generateCaption(topic, brand, 'Both');
+    const hashtags = hashtagsFor(topic, brand);
+    const date = addDays(2);
+    const time = '19:15';
+    void (async () => {
+      let id = uid();
+      if (supabase && workspaceId) {
+        const { data, error } = await supabase.from('content_items').insert({
+          workspace_id: workspaceId, title, caption, hashtags, platform: 'both', content_type: 'video',
+          status: 'draft', scheduled_at: new Date(`${date}T${time}:00`).toISOString(),
+          publishing_mode: 'approval_required', media_asset_id: renderedMediaId,
+        }).select('id').single();
+        if (error || !data?.id) { toast('Video draft could not be saved to the workspace.', 'err'); return; }
+        id = data.id;
+      }
+      setPosts(prev => [{ id, title, caption, hashtags, platform: 'Both', date, time, status: 'draft', type: 'Reel', mode: 'Approval required', media: renderedMediaId ? 'AI video asset' : 'Video brief' }, ...prev]);
+      toast(renderedMediaId ? 'AI video and Reel draft saved to the workspace.' : 'Video brief saved as a Reel draft.');
+      log('Video draft saved');
+    })();
   };
 
   return (
     <div>
-      <PageHead eyebrow="Video Studio" title="Short-form video, planned to publish." sub="Gemini AI creates concepts, scripts, scenes, voiceover and subtitles. Actual video rendering still requires a connected video-generation provider." />
+      <PageHead eyebrow="Video Studio" title="Short-form video, planned to publish." sub="Create 10–15 second AI video clips at 720p or 1080p. 240p and 480p will unlock when reliable server-side transcoding is available." />
+      <div className="mb-5"><Link to="/app/video-editor" className="btn-ghost inline-flex items-center gap-2 px-4 py-2 text-sm"><Film size={15} /> Open Long Video Editor · 60–90 sec</Link></div>
       <div className="grid xl:grid-cols-[1fr_1.1fr] gap-5 items-start">
         <div className="space-y-5">
           <div className="panel-gold p-6 space-y-4">
             <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Video size={19} className="text-gold" /> AI video idea generator</h3>
             <Field label="Topic"><input className="input" value={topic} onChange={e => setTopic(e.target.value)} /></Field>
+            <div className="grid sm:grid-cols-3 gap-3"><Field label="Clip duration"><select className="input" value={durationSeconds} onChange={e => setDurationSeconds(Number(e.target.value) as 10 | 15)}><option value={10}>10 seconds</option><option value={15}>15 seconds</option></select></Field><Field label="Video quality"><select className="input" value={resolution} onChange={e => setResolution(e.target.value as typeof resolution)}><option value="240p" disabled>240p · transcoding required</option><option value="480p" disabled>480p · transcoding required</option><option value="720p">720p</option><option value="1080p">1080p</option></select></Field><Field label="Aspect ratio"><select className="input" value={aspectRatio} disabled={busy || rendering} onChange={e => { const next = e.target.value as typeof aspectRatio; setAspectRatio(next); setIdeas([]); setScenes([]); setSceneIdx(0); setRenderedVideo(''); setRenderedMediaId(null); setPlaying(false); }}><option value="9:16">9:16 · Portrait / Shorts</option><option value="16:9">16:9 · Landscape</option></select></Field></div>
             <Field label="Goal">
               <select className="input" value={goal} onChange={e => setGoal(e.target.value)}><option>Bookings & visits</option><option>Product sales</option><option>Followers & reach</option><option>Event RSVPs</option></select>
             </Field>
@@ -475,7 +505,7 @@ export function VideoStudio() {
           {scenes.length > 0 && (
             <div className="panel p-6">
               <div className="flex items-center justify-between mb-4"><h3 className="font-display text-2xl font-bold">Script & scenes</h3>
-                <span className="flex gap-2"><button className="btn-ghost px-3 py-2 text-xs inline-flex items-center gap-1.5" onClick={exportScript}><Download size={13} /> Export .txt</button><button className="btn-gold px-3 py-2 text-xs" onClick={saveAsPost}>Save as Reel Draft</button></span></div>
+                <span className="flex gap-2"><button className="btn-ghost px-3 py-2 text-xs inline-flex items-center gap-1.5" onClick={exportScript}><Download size={13} /> Export .txt</button><button disabled={rendering} className="btn-gold px-3 py-2 text-xs disabled:opacity-60" onClick={renderVideo}>{rendering ? "Rendering…" : "Render Video"}</button><button className="btn-ghost px-3 py-2 text-xs" onClick={saveAsPost}>Save as Reel Draft</button></span></div>
               <div className="space-y-2.5">
                 {scenes.map((s, i) => (
                   <button key={i} onClick={() => setSceneIdx(i)} className={`w-full text-left rounded-xl px-4 py-3.5 text-sm border transition ${sceneIdx === i ? 'border-gold/50 bg-gold/10' : ''}`} style={sceneIdx === i ? undefined : { background: 'var(--bg2)', borderColor: 'var(--line2)' }}>
@@ -491,9 +521,9 @@ export function VideoStudio() {
         </div>
 
         <div className="panel p-6">
-          <div className="flex items-center justify-between mb-4"><h3 className="font-display text-2xl font-bold">9:16 preview</h3><span className="text-xs muted">Reel / Facebook video</span></div>
+          <div className="flex items-center justify-between mb-4"><h3 className="font-display text-2xl font-bold">{aspectRatio} preview</h3><span className="text-xs muted">{aspectRatio === '9:16' ? 'Reel / Shorts' : 'Landscape / YouTube'}</span></div>
           {renderedVideo && <div className="space-y-2 mb-4"><video src={renderedVideo} controls playsInline className="w-full rounded-xl bg-black" /><button className="btn-ghost w-full py-2.5 text-sm inline-flex items-center justify-center gap-2" onClick={downloadVideo}><Download size={15} /> Download MP4</button><p className="text-xs muted text-center">Generated video is saved to private Workspace Storage after server-side file validation.</p></div>}
-          <div className="mx-auto max-w-[320px] rounded-[28px] overflow-hidden border relative" style={{ borderColor: 'var(--line)', aspectRatio: '9/16', background: 'linear-gradient(170deg,#521D2A,#101D36 55%,#08090C)' }}>
+          <div className="mx-auto max-w-[320px] rounded-[28px] overflow-hidden border relative" style={{ borderColor: 'var(--line)', maxWidth: aspectRatio === '9:16' ? 320 : 560, aspectRatio: aspectRatio.replace(':', '/'), background: 'linear-gradient(170deg,#521D2A,#101D36 55%,#08090C)' }}>
             <div className="absolute inset-0 pattern opacity-20" aria-hidden />
             <div className="relative h-full flex flex-col items-center justify-center px-6 text-center">
               {scenes.length ? <>
@@ -521,7 +551,7 @@ export function VideoStudio() {
               <button className="btn-ghost px-4 py-2 text-xs" onClick={() => setSceneIdx(Math.min(scenes.length - 1, sceneIdx + 1))}>Next scene</button>
             </div>
           )}
-          <p className="text-xs muted text-center mt-4 leading-relaxed">Preview is a planning storyboard. Export the script, shoot or render with your provider, then attach the finished video from your media library.</p>
+          <p className="text-xs muted text-center mt-4 leading-relaxed">Storyboard preview is for planning. Render Video creates the selected 10–15 second MP4 at the selected quality and saves it to private Workspace Storage; save it as a Reel draft to add it to your Calendar.</p>
         </div>
       </div>
     </div>

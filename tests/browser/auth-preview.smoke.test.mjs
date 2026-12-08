@@ -7,12 +7,16 @@ import assert from 'node:assert/strict';
 const baseURL = process.env.PROMORA_E2E_BASE_URL;
 const email = process.env.PROMORA_E2E_USER_EMAIL;
 const password = process.env.PROMORA_E2E_USER_PASSWORD;
-const enabled = Boolean(baseURL && email && password);
+const baseUrlAvailable = Boolean(baseURL);
+const authenticatedTestsEnabled = Boolean(baseURL && email && password);
 
-if (enabled) {
+if (baseUrlAvailable) {
   const parsed = new URL(baseURL);
-  if (parsed.protocol !== 'https:' || !(parsed.hostname === 'promora-preview.pages.dev' || parsed.hostname.endsWith('.promora-preview.pages.dev'))) {
-    throw new Error('Refusing browser smoke tests: PROMORA_E2E_BASE_URL must belong to the promora-preview Cloudflare Pages project.');
+  const allowedHost = parsed.hostname === 'promora-preview.jawadazimkhan.workers.dev'
+    || parsed.hostname === 'promora-preview.pages.dev'
+    || parsed.hostname.endsWith('.promora-preview.pages.dev');
+  if (parsed.protocol !== 'https:' || !allowedHost) {
+    throw new Error('Refusing browser smoke tests: PROMORA_E2E_BASE_URL must belong to the approved PROMORA Preview deployment.');
   }
 }
 
@@ -25,8 +29,8 @@ async function launchPage(t) {
   return context.newPage();
 }
 
-async function signIn(page) {
-  await page.goto(new URL('/login?next=%2Fapp', baseURL).toString());
+async function signIn(page, next = '/app') {
+  await page.goto(new URL(`/login?next=${encodeURIComponent(next)}`, baseURL).toString());
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Log In' }).click();
@@ -34,7 +38,7 @@ async function signIn(page) {
 }
 
 test('anonymous visitor is redirected from protected workspace and intended route is retained',
-  { skip: !enabled ? 'requires PROMORA_E2E_BASE_URL and dedicated staging user secrets' : false },
+  { skip: !baseUrlAvailable ? 'requires an approved PROMORA_E2E_BASE_URL' : false },
   async t => {
     const page = await launchPage(t);
     await page.goto(new URL('/app/calendar?view=week', baseURL).toString());
@@ -45,7 +49,7 @@ test('anonymous visitor is redirected from protected workspace and intended rout
   });
 
 test('real Supabase login establishes a browser session that survives reload',
-  { skip: !enabled ? 'requires PROMORA_E2E_BASE_URL and dedicated staging user secrets' : false },
+  { skip: !authenticatedTestsEnabled ? 'requires dedicated staging user secrets' : false },
   async t => {
     const page = await launchPage(t);
     await signIn(page);
@@ -56,11 +60,42 @@ test('real Supabase login establishes a browser session that survives reload',
   });
 
 test('authenticated non-admin account cannot enter the protected admin area',
-  { skip: !enabled ? 'requires PROMORA_E2E_BASE_URL and a dedicated non-admin staging user' : false },
+  { skip: !authenticatedTestsEnabled ? 'requires a dedicated non-admin staging user' : false },
   async t => {
     const page = await launchPage(t);
     await signIn(page);
     await page.goto(new URL('/admin', baseURL).toString());
     await page.getByRole('heading', { name: 'Administrator role required' }).waitFor({ timeout: 15_000 });
     assert.match(page.url(), /\/admin(?:\/|$)/);
+  });
+
+test('Video Studio switches between portrait and landscape previews without calling AI services',
+  { skip: !authenticatedTestsEnabled ? 'requires PROMORA_E2E_BASE_URL and dedicated staging user secrets' : false },
+  async t => {
+    const page = await launchPage(t);
+    await signIn(page, '/app/video');
+    const ratio = page.getByLabel('Aspect ratio');
+    await ratio.waitFor({ state: 'visible', timeout: 15_000 });
+    assert.equal(await ratio.inputValue(), '9:16');
+    await ratio.selectOption('16:9');
+    assert.equal(await ratio.inputValue(), '16:9');
+    await page.getByRole('heading', { name: '16:9 preview' }).waitFor({ timeout: 10_000 });
+    await ratio.selectOption('9:16');
+    assert.equal(await ratio.inputValue(), '9:16');
+    await page.getByRole('heading', { name: '9:16 preview' }).waitFor({ timeout: 10_000 });
+  });
+
+test('Long Video Editor allows portrait and landscape project ratios before generation',
+  { skip: !authenticatedTestsEnabled ? 'requires PROMORA_E2E_BASE_URL and dedicated staging user secrets' : false },
+  async t => {
+    const page = await launchPage(t);
+    await signIn(page, '/app/video-editor');
+    await page.goto(new URL('/app/video-editor', baseURL).toString());
+    const ratio = page.getByLabel('Aspect ratio');
+    await ratio.waitFor({ state: 'visible', timeout: 15_000 });
+    assert.equal(await ratio.inputValue(), '9:16');
+    await ratio.selectOption('16:9');
+    assert.equal(await ratio.inputValue(), '16:9');
+    await ratio.selectOption('9:16');
+    assert.equal(await ratio.inputValue(), '9:16');
   });
