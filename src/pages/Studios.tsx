@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { PenSquare, Image as ImageIcon, Sparkles, Save, CalendarDays, Check, Upload, RefreshCw, Download, Wand2, AlertTriangle, Facebook, Instagram } from 'lucide-react';
 import { PageHead, StatusBadge, DemoBadge, Field, Modal, EmptyState } from '../components/ui';
@@ -140,6 +140,8 @@ function WorkspaceContentWorkflow({ title, caption, hashtags, platform, publishi
   const { configured, user } = useAuth();
   const { status, activeWorkspaceId, activeWorkspace, workspaceRole } = useWorkspace();
   const [items, setItems] = useState<Awaited<ReturnType<typeof listContentItems>>>([]);
+  const [loadedForWorkspaceId, setLoadedForWorkspaceId] = useState<string | null>(null);
+  const requestSequence = useRef(0);
   const [assignments, setAssignments] = useState<ClientContentAssignmentRow[]>([]);
   const [reviews, setReviews] = useState<ContentReviewRow[]>([]);
   const [clientIds, setClientIds] = useState<string[]>([]);
@@ -153,7 +155,11 @@ function WorkspaceContentWorkflow({ title, caption, hashtags, platform, publishi
   const isClient = workspaceRole === 'workspace_client';
 
   const refresh = async () => {
-    if (!configured || !activeWorkspaceId || !workspaceRole || !user?.id || !supabase) return;
+    const sequence = ++requestSequence.current;
+    if (!configured || !activeWorkspaceId || !workspaceRole || !user?.id || !supabase) {
+      setItems([]); setAssignments([]); setReviews([]); setClientIds([]); setLoadedForWorkspaceId(null); setLoading(false);
+      return;
+    }
     setLoading(true); setError('');
     try {
       const [contentRows, assignmentRows, reviewRows] = await Promise.all([
@@ -161,18 +167,22 @@ function WorkspaceContentWorkflow({ title, caption, hashtags, platform, publishi
         listClientContentAssignments(activeWorkspaceId, workspaceRole, user.id),
         listContentReviews(activeWorkspaceId, workspaceRole, user.id),
       ]);
-      setItems(contentRows); setAssignments(assignmentRows); setReviews(reviewRows);
+      if (sequence !== requestSequence.current) return;
+      setItems(contentRows); setAssignments(assignmentRows); setReviews(reviewRows); setLoadedForWorkspaceId(activeWorkspaceId);
       if (canAssign) {
         const { data, error: memberError } = await supabase.from('workspace_members').select('user_id')
           .eq('workspace_id', activeWorkspaceId).eq('role', 'workspace_client');
         if (memberError) throw new Error('CLIENT_MEMBER_LIST_FAILED');
-        setClientIds((data ?? []).map(row => row.user_id));
+        if (sequence === requestSequence.current) setClientIds((data ?? []).map(row => row.user_id));
       } else setClientIds([]);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'CONTENT_WORKFLOW_LOAD_FAILED'); }
-    finally { setLoading(false); }
+    } catch (cause) { if (sequence === requestSequence.current) setError(cause instanceof Error ? cause.message : 'CONTENT_WORKFLOW_LOAD_FAILED'); }
+    finally { if (sequence === requestSequence.current) setLoading(false); }
   };
 
-  useEffect(() => { void refresh(); }, [configured, activeWorkspaceId, workspaceRole, user?.id]);
+  useEffect(() => {
+    void refresh();
+    return () => { requestSequence.current++; };
+  }, [configured, activeWorkspaceId, workspaceRole, user?.id]);
 
   const saveDraft = async () => {
     if (!activeWorkspaceId || !workspaceRole) return;
@@ -220,7 +230,7 @@ function WorkspaceContentWorkflow({ title, caption, hashtags, platform, publishi
     : <>
       {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
       {notice && <p role="status" className="text-sm text-emerald-400">{notice}</p>}
-      {loading ? <p className="text-sm muted">Loading workspace content…</p> : items.length === 0
+      {loading || loadedForWorkspaceId !== activeWorkspaceId ? <p className="text-sm muted">Loading workspace content…</p> : items.length === 0
         ? <p className="text-sm muted">No content is currently visible in this workspace. Client users only receive rows allowed by their explicit assignments and database RLS.</p>
         : <div className="space-y-3">{items.map(item => {
           const assigned = assignments.filter(row => row.content_item_id === item.id);
@@ -230,7 +240,7 @@ function WorkspaceContentWorkflow({ title, caption, hashtags, platform, publishi
             {item.caption && <p className="text-sm whitespace-pre-wrap leading-relaxed">{item.caption}</p>}
             {item.hashtags && <p className="text-xs text-brand">{item.hashtags}</p>}
             {canAssign && <div className="flex flex-wrap gap-2 items-center">
-              <select className="input text-xs min-w-[220px]" value={selectedClientId} onChange={event => setSelectedClientId(event.target.value)}><option value="">Choose a Client member…</option>{clientIds.map(id => <option key={id} value={id}>{id}</option>)}</select>
+              <select className="input text-xs min-w-[220px]" value={selectedClientId} onChange={event => setSelectedClientId(event.target.value)}><option value="">Choose a Client member…</option>{clientIds.map(id => <option key={id} value={id}>Client · {id.slice(0, 8)}</option>)}</select>
               <button type="button" className="btn-ghost px-3 py-2 text-xs" disabled={saving || !selectedClientId || clientIds.length === 0} onClick={() => void assign(item.id)}>Assign</button>
               <span className="text-xs muted">{assigned.length} client assignment(s)</span>
             </div>}
