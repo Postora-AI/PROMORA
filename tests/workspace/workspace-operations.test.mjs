@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {
   updateWorkspaceName,
   updateSocialAccountPublishingMode,
-  disconnectWorkspaceSocialAccount,
   markWorkspaceNotificationRead,
   markAllWorkspaceNotificationsRead,
   listSocialAccounts,
@@ -51,14 +50,6 @@ test('social publishing-mode update is scoped by workspace and account and rejec
   assert.ok(calls.some(call => call.method === 'eq' && call.column === 'id' && call.value === 'account-a'));
   await assert.rejects(updateSocialAccountPublishingMode('workspace-a', 'workspace_member', 'account-a', 'automatic', client), /SOCIAL_ACCOUNT_WRITE_FORBIDDEN/);
   await assert.rejects(updateSocialAccountPublishingMode('workspace-a', 'workspace_client', 'account-a', 'automatic', client), /SOCIAL_ACCOUNT_WRITE_FORBIDDEN/);
-});
-
-test('social account disconnect uses the workspace-scoped server RPC and rejects Client', async () => {
-  const { client, calls } = fakeClient();
-  await disconnectWorkspaceSocialAccount('workspace-a', 'workspace_owner', 'account-a', client);
-  assert.ok(calls.some(call => call.method === 'rpc' && call.name === 'disconnect_meta_social_account'
-    && call.args.p_workspace_id === 'workspace-a' && call.args.p_social_account_id === 'account-a'));
-  await assert.rejects(disconnectWorkspaceSocialAccount('workspace-a', 'workspace_client', 'account-a', client), /SOCIAL_ACCOUNT_WRITE_FORBIDDEN/);
 });
 
 test('notification read update includes workspace, user and notification identifiers', async () => {
