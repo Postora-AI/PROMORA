@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getWorkspaceStorageKey, resolveWorkspaceStorageNamespace, shouldUseDemoSeedData } from '../../src/lib/workspaceStorage.ts';
+import { getWorkspaceStorageKey, getWorkspaceStoreMountKey, resolveWorkspaceStorageNamespace, shouldUseDemoSeedData } from '../../src/lib/workspaceStorage.ts';
 import { mapBrandProfileRow, toBrandProfilePayload } from '../../src/lib/brandProfileMapping.ts';
 
 test('authenticated browser data is namespaced by both user and workspace', () => {
@@ -45,4 +45,12 @@ test('brand profile writes always carry the selected workspace id', () => {
   const payload = toBrandProfilePayload('workspace-a', { name: 'A', website: '', industry: '', description: '', audience: '', location: '', language: '', tone: '', colors: '', products: '', objectives: '', preferences: '' });
   assert.equal(payload.workspace_id, 'workspace-a');
   assert.equal(payload.business_name, 'A');
+});
+
+test('locked client store remounts when active workspace or role changes', () => {
+  const first = getWorkspaceStoreMountKey(null, 'client-user', 'ready', 'workspace-a', 'workspace_client');
+  const second = getWorkspaceStoreMountKey(null, 'client-user', 'ready', 'workspace-b', 'workspace_client');
+  const changedRole = getWorkspaceStoreMountKey(null, 'client-user', 'ready', 'workspace-a', 'workspace_member');
+  assert.notEqual(first, second);
+  assert.notEqual(first, changedRole);
 });
