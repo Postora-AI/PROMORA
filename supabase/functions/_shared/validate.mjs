@@ -133,3 +133,80 @@ export function validateDuration(v) {
 export function validateResolution(v, allowed) {
   return allowed.includes(v) ? v : null;
 }
+
+// ---------------------------------------------------------- request input --
+export const MAX_PROMPT_CHARS = 2000;
+export const MAX_INSTRUCTION_CHARS = 1000;
+export const MAX_RENDER_CLIPS = 12;
+export const MAX_RENDER_CAPTIONS = 200;
+
+export function sanitizeText(v, max, label = 'text') {
+  const value = String(v ?? '').trim();
+  if (!value) return { ok: false, error: `${label} is required.` };
+  if (value.length > max) return { ok: false, error: `${label} exceeds ${max} characters.` };
+  return { ok: true, value };
+}
+
+export function validateVideoBody(body) {
+  const prompt = sanitizeText(body?.prompt, MAX_PROMPT_CHARS, 'prompt');
+  if (!prompt.ok) return prompt;
+  const duration = validateDuration(body?.duration_sec ?? body?.durationSeconds ?? 15);
+  if (!duration) return { ok: false, error: 'duration_sec must be 10 or 15.' };
+  const aspectRatio = String(body?.aspect_ratio || body?.aspectRatio || '9:16');
+  if (!isAllowedAspect(aspectRatio)) return { ok: false, error: `Unsupported aspect ratio "${aspectRatio}".` };
+  return { ok: true, value: { prompt: prompt.value, duration, aspectRatio } };
+}
+
+export function validateImageBody(body) {
+  const instruction = sanitizeText(body?.prompt || body?.instruction, MAX_INSTRUCTION_CHARS, 'prompt (editing instruction)');
+  if (!instruction.ok) return instruction;
+  const aspectRatio = String(body?.aspect_ratio || body?.aspectRatio || '1:1');
+  if (!isAllowedAspect(aspectRatio)) return { ok: false, error: `Unsupported aspect ratio "${aspectRatio}".` };
+  return { ok: true, value: { instruction: instruction.value, aspectRatio } };
+}
+
+export function validateRenderBody(body) {
+  const format = String(body?.format || 'mp4').toLowerCase();
+  if (format !== 'mp4' && format !== 'webm') return { ok: false, error: 'format must be "mp4" or "webm".' };
+  const resolution = validateResolution(String(body?.resolution || '720p'), RENDER_RESOLUTIONS);
+  if (!resolution) return { ok: false, error: 'resolution must be 720p or 1080p.' };
+  const clips = Array.isArray(body?.clips) ? body.clips : [];
+  if (clips.length === 0) return { ok: false, error: 'At least one clip is required.' };
+  if (clips.length > MAX_RENDER_CLIPS) return { ok: false, error: `At most ${MAX_RENDER_CLIPS} clips per render.` };
+  for (let i = 0; i < clips.length; i++) {
+    const clip = clips[i];
+    if (!clip || typeof clip !== 'object' || Array.isArray(clip)) {
+      return { ok: false, error: `clips[${i}] must be an object.` };
+    }
+    const hasAssetId = clip.asset_id !== undefined && clip.asset_id !== null;
+    const hasStorageKey = clip.storage_key !== undefined && clip.storage_key !== null;
+    if (hasAssetId === hasStorageKey) {
+      return { ok: false, error: `clips[${i}] must contain exactly one asset_id or storage_key.` };
+    }
+    if (hasAssetId && !isUuid(clip.asset_id)) {
+      return { ok: false, error: `clips[${i}].asset_id must be a uuid.` };
+    }
+    if (hasStorageKey && (typeof clip.storage_key !== 'string' || clip.storage_key.length > 512 || clip.storage_key.includes('\\\\') || clip.storage_key.split('/').includes('..'))) {
+      return { ok: false, error: `clips[${i}].storage_key is invalid.` };
+    }
+    const rawStart = clip.trim_start ?? clip.trimStart ?? 0;
+    const rawEnd = clip.trim_end ?? clip.trimEnd;
+    if (typeof rawStart !== 'number' || !Number.isFinite(rawStart) || rawStart < 0 || rawStart > 86400) {
+      return { ok: false, error: `clips[${i}].trim_start must be a number between 0 and 86400.` };
+    }
+    if (rawEnd != null && (typeof rawEnd !== 'number' || !Number.isFinite(rawEnd) || rawEnd <= rawStart || rawEnd > 86400)) {
+      return { ok: false, error: `clips[${i}].trim_end must be greater than trim_start and at most 86400.` };
+    }
+  }
+  const captions = Array.isArray(body?.captions) ? body.captions : [];
+  if (captions.length > MAX_RENDER_CAPTIONS) return { ok: false, error: `At most ${MAX_RENDER_CAPTIONS} caption cues per render.` };
+  for (let i = 0; i < captions.length; i++) {
+    const cue = captions[i];
+    if (!cue || typeof cue !== 'object' || typeof cue.text !== 'string' || !cue.text.trim() || cue.text.length > 500
+      || typeof cue.start !== 'number' || !Number.isFinite(cue.start) || cue.start < 0
+      || typeof cue.end !== 'number' || !Number.isFinite(cue.end) || cue.end <= cue.start || cue.end > 86400) {
+      return { ok: false, error: `captions[${i}] is invalid.` };
+    }
+  }
+  return { ok: true, value: { format, resolution, clipCount: clips.length } };
+}
