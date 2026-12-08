@@ -86,7 +86,7 @@ Hosted end-to-end verification requires a legitimate Staging test account with a
 ## Social Accounts, Notifications and Workspace Settings
 
 - Social account records are loaded only after the shared Workspace Context resolves an explicit active workspace; each query includes that `workspace_id` and remains subject to database RLS.
-- Workspace Owners/Admins can update per-account publishing mode and request disconnect through the workspace-scoped `disconnect_meta_social_account` RPC. Members are read-only and Clients cannot read social-account records.
+- Workspace Owners/Admins can update per-account publishing mode. Members are read-only and Clients cannot read social-account records. Disconnect remains server-only: the live RPC is not executable by `authenticated`, and the token vault explicitly denies browser roles.
 - Meta OAuth/token exchange remains unavailable until the server flow binds OAuth state to the selected workspace and stores credentials in the server-side vault. The browser does not claim a connection or hold provider tokens.
 - Notification reads and read-status updates include the active `workspace_id`, authenticated `user_id`, and (for a single update) notification ID. Notification category preferences are session-only because no workspace preference table exists in the reviewed schema.
 - Workspace name updates are restricted to the `workspace_owner` membership role and update only the selected `workspaces.id`. Publishing defaults and timezone remain preview-only because the reviewed schema has no workspace settings table.
