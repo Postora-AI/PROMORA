@@ -4,11 +4,11 @@ import type { WorkspaceRole } from './workspaceContext';
 import type { BrandProfileValues } from './brandProfileMapping';
 import { toBrandProfilePayload } from './brandProfileMapping';
 import { supabase } from './supabase';
-import { canManageBrandProfile, canManageClientAssignments, canReadBrandProfile, canReadOperationalWorkspaceData, canSubmitContentReview, requireWorkspaceScope } from './workspaceDataPolicy';
+import { canDeleteWorkspaceContent, canManageBrandProfile, canManageClientAssignments, canManageWorkspaceContent, canReadBrandProfile, canReadOperationalWorkspaceData, canSubmitContentReview, requireWorkspaceScope } from './workspaceDataPolicy';
 
 type Client = SupabaseClient<Database>;
 type BrandProfileRow = Tables<'brand_profiles'>;
-type ContentItemRow = Tables<'content_items'>;
+export type ContentItemRow = Tables<'content_items'>;
 type AiTaskRow = Tables<'ai_tasks'>;
 type MediaAssetRow = Tables<'media_assets'>;
 type SocialAccountRow = Tables<'social_accounts'>;
@@ -190,6 +190,75 @@ export async function createWorkspaceContent(
     .select('*').single();
   if (error || !data) throw new Error('CONTENT_CREATE_FAILED');
   return data;
+}
+
+
+export interface ScheduleWorkspaceContentInput {
+  title: string;
+  caption: string;
+  hashtags: string;
+  platform: string;
+  contentType: 'post' | 'video' | 'reel';
+  publishingMode: 'automatic' | 'approval_required';
+  scheduledAt: string;
+}
+
+/** Create a scheduled workspace item. This records a schedule only; it never publishes. */
+export async function createScheduledWorkspaceContent(
+  workspaceId: string,
+  role: WorkspaceRole,
+  input: ScheduleWorkspaceContentInput,
+  client?: SupabaseClient | null,
+): Promise<ContentItemRow> {
+  const scope = requireWorkspaceScope(workspaceId);
+  if (!canManageWorkspaceContent(role)) throw new Error('CONTENT_WRITE_FORBIDDEN');
+  if (!input.title.trim() || !input.scheduledAt || Number.isNaN(Date.parse(input.scheduledAt))) throw new Error('CONTENT_SCHEDULE_FIELDS_REQUIRED');
+  const status = input.publishingMode === 'approval_required' ? 'pending_approval' : 'scheduled';
+  const { data, error } = await getClient(client).from('content_items').insert({
+    workspace_id: scope, title: input.title.trim().slice(0, 180),
+    caption: input.caption.trim() || null, hashtags: input.hashtags.trim() || null,
+    platform: input.platform, content_type: input.contentType,
+    publishing_mode: input.publishingMode, scheduled_at: input.scheduledAt, status,
+  }).select('*').single();
+  if (error || !data) throw new Error('CONTENT_SCHEDULE_CREATE_FAILED');
+  return data;
+}
+
+/** Update content metadata and its scheduled time within the active workspace. */
+export async function updateWorkspaceContentSchedule(
+  workspaceId: string,
+  role: WorkspaceRole,
+  contentItemId: string,
+  input: ScheduleWorkspaceContentInput,
+  client?: SupabaseClient | null,
+): Promise<ContentItemRow> {
+  const scope = requireWorkspaceScope(workspaceId);
+  if (!canManageWorkspaceContent(role)) throw new Error('CONTENT_WRITE_FORBIDDEN');
+  if (!contentItemId || !input.title.trim() || !input.scheduledAt || Number.isNaN(Date.parse(input.scheduledAt))) throw new Error('CONTENT_SCHEDULE_FIELDS_REQUIRED');
+  const status = input.publishingMode === 'approval_required' ? 'pending_approval' : 'scheduled';
+  const { data, error } = await getClient(client).from('content_items').update({
+    title: input.title.trim().slice(0, 180), caption: input.caption.trim() || null,
+    hashtags: input.hashtags.trim() || null, platform: input.platform,
+    content_type: input.contentType, publishing_mode: input.publishingMode,
+    scheduled_at: input.scheduledAt, status,
+  }).eq('workspace_id', scope).eq('id', contentItemId).select('*').single();
+  if (error || !data) throw new Error('CONTENT_SCHEDULE_UPDATE_FAILED');
+  return data;
+}
+
+/** Only Owner/Admin may delete; the database RLS policy remains authoritative. */
+export async function deleteWorkspaceContent(
+  workspaceId: string,
+  role: WorkspaceRole,
+  contentItemId: string,
+  client?: SupabaseClient | null,
+): Promise<void> {
+  const scope = requireWorkspaceScope(workspaceId);
+  if (!canDeleteWorkspaceContent(role)) throw new Error('CONTENT_DELETE_FORBIDDEN');
+  if (!contentItemId) throw new Error('CONTENT_DELETE_TARGET_REQUIRED');
+  const { error } = await getClient(client).from('content_items').delete()
+    .eq('workspace_id', scope).eq('id', contentItemId);
+  if (error) throw new Error('CONTENT_DELETE_FAILED');
 }
 
 /** Only Owner/Admin can assign a content item to a Client member. */
