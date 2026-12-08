@@ -10,7 +10,8 @@
     "typecheck": "tsc -b --noEmit",
     "test:security": "node tests/security/run.mjs",
     "test:auth": "node --test tests/auth/auth.test.mjs",
-    "test": "node tests/security/run.mjs && node --test tests/auth/auth.test.mjs"
+    "test": "node --test tests/auth/auth.test.mjs tests/media/media.test.mjs && npm run test:security",
+    "test:media": "node --test tests/media/media.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

@@ -1,0 +1,139 @@
+// PROMORA media/editor + credit logic tests — pure functions, Node test runner.
+// Run: npm run test:media
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  ASPECT_RATIOS, createProject, clipCountForDuration, effectiveClipDuration, plannedDuration,
+  clampTrim, reorderClips, deleteClip, runSequentialGeneration, captionAtTime,
+  formatTimestamp, captionsToSRT, captionsToVTT, buildFilter, parseAspect, aspectDims,
+  validateMediaFile, applyCreditDelta, spendCredits, validateAdminAdjustment, defaultEditorSettings,
+} from '../../src/lib/media.ts';
+
+test('all required aspect ratios are selectable', () => {
+  const labels = ASPECT_RATIOS.map((r) => r.label);
+  for (const required of ['1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9']) {
+    assert.ok(labels.includes(required), `missing ${required}`);
+  }
+  assert.equal(ASPECT_RATIOS.length, 10);
+});
+
+test('60/75/90s projects create 4/5/6 sequential 15s clips', () => {
+  assert.equal(clipCountForDuration(60), 4);
+  assert.equal(clipCountForDuration(75), 5);
+  assert.equal(clipCountForDuration(90), 6);
+  const p = createProject('Launch film', 75, '9:16');
+  assert.equal(p.clips.length, 5);
+  assert.ok(p.clips.every((c) => c.sourceDuration === 15 && c.status === 'pending'));
+  assert.equal(plannedDuration(p.clips), 75);
+});
+
+test('trim clamps to source bounds with minimum span', () => {
+  assert.deepEqual(clampTrim(15, -5, 99), { trimStart: 0, trimEnd: 15 });
+  assert.deepEqual(clampTrim(15, 14.99, 15), { trimStart: 14.9, trimEnd: 15 });
+  const c = { sourceDuration: 15, trimStart: 3, trimEnd: 10 };
+  assert.equal(effectiveClipDuration(c), 7);
+});
+
+test('reorder and delete keep labels sequential', () => {
+  const p = createProject('X', 60, '1:1');
+  const reordered = reorderClips(p.clips, 0, 2);
+  assert.equal(reordered[2].id, p.clips[0].id);
+  assert.deepEqual(reordered.map((c) => c.label), ['Clip 1', 'Clip 2', 'Clip 3', 'Clip 4']);
+  const afterDelete = deleteClip(p.clips, p.clips[1].id);
+  assert.equal(afterDelete.length, 3);
+  assert.deepEqual(afterDelete.map((c) => c.label), ['Clip 1', 'Clip 2', 'Clip 3']);
+  assert.equal(reorderClips(p.clips, 0, 99), p.clips);
+});
+
+test('sequential generation preserves completed clips on failure and resumes', async () => {
+  const p = createProject('Seq', 60, '9:16');
+  let calls = 0;
+  const flaky = async (clip) => {
+    calls++;
+    if (calls === 3) throw new Error('provider timeout');
+    return { ...clip, srcUrl: `https://cdn.example/${clip.id}.mp4` };
+  };
+  const first = await runSequentialGeneration(p.clips, flaky);
+  assert.equal(first.failedId, p.clips[2].id);
+  assert.equal(first.clips[0].status, 'ready');
+  assert.equal(first.clips[1].status, 'ready');
+  assert.equal(first.clips[2].status, 'failed');
+  assert.equal(first.clips[3].status, 'pending');
+  // Resume: ready clips are skipped, remaining generation completes.
+  const ok = async (clip) => ({ ...clip, srcUrl: `https://cdn.example/${clip.id}.mp4` });
+  const second = await runSequentialGeneration(first.clips, ok);
+  assert.equal(second.failedId, null);
+  assert.ok(second.clips.every((c) => c.status === 'ready' && c.srcUrl));
+});
+
+test('captionAtTime honors start-inclusive / end-exclusive boundaries', () => {
+  const cues = [
+    { id: '1', start: 0, end: 2, text: 'Hello' },
+    { id: '2', start: 2, end: 4.5, text: 'World' },
+  ];
+  assert.equal(captionAtTime(cues, 0)?.text, 'Hello');
+  assert.equal(captionAtTime(cues, 1.99)?.text, 'Hello');
+  assert.equal(captionAtTime(cues, 2)?.text, 'World');
+  assert.equal(captionAtTime(cues, 4.5), null);
+  assert.equal(captionAtTime(cues, 99), null);
+});
+
+test('SRT/VTT export formats are exact and sorted', () => {
+  const cues = [
+    { id: 'b', start: 2.5, end: 4, text: 'Second line' },
+    { id: 'a', start: 0, end: 2, text: 'First line' },
+  ];
+  assert.equal(
+    captionsToSRT(cues),
+    '1\n00:00:00,000 --> 00:00:02,000\nFirst line\n\n2\n00:00:02,500 --> 00:00:04,000\nSecond line\n',
+  );
+  assert.equal(
+    captionsToVTT(cues),
+    'WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nFirst line\n\n00:00:02.500 --> 00:00:04.000\nSecond line\n',
+  );
+  assert.equal(formatTimestamp(3661.234, '.'), '01:01:01.234');
+  assert.equal(formatTimestamp(-5, ','), '00:00:00,000');
+});
+
+test('filter builder combines preset + adjustments, neutral = empty', () => {
+  const s = defaultEditorSettings();
+  assert.equal(buildFilter(s), '');
+  const custom = { ...s, filterPreset: 'Cinematic', brightness: 1.2, contrast: 1, saturation: 1.3 };
+  assert.equal(buildFilter(custom), 'sepia(.22) contrast(1.12) brightness(1.2) saturate(1.3)');
+});
+
+test('aspect parsing and render dims produce even encoder-safe sizes', () => {
+  assert.deepEqual(parseAspect('9:16'), { w: 9, h: 16 });
+  assert.equal(parseAspect('bogus'), null);
+  assert.equal(parseAspect('0:16'), null);
+  assert.deepEqual(aspectDims('9:16', 1080), { w: 608, h: 1080 });
+  assert.deepEqual(aspectDims('16:9', 720), { w: 1280, h: 720 });
+  assert.deepEqual(aspectDims('1:1', 720), { w: 720, h: 720 });
+});
+
+test('media file validation enforces MIME family and size caps', () => {
+  assert.equal(validateMediaFile({ name: 'a.mp4', type: 'video/mp4', size: 1024 }, 'video').ok, true);
+  assert.equal(validateMediaFile({ name: 'a.txt', type: 'text/plain', size: 1024 }, 'video').ok, false);
+  assert.equal(validateMediaFile({ name: 'big.mov', type: 'video/quicktime', size: 201 * 1024 * 1024 }, 'video').ok, false);
+  assert.equal(validateMediaFile({ name: 'x.svg', type: 'image/svg+xml', size: 100 }, 'image').ok, false);
+  assert.equal(validateMediaFile({ name: 'p.png', type: 'image/png', size: 100 }, 'image').ok, true);
+  assert.equal(validateMediaFile({ name: 'empty.mp3', type: 'audio/mpeg', size: 0 }, 'audio').ok, false);
+});
+
+test('credit helpers: floor at zero, insufficient spend, admin validation', () => {
+  assert.deepEqual(applyCreditDelta(100, -30), { ok: true, newBalance: 70 });
+  const neg = applyCreditDelta(100, -101);
+  assert.equal(neg.ok, false);
+  assert.equal(neg.newBalance, 100);
+  assert.equal(spendCredits(50, 50).ok, true);
+  assert.equal(spendCredits(50, 51).ok, false);
+  assert.equal(spendCredits(50, 0).ok, false);
+  assert.equal(validateAdminAdjustment(0, 'valid reason').ok, false);
+  assert.equal(validateAdminAdjustment(100, 'x').ok, false);
+  assert.equal(validateAdminAdjustment(-100, 'goodwill adjustment').ok, true);
+});
+
+// Live-provider behaviours remain BLOCKED until a staging project + provider exist.
+test.skip('live: sequential generation against a real video provider', { todo: 'BLOCKED — no provider configured' });
+test.skip('live: server-side MP4 transcode (FFmpeg service)', { todo: 'BLOCKED — no transcoder configured' });
+test.skip('live: cloud speech-to-text provider transcription', { todo: 'BLOCKED — browser SpeechRecognition path is implemented; server STT not configured' });
