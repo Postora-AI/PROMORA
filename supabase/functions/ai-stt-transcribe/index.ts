@@ -24,6 +24,12 @@ Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: core.corsHeaders });
   if (req.method !== 'POST') return core.json({ code: 'method_not_allowed', message: 'POST only.' }, 405);
   try {
+    // Authenticate before parsing or buffering an uploaded media body.
+    const { client, user } = await core.requireUser(req);
+    const contentLength = Number(req.headers.get('content-length'));
+    if (Number.isFinite(contentLength) && contentLength > MAX_AUDIO_BYTES + 1024 * 1024) {
+      throw new core.HttpError(413, 'upload_too_large', 'Audio upload exceeds the request size limit.');
+    }
     const contentType = req.headers.get('content-type') || '';
     if (!contentType.includes('multipart/form-data')) {
       throw new core.HttpError(400, 'bad_request', 'multipart/form-data with an "audio" file field is required.');
@@ -34,6 +40,8 @@ Deno.serve(async (req: Request) => {
     const clientRequestId = String(form.get('client_request_id') || '');
     if (!isUuid(workspaceId)) throw new core.HttpError(400, 'bad_request', 'workspace_id (uuid) field is required.');
     if (!clientRequestId.trim()) throw new core.HttpError(400, 'bad_request', 'client_request_id field is required.');
+    await core.assertWorkspaceMember(client, workspaceId);
+
     const file = form.get('audio') || form.get('file');
     if (!(file instanceof File)) throw new core.HttpError(400, 'bad_request', 'An "audio" file upload is required.');
     if (file.size === 0 || file.size > MAX_AUDIO_BYTES) {
@@ -45,8 +53,6 @@ Deno.serve(async (req: Request) => {
       throw new core.HttpError(400, 'bad_request', `Unsupported audio/video container (sniffed: ${sniffed}). Use MP3, WAV, OGG, MP4 or WebM.`);
     }
 
-    const { client, user } = await core.requireUser(req);
-    await core.assertWorkspaceMember(client, workspaceId);
     const service = core.serviceClient();
 
     let job = await core.findJob(service, workspaceId, clientRequestId);
