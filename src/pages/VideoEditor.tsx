@@ -6,7 +6,12 @@ import {
 import { DemoBadge, Field, Modal, PageHead, StatusBadge } from '../components/ui';
 import { useStore, uid, addDays, generateCaption, hashtagsFor } from '../lib/store';
 import { useAuth } from '../lib/auth';
+import { useWorkspace } from '../lib/WorkspaceProvider';
 import { supabase } from '../lib/supabase';
+import { getWorkspaceStorageKey, getWorkspaceStoreMountKey, resolveWorkspaceStorageNamespace } from '../lib/workspaceStorage';
+import { createWorkspaceContent } from '../lib/workspaceData';
+import { canUseVideoStudio } from '../lib/workspaceDataPolicy';
+import type { WorkspaceRole } from '../lib/workspaceContext';
 import {
   ASPECT_RATIOS, CAPTION_FONTS, FILTER_PRESETS, OVERLAY_POSITIONS, PROJECT_DURATIONS, TRANSITIONS,
   addClip, captionAtTime, clampTrim, createProject, deleteClip, effectiveClipDuration, idempotencyKey, plannedDuration, shiftCuesAfterDelete, shiftCuesForTrim,
@@ -20,7 +25,6 @@ import {
   transcribeWithServer, uploadMediaObject, type ExportResult,
 } from '../lib/mediaEngine';
 
-const STORAGE_KEY = 'promora:video-project:v1';
 const CLIP_COST = Number((import.meta.env.VITE_VIDEO_CLIP_CREDITS as string) || 0);
 
 function fmt(t: number): string {
@@ -28,9 +32,9 @@ function fmt(t: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-function loadInitialProject(): VideoProject {
+function loadInitialProject(storageKey: string | null): VideoProject {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = storageKey ? localStorage.getItem(storageKey) : null;
     if (raw) {
       const p = JSON.parse(raw) as VideoProject;
       if (p && Array.isArray(p.clips) && p.clips.length) {
@@ -48,11 +52,27 @@ function loadInitialProject(): VideoProject {
 interface Scene { time: string; visual: string; vo: string; subtitle: string }
 
 export function VideoStudio() {
-  const { brand, toast, log, setPosts } = useStore();
   const { user, configured, demoEnabled } = useAuth();
-  const [project, setProject] = useState<VideoProject>(loadInitialProject);
+  const workspace = useWorkspace();
+  const namespace = resolveWorkspaceStorageNamespace({
+    configured, demoEnabled, status: workspace.status, userId: user?.id ?? null,
+    workspaceId: workspace.activeWorkspaceId, role: workspace.workspaceRole,
+  });
+  const storageKey = getWorkspaceStorageKey('video-project:v1', namespace);
+  const mountKey = getWorkspaceStoreMountKey(namespace, user?.id ?? null, workspace.status, workspace.activeWorkspaceId, workspace.workspaceRole);
+
+  if (configured && workspace.workspaceRole && !canUseVideoStudio(workspace.workspaceRole)) {
+    return <section className="panel p-8 max-w-2xl"><p className="eyebrow mb-2">Client access</p><h2 className="font-display text-2xl font-bold mb-3">Video Studio is not available in review-only mode</h2><p className="muted text-sm leading-relaxed">Video projects are currently saved in a private browser workspace, not as shared review records. To protect workspace data, Client members cannot open or edit this local project editor. Review assigned content in Content Studio instead.</p></section>;
+  }
+
+  return <VideoStudioEditor key={mountKey} storageKey={storageKey} workspaceId={workspace.activeWorkspaceId} workspaceRole={workspace.workspaceRole} configured={configured} />;
+}
+
+function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured }: { storageKey: string | null; workspaceId: string | null; workspaceRole: WorkspaceRole | null; configured: boolean }) {
+  const { brand, toast, log, setPosts } = useStore();
+  const { demoEnabled } = useAuth();
+  const [project, setProject] = useState<VideoProject>(() => loadInitialProject(storageKey));
   const [selectedId, setSelectedId] = useState<string>(() => project.clips[0]?.id ?? '');
-  const [workspaceId, setWorkspaceId] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<string>('');
 
   const [playing, setPlaying] = useState(false);
@@ -111,18 +131,9 @@ export function VideoStudio() {
   const activeCaption = captionAtTime(project.captions, playhead);
   const settings = project.settings;
 
-  // ---- workspace resolution (real backend only) ----
-  useEffect(() => {
-    if (!supabase || !user) { setWorkspaceId(null); return; }
-    let live = true;
-    supabase.from('workspace_members').select('workspace_id').eq('user_id', user.id).limit(1).maybeSingle()
-      .then(({ data, error }) => { if (live) setWorkspaceId(error ? null : (data?.workspace_id as string) || null); });
-    return () => { live = false; };
-  }, [user]);
-
   // ---- restore storage-backed clips after reload ----
   useEffect(() => {
-    if (!supabase) return;
+    if (!supabase || !workspaceId) return;
     let live = true;
     (async () => {
       const needs = project.clips.filter(c => c.storageKey && (!c.srcUrl || c.srcUrl.startsWith('blob:')));
@@ -138,19 +149,19 @@ export function VideoStudio() {
     })();
     return () => { live = false; };
     // run once on mount
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [workspaceId]);
 
   // ---- autosave (local draft; blob media flagged on next load) ----
   useEffect(() => {
     const t = setTimeout(() => {
+      if (!storageKey) return;
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...project, updatedAt: new Date().toISOString() }));
+        localStorage.setItem(storageKey, JSON.stringify({ ...project, updatedAt: new Date().toISOString() }));
         setSavedAt(new Date().toLocaleTimeString());
       } catch { /* storage full/unavailable — non-fatal */ }
     }, 600);
     return () => clearTimeout(t);
-  }, [project]);
+  }, [project, storageKey]);
 
   const updSettings = (patch: Partial<EditorSettings>) =>
     setProject(p => ({ ...p, settings: { ...p.settings, ...patch } }));
@@ -235,6 +246,7 @@ export function VideoStudio() {
 
   // ---- sequential generation ----
   const generateAll = async () => {
+    if (!workspaceId) { setShowSetup(true); return; }
     if (!serverMediaReady) { setShowSetup(true); return; }
     setGenerating(true);
     const res = await runSequentialGeneration(clips, async (clip) => {
@@ -252,6 +264,7 @@ export function VideoStudio() {
   };
 
   const regenClip = async (clip: VideoClip) => {
+    if (!workspaceId) { setShowSetup(true); return; }
     if (!serverMediaReady) { setShowSetup(true); return; }
     setGenerating(true);
     // Fresh idempotency key: regeneration must never resolve to the cached
@@ -484,12 +497,28 @@ export function VideoStudio() {
     toast('Script exported as a text file.');
   };
 
-  const saveAsPost = () => {
-    setPosts(prev => [{
-      id: uid(), title: `Video — ${project.title.slice(0, 40)}`, caption: generateCaption(project.title, brand, 'Both'), hashtags: hashtagsFor(project.title, brand),
-      platform: 'Both', date: addDays(2), time: '19:15', status: 'draft', type: 'Reel', mode: 'Approval required', media: 'Long video project',
-    }, ...prev]);
-    toast('Saved as a Reel draft — review it in Content Studio or Scheduled Posts.');
+  const saveAsPost = async () => {
+    const title = `Video — ${project.title.slice(0, 40)}`;
+    const caption = generateCaption(project.title, brand, 'Both');
+    const hashtags = hashtagsFor(project.title, brand);
+    if (configured) {
+      if (!workspaceId || !workspaceRole) { toast('A verified workspace is required to save this Reel draft.', 'err'); return; }
+      try {
+        await createWorkspaceContent(workspaceId, workspaceRole, {
+          title, caption, hashtags, platform: 'Both', publishingMode: 'approval_required', contentType: 'reel',
+        });
+        toast('Reel draft saved to the selected workspace. Review it in Drafts or Content Studio.');
+      } catch (cause) {
+        toast(cause instanceof Error ? cause.message : 'Could not save the workspace Reel draft.', 'err');
+        return;
+      }
+    } else {
+      setPosts(prev => [{
+        id: uid(), title, caption, hashtags,
+        platform: 'Both', date: addDays(2), time: '19:15', status: 'draft', type: 'Reel', mode: 'Approval required', media: 'Long video project',
+      }, ...prev]);
+      toast('Reel draft saved in local demo mode.');
+    }
     log('Video draft saved');
   };
 
@@ -512,7 +541,7 @@ export function VideoStudio() {
       <PageHead
         eyebrow="Long Video Editor"
         title="60–90 second videos, clip by clip."
-        sub={`Build ${project.totalDuration}s films from sequential 15-second clips. Upload your own footage or generate with your provider, then trim, caption, score and export WebM/MP4.${configured ? '' : ' Running in local mode — projects save on this device; connect Supabase for private workspace storage.'}`}
+        sub={`Build ${project.totalDuration}s films from sequential 15-second clips. Upload your own footage or generate with your provider, then trim, caption, score and export WebM/MP4.${configured ? ' Project settings are saved in this browser, isolated to your signed-in user and selected workspace; uploaded media can be stored privately.' : ' Running in local demo mode — projects save on this device.'}`}
       >{!configured && demoEnabled ? <DemoBadge /> : undefined}</PageHead>
 
       {/* project bar */}
@@ -544,7 +573,7 @@ export function VideoStudio() {
             <Sparkles size={15} /> {readyCount === clips.length ? 'Regenerate missing' : readyCount > 0 ? 'Resume generation' : 'Generate clips sequentially'}
           </button>
           <button className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2" onClick={exportScript}><FileText size={15} /> Export script</button>
-          <button className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2" onClick={saveAsPost}><Save size={15} /> Save as Reel draft</button>
+          <button className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2" disabled={configured && (!workspaceId || !workspaceRole)} onClick={() => void saveAsPost()}><Save size={15} /> {configured ? 'Save workspace Reel draft' : 'Save as Reel draft'}</button>
           <span className="text-xs muted ml-auto">
             {readyCount}/{clips.length} clips ready · {fmt(totalPlanned)} planned{savedAt ? ` · saved locally ${savedAt}` : ''}
             {!serverMediaReady ? ' · generation functions not deployed' : ''}
