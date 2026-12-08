@@ -3,7 +3,7 @@ import { useAuth } from '../lib/auth';
 import { useWorkspace } from '../lib/WorkspaceProvider';
 import { canManageSocialAccounts } from '../lib/workspaceDataPolicy';
 import { listSocialAccounts, updateSocialAccountPublishingMode, type SocialAccountSummary } from '../lib/workspaceData';
-import { Facebook, Instagram, ShieldCheck, KeyRound, Settings2, Download, TrendingUp, Hash, Sparkles, Clock3, Users, Swords } from 'lucide-react';
+import { Facebook, Instagram, ShieldCheck, KeyRound, Download, TrendingUp, Hash, Sparkles, Clock3, Users, Swords } from 'lucide-react';
 import { ResponsiveContainer, LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from 'recharts';
 import { PageHead, StatCard, DemoBadge, Field, Modal, Toggle } from '../components/ui';
 import { useStore, hashtagsFor, BEST_TIMES } from '../lib/store';
