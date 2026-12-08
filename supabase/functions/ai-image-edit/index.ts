@@ -89,7 +89,7 @@ Deno.serve(async (req: Request) => {
         if (row.kind !== 'image' || !row.storage_key) {
           throw new core.HttpError(400, 'invalid_source', 'source_asset_id does not reference a stored workspace image.');
         }
-        sourceBytes = await core.downloadAssetBytes(service, row.storage_key);
+        sourceBytes = await core.downloadAssetBytes(service, workspaceId, row.storage_key);
       } else {
         sourceBytes = decodeDataUrl(String(body.image_data_url));
         const sniffed = sniffMedia(sourceBytes);
