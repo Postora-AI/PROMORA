@@ -178,14 +178,27 @@ export default function VideoEditor() {
         // Register media listeners before load()/play() so cached clips cannot
         // dispatch metadata or ended events before the exporter is listening.
         const metadataReady = new Promise<void>((resolve, reject) => {
-          video.addEventListener('loadedmetadata', () => resolve(), { once: true });
-          video.addEventListener('error', () => reject(new Error('clip_load_failed')), { once: true });
+          const cleanup = () => {
+            video.removeEventListener('loadedmetadata', onLoaded);
+            video.removeEventListener('error', onError);
+          };
+          const onLoaded = () => { cleanup(); resolve(); };
+          const onError = () => { cleanup(); reject(new Error('clip_load_failed')); };
+          video.addEventListener('loadedmetadata', onLoaded, { once: true });
+          video.addEventListener('error', onError, { once: true });
         });
         video.src = clips[index].url;
         video.load();
         await metadataReady;
-        const playbackEnded = new Promise<void>(resolve => {
-          video.addEventListener('ended', () => resolve(), { once: true });
+        const playbackEnded = new Promise<void>((resolve, reject) => {
+          const cleanup = () => {
+            video.removeEventListener('ended', onEnded);
+            video.removeEventListener('error', onError);
+          };
+          const onEnded = () => { cleanup(); resolve(); };
+          const onError = () => { cleanup(); reject(new Error('clip_playback_failed')); };
+          video.addEventListener('ended', onEnded, { once: true });
+          video.addEventListener('error', onError, { once: true });
         });
         await video.play();
         await playbackEnded;
