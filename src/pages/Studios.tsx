@@ -9,7 +9,7 @@ import { useWorkspace } from '../lib/WorkspaceProvider';
 import { assignContentToClient, createWorkspaceContent, updateWorkspaceDraft, listClientContentAssignments, listContentItems, listContentReviews, listMediaAssets, submitContentReview, type ClientContentAssignmentRow, type ContentReviewRow } from '../lib/workspaceData';
 import { ASPECT_RATIOS, validateMediaFile } from '../lib/media';
 import { serverMediaReady, editImageRemote, recordMediaAsset, signedMediaUrl, uploadMediaObject } from '../lib/mediaEngine';
-import { canEditWorkspaceDraft } from '../lib/workspaceDataPolicy';
+import { canEditWorkspaceDraft, canUseImageStudio } from '../lib/workspaceDataPolicy';
 
 const PLATFORM_CHIPS: Platform[] = ['Facebook', 'Instagram', 'Both'];
 
@@ -351,7 +351,7 @@ function blobToDataUrl(blob: Blob): Promise<string> {
 export function ImageStudio() {
   const { configured, user } = useAuth();
   const workspace = useWorkspace();
-  if (configured && workspace.workspaceRole === 'workspace_client') {
+  if (configured && workspace.workspaceRole && !canUseImageStudio(workspace.workspaceRole)) {
     return <section className="panel p-8 max-w-2xl"><p className="eyebrow mb-2">Client access</p><h2 className="font-display text-2xl font-bold mb-3">Image Studio is not available in review-only mode</h2><p className="muted text-sm leading-relaxed">Image uploads and editing are workspace creation tools. Client members can review assigned content in Content Studio, but cannot create or modify media assets.</p></section>;
   }
   const scopeKey = `${user?.id ?? 'demo'}:${workspace.activeWorkspaceId ?? 'demo'}:${workspace.workspaceRole ?? 'none'}`;
@@ -432,7 +432,7 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
       }
     }
     setImages(prev => [{ name: f.name, url, storageKey }, ...prev]);
-    setMedia(m => [f.name, ...m]);
+    if (!storageKey) setMedia(m => [f.name, ...m]);
     setSelected(f.name);
     toast(storageKey ? `“${f.name}” saved to the selected workspace’s private media storage.` : `“${f.name}” is available in this browser only; private workspace storage was not saved.`, storageKey ? 'ok' : 'info');
     log(`Uploaded image: ${f.name}`);
@@ -446,7 +446,7 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
   };
 
   const aiEdit = async () => {
-    if (configured && !workspaceId) { toast('A verified workspace is required for image editing.', 'err'); return; }
+    if (!workspaceId) { toast('Image editing requires a verified workspace. Use local briefs or uploads in demo mode.', 'info'); return; }
     const src = selectedImage;
     if (!src?.url) { toast('Pick an uploaded image as the edit source first — text briefs have no pixels to edit.', 'err'); return; }
     if (editInstruction.trim().length < 3) { toast('Describe the edit first — e.g. “warmer light, darker background”.', 'err'); return; }
@@ -456,17 +456,18 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
       const dataUrl = src.url.startsWith('data:') ? src.url : await blobToDataUrl(await (await fetch(src.url)).blob());
       const out = await editImageRemote(dataUrl, editInstruction.trim(), ratio, undefined, { workspaceId });
       const name = `Edit of ${src.name} — ${editInstruction.trim().slice(0, 40)}`;
-      setImages(prev => [{ name, url: out }, ...prev]);
-      setMedia(m => [name, ...m]);
-      setSelected(name);
-      if (supabase && workspaceId && out.startsWith('data:')) {
+      let storageKey: string | undefined;
+      if (supabase && out.startsWith('data:')) {
         try {
           const blob = await (await fetch(out)).blob();
-          const key = await uploadMediaObject(blob, workspaceId, 'images', `edit-${Date.now()}.png`, 'image/png');
-          await recordMediaAsset(workspaceId, 'image', key, `AI edit: ${editInstruction.trim()}`);
-        } catch { /* edit still shown; storage copy is best-effort */ }
+          storageKey = (await uploadMediaObject(blob, workspaceId, 'images', `edit-${Date.now()}.png`, 'image/png')) ?? undefined;
+          await recordMediaAsset(workspaceId, 'image', storageKey ?? null, `AI edit: ${editInstruction.trim()}`);
+        } catch { /* edit remains available in this session if private storage fails */ }
       }
-      toast('AI edit created as a new image — your source image is unchanged.');
+      setImages(prev => [{ name, url: out, storageKey }, ...prev]);
+      if (!storageKey) setMedia(m => [name, ...m]);
+      setSelected(name);
+      toast(storageKey ? 'AI edit saved as a new private workspace asset; your source image is unchanged.' : 'AI edit created in this browser only; private workspace storage was not saved.');
       log('AI image edit created');
     } catch (e) {
       toast(e instanceof Error ? e.message : 'AI edit failed. Your source image was not changed.', 'err');
