@@ -1,0 +1,52 @@
+// Regression tests for the Supabase email-verification lifecycle.
+// These are source-contract tests; live delivery still requires staging credentials
+// and a configured SMTP provider and is intentionally not represented as passing.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+
+test('signup requires Supabase confirmation and uses the application callback', () => {
+  const auth = read('../../src/lib/auth.tsx');
+  assert.match(auth, /supabase\.auth\.signUp\(/);
+  assert.match(auth, /emailRedirectTo:[^\n]*\/auth\/callback/);
+  assert.match(auth, /needsEmailConfirm: !data\.session/);
+  assert.doesNotMatch(auth, /email_confirm:\s*false|confirm_email:\s*false/i);
+});
+
+test('resend is a signup verification request with the same callback', () => {
+  const auth = read('../../src/lib/auth.tsx');
+  assert.match(auth, /supabase\.auth\.resend\(\{\s*type:\s*'signup'/);
+  assert.match(auth, /resend\(\{[^}]*emailRedirectTo:[^}]*\/auth\/callback/s);
+});
+
+test('verification UI prevents rapid duplicate resend requests', () => {
+  const page = read('../../src/pages/Auth.tsx');
+  assert.match(page, /const \[cooldown, setCooldown\] = useState\(0\)/);
+  assert.match(page, /if \(f\.busy \|\| cooldown > 0\) return/);
+  assert.match(page, /setCooldown\(60\)/);
+  assert.match(page, /disabled=\{f\.busy \|\| cooldown > 0\}/);
+});
+
+test('rate-limit errors are distinguished from generic resend failures', () => {
+  const page = read('../../src/pages/Auth.tsx');
+  assert.match(page, /normalized\.includes\('rate limit'\)/);
+  assert.match(page, /normalized\.includes\('over_email_send_rate_limit'\)/);
+  assert.match(page, /Do not keep retrying/);
+});
+
+test('callback route is registered and displays a verified-session outcome', () => {
+  const app = read('../../src/App.tsx');
+  const page = read('../../src/pages/Auth.tsx');
+  assert.match(app, /auth\/callback/);
+  assert.match(page, /export function AuthCallback\(\)/);
+  assert.match(page, /Email verified/);
+  assert.match(page, /Your email is verified\./);
+});
+
+test('auth callback client is configured to detect Supabase URL sessions', () => {
+  const client = read('../../src/lib/supabase.ts');
+  assert.match(client, /detectSessionInUrl:\s*true/);
+  assert.match(client, /persistSession:\s*true/);
+});
