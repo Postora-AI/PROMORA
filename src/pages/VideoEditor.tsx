@@ -256,7 +256,7 @@ export default function VideoEditor() {
           <div className="grid grid-cols-2 gap-3">
             <Field label="Total duration"><select className="input" value={totalSeconds} onChange={event => setTotalSeconds(Number(event.target.value) as 60 | 75 | 90)}><option value={60}>60 seconds · 4 clips</option><option value={75}>75 seconds · 5 clips</option><option value={90}>90 seconds · 6 clips</option></select></Field>
             <Field label="Clip quality"><select className="input" value={resolution} onChange={event => setResolution(event.target.value as typeof resolution)}><option value="240p" disabled>240p · transcoding required</option><option value="480p" disabled>480p · transcoding required</option><option value="720p">720p</option><option value="1080p">1080p</option></select></Field>
-            <Field label="Aspect ratio"><select className="input" value={aspectRatio} onChange={event => setAspectRatio(event.target.value as typeof aspectRatio)}><option value="9:16">9:16 · Portrait / Shorts</option><option value="16:9">16:9 · Landscape</option></select></Field>
+            <Field label="Aspect ratio"><select className="input" value={aspectRatio} disabled={busy || clips.length > 0} onChange={event => setAspectRatio(event.target.value as typeof aspectRatio)}><option value="9:16">9:16 · Portrait / Shorts</option><option value="16:9">16:9 · Landscape</option></select></Field>
           </div>
           <div className="rounded-xl p-3 text-sm" style={{ background: 'var(--bg2)' }}>
             <p className="font-semibold">{clipCount} clips × 15 seconds = {totalSeconds} seconds</p>
