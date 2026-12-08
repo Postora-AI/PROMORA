@@ -23,6 +23,16 @@ export function canManageBrandProfile(role: WorkspaceRole): boolean {
 }
 
 
+/** Social account connections and settings are restricted to workspace Owners/Admins. */
+export function canManageSocialAccounts(role: WorkspaceRole): boolean {
+  return role === 'workspace_owner' || role === 'workspace_admin';
+}
+
+/** The live workspaces table currently allows workspace Owners to rename a workspace. */
+export function canManageWorkspaceSettings(role: WorkspaceRole): boolean {
+  return role === 'workspace_owner';
+}
+
 /** Only workspace Owners/Admins can assign or unassign Client content. */
 export function canManageClientAssignments(role: WorkspaceRole): boolean {
   return role === 'workspace_owner' || role === 'workspace_admin';
