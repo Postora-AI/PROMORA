@@ -245,6 +245,34 @@ export default function VideoEditor() {
     }
   };
 
+  const exportSubtitles = () => {
+    const formatSrtTime = (seconds: number) => {
+      const milliseconds = Math.max(0, Math.round(seconds * 1000));
+      const hours = Math.floor(milliseconds / 3_600_000);
+      const minutes = Math.floor((milliseconds % 3_600_000) / 60_000);
+      const wholeSeconds = Math.floor((milliseconds % 60_000) / 1000);
+      const remainder = milliseconds % 1000;
+      return [hours, minutes, wholeSeconds].map(value => String(value).padStart(2, '0')).join(':') + ',' + String(remainder).padStart(3, '0');
+    };
+    const cues = clips.flatMap((clip, index) => {
+      const text = clip.caption.trim();
+      if (!text) return [];
+      const offset = index * 15;
+      const start = offset + clip.captionStartSeconds;
+      const end = offset + clip.captionEndSeconds;
+      if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) return [];
+      return [{ start, end, text }];
+    });
+    if (!cues.length) { toast('Add at least one caption before exporting subtitles.', 'err'); return; }
+    const srt = cues.map((cue, index) => (index + 1) + '\r\n' + formatSrtTime(cue.start) + ' --> ' + formatSrtTime(cue.end) + '\r\n' + cue.text.replace(/\r?\n/g, ' ') + '\r\n').join('\r\n');
+    const url = URL.createObjectURL(new Blob([srt], { type: 'text/plain;charset=utf-8' }));
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = 'promora-subtitles.srt';
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast(cues.length + ' subtitle cues exported as SRT.');
+  };
   const progress = useMemo(() => Math.min(100, Math.round(clips.length / clipCount * 100)), [clips.length, clipCount]);
 
   return (
@@ -293,6 +321,7 @@ export default function VideoEditor() {
               <Field label="Caption style"><select className="input" value={captionStyle} onChange={event => setCaptionStyle(event.target.value as typeof captionStyle)}><option value="boxed">Boxed</option><option value="bold">Bold</option><option value="clean">Clean shadow</option></select></Field>
             </div>
             <div className="grid sm:grid-cols-2 gap-3"><Field label="Export resolution"><select className="input" value={exportQuality} onChange={event => setExportQuality(event.target.value as typeof exportQuality)}><option value="720p">720p</option><option value="1080p">1080p</option></select></Field><button disabled={exporting || clips.length !== clipCount} className="btn-gold self-end py-3 flex justify-center items-center gap-2 disabled:opacity-50" onClick={exportEditedVideo}>{exporting ? 'Rendering…' : <><Download size={15} /> Export edited video</>}</button></div>
+            <button disabled={!clips.some(clip => clip.caption.trim())} className="btn-ghost w-full py-3 flex justify-center items-center gap-2 disabled:opacity-50" onClick={exportSubtitles}><Download size={15} /> Export subtitles (.srt)</button>
           </div>}
           <canvas ref={canvasRef} className="hidden" />
           <p className="text-xs muted">Export requires all clips. Browser export includes source audio when the browser can decode it, plus caption overlays and filters. MP4 muxing and speech-to-text caption timing remain separate follow-up work.</p>
