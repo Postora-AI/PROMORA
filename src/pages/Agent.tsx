@@ -76,7 +76,7 @@ export default function Agent() {
       }
       const task: AgentTask = {
         id: data.task_id, actorId: user.id, instruction: instr.trim(), start, end, dailyPosts, dailyVideos, platforms, mode,
-        status: 'Planning', progress: 35, createdAt: iso(new Date()), creditsUsed: 20,
+        status: 'Completed', progress: 100, createdAt: iso(new Date()), creditsUsed: 20,
       };
       setTasks(prev => [task, ...prev.filter(item => item.id !== task.id)]);
       const result = data as { items_created?: number; credits_balance?: number; summary?: string };
