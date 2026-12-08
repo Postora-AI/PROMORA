@@ -408,7 +408,7 @@ export function VideoStudio() {
     void (async () => {
       try {
         const prompt = [
-          'Create a cinematic 6-second vertical social marketing video from this approved storyboard.',
+          'Create a cinematic ' + durationSeconds + '-second vertical social marketing video from this approved storyboard.',
           'Use coherent motion, professional lighting and a polished brand-safe visual style.',
           'Do not render captions, text, logos, prices or claims; those can be overlaid later.',
           'Brand: ' + brand.name + '; industry: ' + brand.industry + '; visual voice: ' + brand.tone + '.',
@@ -503,7 +503,7 @@ export function VideoStudio() {
           {scenes.length > 0 && (
             <div className="panel p-6">
               <div className="flex items-center justify-between mb-4"><h3 className="font-display text-2xl font-bold">Script & scenes</h3>
-                <span className="flex gap-2"><button className="btn-ghost px-3 py-2 text-xs inline-flex items-center gap-1.5" onClick={exportScript}><Download size={13} /> Export .txt</button><button className="btn-gold px-3 py-2 text-xs" onClick={saveAsPost}>Save as Reel Draft</button></span></div>
+                <span className="flex gap-2"><button className="btn-ghost px-3 py-2 text-xs inline-flex items-center gap-1.5" onClick={exportScript}><Download size={13} /> Export .txt</button><button disabled={rendering} className="btn-gold px-3 py-2 text-xs disabled:opacity-60" onClick={renderVideo}>{rendering ? "Rendering…" : "Render Video"}</button><button className="btn-ghost px-3 py-2 text-xs" onClick={saveAsPost}>Save as Reel Draft</button></span></div>
               <div className="space-y-2.5">
                 {scenes.map((s, i) => (
                   <button key={i} onClick={() => setSceneIdx(i)} className={`w-full text-left rounded-xl px-4 py-3.5 text-sm border transition ${sceneIdx === i ? 'border-gold/50 bg-gold/10' : ''}`} style={sceneIdx === i ? undefined : { background: 'var(--bg2)', borderColor: 'var(--line2)' }}>
