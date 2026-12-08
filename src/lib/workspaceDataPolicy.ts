@@ -58,3 +58,9 @@ export function canDeleteWorkspaceContent(role: WorkspaceRole): boolean {
 export function canUseVideoStudio(role: WorkspaceRole): boolean {
   return role === 'workspace_owner' || role === 'workspace_admin' || role === 'workspace_member';
 }
+
+
+/** Image Studio creates and edits media; Clients are limited to assigned-content review. */
+export function canUseImageStudio(role: WorkspaceRole): boolean {
+  return role === 'workspace_owner' || role === 'workspace_admin' || role === 'workspace_member';
+}
