@@ -7,7 +7,7 @@
 import * as core from '../_shared/core.mjs';
 import {
   CONTAINER_EXT, CONTAINER_TYPE, MAX_VIDEO_BYTES, isSafeProviderUrl, isUuid,
-  parseVideoProviderResponse, resolutionHeight, sniffMedia, validateDuration, validateResolution,
+  parseVideoProviderResponse, resolutionHeight, sniffMedia, validateResolution, validateVideoBody,
 } from '../_shared/validate.mjs';
 
 const PROVIDER = 'video'; // provider label stored on jobs/assets
@@ -62,12 +62,9 @@ Deno.serve(async (req: Request) => {
     if (typeof clientRequestId !== 'string' || clientRequestId.trim() === '') {
       throw new core.HttpError(400, 'bad_request', 'client_request_id is required for idempotent generation.');
     }
-    const prompt = String(body.prompt || '').trim();
-    if (!prompt) throw new core.HttpError(400, 'bad_request', 'prompt is required.');
-    const duration = validateDuration(body.duration_sec ?? body.durationSeconds ?? 15);
-    if (!duration) throw new core.HttpError(400, 'bad_request', 'duration_sec must be 10 or 15.');
-    const aspectRatio = String(body.aspect_ratio || body.aspectRatio || '9:16');
-    if (!/^\d+:\d+$/.test(aspectRatio)) throw new core.HttpError(400, 'bad_request', 'aspect_ratio must look like "9:16".');
+    const validated = validateVideoBody(body);
+    if (!validated.ok) throw new core.HttpError(400, 'bad_request', validated.error);
+    const { prompt, duration, aspectRatio } = validated.value;
 
     const { client, user } = await core.requireUser(req);
     await core.assertWorkspaceMember(client, workspaceId);

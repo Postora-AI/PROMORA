@@ -99,3 +99,38 @@ test('SRT/VTT output shape', () => {
   assert.equal(cuesToSRT(cues), '1\n00:00:01,000 --> 00:00:02,500\nHello\n\n2\n00:00:03,000 --> 00:00:04,000\nWorld\n');
   assert.equal(cuesToVTT(cues), 'WEBVTT\n\n00:00:01.000 --> 00:00:02.500\nHello\n\n00:00:03.000 --> 00:00:04.000\nWorld\n');
 });
+
+import { sanitizeText, validateImageBody, validateRenderBody, validateVideoBody } from '../../supabase/functions/_shared/validate.mjs';
+
+test('sanitizeText trims and caps length', () => {
+  assert.deepEqual(sanitizeText('  hi  ', 10), { ok: true, value: 'hi' });
+  assert.equal(sanitizeText('   ', 10).ok, false);
+  assert.equal(sanitizeText('x'.repeat(11), 10).ok, false);
+});
+
+test('validateVideoBody rejects oversized prompts, bad durations and non-production aspects', () => {
+  assert.equal(validateVideoBody({ prompt: 'ok', duration_sec: 15, aspect_ratio: '9:16' }).ok, true);
+  assert.equal(validateVideoBody({ prompt: 'x'.repeat(2001), duration_sec: 15 }).ok, false);
+  assert.equal(validateVideoBody({ prompt: 'ok', duration_sec: 30 }).ok, false);
+  assert.equal(validateVideoBody({ prompt: 'ok', aspect_ratio: '7:5' }).ok, false);
+  assert.equal(validateVideoBody({ prompt: 'ok', aspect_ratio: 'evil"ratio' }).ok, false);
+});
+
+test('validateImageBody caps instructions and whitelists aspects', () => {
+  assert.equal(validateImageBody({ prompt: 'make it warmer', aspect_ratio: '4:5' }).ok, true);
+  assert.equal(validateImageBody({ instruction: 'x'.repeat(1001) }).ok, false);
+  assert.equal(validateImageBody({ prompt: 'ok', aspect_ratio: '3:1' }).ok, false);
+});
+
+test('validateRenderBody caps clips/captions and rejects inverted trims', () => {
+  const clip = { asset_id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', trim_start: 0, trim_end: 5 };
+  assert.equal(validateRenderBody({ format: 'mp4', resolution: '720p', clips: [clip] }).ok, true);
+  assert.equal(validateRenderBody({ format: 'mp4', clips: Array(13).fill(clip) }).ok, false);
+  assert.equal(validateRenderBody({ format: 'mp4', clips: [{ ...clip, trim_start: 5, trim_end: 5 }] }).ok, false);
+  assert.equal(validateRenderBody({ format: 'mp4', clips: [{ ...clip, trim_start: -1 }] }).ok, false);
+  assert.equal(validateRenderBody({ format: 'avi', clips: [clip] }).ok, false);
+  assert.equal(validateRenderBody({ format: 'mp4', resolution: '480p', clips: [clip] }).ok, false);
+  const manyCues = Array.from({ length: 201 }, (_, i) => ({ start: i, end: i + 0.5, text: 'x' }));
+  assert.equal(validateRenderBody({ format: 'webm', clips: [clip], captions: manyCues }).ok, false);
+  assert.equal(validateRenderBody({ format: 'webm', clips: [clip], captions: [{ start: 2, end: 1, text: 'x' }] }).ok, false);
+});

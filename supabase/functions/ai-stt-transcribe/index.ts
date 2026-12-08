@@ -68,7 +68,8 @@ Deno.serve(async (req: Request) => {
 
     try {
       const form2 = new FormData();
-      form2.append('file', new Blob([bytes], { type: file.type || 'audio/mpeg' }), file.name || `audio.${sniffed}`);
+      const safeName = (file.name || '').split(/[\\/]/).pop()?.replace(/[^a-zA-Z0-9._-]/g, '_') || `audio.${sniffed}`;
+      form2.append('file', new Blob([bytes], { type: file.type || 'audio/mpeg' }), safeName);
       form2.append('model', cfg.model);
       form2.append('response_format', 'verbose_json');
       form2.append('timestamp_granularities[]', 'segment');

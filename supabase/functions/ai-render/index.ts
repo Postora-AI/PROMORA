@@ -6,7 +6,7 @@
 // fails the job and refunds any credits.
 import * as core from '../_shared/core.mjs';
 import {
-  CONTAINER_EXT, CONTAINER_TYPE, RENDER_RESOLUTIONS, isUuid, resolutionHeight, sniffMedia, validateResolution,
+  CONTAINER_EXT, CONTAINER_TYPE, isUuid, resolutionHeight, sniffMedia, validateRenderBody,
 } from '../_shared/validate.mjs';
 
 const PROVIDER = 'ffmpeg_renderer';
@@ -34,12 +34,10 @@ Deno.serve(async (req: Request) => {
     if (typeof clientRequestId !== 'string' || !clientRequestId.trim()) {
       throw new core.HttpError(400, 'bad_request', 'client_request_id is required for idempotent rendering.');
     }
-    const format = String(body.format || 'mp4').toLowerCase();
-    if (format !== 'mp4' && format !== 'webm') throw new core.HttpError(400, 'bad_request', 'format must be "mp4" or "webm".');
-    const resolution = validateResolution(String(body.resolution || '720p'), RENDER_RESOLUTIONS);
-    if (!resolution) throw new core.HttpError(400, 'bad_request', 'resolution must be 720p or 1080p.');
+    const validated = validateRenderBody(body);
+    if (!validated.ok) throw new core.HttpError(400, 'bad_request', validated.error);
+    const { format, resolution } = validated.value;
     const clips = Array.isArray(body.clips) ? body.clips : [];
-    if (clips.length === 0) throw new core.HttpError(400, 'bad_request', 'At least one clip is required.');
 
     const { client, user } = await core.requireUser(req);
     await core.assertWorkspaceMember(client, workspaceId);

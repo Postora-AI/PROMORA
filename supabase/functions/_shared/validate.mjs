@@ -133,3 +133,61 @@ export function validateDuration(v) {
 export function validateResolution(v, allowed) {
   return allowed.includes(v) ? v : null;
 }
+
+// ---------------------------------------------------------- request input --
+export const MAX_PROMPT_CHARS = 2000;
+export const MAX_INSTRUCTION_CHARS = 1000;
+export const MAX_RENDER_CLIPS = 12;
+export const MAX_RENDER_CAPTIONS = 200;
+
+/** Trim + length-cap free text. Returns {ok:true,value} or {ok:false,error}. */
+export function sanitizeText(v, max, label = 'text') {
+  const value = String(v ?? '').trim();
+  if (!value) return { ok: false, error: `${label} is required.` };
+  if (value.length > max) return { ok: false, error: `${label} exceeds ${max} characters.` };
+  return { ok: true, value };
+}
+
+export function validateVideoBody(body) {
+  const prompt = sanitizeText(body?.prompt, MAX_PROMPT_CHARS, 'prompt');
+  if (!prompt.ok) return prompt;
+  const duration = validateDuration(body?.duration_sec ?? body?.durationSeconds ?? 15);
+  if (!duration) return { ok: false, error: 'duration_sec must be 10 or 15.' };
+  const aspectRatio = String(body?.aspect_ratio || body?.aspectRatio || '9:16');
+  if (!isAllowedAspect(aspectRatio)) return { ok: false, error: `Unsupported aspect ratio "${aspectRatio}".` };
+  return { ok: true, value: { prompt: prompt.value, duration, aspectRatio } };
+}
+
+export function validateImageBody(body) {
+  const instruction = sanitizeText(body?.prompt || body?.instruction, MAX_INSTRUCTION_CHARS, 'prompt (editing instruction)');
+  if (!instruction.ok) return instruction;
+  const aspectRatio = String(body?.aspect_ratio || body?.aspectRatio || '1:1');
+  if (!isAllowedAspect(aspectRatio)) return { ok: false, error: `Unsupported aspect ratio "${aspectRatio}".` };
+  return { ok: true, value: { instruction: instruction.value, aspectRatio } };
+}
+
+export function validateRenderBody(body) {
+  const format = String(body?.format || 'mp4').toLowerCase();
+  if (format !== 'mp4' && format !== 'webm') return { ok: false, error: 'format must be "mp4" or "webm".' };
+  const resolution = validateResolution(String(body?.resolution || '720p'), RENDER_RESOLUTIONS);
+  if (!resolution) return { ok: false, error: 'resolution must be 720p or 1080p.' };
+  const clips = Array.isArray(body?.clips) ? body.clips : [];
+  if (clips.length === 0) return { ok: false, error: 'At least one clip is required.' };
+  if (clips.length > MAX_RENDER_CLIPS) return { ok: false, error: `At most ${MAX_RENDER_CLIPS} clips per render.` };
+  for (let i = 0; i < clips.length; i++) {
+    const ts = Number(clips[i]?.trim_start ?? clips[i]?.trimStart ?? 0);
+    const te = clips[i]?.trim_end ?? clips[i]?.trimEnd;
+    if (!Number.isFinite(ts) || ts < 0) return { ok: false, error: `clips[${i}].trim_start must be >= 0.` };
+    if (te != null && (!Number.isFinite(Number(te)) || Number(te) <= ts)) {
+      return { ok: false, error: `clips[${i}].trim_end must be greater than trim_start.` };
+    }
+  }
+  const captions = Array.isArray(body?.captions) ? body.captions : [];
+  if (captions.length > MAX_RENDER_CAPTIONS) return { ok: false, error: `At most ${MAX_RENDER_CAPTIONS} caption cues per render.` };
+  for (const c of captions) {
+    if (!Number.isFinite(Number(c?.start)) || !Number.isFinite(Number(c?.end)) || Number(c.end) <= Number(c.start)) {
+      return { ok: false, error: 'Every caption cue needs end > start.' };
+    }
+  }
+  return { ok: true, value: { format, resolution, clipCount: clips.length } };
+}

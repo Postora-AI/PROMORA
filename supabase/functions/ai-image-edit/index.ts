@@ -5,7 +5,7 @@
 // The original asset is never modified; the edited result is a new asset.
 import * as core from '../_shared/core.mjs';
 import {
-  CONTAINER_EXT, CONTAINER_TYPE, MAX_IMAGE_BYTES, aspectToPixels, isAllowedAspect,
+  CONTAINER_EXT, CONTAINER_TYPE, MAX_IMAGE_BYTES, aspectToPixels, validateImageBody,
   isSafeProviderUrl, isUuid, parseImageProviderResponse, sniffMedia,
 } from '../_shared/validate.mjs';
 
@@ -49,10 +49,9 @@ Deno.serve(async (req: Request) => {
     if (typeof clientRequestId !== 'string' || clientRequestId.trim() === '') {
       throw new core.HttpError(400, 'bad_request', 'client_request_id is required for idempotent generation.');
     }
-    const instruction = String(body.prompt || body.instruction || '').trim();
-    if (!instruction) throw new core.HttpError(400, 'bad_request', 'prompt (editing instruction) is required.');
-    const aspectRatio = String(body.aspect_ratio || body.aspectRatio || '1:1');
-    if (!isAllowedAspect(aspectRatio)) throw new core.HttpError(400, 'bad_request', `Unsupported aspect ratio "${aspectRatio}".`);
+    const validated = validateImageBody(body);
+    if (!validated.ok) throw new core.HttpError(400, 'bad_request', validated.error);
+    const { instruction, aspectRatio } = validated.value;
     const sourceAssetId = body.source_asset_id || body.sourceAssetId || null;
     if (sourceAssetId !== null && !isUuid(sourceAssetId)) throw new core.HttpError(400, 'bad_request', 'source_asset_id must be a uuid.');
     if (!sourceAssetId && !body.image_data_url) {
