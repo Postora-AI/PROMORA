@@ -35,6 +35,18 @@ export function buildSubtitleCues(clips: readonly SubtitleClip[], clipDurationSe
   }).sort((a, b) => a.start - b.start);
 }
 
+/** Remove one clip without renumbering the remaining timeline slots, leaving a regeneration gap. */
+export function removeClipAt<T extends { slot: number }>(
+  clips: readonly T[],
+  index: number,
+): { clips: T[]; activeIndex: number } {
+  if (!Number.isInteger(index) || index < 0 || index >= clips.length) {
+    return { clips: clips.map(clip => ({ ...clip })), activeIndex: Math.max(0, Math.min(index, clips.length - 1)) };
+  }
+  const next = clips.filter((_, clipIndex) => clipIndex !== index);
+  return { clips: next, activeIndex: next.length ? Math.min(index, next.length - 1) : 0 };
+}
+
 /** Only render frames from the clip currently being exported and actively playing. */
 export function shouldDrawExportFrame(isPlaybackActive: boolean, readyState: number): boolean {
   return isPlaybackActive && Number.isFinite(readyState) && readyState >= 2;
