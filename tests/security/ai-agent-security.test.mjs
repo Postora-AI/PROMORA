@@ -15,3 +15,6 @@ test("rejects out-of-range days, duplicate and incorrect daily distribution",()=
 test("allows only configured origins and PROMORA preview subdomains",()=>{const allowed=resolveAgentOrigins("https://app.example.com");assert.equal(isAllowedAgentOrigin("https://app.example.com",allowed),true);assert.equal(isAllowedAgentOrigin("https://x.promora-preview.pages.dev",allowed),true);assert.equal(isAllowedAgentOrigin("https://evil.example.com",allowed),false);assert.equal(isAllowedAgentOrigin("https://app.example.com.evil.test",allowed),false);});
 
 test("AI task update RLS requires the initiating actor and blocks actor-null updates",()=>{const sql=readFileSync(new URL("../../supabase/migrations/20261208043000_ai_agent_actor_update_lockdown.sql",import.meta.url),"utf8");assert.match(sql,/ai_tasks\.actor_id\s*=\s*\(select auth\.uid\(\)\)/i);assert.doesNotMatch(sql,/actor_id\s+is\s+null/i);});
+
+
+test("AI Agent failures retain a failed task and record refund outcome",()=>{const source=readFileSync(new URL("../../supabase/functions/ai-agent/index.ts",import.meta.url),"utf8");assert.match(source,/status:"failed",error_code:refunded\.error\?"agent_failure_refund_pending":"agent_failure_refunded"/);assert.doesNotMatch(source,/from\("ai_tasks"\)\.delete\(\)\.eq\("id",taskId\)/);});
