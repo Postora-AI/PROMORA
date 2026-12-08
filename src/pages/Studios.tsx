@@ -324,6 +324,8 @@ export function VideoStudio() {
   const [rendering, setRendering] = useState(false);
   const [renderedVideo, setRenderedVideo] = useState('');
   const [renderedMediaId, setRenderedMediaId] = useState<string | null>(null);
+  const [durationSeconds, setDurationSeconds] = useState<10 | 15>(15);
+  const [resolution, setResolution] = useState<'240p' | '480p' | '720p' | '1080p'>('720p');
 
   const invokeTextAI = async (prompt: string) => {
     if (!config.aiGenerationEnabled || !supabase || !workspaceId) {
@@ -345,7 +347,7 @@ export function VideoStudio() {
         const result = await invokeTextAI([
           'Act as a professional short-form social video creative director.',
           'Return exactly four distinct video concepts, one per line, with no numbering or markdown bullets.',
-          'Each concept should be a concise, production-ready hook and story idea for a 15-second vertical video.',
+          'Each concept should be a concise, production-ready hook and story idea for a 10–15 second vertical video.',
           'Brand: ' + brand.name + '; industry: ' + brand.industry + '; voice: ' + brand.tone + '; audience: ' + brand.audience + '.',
           'Topic: ' + topic.trim() + '. Campaign goal: ' + goal + '.',
           'Do not invent prices, offers, customer testimonials, addresses or factual business claims.',
@@ -367,9 +369,9 @@ export function VideoStudio() {
     void (async () => {
       try {
         const result = await invokeTextAI([
-          'Create a 15-second vertical social video script as strict JSON only.',
+          'Create a ' + durationSeconds + '-second vertical social video script as strict JSON only.',
           'Return an array of exactly four objects with keys: time, visual, voiceover, subtitle.',
-          'Use time ranges 0:00–0:03, 0:03–0:08, 0:08–0:13, 0:13–0:15 in order.',
+          'Use four scene time ranges covering exactly ' + durationSeconds + ' seconds in order.',
           'Every value must be a concise string. No markdown fences or commentary.',
           'Do not invent prices, discounts, testimonials, addresses or business facts.',
           'Brand: ' + brand.name + '; industry: ' + brand.industry + '; voice: ' + brand.tone + '; location: ' + brand.location + '.',
@@ -414,7 +416,7 @@ export function VideoStudio() {
           scenes.map((scene, index) => 'Scene ' + (index + 1) + ': ' + scene.visual + '. Voiceover intent: ' + scene.vo).join('\\n'),
         ].join('\\n');
         const { data, error } = await supabase!.functions.invoke('ai-video-generate', {
-          body: { workspace_id: workspaceId, request_id: crypto.randomUUID(), prompt, aspect_ratio: '9:16' },
+          body: { workspace_id: workspaceId, request_id: crypto.randomUUID(), prompt, aspect_ratio: '9:16', duration_seconds: durationSeconds, resolution },
         });
         if (error || data?.mime_type !== 'video/mp4'
           || typeof data?.media_id !== 'string' || typeof data?.signed_url !== 'string'
@@ -428,7 +430,7 @@ export function VideoStudio() {
         log('AI video generated with Gemini');
       } catch (error) {
         const reason = error instanceof Error ? error.message : 'video_generation_failed';
-        toast(reason.includes('insufficient_credits') ? 'Not enough workspace AI credits. Video rendering costs 100 credits plus provider usage fees.' : 'Video rendering failed. Provider access may be unavailable; any debited credits are refunded on failure.', 'err');
+        toast(reason.includes('insufficient_credits') ? 'Not enough workspace AI credits. Video credits scale with the selected clip duration and quality.' : 'Video rendering failed. Provider access may be unavailable; any debited credits are refunded on failure.', 'err');
       } finally { setRendering(false); }
     })();
   };
@@ -473,12 +475,13 @@ export function VideoStudio() {
 
   return (
     <div>
-      <PageHead eyebrow="Video Studio" title="Short-form video, planned to publish." sub="Gemini AI creates concepts, scripts, scenes, voiceover and subtitles, then can render a 6-second MP4 through the configured video-generation service. Provider access and workspace credits are required." />
+      <PageHead eyebrow="Video Studio" title="Short-form video, planned to publish." sub="Create 10–15 second AI video clips with selectable 240p, 480p, 720p or 1080p output. Provider access and workspace credits are required." />
       <div className="grid xl:grid-cols-[1fr_1.1fr] gap-5 items-start">
         <div className="space-y-5">
           <div className="panel-gold p-6 space-y-4">
             <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Video size={19} className="text-gold" /> AI video idea generator</h3>
             <Field label="Topic"><input className="input" value={topic} onChange={e => setTopic(e.target.value)} /></Field>
+            <div className="grid sm:grid-cols-2 gap-3"><Field label="Clip duration"><select className="input" value={durationSeconds} onChange={e => setDurationSeconds(Number(e.target.value) as 10 | 15)}><option value={10}>10 seconds</option><option value={15}>15 seconds</option></select></Field><Field label="Video quality"><select className="input" value={resolution} onChange={e => setResolution(e.target.value as typeof resolution)}><option value="240p">240p</option><option value="480p">480p</option><option value="720p">720p</option><option value="1080p">1080p</option></select></Field></div>
             <Field label="Goal">
               <select className="input" value={goal} onChange={e => setGoal(e.target.value)}><option>Bookings & visits</option><option>Product sales</option><option>Followers & reach</option><option>Event RSVPs</option></select>
             </Field>
@@ -545,7 +548,7 @@ export function VideoStudio() {
               <button className="btn-ghost px-4 py-2 text-xs" onClick={() => setSceneIdx(Math.min(scenes.length - 1, sceneIdx + 1))}>Next scene</button>
             </div>
           )}
-          <p className="text-xs muted text-center mt-4 leading-relaxed">Storyboard preview is for planning. The Render Video action creates a 6-second MP4 and saves it to private Workspace Storage; save it as a Reel draft to add it to your Calendar.</p>
+          <p className="text-xs muted text-center mt-4 leading-relaxed">Storyboard preview is for planning. Render Video creates the selected 10–15 second MP4 at the selected quality and saves it to private Workspace Storage; save it as a Reel draft to add it to your Calendar.</p>
         </div>
       </div>
     </div>
