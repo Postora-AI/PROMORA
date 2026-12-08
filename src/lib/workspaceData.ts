@@ -12,9 +12,11 @@ type MediaAssetRow = Tables<'media_assets'>;
 type SocialAccountRow = Tables<'social_accounts'>;
 type NotificationRow = Tables<'notifications'>;
 
-function getClient(client: Client | null = supabase): Client {
+function getClient(client: SupabaseClient | null = supabase): Client {
   if (!client) throw new Error('SUPABASE_NOT_CONFIGURED');
-  return client;
+  // Keep the generated Staging schema scoped to this adapter until legacy
+  // platform-admin UI tables/RPCs are reconciled against the live schema.
+  return client as unknown as Client;
 }
 
 function assertRows<T>(data: T[] | null, error: { message: string } | null): T[] {
@@ -26,7 +28,7 @@ function assertRows<T>(data: T[] | null, error: { message: string } | null): T[]
 export async function loadBrandProfile(
   workspaceId: string,
   role: WorkspaceRole,
-  client?: Client | null,
+  client?: SupabaseClient | null,
 ): Promise<BrandProfileRow | null> {
   const scope = requireWorkspaceScope(workspaceId);
   if (!canReadBrandProfile(role)) return null;
