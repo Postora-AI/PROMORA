@@ -12,6 +12,11 @@ test('authenticated browser data is namespaced by both user and workspace', () =
   assert.equal(getWorkspaceStorageKey('posts', a), 'promora:user:user-a:workspace:ws-a:posts');
 });
 
+test('client memberships never load local workspace preview records', () => {
+  const namespace = resolveWorkspaceStorageNamespace({ configured: true, demoEnabled: false, status: 'ready', userId: 'client-user', workspaceId: 'workspace-a', role: 'workspace_client' });
+  assert.equal(namespace, null);
+});
+
 test('no verified active workspace means no workspace storage access', () => {
   const namespace = resolveWorkspaceStorageNamespace({ configured: true, demoEnabled: true, status: 'loading', userId: 'user-a', workspaceId: null });
   assert.equal(namespace, null);
