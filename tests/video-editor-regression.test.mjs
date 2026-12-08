@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildSubtitleCues,
+  clearExportFrameIfUnavailable,
   getMissingClipSlots,
   reorderClipSlots,
   shouldDrawExportFrame,
@@ -57,4 +58,16 @@ test('video export ignores stale or not-yet-ready frames between clip sources', 
   assert.equal(shouldDrawExportFrame(true, 2), true);
   assert.equal(shouldDrawExportFrame(true, 4), true);
   assert.equal(shouldDrawExportFrame(true, Number.NaN), false);
+});
+
+test('export canvas clears stale pixels while a clip is inactive or not ready', () => {
+  const cleared = [];
+  const context = { clearRect: (...args) => cleared.push(args) };
+  assert.equal(clearExportFrameIfUnavailable(context, false, 4, 1280, 720), true);
+  assert.equal(clearExportFrameIfUnavailable(context, true, 1, 1280, 720), true);
+  assert.equal(clearExportFrameIfUnavailable(context, true, 2, 1280, 720), false);
+  assert.deepEqual(cleared, [
+    [0, 0, 1280, 720],
+    [0, 0, 1280, 720],
+  ]);
 });
