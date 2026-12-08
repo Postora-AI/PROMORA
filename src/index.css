@@ -381,7 +381,7 @@ html.light .side-item.active svg{color:#E0112F}
 
 
 /* Public marketing routes inherit the homepage's full cinematic composition. */
-.marketing-page{position:relative;isolation:isolate;min-height:100%;color:#fff;background:radial-gradient(760px 420px at 92% 8%,rgba(255,23,56,.13),transparent 68%),radial-gradient(680px 420px at 2% 42%,rgba(143,14,36,.15),transparent 70%),linear-gradient(180deg,#050505 0%,#080609 55%,#050505 100%)}
+.marketing-page{position:relative;isolation:isolate;min-height:100vh;width:100%;color:#fff;background:transparent}.marketing-page::before{content:"";position:fixed;z-index:-1;pointer-events:none;inset:0;background:radial-gradient(760px 420px at 92% 8%,rgba(255,23,56,.16),transparent 68%),radial-gradient(680px 420px at 2% 42%,rgba(143,14,36,.16),transparent 70%),radial-gradient(2px 2px at 8% 18%,rgba(255,80,110,.38) 45%,transparent 60%),radial-gradient(2px 2px at 25% 72%,rgba(255,80,110,.24) 45%,transparent 60%),radial-gradient(2px 2px at 53% 28%,rgba(255,80,110,.22) 45%,transparent 60%),radial-gradient(2px 2px at 78% 64%,rgba(255,80,110,.3) 45%,transparent 60%),linear-gradient(180deg,#050505 0%,#080609 55%,#050505 100%)}
 .marketing-page::after{content:"";position:absolute;z-index:0;pointer-events:none;inset:0;opacity:.55;background:radial-gradient(520px 260px at 80% 22%,rgba(255,23,56,.10),transparent 72%),radial-gradient(420px 240px at 18% 78%,rgba(200,16,46,.09),transparent 72%)}
 .marketing-page > *{position:relative;z-index:1}
 .marketing-page .eyebrow{display:inline-flex;align-items:center;padding:.35rem .75rem;border:1px solid rgba(255,23,56,.34);border-radius:999px;background:rgba(255,23,56,.08);color:#FF6B84;letter-spacing:.16em}
