@@ -82,3 +82,12 @@ Hosted end-to-end verification requires a legitimate Staging test account with a
 - Existing image assets are loaded from workspace-scoped media_assets rows and signed private-storage URLs. Uploads and AI edits record new workspace media asset rows when private storage is available.
 - Creating a post from Image Studio writes a workspace-scoped content_items draft for authenticated Owner/Admin/Member roles. The media asset remains in the media library; direct media-to-content attachment is not yet supported and is stated in the UI.
 - Text briefs remain browser-local. No image provider secrets, migrations, publishing, or production operations were changed.
+
+## Social Accounts, Notifications and Workspace Settings
+
+- Social account records are loaded only after the shared Workspace Context resolves an explicit active workspace; each query includes that `workspace_id` and remains subject to database RLS.
+- Workspace Owners/Admins can update per-account publishing mode and request disconnect through the workspace-scoped `disconnect_meta_social_account` RPC. Members are read-only and Clients cannot read social-account records.
+- Meta OAuth/token exchange remains unavailable until the server flow binds OAuth state to the selected workspace and stores credentials in the server-side vault. The browser does not claim a connection or hold provider tokens.
+- Notification reads and read-status updates include the active `workspace_id`, authenticated `user_id`, and (for a single update) notification ID. Notification category preferences are session-only because no workspace preference table exists in the reviewed schema.
+- Workspace name updates are restricted to the `workspace_owner` membership role and update only the selected `workspaces.id`. Publishing defaults and timezone remain preview-only because the reviewed schema has no workspace settings table.
+- Team directory/invitations and MFA enrollment are not represented as completed settings workflows in the UI; no sample team members or local toggles are presented as live database state.
