@@ -62,6 +62,7 @@ test("text generation requires the live Gemini provider and rejects incomplete o
 
 
 const videoEditor = await readFile(new URL("../../src/pages/VideoEditor.tsx", import.meta.url), "utf8");
+const videoTimeline = await readFile(new URL("../../src/lib/video-editor-timeline.ts", import.meta.url), "utf8");
 
 test("long-video export registers media events before loading and cleans up capture resources", () => {
   const metadataListener = videoEditor.indexOf("video.addEventListener('loadedmetadata'");
