@@ -75,7 +75,7 @@ export default function CalendarPage() {
       if (!canWriteWorkspace || !workspace.activeWorkspaceId || !workspace.workspaceRole) { toast('A writable workspace membership is required.', 'err'); return; }
       const caption = editPost?.caption ?? generateCaption(form.title, brand, form.platform);
       const hashtags = editPost?.hashtags ?? hashtagsFor(form.title, brand);
-      const publishingMode = editPost?.mode === 'Approval required' ? 'approval_required' : 'automatic';
+      const publishingMode: 'automatic' | 'approval_required' = editPost?.mode === 'Approval required' ? 'approval_required' : 'automatic';
       try {
         const input = {
           title: form.title || 'Untitled post', caption, hashtags,
