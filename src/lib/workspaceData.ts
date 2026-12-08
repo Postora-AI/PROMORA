@@ -158,19 +158,54 @@ export async function listContentReviews(
   return assertRows(data, error);
 }
 
+export interface CreateWorkspaceContentInput {
+  title: string;
+  caption: string;
+  hashtags: string;
+  platform: string;
+  publishingMode: string;
+}
+
+/** Persist a draft in the selected workspace; Clients cannot create content. */
+export async function createWorkspaceContent(
+  workspaceId: string,
+  role: WorkspaceRole,
+  input: CreateWorkspaceContentInput,
+  client?: SupabaseClient | null,
+): Promise<ContentItemRow> {
+  const scope = requireWorkspaceScope(workspaceId);
+  if (role === 'workspace_client') throw new Error('CONTENT_CREATE_FORBIDDEN');
+  if (!input.title.trim() || !input.caption.trim()) throw new Error('CONTENT_FIELDS_REQUIRED');
+  const { data, error } = await getClient(client).from('content_items')
+    .insert({
+      workspace_id: scope,
+      title: input.title.trim().slice(0, 180),
+      caption: input.caption.trim(),
+      hashtags: input.hashtags.trim() || null,
+      platform: input.platform,
+      content_type: 'post',
+      publishing_mode: input.publishingMode,
+      status: 'draft',
+    })
+    .select('*').single();
+  if (error || !data) throw new Error('CONTENT_CREATE_FAILED');
+  return data;
+}
+
 /** Only Owner/Admin can assign a content item to a Client member. */
 export async function assignContentToClient(
   workspaceId: string,
   role: WorkspaceRole,
   contentItemId: string,
   clientUserId: string,
+  assignedByUserId: string,
   client?: SupabaseClient | null,
 ): Promise<ClientContentAssignmentRow> {
   const scope = requireWorkspaceScope(workspaceId);
   if (!canManageClientAssignments(role)) throw new Error('CONTENT_ASSIGNMENT_FORBIDDEN');
-  if (!contentItemId || !clientUserId) throw new Error('CONTENT_ASSIGNMENT_TARGET_REQUIRED');
+  if (!contentItemId || !clientUserId || !assignedByUserId) throw new Error('CONTENT_ASSIGNMENT_TARGET_REQUIRED');
   const { data, error } = await getClient(client).from('client_content_assignments')
-    .insert({ workspace_id: scope, content_item_id: contentItemId, client_user_id: clientUserId })
+    .insert({ workspace_id: scope, content_item_id: contentItemId, client_user_id: clientUserId, assigned_by: assignedByUserId })
     .select('*').single();
   if (error || !data) throw new Error('CONTENT_ASSIGNMENT_WRITE_FAILED');
   return data;
