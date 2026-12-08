@@ -62,3 +62,5 @@ Hosted end-to-end verification requires a legitimate Staging test account with a
 - Client review actions remain separate from editing and only operate on content visible under the Client's explicit-assignment RLS policy. Review decisions append history and do not publish or change scheduling status.
 
 - Calendar modal deletion now calls the workspace delete adapter and refreshes the workspace query; the local preview store is used only in unconfigured demo mode. The modal delete control is hidden from workspace Members and Clients, matching the Owner/Admin delete policy.
+
+- Drag handles and drag-start are also disabled unless the source database row is in the same editable-status allowlist; the adapter still enforces the allowlist on every update.
