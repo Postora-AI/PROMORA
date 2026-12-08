@@ -61,6 +61,7 @@ export function BrandProfile() {
     <div>
       <PageHead eyebrow="Workspace" title="Brand profile" sub="This is the knowledge base behind every caption, image brief and schedule your agent creates. Stored locally in demo mode; syncs to your workspace in production." />
       <form onSubmit={save} className="grid xl:grid-cols-[1.6fr_1fr] gap-5 items-start">
+        <fieldset disabled={!canEdit || savingBrand} className="contents">
         <div className="panel p-7 space-y-4">
           <div className="grid sm:grid-cols-2 gap-4">
             <Field label="Business name"><input className="input" value={form.name} onChange={set('name')} required /></Field>
@@ -105,7 +106,9 @@ export function BrandProfile() {
             <p className="text-brand text-sm mt-2.5">“{form.tone}” voice · {form.language}</p>
           </div>
         </div>
+        </fieldset>
       </form>
+      {configured && !canEdit && <p className="muted text-xs mt-3">You can view this profile. Only workspace owners and admins can edit it.</p>}
     </div>
   );
 }
