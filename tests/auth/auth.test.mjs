@@ -138,6 +138,13 @@ test('client auth UI offers Google and Apple providers and email login', () => {
   assert.match(authContext, /provider: 'google'/);
   assert.match(authContext, /provider: 'apple'/);
 });
+test('client login does not expose the separate admin portal entry point', () => {
+  const authPage = readFileSync(new URL('../../src/pages/Auth.tsx', import.meta.url), 'utf8');
+  const clientLogin = authPage.slice(authPage.indexOf('export function Login()'), authPage.indexOf('export function AdminLogin()'));
+  assert.doesNotMatch(clientLogin, /Admin portal|\/admin\/login/);
+  assert.match(authPage, /export function AdminLogin\(\)/);
+});
+
 test('Google OAuth callback establishes session (live Supabase)', { skip: 'BLOCKED: requires Google provider enabled in Supabase dashboard' }, () => {});
 test('password recovery callback + update (live Supabase)', { skip: 'BLOCKED: requires live Supabase project + mail delivery' }, () => {});
 test('admin route restriction with real profiles.role (live Supabase)', { skip: 'BLOCKED: requires live Supabase project; DB-level role tampering covered by tests/security (16/16)' }, () => {});
