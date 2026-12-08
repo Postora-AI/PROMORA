@@ -6,10 +6,10 @@ export function Logo({ size = 40, withWord = true }: { size?: number; withWord?:
   return (
     <span className="inline-flex items-center gap-3 shrink-0">
       <svg width={size} height={size} viewBox="0 0 64 64" role="img" aria-label="PROMORA logo" className="shrink-0">
-        <rect width="64" height="64" rx="14" fill="#0B0B0C" stroke="rgba(201,169,97,.4)" strokeWidth="1.5" />
-        <path d="M22 50V14h13.5c7.7 0 13 4.6 13 11.4 0 6.7-5.3 11.1-13 11.1H29V50h-7zm7-19.6h6.2c3.6 0 6-1.9 6-5 0-3.2-2.4-5.2-6-5.2H29v10.2z" fill="#C9A961" />
-        <path d="M48 14 42.5 23" stroke="#C9A961" strokeWidth="1.4" />
-        <circle cx="48" cy="14" r="2.8" fill="#C9A961" /><circle cx="42.5" cy="23" r="1.8" fill="#C9A961" />
+        <rect width="64" height="64" rx="14" fill="#0B0B0C" stroke="rgba(242,13,43,.48)" strokeWidth="1.5" />
+        <path d="M22 50V14h13.5c7.7 0 13 4.6 13 11.4 0 6.7-5.3 11.1-13 11.1H29V50h-7zm7-19.6h6.2c3.6 0 6-1.9 6-5 0-3.2-2.4-5.2-6-5.2H29v10.2z" fill="#F20D2B" />
+        <path d="M48 14 42.5 23" stroke="#F20D2B" strokeWidth="1.4" />
+        <circle cx="48" cy="14" r="2.8" fill="#F20D2B" /><circle cx="42.5" cy="23" r="1.8" fill="#F20D2B" />
       </svg>
       {withWord && (
         <span className="leading-none">

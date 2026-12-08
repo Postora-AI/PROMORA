@@ -29,8 +29,8 @@ export function PublicLayout() {
   const [open, setOpen] = useState(false);
   const loc = useLocation();
   return (
-    <div className="min-h-screen flex flex-col" style={{ background: 'var(--bg)' }}>
-      <header className="sticky top-0 z-50 border-b" style={{ borderColor: 'var(--line2)', background: 'color-mix(in srgb, var(--bg) 86%, transparent)', backdropFilter: 'blur(16px)' }}>
+    <div className="promora-public-shell min-h-screen flex flex-col" style={{ background: 'var(--bg)' }}>
+      <header className="pm-site-header sticky top-0 z-50 border-b" style={{ borderColor: 'var(--line2)', background: 'color-mix(in srgb, var(--bg) 86%, transparent)', backdropFilter: 'blur(16px)' }}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           <Link to="/" aria-label="PROMORA home"><Logo /></Link>
           <nav className="hidden lg:flex items-center gap-7 text-sm font-medium" aria-label="Primary">
@@ -58,7 +58,7 @@ export function PublicLayout() {
         )}
       </header>
       <main className="flex-1"><Outlet /></main>
-      <footer className="border-t mt-4" style={{ borderColor: 'var(--line2)', background: 'var(--bg2)' }}>
+      <footer className="pm-site-footer border-t mt-4" style={{ borderColor: 'var(--line2)', background: 'var(--bg2)' }}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-14 grid gap-10 md:grid-cols-5">
           <div className="md:col-span-2">
             <Logo />
