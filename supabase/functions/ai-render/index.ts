@@ -123,7 +123,7 @@ Deno.serve(async (req: Request) => {
 
       let statusJson: any = null;
       for (let i = 0; i < 12; i++) {
-        const res = await rendererFetch(cfg, `/jobs/${encodeURIComponent(rendererJobId!) }`);
+        const res = await rendererFetch(cfg, `/jobs/${encodeURIComponent(rendererJobId!)}`);
         if (!res.ok) throw new core.HttpError(502, 'renderer_error', `Render status lookup failed (${res.status}).`);
         statusJson = await res.json().catch(() => null);
         if (!statusJson) throw new core.HttpError(502, 'renderer_error', 'Render service returned non-JSON status.');
