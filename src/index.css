@@ -246,12 +246,12 @@ html.light .side-item.active svg{color:#E0112F}
   will-change:translate,rotate,filter;
 }
 @keyframes lp-robot-idle{
-  0%,100%{translate:0 0;rotate:0deg}
-  22%{translate:0 -7px;rotate:.45deg}
-  43%{translate:1px -10px;rotate:-.55deg}
-  53%{translate:0 -4px;rotate:1deg}
-  66%{translate:-1px -8px;rotate:-.35deg}
-  82%{translate:0 -3px;rotate:.25deg}
+  0%,100%{translate:0 0;rotate:0 1 0 0deg;scale:1}
+  20%{translate:0 -6px;rotate:0 1 0 1.1deg;scale:1.004}
+  42%{translate:1px -10px;rotate:0 1 0 -1.4deg;scale:1.008}
+  55%{translate:0 -4px;rotate:0 0 1 0.55deg;scale:1.003}
+  72%{translate:-1px -8px;rotate:0 1 0 .9deg;scale:1.006}
+  86%{translate:0 -3px;rotate:0 1 0 -.45deg;scale:1.002}
 }
 @keyframes lp-robot-light{
   0%,100%{filter:drop-shadow(0 0 10px rgba(255,23,56,.12))}
@@ -362,7 +362,7 @@ html.light .side-item.active svg{color:#E0112F}
 /* Motion accessibility: honor the visitor's OS-level reduced-motion choice. */
 @media (prefers-reduced-motion:reduce){
   .lp::before,.lp-robot-motion,.lp-float,.lp-float-analytics,.lp-float-social,
-  .lp-float-insights,.lp-float-performance,.lp-glass,.lp-orbit,.lp-orbit-glow,
+  .lp-float-insights,.lp-float-performance,.lp-float-content,.lp-float-media,.lp-platform-base,.lp-platform-base::before,.lp-platform-base::after,.lp-glass,.lp-orbit,.lp-orbit-glow,
   .lp-streak,.lp-hero-edge,.lp-pulse-dot,.lp-eyebrow > span:first-child,
   .lp-icon-tile,.lp-btn-red,.lp-chrome-header{
     animation:none!important;
@@ -405,10 +405,11 @@ html.light .side-item.active svg{color:#E0112F}
 .lp-platform-base{
   position:absolute;z-index:1;left:50%;top:78%;width:76%;height:13%;
   transform:translate(-50%,-50%) perspective(900px) rotateX(62deg);
+  rotate:0deg;
   border-radius:50%;border:2px solid rgba(255,70,105,.75);
   background:radial-gradient(ellipse,rgba(255,24,58,.20),rgba(255,23,56,.035) 48%,transparent 70%);
   box-shadow:0 0 12px rgba(255,23,56,.65),inset 0 0 18px rgba(255,23,56,.24);
-  animation:lp-platform-hover 5.4s ease-in-out infinite;
+  animation:lp-platform-hover 5.4s ease-in-out infinite,lp-platform-rotate 32s linear infinite;
   pointer-events:none;
 }
 .lp-platform-base::before,.lp-platform-base::after{
@@ -422,6 +423,7 @@ html.light .side-item.active svg{color:#E0112F}
   50%{translate:0 -5px;filter:brightness(1.22)}
 }
 @keyframes lp-platform-inner{0%,100%{scale:.96;opacity:.65}50%{scale:1.04;opacity:1}}
+@keyframes lp-platform-rotate{to{rotate:360deg}}
 .lp-mini-icon{
   width:32px;height:32px;display:grid;place-items:center;flex:none;
   border-radius:10px;color:#ff718a;background:rgba(255,23,56,.17);
@@ -446,5 +448,5 @@ html.light .side-item.active svg{color:#E0112F}
   .lp-float-media{right:0}
 }
 @media(prefers-reduced-motion:reduce){
-  .lp-platform-base,.lp-platform-base::after,.lp-float-content,.lp-float-media{animation:none!important}
+  .lp-platform-base,.lp-platform-base::before,.lp-platform-base::after,.lp-float-content,.lp-float-media{animation:none!important;rotate:none!important;translate:none!important}
 }
