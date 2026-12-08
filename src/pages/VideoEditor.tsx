@@ -43,6 +43,14 @@ export default function VideoEditor() {
     setClips(items => items.map((clip, index) => index === active ? { ...clip, ...patch } : clip));
   };
 
+  const removeSelectedClip = () => {
+    if (!selected || busy || exporting) return;
+    const removedIndex = active;
+    setClips(items => items.filter((_, index) => index !== removedIndex));
+    setActive(Math.max(0, Math.min(removedIndex, clips.length - 2)));
+    toast('Selected clip removed from this edit. Generate again to fill the missing 15 seconds.');
+  };
+
   const moveSelectedClip = (direction: -1 | 1) => {
     const target = active + direction;
     if (target < 0 || target >= clips.length || busy || exporting) return;
@@ -326,7 +334,7 @@ export default function VideoEditor() {
               <Field label="Caption ends (seconds)"><input className="input" type="number" min="0.1" max="15" step="0.1" value={selected.captionEndSeconds} onChange={event => updateSelected({ captionEndSeconds: Math.max(selected.captionStartSeconds + 0.1, Math.min(15, Number(event.target.value) || 15)) })} /></Field>
             </div>
             <p className="muted text-xs">Caption is rendered only during this time window of the selected 15-second clip. AI drafts still need manual timing.</p>
-            <div className="flex flex-wrap gap-2"><button className="btn-ghost px-3 py-2 text-xs" disabled={busy || exporting || active === 0} onClick={() => moveSelectedClip(-1)}>Move earlier</button><button className="btn-ghost px-3 py-2 text-xs" disabled={busy || exporting || active >= clips.length - 1} onClick={() => moveSelectedClip(1)}>Move later</button><button className="btn-ghost px-3 py-2 text-xs" onClick={draftCaptions}><Wand2 size={13} className="inline mr-1" /> Draft caption with AI</button><button className="btn-ghost px-3 py-2 text-xs" onClick={() => updateSelected({ caption: '' })}><Trash2 size={13} className="inline mr-1" /> Clear caption</button></div>
+            <div className="flex flex-wrap gap-2"><button className="btn-ghost px-3 py-2 text-xs" disabled={busy || exporting || active === 0} onClick={() => moveSelectedClip(-1)}>Move earlier</button><button className="btn-ghost px-3 py-2 text-xs" disabled={busy || exporting || active >= clips.length - 1} onClick={() => moveSelectedClip(1)}>Move later</button><button className="btn-ghost px-3 py-2 text-xs" disabled={busy || exporting} onClick={removeSelectedClip}>Remove clip</button><button className="btn-ghost px-3 py-2 text-xs" onClick={draftCaptions}><Wand2 size={13} className="inline mr-1" /> Draft caption with AI</button><button className="btn-ghost px-3 py-2 text-xs" onClick={() => updateSelected({ caption: '' })}><Trash2 size={13} className="inline mr-1" /> Clear caption</button></div>
             <div className="grid sm:grid-cols-2 gap-3">
               <Field label="Visual filter"><select className="input" value={filter} onChange={event => setFilter(event.target.value as FilterName)}><option value="none">Original</option><option value="warm">Warm</option><option value="mono">Black & white</option><option value="vivid">Vivid</option><option value="soft">Soft light</option></select></Field>
               <Field label="Caption style"><select className="input" value={captionStyle} onChange={event => setCaptionStyle(event.target.value as typeof captionStyle)}><option value="boxed">Boxed</option><option value="bold">Bold</option><option value="clean">Clean shadow</option></select></Field>
