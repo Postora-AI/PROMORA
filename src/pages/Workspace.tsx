@@ -1,19 +1,62 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import { Building2, Bell, CreditCard, Settings as SettingsIcon, LifeBuoy, User, Check, Send, AlertTriangle, ShieldCheck, LogOut, ChevronDown, ArrowRight, Upload } from 'lucide-react';
 import { PageHead, DemoBadge, Field, Modal, Toggle, EmptyState } from '../components/ui';
 import { PLANS, priceLabel } from '../lib/plans';
-import { useStore, type Brand } from '../lib/store';
+import { emptyBrand, useStore, type Brand } from '../lib/store';
+import { useWorkspace } from '../lib/WorkspaceProvider';
+import { canManageBrandProfile } from '../lib/workspaceDataPolicy';
+import { loadBrandProfile, saveBrandProfile } from '../lib/workspaceData';
+import { mapBrandProfileRow } from '../lib/brandProfileMapping';
 
 export function BrandProfile() {
   const { brand, setBrand, toast, log } = useStore();
+  const { configured } = useAuth();
+  const { status: workspaceStatus, activeWorkspace, workspaceRole } = useWorkspace();
   const [form, setForm] = useState<Brand>(brand);
   const [logoName, setLogoName] = useState('');
+  const [loadingBrand, setLoadingBrand] = useState(configured);
+  const [savingBrand, setSavingBrand] = useState(false);
+  const canEdit = !configured || (workspaceRole ? canManageBrandProfile(workspaceRole) : false);
+  useEffect(() => {
+    let cancelled = false;
+    if (!configured) { setForm(brand); setLoadingBrand(false); return () => { cancelled = true; }; }
+    if (workspaceStatus !== 'ready' || !activeWorkspace || !workspaceRole) { setLoadingBrand(true); return () => { cancelled = true; }; }
+    if (workspaceRole === 'workspace_client') { setForm(emptyBrand); setLoadingBrand(false); return () => { cancelled = true; }; }
+    setLoadingBrand(true);
+    void loadBrandProfile(activeWorkspace.id, workspaceRole).then(row => {
+      if (cancelled) return;
+      const next = row ? mapBrandProfileRow(row, emptyBrand) : emptyBrand;
+      setForm(next);
+      setBrand(next);
+    }).catch(() => {
+      if (!cancelled) toast('Could not load the workspace brand profile. Please retry.', 'err');
+    }).finally(() => { if (!cancelled) setLoadingBrand(false); });
+    return () => { cancelled = true; };
+  }, [configured, workspaceStatus, activeWorkspace?.id, workspaceRole]);
   const set = (k: keyof Brand) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setForm({ ...form, [k]: e.target.value });
-  const save = (e: FormEvent) => { e.preventDefault(); setBrand(form); toast('Brand profile saved — your agent now writes in this voice.'); log(`Brand profile updated: ${form.name}`); };
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    if (configured) {
+      if (!activeWorkspace || !workspaceRole || !canManageBrandProfile(workspaceRole)) { toast('Only workspace owners and admins can update the brand profile.', 'err'); return; }
+      setSavingBrand(true);
+      try {
+        await saveBrandProfile(activeWorkspace.id, workspaceRole, form);
+        setBrand(form);
+        toast('Workspace brand profile saved successfully.');
+        log(`Brand profile updated: ${form.name}`);
+      } catch {
+        toast('Brand profile could not be saved. Database access was denied or the request failed.', 'err');
+      } finally { setSavingBrand(false); }
+      return;
+    }
+    setBrand(form); toast('Brand profile saved locally in demo mode.'); log(`Brand profile updated: ${form.name}`);
+  };
   const tones = ['Luxury & warm', 'Friendly & casual', 'Bold & energetic', 'Minimal & elegant', 'Playful & youthful', 'Professional & trustworthy'];
   const industries = ['Restaurant & Hospitality', 'Retail & E-commerce', 'Beauty & Wellness', 'Health & Clinics', 'Education & Coaching', 'Real Estate', 'Professional Services', 'Other'];
+  if (configured && (loadingBrand || workspaceStatus !== 'ready')) return <div className="panel p-8 muted" role="status">Loading workspace brand profile…</div>;
+  if (configured && workspaceRole === 'workspace_client') return <div className="panel p-8"><PageHead eyebrow="Workspace" title="Brand profile restricted" sub="Client accounts do not have access to workspace brand settings." /></div>;
   return (
     <div>
       <PageHead eyebrow="Workspace" title="Brand profile" sub="This is the knowledge base behind every caption, image brief and schedule your agent creates. Stored locally in demo mode; syncs to your workspace in production." />
@@ -34,7 +77,7 @@ export function BrandProfile() {
             <Field label="Marketing objectives"><textarea className="input min-h-[76px]" value={form.objectives} onChange={set('objectives')} /></Field>
           </div>
           <Field label="Content preferences"><textarea className="input min-h-[70px]" value={form.preferences} onChange={set('preferences')} /></Field>
-          <button className="btn-gold px-6 py-3 text-sm">Save Brand Profile</button>
+          <button className="btn-gold px-6 py-3 text-sm" disabled={!canEdit || savingBrand}>{savingBrand ? 'Saving…' : configured ? 'Save Workspace Brand Profile' : 'Save Brand Profile'}</button>
         </div>
         <div className="space-y-5">
           <div className="panel-gold p-6">
