@@ -6,6 +6,7 @@ import { useAuth } from './auth';
 import { supabase } from './supabase';
 import {
   getInitialActiveWorkspaceId,
+  isWorkspaceContextCurrent,
   resolveSelectedWorkspaceId,
   resolveWorkspaceSummaries,
   type WorkspaceContextStatus,
@@ -124,7 +125,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     return () => { requestSequence.current++; };
   }, [refresh]);
 
-  const contextMatchesUser = resolvedForUserId === currentUserId;
+  const contextMatchesUser = isWorkspaceContextCurrent(resolvedForUserId, currentUserId);
   const visibleWorkspaces = contextMatchesUser ? workspaces : [];
   const visibleStatus: WorkspaceContextStatus = contextMatchesUser ? status : 'loading';
 
