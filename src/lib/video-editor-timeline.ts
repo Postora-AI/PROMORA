@@ -52,3 +52,26 @@ export function clearExportFrameIfUnavailable(
   context.clearRect(0, 0, width, height);
   return true;
 }
+
+
+export type SubtitleCue = { start: number; end: number; text: string };
+
+/** Format finite seconds as an SRT timestamp with millisecond precision. */
+export function formatSrtTimestamp(seconds: number): string {
+  const safeSeconds = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
+  const milliseconds = Math.round(safeSeconds * 1000);
+  const hours = Math.floor(milliseconds / 3_600_000);
+  const minutes = Math.floor((milliseconds % 3_600_000) / 60_000);
+  const wholeSeconds = Math.floor((milliseconds % 60_000) / 1000);
+  const remainder = milliseconds % 1000;
+  return [hours, minutes, wholeSeconds].map(value => String(value).padStart(2, '0')).join(':') + ',' + String(remainder).padStart(3, '0');
+}
+
+/** Build a standards-shaped SRT document, keeping each cue on one text block. */
+export function buildSrtDocument(cues: readonly SubtitleCue[]): string {
+  return cues.map((cue, index) =>
+    (index + 1) + '\r\n' +
+    formatSrtTimestamp(cue.start) + ' --> ' + formatSrtTimestamp(cue.end) + '\r\n' +
+    cue.text.replace(/\r?\n/g, ' ').trim() + '\r\n'
+  ).join('\r\n');
+}
