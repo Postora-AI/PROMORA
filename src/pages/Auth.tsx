@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Eye, EyeOff, Lock, Mail, User, Loader2, AlertTriangle, ArrowRight, ShieldCheck, CheckCircle2, Chrome, Apple } from 'lucide-react';
 import { Logo } from '../components/ui';
@@ -73,6 +73,14 @@ function PasswordField({ value, onChange, placeholder = '•••••••�
 }
 
 const emailOk = (e: string) => /^\S+@\S+\.\S+$/.test(e);
+
+function authErrorMessage(error: string) {
+  const message = error.toLowerCase();
+  if (message.includes('email rate limit exceeded') || (message.includes('rate limit') && message.includes('email')) || message.includes('too many requests')) {
+    return 'Supabase is temporarily limiting verification emails. Please wait before retrying. If this continues, configure a custom SMTP provider and review the Supabase Auth email limits.';
+  }
+  return error;
+}
 
 function useFormState() {
   const [busy, setBusy] = useState(false);
@@ -170,8 +178,8 @@ export function Signup() {
     f.setError(''); f.setBusy(true);
     const { error, needsEmailConfirm } = await auth.signUp(name.trim(), email, pw);
     f.setBusy(false);
-    if (error) return f.setError(error);
-    if (needsEmailConfirm) { f.setNotice('Account created. Please check your inbox to verify your email, then log in.'); return; }
+    if (error) return f.setError(authErrorMessage(error));
+    if (needsEmailConfirm) { navigate(`/verify-email?email=${encodeURIComponent(email)}&sentAt=${Date.now()}`, { replace: true }); return; }
     navigate(next, { replace: true });
   };
   const google = async () => { const { error } = await auth.signInWithGoogle(next); if (error) f.setError(error); };
@@ -253,14 +261,27 @@ export function ResetPassword() {
 }
 
 export function VerifyEmail() {
-  const [email, setEmail] = useState(''); const f = useFormState();
+  const [params, setParams] = useSearchParams();
+  const sentAt = Number(params.get('sentAt'));
+  const [email, setEmail] = useState(params.get('email') ?? '');
+  const [cooldown, setCooldown] = useState(() => Number.isFinite(sentAt) && sentAt > 0 ? Math.max(0, Math.ceil((sentAt + 60_000 - Date.now()) / 1000)) : 0);
+  const f = useFormState();
   const auth = useAuth();
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = window.setTimeout(() => setCooldown(value => Math.max(0, value - 1)), 1000);
+    return () => window.clearTimeout(timer);
+  }, [cooldown]);
   const resend = async () => {
+    if (cooldown > 0 || f.busy) return;
     if (!emailOk(email)) return f.setError('Enter the email you signed up with, then resend.');
     f.setError(''); f.setBusy(true);
     const { error } = await auth.resendVerification(email);
     f.setBusy(false);
-    if (error) return f.setError(error);
+    const nextSentAt = Date.now();
+    setCooldown(60);
+    setParams(current => { const next = new URLSearchParams(current); next.set('email', email); next.set('sentAt', String(nextSentAt)); return next; }, { replace: true });
+    if (error) return f.setError(authErrorMessage(error));
     f.setNotice('A new verification email has been requested. Check your inbox (and spam folder).');
   };
   return (
@@ -272,7 +293,7 @@ export function VerifyEmail() {
       </div>
       <label className="block mb-4"><span className="label">Email to re-verify</span>
         <span className="relative block"><Mail size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 muted" /><input type="email" className="input !pl-10" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@business.com" /></span></label>
-      <button disabled={f.busy} className="btn-gold w-full py-3.5 text-sm flex items-center justify-center gap-2 disabled:opacity-60" onClick={resend}>{f.busy && <Loader2 size={17} className="animate-spin" />} Resend verification email</button>
+      <button disabled={f.busy || cooldown > 0} className="btn-gold w-full py-3.5 text-sm flex items-center justify-center gap-2 disabled:opacity-60" onClick={resend}>{f.busy ? <Loader2 size={17} className="animate-spin" /> : null} {cooldown > 0 ? `Resend available in ${cooldown}s` : "Resend verification email"}</button>
     </AuthShell>
   );
 }
