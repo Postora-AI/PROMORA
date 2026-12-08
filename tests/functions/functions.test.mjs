@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   aspectToPixels, isAllowedAspect, isSafeProviderUrl, isUuid, parseImageProviderResponse,
-  parseVideoProviderResponse, resolutionHeight, sniffMedia, validateDuration, validateResolution,
+  parseVideoProviderResponse, resolutionHeight, sniffMedia, validateDuration, validateResolution, validateRenderBody,
 } from '../../supabase/functions/_shared/validate.mjs';
 import { cuesToSRT, cuesToVTT, formatTimestamp, segmentsToCues } from '../../supabase/functions/_shared/subtitles.mjs';
 
@@ -98,4 +98,30 @@ test('SRT/VTT output shape', () => {
   const cues = [{ id: 'a', start: 1, end: 2.5, text: 'Hello' }, { id: 'b', start: 3, end: 4, text: 'World' }];
   assert.equal(cuesToSRT(cues), '1\n00:00:01,000 --> 00:00:02,500\nHello\n\n2\n00:00:03,000 --> 00:00:04,000\nWorld\n');
   assert.equal(cuesToVTT(cues), 'WEBVTT\n\n00:00:01.000 --> 00:00:02.500\nHello\n\n00:00:03.000 --> 00:00:04.000\nWorld\n');
+});
+
+
+test('validateRenderBody accepts valid workspace clip references', () => {
+  const result = validateRenderBody({
+    format: 'mp4', resolution: '720p',
+    clips: [{ asset_id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', trim_start: 0, trim_end: 5 }],
+  });
+  assert.deepEqual(result, { ok: true, value: { format: 'mp4', resolution: '720p', clipCount: 1 } });
+});
+
+test('validateRenderBody rejects malformed clip references and unsafe paths', () => {
+  const valid = { format: 'mp4', resolution: '720p', clips: [{ asset_id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' }] };
+  assert.equal(validateRenderBody({ ...valid, clips: [null] }).ok, false);
+  assert.equal(validateRenderBody({ ...valid, clips: [{ asset_id: 'not-a-uuid' }] }).ok, false);
+  assert.equal(validateRenderBody({ ...valid, clips: [{ storage_key: 'workspace/../secret.mp4' }] }).ok, false);
+  assert.equal(validateRenderBody({ ...valid, clips: [{ asset_id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', storage_key: 'workspace/file.mp4' }] }).ok, false);
+  assert.equal(validateRenderBody({ ...valid, clips: [{ asset_id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', trim_start: '0' }] }).ok, false);
+  assert.equal(validateRenderBody({ ...valid, clips: [{ asset_id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', trim_start: 2, trim_end: 2 }] }).ok, false);
+});
+
+test('validateRenderBody rejects invalid caption shapes and timestamps', () => {
+  const clip = [{ asset_id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' }];
+  assert.equal(validateRenderBody({ clips: clip, captions: [null] }).ok, false);
+  assert.equal(validateRenderBody({ clips: clip, captions: [{ start: 1, end: 2, text: '' }] }).ok, false);
+  assert.equal(validateRenderBody({ clips: clip, captions: [{ start: 0, end: 86401, text: 'caption' }] }).ok, false);
 });
