@@ -215,7 +215,7 @@ function Shell({ nav, base, title, admin = false }: { nav: NavItem[]; base: stri
   const [open, setOpen] = useState(false);
   const { notifs, theme, toggleTheme, toast, brand } = useStore();
   const { configured, demoEnabled, user, signOut } = useAuth();
-  const { status: workspaceStatus, error: workspaceError, workspaces, activeWorkspace, activeWorkspaceId, workspaceRole, selectWorkspace, refresh: refreshWorkspace } = useWorkspace();
+  const { status: workspaceStatus, workspaces, activeWorkspace, activeWorkspaceId, workspaceRole, selectWorkspace, refresh: refreshWorkspace } = useWorkspace();
   const workspaceLabel = activeWorkspace?.name ?? (workspaceStatus === 'no-workspace' ? 'No workspace assigned' : workspaceStatus === 'loading' ? 'Loading workspace…' : configured ? 'Workspace unavailable' : demoEnabled ? brand.name : 'No workspace');
   const navigate = useNavigate();
   const unread = notifs.filter(n => !n.read).length;
