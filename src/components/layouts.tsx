@@ -200,7 +200,7 @@ function Shell({ nav, base, title, admin = false }: { nav: NavItem[]; base: stri
   const sidebar = (
     <div className="flex flex-col h-full">
       <div className="px-5 pt-6 pb-5 border-b" style={{ borderColor: 'var(--line2)' }}>
-        <Link to="/" onClick={() => setOpen(false)}><Logo size={38} /></Link>
+        <Link to="/" onClick={() => setOpen(false)}><Logo size={38} variant="red" /></Link>
         <p className="text-[.65rem] tracking-[.25em] uppercase muted mt-4 font-bold">{admin ? 'Administration' : 'Workspace'}</p>
         <p className="font-semibold text-sm mt-1 truncate">{admin ? 'PROMORA Admin' : brand.name}</p>
         <span className="inline-flex mt-2 text-[.62rem] font-bold tracking-widest uppercase px-2 py-1 rounded-full border border-brand/40 text-brand bg-brand/10">Demo workspace</span>
@@ -221,7 +221,7 @@ function Shell({ nav, base, title, admin = false }: { nav: NavItem[]; base: stri
     </div>
   );
   return (
-    <div className="min-h-screen lg:flex" style={{ background: 'var(--bg)' }}>
+    <div className={`min-h-screen lg:flex app-cinematic ${admin ? 'app-cinematic-admin' : ''}`} style={{ background: 'var(--bg)' }}>
       <aside className="hidden lg:block w-[272px] shrink-0 sticky top-0 h-screen border-r" style={{ borderColor: 'var(--line2)', background: 'var(--bg2)' }}>{sidebar}</aside>
       {open && (
         <div className="fixed inset-0 z-[80] lg:hidden">
@@ -246,7 +246,7 @@ function Shell({ nav, base, title, admin = false }: { nav: NavItem[]; base: stri
             </Link>
           </div>
         </header>
-        <main className="p-4 sm:p-7 max-w-[1400px] mx-auto fade-up"><Outlet /></main>
+        <main className="app-cinematic-content p-4 sm:p-7 max-w-[1400px] mx-auto fade-up"><Outlet /></main>
       </div>
     </div>
   );
