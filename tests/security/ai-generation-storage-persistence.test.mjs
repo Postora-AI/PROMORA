@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { buildSrtDocument, buildSubtitleCues, formatSrtTimestamp, reorderClipSlots } from "../../src/lib/video-editor-timeline.ts";
+import { buildSrtDocument, buildSubtitleCues, formatSrtTimestamp, removeClipAt, reorderClipSlots } from "../../src/lib/video-editor-timeline.ts";
 
 const image = await readFile(new URL("../../supabase/functions/ai-image-generate/index.ts", import.meta.url), "utf8");
 const video = await readFile(new URL("../../supabase/functions/ai-video-generate/index.ts", import.meta.url), "utf8");
@@ -111,7 +111,8 @@ test("image-to-image editing sends the authorized private source image to Gemini
 
 test("long-video editor can remove a selected clip and continue generation to fill the missing duration", () => {
   assert.match(videoEditor, /const removeSelectedClip = \(\) => \{/);
-  assert.match(videoEditor, /setClips\(items => items\.filter\(\(_, index\) => index !== removedIndex\)\)/);
+  assert.ok(videoEditor.includes("removeClipAt(clips, active)"));
+  assert.deepEqual(removeClipAt([{ id: "first", slot: 0 }, { id: "removed", slot: 1 }, { id: "last", slot: 2 }], 1).clips, [{ id: "first", slot: 0 }, { id: "last", slot: 2 }]);
   assert.match(videoEditor, /Generate again to fill the missing 15 seconds/);
   assert.match(videoEditor, /disabled=\{busy \|\| clips\.length >= clipCount\}/);
   assert.match(videoEditor, /Remove clip/);
@@ -136,5 +137,7 @@ test("long-video editor exports caption cues as synchronized SRT subtitles", () 
   );
   assert.ok(videoEditor.includes("promora-subtitles.srt"));
   assert.ok(videoEditor.includes("Export subtitles (.srt)"));
-  assert.deepEqual(buildSubtitleCues([{ slot: 2, caption: "Later", captionStartSeconds: 1, captionEndSeconds: 2 }]), [{ start: 31, end: 32, text: "Later" }]);
+  const cues = buildSubtitleCues([{ slot: 2, caption: "Later", captionStartSeconds: 1, captionEndSeconds: 2 }]);
+  assert.deepEqual(cues, [{ start: 31, end: 32, text: "Later" }]);
+  assert.equal(buildSrtDocument(cues), "1\\r\\n00:00:31,000 --> 00:00:32,000\\r\\nLater\\r\\n");
 });
