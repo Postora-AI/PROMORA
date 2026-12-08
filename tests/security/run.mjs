@@ -22,6 +22,7 @@ function record(name, pass, detail = '') {
 const stripExt = (sql) => sql.replace(/create extension if not exists pgcrypto;/gi, '-- (pgcrypto stripped for PGlite harness)');
 const sql001 = stripExt(readFileSync(new URL('../../supabase/migrations/001_initial_schema.sql', import.meta.url), 'utf8'));
 const sql002 = readFileSync(new URL('../../supabase/migrations/002_security_hardening.sql', import.meta.url), 'utf8');
+const sql003 = readFileSync(new URL('../../supabase/migrations/003_admin_credits_media.sql', import.meta.url), 'utf8');
 
 const db = new PGlite();
 const OWNER_A = '11111111-1111-1111-1111-111111111111';
@@ -92,7 +93,9 @@ async function main() {
 
   // --- Apply hardening migration -------------------------------------------
   await db.exec(sql002);
+  await db.exec(sql003);
   await db.exec(`GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;`); // harness only
+  await db.exec(`GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;`); // (003 tables) harness only
 
   const WS_A = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
   const WS_B = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
@@ -226,6 +229,101 @@ async function main() {
   const outContent = await attempt(() => db.query(`SELECT id FROM public.content_items`));
   record('16. non-member sees no workspace/content rows', outRead.rows.length === 0 && outContent.rows.length === 0,
     `workspaces=${outRead.rows.length} content=${outContent.rows.length}`);
+
+
+  // === Migration 003: admin credit RPCs + entitlements =====================
+  // Baseline: Test 15 already granted WS_A 500 credits via the service path.
+  const balanceOf = async (ws) =>
+    (await db.query(`SELECT public.credit_balance($1::uuid) AS b`, [ws])).rows[0].b;
+  await asUser(MEMBER_A);
+  const baseA = await balanceOf(WS_A);
+
+  // 17. Non-admin cannot adjust credits via RPC
+  await asUser(OWNER_A);
+  const t17 = await attempt(() => db.query(`SELECT public.admin_adjust_credits($1::uuid, 100, 'test grant', 'k17')`, [WS_A]));
+  record('17. non-admin cannot adjust credits via RPC', !t17.ok && /admin/i.test(t17.error || ''), `ok=${t17.ok} err=${t17.error || '-'}`);
+
+  // 18. Admin adjustment applies once; idempotent retry is a no-op (+audit row)
+  await asUser(ADMIN);
+  const t18a = await attempt(() => db.query(`SELECT public.admin_adjust_credits($1::uuid, 500, 'launch credits', 'adj-1') AS j`, [WS_A]));
+  const t18b = await attempt(() => db.query(`SELECT public.admin_adjust_credits($1::uuid, 500, 'launch credits', 'adj-1') AS j`, [WS_A]));
+  const t18bal = await balanceOf(WS_A);
+  const t18audit = await attempt(() => db.query(`SELECT count(*)::int AS c FROM public.credit_adjustments WHERE workspace_id=$1 AND idempotency_key='adj-1'`, [WS_A]));
+  record('18. admin adjustment idempotent + audited',
+    t18a.ok && t18a.rows[0].j.applied === true && t18b.rows[0].j.duplicate === true &&
+    t18bal === baseA + 500 && t18audit.rows[0]?.c === 1,
+    `bal=${t18bal} base=${baseA} audits=${t18audit.rows[0]?.c}`);
+
+  // 19. Balance can never go negative
+  const t19 = await attempt(() => db.query(`SELECT public.admin_adjust_credits($1::uuid, -999999, 'overdraw attempt', 'adj-neg')`, [WS_A]));
+  const t19bal = await balanceOf(WS_A);
+  record('19. balance floor: overdraw rejected, balance unchanged',
+    !t19.ok && /insufficient/i.test(t19.error || '') && t19bal === baseA + 500,
+    `ok=${t19.ok} err=${t19.error || '-'} bal=${t19bal}`);
+
+  // 20. Member spends own-workspace credits; duplicate spend is a no-op
+  await asUser(MEMBER_A);
+  const t20a = await attempt(() => db.query(`SELECT public.spend_credits($1::uuid, 40, 'image gen', 'spend-1') AS j`, [WS_A]));
+  const t20b = await attempt(() => db.query(`SELECT public.spend_credits($1::uuid, 40, 'image gen', 'spend-1') AS j`, [WS_A]));
+  const t20bal = await balanceOf(WS_A);
+  record('20. member spend applies once (idempotent)',
+    t20a.ok && t20a.rows[0].j.balance_after === baseA + 460 && t20b.rows[0].j.duplicate === true && t20bal === baseA + 460,
+    `bal=${t20bal} err=${t20a.error || '-'}`);
+
+  // 21. Cross-workspace spend is denied
+  const t21 = await attempt(() => db.query(`SELECT public.spend_credits($1::uuid, 10, 'foreign spend', 'spend-x')`, [WS_B]));
+  await asUser(ADMIN);
+  const t21bal = await balanceOf(WS_B);
+  await asUser(MEMBER_A);
+  record('21. cross-workspace spend denied', !t21.ok && /member/i.test(t21.error || '') && t21bal === 0,
+    `ok=${t21.ok} err=${t21.error || '-'} balB=${t21bal}`);
+
+  // 22. Members cannot mint credits via the refund RPC
+  const t22 = await attempt(() => db.query(`SELECT public.refund_credits($1::uuid, 1000, 'fake refund', 'ref-fake')`, [WS_A]));
+  const t22bal = await balanceOf(WS_A);
+  record('22. member cannot self-refund/mint credits', !t22.ok && t22bal === baseA + 460,
+    `ok=${t22.ok} err=${t22.error || '-'} bal=${t22bal}`);
+
+  // 23. Service-role refund (failed generation) restores the spend
+  await asService();
+  const t23 = await attempt(() => db.query(`SELECT public.refund_credits($1::uuid, 40, 'image gen failed', 'ref-1') AS j`, [WS_A]));
+  const t23bal = await balanceOf(WS_A);
+  record('23. service-role failed-generation refund restores balance',
+    t23.ok && t23.rows[0].j.applied === true && t23bal === baseA + 500,
+    `bal=${t23bal} err=${t23.error || '-'}`);
+
+  // 24. Balance reads are workspace-scoped
+  await asUser(MEMBER_A);
+  const t24a = await attempt(() => db.query(`SELECT public.credit_balance($1::uuid) AS b`, [WS_A]));
+  const t24b = await attempt(() => db.query(`SELECT public.credit_balance($1::uuid) AS b`, [WS_B]));
+  record('24. credit_balance is workspace-scoped',
+    t24a.ok && t24a.rows[0].b === baseA + 500 && !t24b.ok,
+    `own=${t24a.rows[0]?.b} foreign ok=${t24b.ok} err=${t24b.error || '-'}`);
+
+  // 25. Admin sets entitlement + custom limit; member reads own, cannot write
+  await asUser(ADMIN);
+  const t25a = await attempt(() => db.query(`SELECT public.admin_set_feature_entitlement($1::uuid, 'long_video', true, 12) AS j`, [WS_A]));
+  await asUser(MEMBER_A);
+  const t25read = await attempt(() => db.query(`SELECT feature, enabled, limit_value FROM public.feature_entitlements WHERE workspace_id=$1`, [WS_A]));
+  const t25write = await attempt(() => db.query(`INSERT INTO public.feature_entitlements (workspace_id, feature, enabled) VALUES ($1, 'hacked_feature', true)`, [WS_A]));
+  record('25. entitlement grant + custom limit; member read-only',
+    t25a.ok && t25a.rows[0].j.limit_value === 12 && t25read.rows.length === 1 &&
+    t25read.rows[0].limit_value === 12 && !t25write.ok,
+    `limit=${t25a.rows[0]?.j?.limit_value} read=${t25read.rows.length} writeOk=${t25write.ok}`);
+
+  // 26. Zero delta / blank reason admin adjustments are rejected
+  await asUser(ADMIN);
+  const t26a = await attempt(() => db.query(`SELECT public.admin_adjust_credits($1::uuid, 0, 'zero delta', 'adj-bad-1')`, [WS_A]));
+  const t26b = await attempt(() => db.query(`SELECT public.admin_adjust_credits($1::uuid, 10, 'x', 'adj-bad-2')`, [WS_A]));
+  const t26bal = await balanceOf(WS_A);
+  record('26. zero/blank admin adjustments rejected', !t26a.ok && !t26b.ok && t26bal === baseA + 500,
+    `a ok=${t26a.ok} b ok=${t26b.ok} bal=${t26bal}`);
+
+  // 27. Ledger is append-only for authenticated (no UPDATE)
+  const t27 = await attempt(() => db.query(`UPDATE public.ai_credit_transactions SET delta = 99999 WHERE workspace_id = $1`, [WS_A]));
+  const t27bal = await balanceOf(WS_A);
+  record('27. credit ledger immutable to authenticated', !t27.ok && t27bal === baseA + 500,
+    `ok=${t27.ok} err=${t27.error || '-'} bal=${t27bal}`);
 
   const failed = results.filter(r => !r.pass);
   console.log(`\n=== ${results.length - failed.length}/${results.length} security tests passed ===`);
