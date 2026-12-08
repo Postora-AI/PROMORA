@@ -468,7 +468,7 @@ export function VideoStudio() {
 
   return (
     <div>
-      <PageHead eyebrow="Video Studio" title="Short-form video, planned to publish." sub="Gemini AI creates concepts, scripts, scenes, voiceover and subtitles. Actual video rendering still requires a connected video-generation provider." />
+      <PageHead eyebrow="Video Studio" title="Short-form video, planned to publish." sub="Gemini AI creates concepts, scripts, scenes, voiceover and subtitles, then can render a 6-second MP4 through the configured video-generation service. Provider access and workspace credits are required." />
       <div className="grid xl:grid-cols-[1fr_1.1fr] gap-5 items-start">
         <div className="space-y-5">
           <div className="panel-gold p-6 space-y-4">
@@ -540,7 +540,7 @@ export function VideoStudio() {
               <button className="btn-ghost px-4 py-2 text-xs" onClick={() => setSceneIdx(Math.min(scenes.length - 1, sceneIdx + 1))}>Next scene</button>
             </div>
           )}
-          <p className="text-xs muted text-center mt-4 leading-relaxed">Preview is a planning storyboard. Export the script, shoot or render with your provider, then attach the finished video from your media library.</p>
+          <p className="text-xs muted text-center mt-4 leading-relaxed">Storyboard preview is for planning. The Render Video action creates a 6-second MP4 and saves it to private Workspace Storage; save it as a Reel draft to add it to your Calendar.</p>
         </div>
       </div>
     </div>
