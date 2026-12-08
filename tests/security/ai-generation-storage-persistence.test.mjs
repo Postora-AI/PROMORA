@@ -59,3 +59,19 @@ test("text generation requires the live Gemini provider and rejects incomplete o
   assert.match(textGeneration, /if\s*\(!generatedText\)\s*throw\s+new\s+Error\("provider_empty_output"\)/);
   assert.match(textGeneration, /generation_failed_credit_refunded/);
 });
+
+
+const videoEditor = await readFile(new URL("../../src/pages/VideoEditor.tsx", import.meta.url), "utf8");
+
+test("long-video export registers media events before loading and cleans up capture resources", () => {
+  const metadataListener = videoEditor.indexOf("video.addEventListener('loadedmetadata'");
+  const loadCall = videoEditor.indexOf("video.load();", metadataListener);
+  const endedListener = videoEditor.indexOf("video.addEventListener('ended'");
+  const playCall = videoEditor.indexOf("await video.play();", endedListener);
+  assert.ok(metadataListener >= 0 && loadCall > metadataListener, "metadata listener must be registered before load()");
+  assert.ok(endedListener >= 0 && playCall > endedListener, "ended listener must be registered before play()");
+  assert.match(videoEditor, /audioSourceRef\.current\s*\?\?\s*audioContext\.createMediaElementSource\(video\)/);
+  assert.match(videoEditor, /canvasStream\?\.getTracks\(\)\.forEach\(track\s*=>\s*track\.stop\(\)\)/);
+  assert.match(videoEditor, /if\s*\(recorder\s*&&\s*recorder\.state\s*!==\s*'inactive'\)\s*recorder\.stop\(\)/);
+  assert.match(videoEditor, /disconnect\(audioDestination\)/);
+});
