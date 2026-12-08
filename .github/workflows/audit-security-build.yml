@@ -41,30 +41,3 @@ jobs:
         run: npm run build
 
 
-  refresh-router-v7:
-    if: contains(github.event.head_commit.message, 'trigger-router-v7-refresh')
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Checkout audit branch
-        uses: actions/checkout@v4
-        with:
-          ref: audit/fix-media-tenant-isolation-rebased
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22.16.0'
-      - name: Upgrade React Router and regenerate lockfile
-        run: npm install --save react-router-dom@^7.18.7 --package-lock-only --ignore-scripts
-      - name: Commit updated manifests to audit branch only
-        run: |
-          if git diff --quiet -- package.json package-lock.json; then
-            echo "No dependency changes."
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package.json package-lock.json
-          git commit -m "security: upgrade React Router to patched v7.18.7"
-          git push origin HEAD:audit/fix-media-tenant-isolation-rebased
