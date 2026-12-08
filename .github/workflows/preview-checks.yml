@@ -10,7 +10,7 @@ on:
       - feature/ai-generation-storage-persistence
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       PROMORA_E2E_ENABLED: ${{ secrets.PROMORA_E2E_BASE_URL != '' && secrets.PROMORA_E2E_USER_EMAIL != '' && secrets.PROMORA_E2E_USER_PASSWORD != '' && 'true' || 'false' }}
     steps:
