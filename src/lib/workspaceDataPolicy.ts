@@ -32,3 +32,13 @@ export function canManageClientAssignments(role: WorkspaceRole): boolean {
 export function canSubmitContentReview(role: WorkspaceRole): boolean {
   return role === 'workspace_client';
 }
+
+/** Workspace members may create and update content; Clients are read-only. */
+export function canManageWorkspaceContent(role: WorkspaceRole): boolean {
+  return role !== 'workspace_client';
+}
+
+/** Staging content_items DELETE policy is restricted to workspace Owner/Admin. */
+export function canDeleteWorkspaceContent(role: WorkspaceRole): boolean {
+  return role === 'workspace_owner' || role === 'workspace_admin';
+}
