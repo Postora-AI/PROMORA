@@ -260,17 +260,6 @@ function WorkspaceContentWorkflow({ title, caption, hashtags, platform, publishi
     return () => { requestSequence.current++; };
   }, [configured, activeWorkspaceId, workspaceRole, user?.id]);
 
-  const saveDraft = async () => {
-    if (!activeWorkspaceId || !workspaceRole) return;
-    setSaving(true); setError(''); setNotice('');
-    try {
-      const created = await createWorkspaceContent(activeWorkspaceId, workspaceRole, { title, caption, hashtags, platform, publishingMode });
-      setItems(rows => [created, ...rows]);
-      setNotice('Draft saved to the selected workspace database. It has not been scheduled or published.');
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'CONTENT_CREATE_FAILED'); }
-    finally { setSaving(false); }
-  };
-
   const assign = async (contentItemId: string) => {
     if (!activeWorkspaceId || !workspaceRole || !user?.id || !selectedClientId) return;
     setSaving(true); setError(''); setNotice('');
@@ -298,7 +287,7 @@ function WorkspaceContentWorkflow({ title, caption, hashtags, platform, publishi
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div><p className="eyebrow">Workspace database</p><h3 className="font-display text-2xl font-bold">Content assignments & approvals</h3>
         <p className="text-xs muted mt-1">{activeWorkspace?.name ?? 'Workspace not selected'} · {workspaceRole?.replace(/_/g, ' ') ?? 'Access unresolved'}</p></div>
-      {configured && activeWorkspaceId && workspaceRole && !isClient && <button type="button" disabled={saving || !title.trim() || !caption.trim()} onClick={() => void saveDraft()} className="btn-gold px-4 py-2.5 text-sm disabled:opacity-50">{saving ? 'Saving…' : 'Save current draft to workspace'}</button>}
+      {configured && activeWorkspaceId && workspaceRole && !isClient && <span className="text-xs muted">Use the editor below to create or update workspace drafts.</span>}
     </div>
     {!configured ? <p className="text-sm muted">Demo mode: this panel does not write to a live workspace database. Use the local preview controls above.</p>
     : status === 'loading' ? <p className="text-sm muted">Verifying workspace membership…</p>
