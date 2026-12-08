@@ -105,7 +105,20 @@ export default function VideoEditor() {
       const context = canvas.getContext('2d');
       if (!context) throw new Error('canvas_unavailable');
       const canvasStream = canvas.captureStream(30);
-      const recorder = new MediaRecorder(canvasStream, { mimeType: MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm' });
+      // Route the source video's audio through Web Audio so the export keeps audio
+      // while the canvas provides the filtered/captioned video track.
+      const AudioContextClass = window.AudioContext || (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      const audioContext = AudioContextClass ? new AudioContextClass() : null;
+      let audioDestination: MediaStreamAudioDestinationNode | null = null;
+      if (audioContext) {
+        const source = audioContext.createMediaElementSource(video);
+        audioDestination = audioContext.createMediaStreamDestination();
+        source.connect(audioDestination);
+        source.connect(audioContext.destination);
+        await audioContext.resume();
+        audioDestination.stream.getAudioTracks().forEach(track => canvasStream.addTrack(track));
+      }
+      const recorder = new MediaRecorder(canvasStream, { mimeType: MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus') ? 'video/webm;codecs=vp9,opus' : 'video/webm' });
       const chunks: BlobPart[] = [];
       recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
       const stopped = new Promise<void>(resolve => { recorder.onstop = () => resolve(); });
@@ -163,6 +176,7 @@ export default function VideoEditor() {
       recorder.stop();
       await stopped;
       canvasStream.getTracks().forEach(track => track.stop());
+      if (audioContext && audioContext.state !== 'closed') await audioContext.close();
       const blob = new Blob(chunks, { type: recorder.mimeType || 'video/webm' });
       if (!blob.size) throw new Error('empty_export');
       const url = URL.createObjectURL(blob);
@@ -171,7 +185,7 @@ export default function VideoEditor() {
       anchor.download = 'promora-edited-video.webm';
       anchor.click();
       URL.revokeObjectURL(url);
-      toast('Edited video exported as WebM. Audio is not included in this browser-rendered export.');
+      toast('Edited video exported as WebM with source audio when available. MP4 export still requires a server-side muxing pipeline.');
     } catch (error) {
       toast(error instanceof Error ? 'Export failed: ' + error.message : 'Video export failed.', 'err');
     } finally { setExporting(false); }
@@ -220,7 +234,7 @@ export default function VideoEditor() {
             <div className="grid sm:grid-cols-2 gap-3"><Field label="Export resolution"><select className="input" value={exportQuality} onChange={event => setExportQuality(event.target.value as typeof exportQuality)}><option value="720p">720p</option><option value="1080p">1080p</option></select></Field><button disabled={exporting || clips.length !== clipCount} className="btn-gold self-end py-3 flex justify-center items-center gap-2 disabled:opacity-50" onClick={exportEditedVideo}>{exporting ? 'Rendering…' : <><Download size={15} /> Export edited video</>}</button></div>
           </div>}
           <canvas ref={canvasRef} className="hidden" />
-          <p className="text-xs muted">Export requires all clips. This first editor release exports silent WebM with caption overlays and filters; MP4 muxing, audio mixing and speech-to-text caption timing remain separate follow-up work.</p>
+          <p className="text-xs muted">Export requires all clips. Browser export includes source audio when the browser can decode it, plus caption overlays and filters. MP4 muxing and speech-to-text caption timing remain separate follow-up work.</p>
         </section>
       </div>
     </div>
