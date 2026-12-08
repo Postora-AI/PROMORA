@@ -41,8 +41,11 @@ export function localScheduleToIso(date: string, time: string): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) {
     throw new Error('INVALID_SCHEDULE_DATE_TIME');
   }
-  const parsed = new Date(`${date}T${time}:00`);
-  if (Number.isNaN(parsed.getTime())) throw new Error('INVALID_SCHEDULE_DATE_TIME');
+  const [year, month, day] = date.split('-').map(Number);
+  const [hours, minutes] = time.split(':').map(Number);
+  if (month < 1 || month > 12 || day < 1 || day > 31 || hours > 23 || minutes > 59) throw new Error('INVALID_SCHEDULE_DATE_TIME');
+  const parsed = new Date(year, month - 1, day, hours, minutes, 0, 0);
+  if (Number.isNaN(parsed.getTime()) || parsed.getFullYear() !== year || parsed.getMonth() !== month - 1 || parsed.getDate() !== day || parsed.getHours() !== hours || parsed.getMinutes() !== minutes) throw new Error('INVALID_SCHEDULE_DATE_TIME');
   return parsed.toISOString();
 }
 
