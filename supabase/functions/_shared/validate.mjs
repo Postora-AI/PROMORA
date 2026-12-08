@@ -19,7 +19,7 @@ export function isUuid(v) { return typeof v === 'string' && UUID_RE.test(v); }
  */
 export function isWorkspaceStorageKey(storageKey, workspaceId) {
   if (!isUuid(workspaceId) || typeof storageKey !== 'string') return false;
-  if (!storageKey.startsWith(`${workspaceId}/`) || storageKey.includes('\\\\')) return false;
+  if (!storageKey.startsWith(`${workspaceId}/`) || storageKey.includes('\\')) return false;
   const segments = storageKey.split('/');
   return segments.length >= 2 && segments.every((part) => part !== '' && part !== '.' && part !== '..');
 }
