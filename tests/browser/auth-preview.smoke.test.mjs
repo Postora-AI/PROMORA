@@ -7,9 +7,10 @@ import assert from 'node:assert/strict';
 const baseURL = process.env.PROMORA_E2E_BASE_URL;
 const email = process.env.PROMORA_E2E_USER_EMAIL;
 const password = process.env.PROMORA_E2E_USER_PASSWORD;
-const enabled = Boolean(baseURL && email && password);
+const baseUrlAvailable = Boolean(baseURL);
+const authenticatedTestsEnabled = Boolean(baseURL && email && password);
 
-if (enabled) {
+if (baseUrlAvailable) {
   const parsed = new URL(baseURL);
   const allowedHost = parsed.hostname === 'promora-preview.jawadazimkhan.workers.dev'
     || parsed.hostname === 'promora-preview.pages.dev'
@@ -37,7 +38,7 @@ async function signIn(page, next = '/app') {
 }
 
 test('anonymous visitor is redirected from protected workspace and intended route is retained',
-  { skip: !enabled ? 'requires PROMORA_E2E_BASE_URL and dedicated staging user secrets' : false },
+  { skip: !baseUrlAvailable ? 'requires an approved PROMORA_E2E_BASE_URL' : false },
   async t => {
     const page = await launchPage(t);
     await page.goto(new URL('/app/calendar?view=week', baseURL).toString());
@@ -48,7 +49,7 @@ test('anonymous visitor is redirected from protected workspace and intended rout
   });
 
 test('real Supabase login establishes a browser session that survives reload',
-  { skip: !enabled ? 'requires PROMORA_E2E_BASE_URL and dedicated staging user secrets' : false },
+  { skip: !authenticatedTestsEnabled ? 'requires dedicated staging user secrets' : false },
   async t => {
     const page = await launchPage(t);
     await signIn(page);
@@ -59,7 +60,7 @@ test('real Supabase login establishes a browser session that survives reload',
   });
 
 test('authenticated non-admin account cannot enter the protected admin area',
-  { skip: !enabled ? 'requires PROMORA_E2E_BASE_URL and a dedicated non-admin staging user' : false },
+  { skip: !authenticatedTestsEnabled ? 'requires a dedicated non-admin staging user' : false },
   async t => {
     const page = await launchPage(t);
     await signIn(page);
