@@ -35,3 +35,31 @@ jobs:
         run: node --check server/render-service/server.mjs
       - name: Typecheck and production build
         run: npm run build
+
+  refresh-vite-lock:
+    if: contains(github.event.head_commit.message, 'trigger-vite-lock-refresh')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout audit branch
+        uses: actions/checkout@v4
+        with:
+          ref: audit/fix-media-tenant-isolation
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Upgrade Vite 6 and regenerate lockfile
+        run: npm install --save-dev vite@^6.4.6 --package-lock-only --ignore-scripts
+      - name: Commit updated manifests to audit branch only
+        run: |
+          if git diff --quiet -- package.json package-lock.json; then
+            echo "No dependency changes."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json
+          git commit -m "build: upgrade Vite to 6.4.6 for Wrangler compatibility"
+          git push origin HEAD:audit/fix-media-tenant-isolation
