@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Eye, EyeOff, Lock, Mail, User, Loader2, AlertTriangle, ArrowRight, ShieldCheck, CheckCircle2, Chrome, Apple } from 'lucide-react';
 import { Logo } from '../components/ui';
@@ -273,6 +273,31 @@ export function VerifyEmail() {
       <label className="block mb-4"><span className="label">Email to re-verify</span>
         <span className="relative block"><Mail size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 muted" /><input type="email" className="input !pl-10" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@business.com" /></span></label>
       <button disabled={f.busy} className="btn-gold w-full py-3.5 text-sm flex items-center justify-center gap-2 disabled:opacity-60" onClick={resend}>{f.busy && <Loader2 size={17} className="animate-spin" />} Resend verification email</button>
+    </AuthShell>
+  );
+}
+
+
+// Handles the return from Supabase's email confirmation endpoint.
+// The Supabase client processes the one-time auth tokens from the URL;
+// this page gives the user a clear outcome instead of a blank redirect.
+export function AuthCallback() {
+  const auth = useAuth();
+  const [params] = useSearchParams();
+  const providerError = params.get('error_description') || params.get('error');
+
+  useEffect(() => {
+    // The shared AuthProvider restores the session and processes the URL.
+    // This component intentionally waits for that result before showing status.
+  }, []);
+
+  return (
+    <AuthShell title={auth.loading ? 'Verifying your email' : auth.session ? 'Email verified' : 'Verification needs attention'}
+      sub={auth.loading ? 'Please wait while PROMORA securely confirms your email address.' : auth.session ? 'Your email address is confirmed and your account is ready.' : 'We could not complete the sign-in session from this verification link. The link may have expired or already been used.'}
+      foot={<Link to={auth.session ? '/app' : '/login'} className="text-brand font-bold">{auth.session ? 'Continue to PROMORA' : 'Return to log in'}</Link>}>
+      {auth.loading ? <div className="panel p-6 text-center text-sm muted">Checking confirmation status…</div> : auth.session ?
+        <div className="panel p-6 text-center"><CheckCircle2 size={30} className="mx-auto text-emerald-400 mb-3" /><p className="font-semibold">Your email is verified.</p><p className="muted text-sm mt-2">You can now continue to your workspace.</p><Link to="/app" className="btn-gold inline-flex justify-center mt-5 px-6 py-3">Continue</Link></div> :
+        <div className="panel p-6"><ErrBox error={providerError || 'The confirmation link could not establish a valid session. Please log in or request a fresh verification email.'} /><Link to="/verify-email" className="text-brand font-bold">Resend verification email</Link></div>}
     </AuthShell>
   );
 }
