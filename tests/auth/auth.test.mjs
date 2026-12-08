@@ -147,7 +147,9 @@ test('client login does not expose the separate admin portal entry point', () =>
 
 test('signup directs unverified accounts to verification and throttles resend requests', () => {
   const authPage = readFileSync(new URL('../../src/pages/Auth.tsx', import.meta.url), 'utf8');
-  assert.match(authPage, /verify-email\?email=\$\{encodeURIComponent\(email\)\}&sentAt=/);
+  assert.match(authPage, /verify-email\?sentAt=/);
+  assert.match(authPage, /state: \{ email \}/);
+  assert.doesNotMatch(authPage, /verify-email\?email=/);
   assert.match(authPage, /setCooldown\(60\)/);
   assert.match(authPage, /Resend available in \$\{cooldown\}s/);
   assert.match(authPage, /Supabase is temporarily limiting verification emails/);
