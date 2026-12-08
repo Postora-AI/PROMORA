@@ -4,7 +4,7 @@ import type { WorkspaceRole } from './workspaceContext';
 import type { BrandProfileValues } from './brandProfileMapping';
 import { toBrandProfilePayload } from './brandProfileMapping';
 import { supabase } from './supabase';
-import { canDeleteWorkspaceContent, canManageBrandProfile, canManageClientAssignments, canManageWorkspaceContent, canReadBrandProfile, canReadOperationalWorkspaceData, canSubmitContentReview, requireWorkspaceScope } from './workspaceDataPolicy';
+import { canDeleteWorkspaceContent, canEditScheduledWorkspaceContent, canManageBrandProfile, canManageClientAssignments, canManageWorkspaceContent, canReadBrandProfile, canReadOperationalWorkspaceData, canSubmitContentReview, requireWorkspaceScope } from './workspaceDataPolicy';
 
 type Client = SupabaseClient<Database>;
 type BrandProfileRow = Tables<'brand_profiles'>;
@@ -265,7 +265,8 @@ export async function updateWorkspaceContentSchedule(
     hashtags: input.hashtags.trim() || null, platform: input.platform,
     content_type: input.contentType, publishing_mode: input.publishingMode,
     scheduled_at: input.scheduledAt, status,
-  }).eq('workspace_id', scope).eq('id', contentItemId).select('*').single();
+  }).eq('workspace_id', scope).eq('id', contentItemId)
+    .in('status', ['scheduled', 'pending_approval', 'failed']).select('*').single();
   if (error || !data) throw new Error('CONTENT_SCHEDULE_UPDATE_FAILED');
   return data;
 }
