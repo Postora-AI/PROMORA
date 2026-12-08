@@ -67,7 +67,11 @@ Deno.serve(async (req: Request) => {
       const asset = await core.getAssetRow(service, workspaceId, job.result_asset_id).catch(() => null);
       return core.json(core.publicJob(job, { storage_key: asset?.storage_key ?? null, resumed: true }));
     }
-    if (job && job.status === 'failed') return core.json(core.publicJob(job, { resumed: true }));
+    if (job && job.status === 'failed') {
+      // Retry a transiently failed refund before returning the terminal job.
+      job = await core.refundJobOnce(service, job, 'image edit failed; retrying pending refund');
+      return core.json(core.publicJob(job, { resumed: true }), 200);
+    }
 
     const cfg = providerConfig();
     const creditCost = core.intEnv('IMAGE_EDIT_CREDITS', 10);
@@ -88,7 +92,7 @@ Deno.serve(async (req: Request) => {
         if (row.kind !== 'image' || !row.storage_key) {
           throw new core.HttpError(400, 'invalid_source', 'source_asset_id does not reference a stored workspace image.');
         }
-        sourceBytes = await core.downloadAssetBytes(service, row.storage_key);
+        sourceBytes = await core.downloadAssetBytes(service, workspaceId, row.storage_key);
       } else {
         sourceBytes = decodeDataUrl(String(body.image_data_url));
         const sniffed = sniffMedia(sourceBytes);
