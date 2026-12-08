@@ -1,0 +1,30 @@
+name: Audit Security and Build
+on:
+  push:
+    branches:
+      - audit/fix-media-tenant-isolation
+  pull_request:
+    branches:
+      - main
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Run application and security tests
+        run: npm test
+      - name: Run Edge Function pure-module tests
+        run: npm run test:functions
+      - name: Typecheck and production build
+        run: npm run build
