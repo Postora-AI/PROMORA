@@ -203,10 +203,11 @@ export default function VideoEditor() {
           <Field label="Campaign brief"><textarea className="input min-h-[100px]" value={topic} onChange={event => setTopic(event.target.value)} /></Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Total duration"><select className="input" value={totalSeconds} onChange={event => setTotalSeconds(Number(event.target.value) as 60 | 75 | 90)}><option value={60}>60 seconds · 4 clips</option><option value={75}>75 seconds · 5 clips</option><option value={90}>90 seconds · 6 clips</option></select></Field>
-            <Field label="Clip quality"><select className="input" value={resolution} onChange={event => setResolution(event.target.value as typeof resolution)}><option value="240p">240p</option><option value="480p">480p</option><option value="720p">720p</option><option value="1080p">1080p</option></select></Field>
+            <Field label="Clip quality"><select className="input" value={resolution} onChange={event => setResolution(event.target.value as typeof resolution)}><option value="240p" disabled>240p · transcoding required</option><option value="480p" disabled>480p · transcoding required</option><option value="720p">720p</option><option value="1080p">1080p</option></select></Field>
           </div>
           <div className="rounded-xl p-3 text-sm" style={{ background: 'var(--bg2)' }}>
             <p className="font-semibold">{clipCount} clips × 15 seconds = {totalSeconds} seconds</p>
+            <p className="muted text-xs mt-1">240p and 480p are temporarily unavailable until server-side transcoding is added; the provider natively supports 720p and 1080p here.</p>
             <p className="muted text-xs mt-1">Each clip is generated and charged independently using the existing workspace credit rules. Failed clips do not erase completed clips.</p>
           </div>
           <button disabled={busy || clips.length >= clipCount} onClick={generateLongVideo} className="btn-gold w-full py-3.5 flex justify-center items-center gap-2 disabled:opacity-50">
