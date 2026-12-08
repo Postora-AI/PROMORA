@@ -191,3 +191,14 @@ export function validateRenderBody(body) {
   }
   return { ok: true, value: { format, resolution, clipCount: clips.length } };
 }
+
+/**
+ * A private Storage object key must be rooted at the exact owning workspace.
+ * Reject traversal, empty path segments, backslashes, and foreign prefixes.
+ */
+export function isWorkspaceStorageKey(storageKey, workspaceId) {
+  if (!isUuid(workspaceId) || typeof storageKey !== 'string') return false;
+  if (!storageKey.startsWith(`${workspaceId}/`) || storageKey.includes('\\\\')) return false;
+  const segments = storageKey.split('/');
+  return segments.length >= 2 && segments.every((part) => part !== '' && part !== '.' && part !== '..');
+}
