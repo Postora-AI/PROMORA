@@ -187,3 +187,5 @@ AI Agent → create a task → Calendar → Content Studio → Admin (via Settin
 ---
 
 *PROMORA — Intelligence. Automation. Growth.*
+
+Preview deployment target: Cloudflare Pages project `promora-preview` builds this branch for client review; production deployments remain disabled.
