@@ -4,7 +4,7 @@ import { ArrowLeft, Download, Film, Wand2, Loader2, Trash2 } from 'lucide-react'
 import { PageHead, Field } from '../components/ui';
 import { useStore } from '../lib/store';
 import { supabase, config } from '../lib/supabase';
-import { buildSrtDocument, buildSubtitleCues, clearExportFrameIfUnavailable, getMissingClipSlots, reorderClipSlots, shouldDrawExportFrame } from '../lib/video-editor-timeline';
+import { buildSrtDocument, buildSubtitleCues, clearExportFrameIfUnavailable, getMissingClipSlots, removeClipAt, reorderClipSlots, shouldDrawExportFrame } from '../lib/video-editor-timeline';
 
 type Clip = { id: string; slot: number; mediaId: string; url: string; prompt: string; caption: string; captionStartSeconds: number; captionEndSeconds: number };
 type FilterName = 'none' | 'warm' | 'mono' | 'vivid' | 'soft';
@@ -46,9 +46,9 @@ export default function VideoEditor() {
 
   const removeSelectedClip = () => {
     if (!selected || busy || exporting) return;
-    const removedIndex = active;
-    setClips(items => items.filter((_, index) => index !== removedIndex));
-    setActive(Math.max(0, Math.min(removedIndex, clips.length - 2)));
+    const result = removeClipAt(clips, active);
+    setClips(result.clips);
+    setActive(result.activeIndex);
     toast('Selected clip removed from this edit. Generate again to fill the missing 15 seconds.');
   };
 
