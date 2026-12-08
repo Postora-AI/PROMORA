@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useAuth } from '../lib/auth';
 import { useWorkspace } from '../lib/WorkspaceProvider';
 import { canManageSocialAccounts } from '../lib/workspaceDataPolicy';
-import { disconnectWorkspaceSocialAccount, listSocialAccounts, updateSocialAccountPublishingMode, type SocialAccountRow } from '../lib/workspaceData';
+import { listSocialAccounts, updateSocialAccountPublishingMode, type SocialAccountSummary } from '../lib/workspaceData';
 import { buildMetaAuthUrl, consumeOAuthState, generateOAuthState, parseMetaCallback, saveOAuthState, validateMetaCallback } from '../lib/metaOAuth';
 import { Facebook, Instagram, ShieldCheck, KeyRound, Unplug, Settings2, Download, TrendingUp, Hash, Sparkles, Clock3, Users, Swords } from 'lucide-react';
 import { ResponsiveContainer, LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from 'recharts';
@@ -15,7 +15,7 @@ export function SocialAccounts() {
   const { toast, log } = useStore();
   const { configured, user } = useAuth();
   const { status: workspaceStatus, activeWorkspace, workspaceRole } = useWorkspace();
-  const [accounts, setAccounts] = useState<SocialAccountRow[]>([]);
+  const [accounts, setAccounts] = useState<SocialAccountSummary[]>([]);
   const [loadingAccounts, setLoadingAccounts] = useState(configured);
   const [accountError, setAccountError] = useState(false);
   const [platform, setPlatform] = useState<'Facebook' | 'Instagram' | null>(null);
@@ -114,7 +114,6 @@ export function SocialAccounts() {
                       <option value="automatic">Automatic</option><option value="approval_required">Approval required</option>
                     </select>
                   </label>
-                  {canManage && <button className="btn-ghost px-3 py-2 text-xs" onClick={() => void disconnect(account)}>Disconnect</button>}
                 </div>
               ))}
             </div>}
