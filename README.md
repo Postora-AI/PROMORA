@@ -20,16 +20,18 @@ Graph APIs, AI providers, Cloudflare Workers/R2, payments) without redesign.
 
 | Token | Value | Usage |
 |---|---|---|
-| Obsidian Black | `#0B0B0C` | primary dark surface |
-| Champagne Gold | `#C9A961` | flat accent only — buttons, active states, key figures |
-| Midnight Navy | `#101D36` | ~5–10% panels/highlights |
-| Dark Burgundy | `#521D2A` | ~5% alerts/emphasis |
-| Premium Ivory | `#F7F5F0` | text & light theme |
+| Obsidian Black | `#050506` / `#0B0B0D` | primary page and panel surfaces |
+| Neon Red | `#FF1738` | primary actions, active states and key accents |
+| Crimson | `#C8102E` | gradient endpoints and deeper emphasis |
+| Soft Red | `#FF5C74` | highlighted text and secondary accents |
+| Premium Ivory | `#FAF7F7` | light theme background |
 
-Typography (v2 enterprise system — two families only): **Plus Jakarta Sans**
-(display/headings, semibold, −0.02em tracking) + **Inter** (body/UI, 15px/1.55).
-Flat surfaces, hairline borders, 12px card radius, 10px control radius, no
-gradients/glows/glassmorphism; gold is a restrained flat accent.
+Typography: **Plus Jakarta Sans** (display/headings, semibold, −0.02em
+tracking) + **Inter** (body/UI, 15px/1.55). The current cinematic marketing
+system uses restrained red/crimson gradients, dark glass-like cards, hairline
+borders, soft ambient lighting and 12px card radii. Workspace and admin
+surfaces share the red accent system while retaining readable, functional
+application layouts.
 Logo: geometric champagne “P” monogram with neural nodes on obsidian
 (`src/components/ui.tsx`, `public/favicon.svg`) — used for web, dashboard,
 mobile and social marks. A light “Ivory” theme toggle is available throughout.

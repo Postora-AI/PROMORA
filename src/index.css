@@ -378,3 +378,107 @@ html.light .side-item.active svg{color:#E0112F}
 .lp-glass.lp-float-social{animation-name:lp-panel-drift-b,lp-glass-breathe;animation-duration:9.5s,7s}
 .lp-glass.lp-float-insights{animation-name:lp-panel-drift-c,lp-glass-breathe;animation-duration:10s,7s}
 .lp-glass.lp-float-performance{animation-name:lp-panel-drift-d,lp-glass-breathe;animation-duration:9s,7s}
+
+
+/* Public marketing routes inherit the homepage's full cinematic composition. */
+.marketing-page{position:relative;isolation:isolate;min-height:100vh;width:100%;color:#fff;background:transparent}.marketing-page::before{content:"";position:fixed;z-index:-1;pointer-events:none;inset:0;background:radial-gradient(760px 420px at 92% 8%,rgba(255,23,56,.16),transparent 68%),radial-gradient(680px 420px at 2% 42%,rgba(143,14,36,.16),transparent 70%),radial-gradient(2px 2px at 8% 18%,rgba(255,80,110,.38) 45%,transparent 60%),radial-gradient(2px 2px at 25% 72%,rgba(255,80,110,.24) 45%,transparent 60%),radial-gradient(2px 2px at 53% 28%,rgba(255,80,110,.22) 45%,transparent 60%),radial-gradient(2px 2px at 78% 64%,rgba(255,80,110,.3) 45%,transparent 60%),linear-gradient(180deg,#050505 0%,#080609 55%,#050505 100%)}
+.marketing-page::after{content:"";position:absolute;z-index:0;pointer-events:none;inset:0;opacity:.55;background:radial-gradient(520px 260px at 80% 22%,rgba(255,23,56,.10),transparent 72%),radial-gradient(420px 240px at 18% 78%,rgba(200,16,46,.09),transparent 72%)}
+.marketing-page > *{position:relative;z-index:1}
+.marketing-page .eyebrow{display:inline-flex;align-items:center;padding:.35rem .75rem;border:1px solid rgba(255,23,56,.34);border-radius:999px;background:rgba(255,23,56,.08);color:#FF6B84;letter-spacing:.16em}
+.marketing-page h1{text-wrap:balance;text-shadow:0 0 28px rgba(255,23,56,.08)}
+.marketing-page .panel,.marketing-page .panel-gold{position:relative;overflow:hidden;isolation:isolate;background:linear-gradient(155deg,rgba(42,17,24,.92),rgba(13,8,11,.96) 58%,rgba(8,7,9,.98));border:1px solid rgba(255,90,120,.20);border-radius:18px;box-shadow:0 18px 44px rgba(0,0,0,.48),0 0 24px rgba(255,23,56,.075);backdrop-filter:blur(12px);transition:transform .24s ease,border-color .24s ease,box-shadow .24s ease,filter .24s ease}
+.marketing-page .panel::before,.marketing-page .panel-gold::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(440px circle at 50% -12%,rgba(255,23,56,.17),transparent 58%);opacity:.72}
+.marketing-page .panel:hover,.marketing-page .panel-gold:hover{transform:translateY(-3px);border-color:rgba(255,23,56,.58);box-shadow:0 22px 48px rgba(0,0,0,.58),0 0 32px rgba(255,23,56,.19);filter:brightness(1.06)}
+.marketing-page .panel > span.w-12,.marketing-page .panel > span.w-11,.marketing-page .panel > span.w-10,.marketing-page .panel > span.w-14{background:linear-gradient(145deg,rgba(255,23,56,.24),rgba(143,14,36,.16));border:1px solid rgba(255,92,116,.52);color:#FF7890;box-shadow:0 0 20px rgba(255,23,56,.17),inset 0 1px 0 rgba(255,255,255,.08)}
+.marketing-page .panel > span.w-12,.marketing-page .panel > span.w-11{animation:lp-icon-glow 6s ease-in-out infinite}
+.marketing-page .btn-gold,.marketing-page .btn-primary{border-radius:999px;box-shadow:0 0 22px rgba(255,23,56,.38),inset 0 1px 0 rgba(255,255,255,.24)}
+.marketing-page .btn-ghost{border-radius:999px;border-color:rgba(255,255,255,.24);background:rgba(255,255,255,.025)}
+.marketing-page .btn-ghost:hover{border-color:rgba(255,23,56,.65);background:rgba(255,23,56,.08);box-shadow:0 0 20px rgba(255,23,56,.16)}
+.marketing-page .chip{border-radius:999px;border-color:rgba(255,90,120,.25);color:#D8CDD1}
+.marketing-page .chip.active{background:linear-gradient(135deg,#FF1738,#8F0E24);color:#fff}
+@media(prefers-reduced-motion:reduce){.marketing-page .panel,.marketing-page .panel-gold{transition:none}.marketing-page .panel:hover,.marketing-page .panel-gold:hover{transform:none}.marketing-page .panel > span.w-12,.marketing-page .panel > span.w-11{animation:none}}
+
+
+/* Authenticated workspace + administration: homepage cinematic language. */
+.app-cinematic{position:relative;isolation:isolate;overflow:clip;background:#050506!important}
+.app-cinematic::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(900px 520px at 92% 5%,rgba(255,23,56,.15),transparent 68%),radial-gradient(720px 520px at 5% 88%,rgba(143,14,36,.16),transparent 70%),radial-gradient(2px 2px at 12% 18%,rgba(255,80,110,.35) 45%,transparent 60%),radial-gradient(2px 2px at 68% 72%,rgba(255,80,110,.24) 45%,transparent 60%),linear-gradient(180deg,#050506,#090609 58%,#050506)}
+.app-cinematic aside.hidden.lg\:block{background:linear-gradient(180deg,rgba(13,8,11,.98),rgba(5,5,6,.98))!important;border-color:rgba(255,80,110,.16)!important;box-shadow:12px 0 46px rgba(0,0,0,.28)}
+.app-cinematic aside .border-b,.app-cinematic aside .border-t{border-color:rgba(255,80,110,.16)!important}
+.app-cinematic header.sticky{background:rgba(7,6,8,.78)!important;border-color:rgba(255,80,110,.18)!important;box-shadow:0 8px 32px rgba(255,23,56,.045)}
+.app-cinematic .app-cinematic-content{position:relative;isolation:isolate}
+.app-cinematic .app-cinematic-content::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(520px 260px at 92% 0%,rgba(255,23,56,.075),transparent 72%)}
+.app-cinematic .panel,.app-cinematic .panel-gold{position:relative;overflow:hidden;isolation:isolate;background:linear-gradient(150deg,rgba(38,15,22,.92),rgba(15,10,13,.96) 58%,rgba(8,7,9,.98));border:1px solid rgba(255,90,120,.19);border-radius:18px;box-shadow:0 16px 40px rgba(0,0,0,.42),0 0 22px rgba(255,23,56,.065);backdrop-filter:blur(12px);transition:transform .22s ease,border-color .22s ease,box-shadow .22s ease}
+.app-cinematic .panel::before,.app-cinematic .panel-gold::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(440px circle at 50% -15%,rgba(255,23,56,.14),transparent 60%);opacity:.7}
+.app-cinematic .panel:hover,.app-cinematic .panel-gold:hover{border-color:rgba(255,23,56,.48);box-shadow:0 20px 44px rgba(0,0,0,.5),0 0 28px rgba(255,23,56,.14)}
+.app-cinematic .side-item{border:1px solid transparent;transition:background .2s ease,border-color .2s ease,color .2s ease,box-shadow .2s ease}
+.app-cinematic .side-item:hover{background:rgba(255,23,56,.07);border-color:rgba(255,23,56,.16)}
+.app-cinematic .side-item.active{background:linear-gradient(100deg,rgba(255,23,56,.2),rgba(143,14,36,.08));border-color:rgba(255,23,56,.3);box-shadow:inset 3px 0 #FF1738,0 0 22px rgba(255,23,56,.08);color:#FF7189}
+.app-cinematic .btn-gold,.app-cinematic .gold-grad{background:linear-gradient(115deg,#FF1738,#C8102E 58%,#8F0E24)!important;color:#fff!important;box-shadow:0 0 20px rgba(255,23,56,.24)}
+.app-cinematic .btn-ghost{border-color:rgba(255,255,255,.2);background:rgba(255,255,255,.025)}
+.app-cinematic .btn-ghost:hover{border-color:rgba(255,23,56,.55);background:rgba(255,23,56,.08)}
+.app-cinematic .input,.app-cinematic input,.app-cinematic textarea,.app-cinematic select{background:rgba(10,9,11,.88)}
+.app-cinematic .input:focus,.app-cinematic input:focus,.app-cinematic textarea:focus,.app-cinematic select:focus{border-color:rgba(255,23,56,.72);box-shadow:0 0 0 3px rgba(255,23,56,.11)}
+.app-cinematic .chip{border-color:rgba(255,90,120,.24)}
+.app-cinematic .chip.active{background:linear-gradient(120deg,#FF1738,#8F0E24);border-color:transparent;color:#fff;box-shadow:0 0 16px rgba(255,23,56,.2)}
+.app-cinematic .eyebrow{color:#FF7189}
+.app-cinematic .app-cinematic-content .font-display{text-shadow:0 0 24px rgba(255,23,56,.055)}
+@media(prefers-reduced-motion:reduce){.app-cinematic .panel,.app-cinematic .panel-gold,.app-cinematic .side-item{transition:none}}
+
+
+/* Authentication pages share the homepage's cinematic brand atmosphere. */
+.auth-cinematic{position:relative;isolation:isolate;overflow:hidden;background:#050506!important}
+.auth-cinematic::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(760px 460px at 92% 8%,rgba(255,23,56,.17),transparent 68%),radial-gradient(660px 440px at 8% 88%,rgba(143,14,36,.17),transparent 70%),radial-gradient(2px 2px at 18% 20%,rgba(255,80,110,.3) 45%,transparent 60%),radial-gradient(2px 2px at 74% 72%,rgba(255,80,110,.24) 45%,transparent 60%),linear-gradient(180deg,#050506,#090609 58%,#050506)}
+.auth-cinematic-aside{background:linear-gradient(145deg,rgba(42,12,21,.82),rgba(7,7,9,.94))!important;border-color:rgba(255,80,110,.18)!important}
+.auth-cinematic-aside::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(520px 340px at 18% 48%,rgba(255,23,56,.15),transparent 72%)}
+.auth-cinematic main{position:relative}
+.auth-cinematic main>div{padding:2rem;border:1px solid rgba(255,90,120,.17);border-radius:24px;background:linear-gradient(150deg,rgba(38,15,22,.62),rgba(10,9,11,.76));box-shadow:0 24px 70px rgba(0,0,0,.38),0 0 36px rgba(255,23,56,.075);backdrop-filter:blur(16px)}
+.auth-cinematic .input{background:rgba(8,7,9,.84)}
+.auth-cinematic .btn-ghost{border-color:rgba(255,255,255,.2);background:rgba(255,255,255,.025)}
+.auth-cinematic .btn-ghost:hover{border-color:rgba(255,23,56,.58);background:rgba(255,23,56,.08);box-shadow:0 0 20px rgba(255,23,56,.15)}
+.auth-cinematic .gold-text{color:#FF536F;background:linear-gradient(100deg,#FF7189,#FF1738 55%,#C8102E);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+@media(max-width:639px){.auth-cinematic main>div{padding:1.35rem;border-radius:20px}}
+@media(prefers-reduced-motion:reduce){.auth-cinematic *{scroll-behavior:auto}}
+
+
+/* Long Video Editor: cinematic treatment while preserving editing controls. */
+.video-editor-cinematic{position:relative;isolation:isolate}
+.video-editor-cinematic .panel,.video-editor-cinematic .panel-gold{background:linear-gradient(150deg,rgba(40,14,23,.94),rgba(13,10,13,.97) 60%,rgba(7,7,9,.99));border-color:rgba(255,80,110,.2);box-shadow:0 18px 44px rgba(0,0,0,.42),0 0 26px rgba(255,23,56,.075)}
+.video-editor-cinematic .panel:hover,.video-editor-cinematic .panel-gold:hover{border-color:rgba(255,23,56,.48);box-shadow:0 20px 48px rgba(0,0,0,.5),0 0 30px rgba(255,23,56,.13)}
+.video-editor-cinematic .rounded-xl[style*='background: var(--bg2)'],.video-editor-cinematic .rounded-xl[style*='background:var(--bg2)']{background:linear-gradient(145deg,rgba(35,14,21,.88),rgba(12,10,13,.96))!important;border-color:rgba(255,80,110,.18)!important}
+.video-editor-cinematic input[type='range']{accent-color:#FF1738}
+.video-editor-cinematic input[type='color']{border-color:rgba(255,80,110,.3)}
+.video-editor-cinematic .chip{border-color:rgba(255,80,110,.25);background:rgba(255,255,255,.025)}
+.video-editor-cinematic .chip.active{background:linear-gradient(120deg,#FF1738,#8F0E24);border-color:transparent;box-shadow:0 0 18px rgba(255,23,56,.22)}
+.video-editor-cinematic .btn-ghost{border-color:rgba(255,255,255,.2);background:rgba(255,255,255,.025)}
+.video-editor-cinematic .btn-ghost:hover{border-color:rgba(255,23,56,.58);background:rgba(255,23,56,.08)}
+@media(max-width:639px){.video-editor-cinematic .panel,.video-editor-cinematic .panel-gold{padding:1rem}.video-editor-cinematic .grid.grid-cols-3{grid-template-columns:1fr}.video-editor-cinematic .flex.items-center.gap-3.mt-4{flex-wrap:wrap}.video-editor-cinematic .flex.items-center.gap-3.mt-4 input[type='range']{min-width:100%;order:3}}
+@media(prefers-reduced-motion:reduce){.video-editor-cinematic .panel,.video-editor-cinematic .panel-gold{transition:none}}
+
+
+/* Admin data tables, dialogs and dense workspace controls. */
+.app-cinematic table{width:100%;border-collapse:separate;border-spacing:0;overflow:hidden;border:1px solid rgba(255,80,110,.16);border-radius:14px;background:rgba(9,8,10,.46)}
+.app-cinematic thead th{background:linear-gradient(100deg,rgba(255,23,56,.12),rgba(143,14,36,.07));color:#F0DDE2;border-bottom:1px solid rgba(255,80,110,.22);font-size:.7rem;letter-spacing:.09em;text-transform:uppercase}
+.app-cinematic tbody td{border-bottom:1px solid rgba(255,255,255,.055)}
+.app-cinematic tbody tr:last-child td{border-bottom:0}
+.app-cinematic tbody tr:hover{background:rgba(255,23,56,.045)}
+.app-cinematic [role='dialog']{border:1px solid rgba(255,80,110,.25);background:linear-gradient(150deg,rgba(34,13,20,.98),rgba(8,8,10,.99));box-shadow:0 28px 90px rgba(0,0,0,.68),0 0 34px rgba(255,23,56,.13);backdrop-filter:blur(18px)}
+.app-cinematic [role='dialog'] .border-b,.app-cinematic [role='dialog'] .border-t{border-color:rgba(255,80,110,.17)}
+.app-cinematic input[type='range']{accent-color:#FF1738}
+.app-cinematic input[type='checkbox'],.app-cinematic input[type='radio']{accent-color:#FF1738}
+.app-cinematic ::selection{background:rgba(255,23,56,.32);color:#fff}
+@media(max-width:639px){.app-cinematic table{min-width:620px}.app-cinematic .app-cinematic-content{min-width:0}.app-cinematic .app-cinematic-content h1{font-size:clamp(1.65rem,7vw,2.25rem);line-height:1.12}}
+
+
+/* Shared chart, tabs, status and focus details across all app routes. */
+.app-cinematic [role='tablist']{border-color:rgba(255,80,110,.16)}
+.app-cinematic [role='tab'][aria-selected='true']{color:#fff;background:linear-gradient(110deg,rgba(255,23,56,.2),rgba(143,14,36,.12));box-shadow:inset 0 -2px #FF1738,0 0 18px rgba(255,23,56,.08)}
+.app-cinematic [role='tab']:focus-visible,.app-cinematic button:focus-visible,.app-cinematic a:focus-visible{outline:2px solid rgba(255,80,110,.82);outline-offset:3px}
+.app-cinematic .recharts-cartesian-grid line{stroke:rgba(255,255,255,.075)}
+.app-cinematic .recharts-text{fill:#A6A0A4}
+.app-cinematic .recharts-tooltip-wrapper .recharts-default-tooltip{border:1px solid rgba(255,80,110,.25)!important;border-radius:12px!important;background:rgba(12,9,12,.96)!important;box-shadow:0 14px 36px rgba(0,0,0,.48),0 0 18px rgba(255,23,56,.1);backdrop-filter:blur(12px)}
+.app-cinematic .recharts-legend-item-text{color:#D7CDD1!important}
+.app-cinematic .status-pill,.app-cinematic [data-status]{border-color:rgba(255,80,110,.2)}
+.app-cinematic hr{border-color:rgba(255,80,110,.13)}
+.app-cinematic ::-webkit-scrollbar-thumb{background:linear-gradient(180deg,rgba(255,23,56,.62),rgba(143,14,36,.5));border:2px solid rgba(5,5,6,.8);border-radius:999px}
+.app-cinematic ::-webkit-scrollbar-track{background:rgba(255,255,255,.025)}
+@media(prefers-reduced-motion:reduce){.app-cinematic *{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}

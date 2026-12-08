@@ -18,7 +18,7 @@ export function Features() {
     { icon: <Building2 size={22} />, t: 'Brand Profile', d: 'Your business, audience, tone, colours and objectives — the knowledge base behind every AI decision.', to: '/app/brand', tags: ['Multi-workspace ready', 'Brand voice', 'Assets'] },
   ];
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
+    <div className="lp marketing-page max-w-7xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
       <PageHead eyebrow="Features" title="Everything your social media needs. Nothing it doesn’t." sub="A complete autonomous marketing workspace for Facebook Pages and Instagram Professional Accounts — designed to grow into YouTube, TikTok, LinkedIn and Pinterest." />
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
         {items.map(f => (
@@ -49,7 +49,7 @@ export function HowItWorks() {
     ['Publish & learn', 'Content goes live via official APIs. Analytics track performance, failures are surfaced for retry, and the agent recommends improvements.'],
   ];
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
+    <div className="lp marketing-page max-w-5xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
       <PageHead eyebrow="How it works" title="From one sentence to a month of content." sub="Six steps between you and a social presence that runs itself." />
       <div className="relative pl-2">
         <div className="absolute left-[27px] top-2 bottom-6 w-px" style={{ background: 'rgba(255,23,56,.3)' }} aria-hidden />
@@ -83,7 +83,7 @@ export function Solutions() {
     { icon: <HomeIcon size={22} />, t: 'Local Services', d: 'Home services, real estate and local businesses stay visible in their neighbourhood — without daily effort.', ex: '“Showcase recent projects and seasonal offers.”' },
   ];
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
+    <div className="lp marketing-page max-w-7xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
       <PageHead eyebrow="Solutions" title="Built for businesses that live on social." sub="Whatever you sell, PROMORA’s agent learns your brand and keeps your presence consistent, on-voice and on schedule." />
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
         {items.map(s => (
@@ -105,7 +105,7 @@ export function Pricing() {
   const [checkout, setCheckout] = useState<string | null>(null);
   const { toast } = useStore();
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
+    <div className="lp marketing-page max-w-7xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
       <PageHead eyebrow="Pricing" title="Premium automation, honest pricing." sub="Start free. Upgrade when your agent earns it. Paid prices below are launch placeholders set by PROMORA admins — no payment is taken until a gateway is connected." />
       <div className="flex items-center justify-center gap-4 mb-10">
         <span className={!yearly ? 'font-bold' : 'muted'}>Monthly</span>
@@ -150,7 +150,7 @@ export function About() {
     ['Security as a feature', 'Official platform APIs, protected tokens and tenant isolation are the foundation, not an afterthought.'],
   ];
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
+    <div className="lp marketing-page max-w-5xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
       <PageHead eyebrow="About PROMORA" title="An AI marketing company, built on trust." sub="PROMORA is an AI agent and social media automation platform helping businesses plan, create, schedule, publish and analyse content — autonomously, and beautifully." />
       <div className="panel-gold p-8 sm:p-10 mb-6">
         <p className="font-display text-2xl sm:text-3xl leading-relaxed">“Intelligence. Automation. Growth.”</p>
@@ -177,7 +177,7 @@ export function Contact() {
     setErr(''); setSent(true); toast('Message prepared. Connect a mail service to deliver enquiries in production.');
   };
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
+    <div className="lp marketing-page max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
       <PageHead eyebrow="Contact" title="Talk to the PROMORA team." sub="Questions about the platform, integrations or partnerships — we reply on business days." />
       <div className="grid lg:grid-cols-[1fr_1.5fr] gap-6 items-start">
         <div className="space-y-4">
@@ -232,7 +232,7 @@ const FAQ_ITEMS: [string, string][] = [
 export function Faq() {
   const [open, setOpen] = useState(0);
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
+    <div className="lp marketing-page max-w-3xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
       <PageHead eyebrow="FAQ" title="Frequently asked questions." sub="Straight answers — including what’s live today and what needs integration." />
       <div className="space-y-3">
         {FAQ_ITEMS.map(([q, a], i) => (
@@ -296,7 +296,7 @@ const LEGAL: Record<string, { title: string; updated: string; intro: string; sec
 export function Legal({ kind }: { kind: 'privacy' | 'terms' | 'cookies' }) {
   const doc = LEGAL[kind];
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
+    <div className="lp marketing-page max-w-3xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
       <p className="eyebrow mb-3">Legal</p>
       <h1 className="font-display text-3xl font-bold mb-3">{doc.title}</h1>
       <p className="muted text-sm mb-8">Last updated: {doc.updated}</p>
