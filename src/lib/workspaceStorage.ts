@@ -4,12 +4,13 @@ export type WorkspaceStorageContext = {
   status: 'loading' | 'ready' | 'no-workspace' | 'signed-out' | 'unconfigured' | 'error';
   userId: string | null;
   workspaceId: string | null;
+  role?: string | null;
 };
 
 /** Demo storage is separate from authenticated workspace storage. */
 export function resolveWorkspaceStorageNamespace(context: WorkspaceStorageContext): string | null {
   if (!context.configured) return context.demoEnabled ? 'demo' : null;
-  if (context.status !== 'ready' || !context.userId || !context.workspaceId) return null;
+  if (context.status !== 'ready' || !context.userId || !context.workspaceId || context.role === 'workspace_client') return null;
   return `user:${context.userId}:workspace:${context.workspaceId}`;
 }
 
