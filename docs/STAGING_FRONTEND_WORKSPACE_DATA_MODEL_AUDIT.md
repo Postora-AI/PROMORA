@@ -57,6 +57,23 @@ Staging observations verified directly through read-only Supabase schema inspect
 
 Consequently, do not infer that the old source role check or old RLS policy definitions describe the current Staging authorization model.
 
+## 2A. Direct Staging RLS and schema verification
+
+Read-only inspection of the live Staging catalog confirmed the following details:
+
+- `workspace_members` has primary key `(workspace_id, user_id)`; its validated role constraint accepts the four workspace roles listed above.
+- `workspaces.owner_id` is non-null, but its column comment explicitly says it is a legacy creator reference; authorization is derived only from `workspace_members.role`.
+- `workspace_members_select` permits workspace members to list membership rows only when they are not workspace clients; a user can still read their own membership row, and platform admins have a separate read path. The Team UI must therefore not assume that a client role can enumerate the whole team.
+- `content_items_select` permits non-client workspace members to read workspace content, and separately permits client access only through `private.can_client_access_content(content_items.id)`. Do not bypass this with an unscoped query or client-side filtering.
+- `content_items_insert/update` require workspace membership and explicitly exclude workspace clients; deletes require workspace-admin authorization.
+- `ai_tasks_select/insert` exclude workspace clients. Updates additionally bind `actor_id` to `auth.uid()`; deletes require workspace-admin authorization.
+- Browser roles are explicitly denied all access to `ai_generation_requests`, `media_asset_inspections`, and `meta_oauth_sessions`. Frontend code must not query these tables directly.
+- `media_assets` reads/writes exclude workspace clients; deletion requires workspace-admin authorization. Its workspace-prefix storage constraint remains `NOT VALID`.
+- The active `ai_generation_requests` model uses UUID `request_id`, `actor_id`, a SHA-256 `prompt_hash`, and a unique `(workspace_id, request_id)`; this is not the source migration 004 `generation_jobs` model.
+- Generated Staging database types are committed as `src/lib/database.types.ts` for review and compile-time reference only. The file is a snapshot of Staging, not a migration or a guarantee that Production has the same schema; regenerate it after any approved canonical schema change.
+
+These policies mean the workspace resolver should fetch the current user's own membership rows first, then load workspace metadata for those IDs under the same authenticated client. The frontend must treat RLS-denied results as authorization boundaries, not retry with elevated credentials.
+
 ## 3. Feature-by-feature readiness
 
 | Feature | Current frontend | Staging backend | Readiness |
