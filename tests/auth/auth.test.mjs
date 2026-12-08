@@ -145,6 +145,11 @@ test('client login does not expose the separate admin portal entry point', () =>
   assert.match(authPage, /export function AdminLogin\(\)/);
 });
 
+test('signup and resend confirmation links return to the verification route', () => {
+  const authContext = readFileSync(new URL('../../src/lib/auth.tsx', import.meta.url), 'utf8');
+  assert.equal((authContext.match(/emailRedirectTo: `\$\{config\.siteUrl\}\/verify-email`/g) ?? []).length, 2);
+});
+
 test('signup directs unverified accounts to verification and throttles resend requests', () => {
   const authPage = readFileSync(new URL('../../src/pages/Auth.tsx', import.meta.url), 'utf8');
   assert.match(authPage, /verify-email\?sentAt=/);
