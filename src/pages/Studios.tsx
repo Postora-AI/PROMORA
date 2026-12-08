@@ -188,7 +188,8 @@ export function ImageStudio() {
       setShowSetup(true);
       return;
     }
-    if (prompt.trim().length < 8) { toast('Describe the image in at least 8 characters.', 'err'); return; }
+    const requestPrompt = sourceMediaId ? editPrompt.trim() : enhanced;
+    if (requestPrompt.length < 8) { toast(sourceMediaId ? 'Describe the image edit in at least 8 characters.' : 'Describe the image in at least 8 characters.', 'err'); return; }
     setGenerating(true);
     void (async () => {
       try {
@@ -196,7 +197,7 @@ export function ImageStudio() {
           body: {
             workspace_id: workspaceId,
             request_id: crypto.randomUUID(),
-            prompt: sourceMediaId ? editPrompt.trim() : enhanced,
+            prompt: requestPrompt,
             aspect_ratio: ratio,
             ...(sourceMediaId ? { source_media_id: sourceMediaId } : {}),
           },
