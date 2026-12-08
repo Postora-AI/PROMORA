@@ -382,3 +382,69 @@ html.light .side-item.active svg{color:#E0112F}
 .lp-glass.lp-float-social{animation-name:lp-panel-drift-b,lp-glass-breathe;animation-duration:9.5s,7s}
 .lp-glass.lp-float-insights{animation-name:lp-panel-drift-c,lp-glass-breathe;animation-duration:10s,7s}
 .lp-glass.lp-float-performance{animation-name:lp-panel-drift-d,lp-glass-breathe;animation-duration:9s,7s}
+
+
+/* Hero robot depth treatment: layered perspective, crisp edge lighting and a
+   separate animated holographic platform. The mascot artwork remains a
+   transparent raster asset; these layers create a restrained 3D presentation. */
+.lp-robot-stage{perspective:1100px;transform-style:preserve-3d;isolation:isolate}
+.lp-robot-stage::before{
+  content:"";position:absolute;left:50%;top:56%;width:82%;height:52%;
+  transform:translate(-50%,-50%) translateZ(-28px);
+  background:radial-gradient(ellipse,rgba(255,28,64,.30) 0%,rgba(255,23,56,.12) 38%,transparent 72%);
+  filter:blur(20px);pointer-events:none;
+}
+.lp-robot-img{
+  backface-visibility:hidden;transform-style:preserve-3d;
+  filter:contrast(1.13) saturate(1.12) brightness(1.035)
+    drop-shadow(0 12px 12px rgba(0,0,0,.55))
+    drop-shadow(0 0 18px rgba(255,30,65,.26));
+  image-rendering:auto;
+}
+.lp-robot-motion{transform-style:preserve-3d}
+.lp-platform-base{
+  position:absolute;z-index:1;left:50%;top:78%;width:76%;height:13%;
+  transform:translate(-50%,-50%) perspective(900px) rotateX(62deg);
+  border-radius:50%;border:2px solid rgba(255,70,105,.75);
+  background:radial-gradient(ellipse,rgba(255,24,58,.20),rgba(255,23,56,.035) 48%,transparent 70%);
+  box-shadow:0 0 12px rgba(255,23,56,.65),inset 0 0 18px rgba(255,23,56,.24);
+  animation:lp-platform-hover 5.4s ease-in-out infinite;
+  pointer-events:none;
+}
+.lp-platform-base::before,.lp-platform-base::after{
+  content:"";position:absolute;inset:12% 8%;border-radius:50%;
+  border:1px solid rgba(255,105,130,.62);
+  box-shadow:0 0 12px rgba(255,23,56,.55);
+}
+.lp-platform-base::after{inset:27% 19%;border-color:rgba(255,35,75,.78);animation:lp-platform-inner 3.8s ease-in-out infinite}
+@keyframes lp-platform-hover{
+  0%,100%{translate:0 0;filter:brightness(.88)}
+  50%{translate:0 -5px;filter:brightness(1.22)}
+}
+@keyframes lp-platform-inner{0%,100%{scale:.96;opacity:.65}50%{scale:1.04;opacity:1}}
+.lp-mini-icon{
+  width:32px;height:32px;display:grid;place-items:center;flex:none;
+  border-radius:10px;color:#ff718a;background:rgba(255,23,56,.17);
+  border:1px solid rgba(255,92,120,.36);box-shadow:0 0 16px rgba(255,23,56,.16)
+}
+.lp-float-content{animation:lp-panel-drift-c 10.5s ease-in-out infinite,lp-glass-breathe 7s ease-in-out infinite}
+.lp-float-media{animation:lp-panel-drift-b 11s ease-in-out infinite,lp-glass-breathe 7.5s ease-in-out infinite}
+.lp-glass{
+  background:linear-gradient(145deg,rgba(35,15,22,.94),rgba(12,8,11,.94));
+  border-color:rgba(255,105,130,.42);
+  box-shadow:0 22px 52px rgba(0,0,0,.66),0 0 24px rgba(255,23,56,.18),inset 0 1px 0 rgba(255,255,255,.10);
+  backdrop-filter:blur(7px) saturate(145%);
+  -webkit-backdrop-filter:blur(7px) saturate(145%);
+}
+.lp-glass:hover{box-shadow:0 24px 56px rgba(0,0,0,.7),0 0 38px rgba(255,23,56,.30),inset 0 1px 0 rgba(255,255,255,.14)}
+@media(max-width:640px){
+  .lp-robot-stage{perspective:760px}
+  .lp-robot-img{filter:contrast(1.08) saturate(1.08) drop-shadow(0 8px 9px rgba(0,0,0,.5)) drop-shadow(0 0 12px rgba(255,30,65,.22))}
+  .lp-platform-base{top:77%;width:86%;height:11%}
+  .lp-float-content,.lp-float-media{width:138px;padding:10px;bottom:-1%}
+  .lp-float-content{left:0}
+  .lp-float-media{right:0}
+}
+@media(prefers-reduced-motion:reduce){
+  .lp-platform-base,.lp-platform-base::after,.lp-float-content,.lp-float-media{animation:none!important}
+}
