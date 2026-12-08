@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   WORKSPACE_ROLES,
   getInitialActiveWorkspaceId,
+  isWorkspaceContextCurrent,
   isWorkspaceRole,
   resolveSelectedWorkspaceId,
   resolveWorkspaceSummaries,
@@ -66,4 +67,11 @@ test('empty memberships produce no implicit/demo workspace', () => {
   ]);
   assert.deepEqual(resolved, []);
   assert.equal(getInitialActiveWorkspaceId(resolved), null);
+});
+
+test('previous account workspace context stays hidden until the current account resolves', () => {
+  assert.equal(isWorkspaceContextCurrent('user-a', 'user-a'), true);
+  assert.equal(isWorkspaceContextCurrent('user-a', 'user-b'), false);
+  assert.equal(isWorkspaceContextCurrent(null, 'user-b'), false);
+  assert.equal(isWorkspaceContextCurrent(null, null), true);
 });
