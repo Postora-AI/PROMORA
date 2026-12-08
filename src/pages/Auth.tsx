@@ -101,7 +101,7 @@ export function Login() {
   const google = async () => { const { error } = await auth.signInWithGoogle(next); if (error) f.setError(error); };
   const apple = async () => { const { error } = await auth.signInWithApple(next); if (error) f.setError(error); };
   return (
-    <AuthShell title="Welcome back" sub="Log in to your workspace and let your AI agent get back to work." foot={<>New to PROMORA? <Link to="/signup" className="text-brand font-bold">Create an account</Link><span className="mx-2">·</span><Link to="/admin/login" className="text-brand font-bold">Admin portal</Link></>}>
+    <AuthShell title="Welcome back" sub="Log in to your workspace and let your AI agent get back to work." foot={<>New to PROMORA? <Link to="/signup" className="text-brand font-bold">Create an account</Link></>}>
       <ErrBox error={f.error} />
       <div className="grid gap-3"><button type="button" onClick={google} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2"><Chrome size={17} /> Continue with Google</button><button type="button" onClick={apple} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2"><Apple size={17} /> Continue with Apple</button></div>
       <Divider />
