@@ -162,7 +162,8 @@ export default function VideoEditor() {
       drawLoop();
       for (let index = 0; index < clips.length; index += 1) {
         exportClipIndex = index;
-        setActive(index);
+        // Keep React's selected preview source stable while the exporter drives this media element.
+        // Changing active state here can cause React to replace video.src mid-export.
         video.src = clips[index].url;
         video.load();
         await new Promise<void>((resolve, reject) => {
