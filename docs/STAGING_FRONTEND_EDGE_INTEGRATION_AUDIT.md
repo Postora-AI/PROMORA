@@ -47,6 +47,10 @@ The Active Staging inventory remains the eight functions documented in `STAGING_
 - **AI Agent:** `src/pages/Agent.tsx` creates local planning previews using browser timers and local store updates. It does not invoke the deployed `ai-agent` function. Its UI copy correctly describes backend AI execution as awaiting provider configuration. The current screen is a planning/demo workflow, not autonomous server-side execution.
 - **Workspace invitations:** the recovered `workspace-invite` function accepts authenticated `POST` requests with `workspace_id`, `email`, and `role`; it verifies the caller with Supabase Auth, requires workspace Owner/Admin membership, restricts Admin invitations to Member/Client roles, sends the email invitation, and inserts the membership using the caller JWT so RLS independently enforces the hierarchy. The request is capped at 4 KiB and the configured redirect must be allow-listed. Frontend call-site tracing is now conclusive: `src/pages/Workspace.tsx` renders a demo Team & roles panel; its “Invite member” button only displays a toast saying real invites activate with real accounts. It does not collect an email/role or invoke `workspace-invite`. Therefore there is currently no end-to-end invitation flow in this frontend.
 
+## Detailed media contract
+
+The exact request/response protocol and required contract tests for the recovered `media-storage`, `ai-video-generate`, and `ai-image-generate` functions are documented in [STAGING_MEDIA_FRONTEND_CONTRACT.md](./STAGING_MEDIA_FRONTEND_CONTRACT.md). This is a source-grounded implementation specification, not evidence that the frontend has been adapted or that hosted Staging has been changed.
+
 ## Safe next steps
 
 1. Agree one canonical request/response contract for each media operation.
