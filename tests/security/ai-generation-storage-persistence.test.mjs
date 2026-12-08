@@ -139,5 +139,5 @@ test("long-video editor exports caption cues as synchronized SRT subtitles", () 
   assert.ok(videoEditor.includes("Export subtitles (.srt)"));
   const cues = buildSubtitleCues([{ slot: 2, caption: "Later", captionStartSeconds: 1, captionEndSeconds: 2 }]);
   assert.deepEqual(cues, [{ start: 31, end: 32, text: "Later" }]);
-  assert.equal(buildSrtDocument(cues), "1\\r\\n00:00:31,000 --> 00:00:32,000\\r\\nLater\\r\\n");
+  assert.equal(buildSrtDocument(cues), "1\r\n00:00:31,000 --> 00:00:32,000\r\nLater\r\n");
 });
