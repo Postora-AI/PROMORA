@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canDeleteWorkspaceContent, canEditScheduledWorkspaceContent, canEditWorkspaceDraft, canManageBrandProfile, canManageWorkspaceContent, canUseVideoStudio, canUseImageStudio, canReadBrandProfile, canReadOperationalWorkspaceData, requireWorkspaceScope } from '../../src/lib/workspaceDataPolicy.ts';
+import { canDeleteWorkspaceContent, canEditScheduledWorkspaceContent, canEditWorkspaceDraft, canManageBrandProfile, canManageWorkspaceContent, canUseVideoStudio, canUseImageStudio, canReadBrandProfile, canReadOperationalWorkspaceData, canManageSocialAccounts, canManageWorkspaceSettings, requireWorkspaceScope } from '../../src/lib/workspaceDataPolicy.ts';
 
 test('clients cannot request brand profile or operational workspace data', () => {
   assert.equal(canReadBrandProfile('workspace_client'), false);
@@ -71,4 +71,18 @@ test('Image Studio is available to workspace Owner/Admin/Member but blocked for 
   assert.equal(canUseImageStudio('workspace_admin'), true);
   assert.equal(canUseImageStudio('workspace_member'), true);
   assert.equal(canUseImageStudio('workspace_client'), false);
+});
+
+test('social account management is restricted to workspace Owners and Admins', () => {
+  assert.equal(canManageSocialAccounts('workspace_owner'), true);
+  assert.equal(canManageSocialAccounts('workspace_admin'), true);
+  assert.equal(canManageSocialAccounts('workspace_member'), false);
+  assert.equal(canManageSocialAccounts('workspace_client'), false);
+});
+
+test('workspace rename permission is restricted to the actual workspace Owner role', () => {
+  assert.equal(canManageWorkspaceSettings('workspace_owner'), true);
+  assert.equal(canManageWorkspaceSettings('workspace_admin'), false);
+  assert.equal(canManageWorkspaceSettings('workspace_member'), false);
+  assert.equal(canManageWorkspaceSettings('workspace_client'), false);
 });
