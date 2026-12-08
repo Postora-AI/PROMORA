@@ -1,0 +1,226 @@
+import { useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowLeft, Download, Film, Wand2, Loader2, Plus, Trash2 } from 'lucide-react';
+import { PageHead, Field } from '../components/ui';
+import { useStore, type Platform } from '../lib/store';
+import { supabase, config } from '../lib/supabase';
+
+type Clip = { id: string; mediaId: string; url: string; prompt: string; caption: string };
+type FilterName = 'none' | 'warm' | 'mono' | 'vivid' | 'soft';
+const FILTERS: Record<FilterName, string> = {
+  none: 'none', warm: 'sepia(.22) saturate(1.25)', mono: 'grayscale(1)', vivid: 'saturate(1.45) contrast(1.08)', soft: 'brightness(1.08) saturate(.85)',
+};
+
+export default function VideoEditor() {
+  const { workspaceId, brand, toast, log } = useStore();
+  const [topic, setTopic] = useState('A cinematic brand story with a strong opening, product showcase and closing call to action');
+  const [totalSeconds, setTotalSeconds] = useState<60 | 75 | 90>(60);
+  const [resolution, setResolution] = useState<'240p' | '480p' | '720p' | '1080p'>('720p');
+  const [clips, setClips] = useState<Clip[]>([]);
+  const [active, setActive] = useState(0);
+  const [filter, setFilter] = useState<FilterName>('none');
+  const [captionStyle, setCaptionStyle] = useState<'clean' | 'bold' | 'boxed'>('boxed');
+  const [busy, setBusy] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [exportQuality, setExportQuality] = useState<'720p' | '1080p'>('720p');
+  const previewRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  const clipCount = totalSeconds / 15;
+  const selected = clips[active];
+  const completedSeconds = clips.length * 15;
+  const filterCss = FILTERS[filter];
+
+  const updateSelected = (patch: Partial<Clip>) => {
+    setClips(items => items.map((clip, index) => index === active ? { ...clip, ...patch } : clip));
+  };
+
+  const generateLongVideo = async () => {
+    if (!config.aiGenerationEnabled || !supabase || !workspaceId) {
+      toast('Live AI generation requires a signed-in workspace and the Preview AI setting.', 'err');
+      return;
+    }
+    if (topic.trim().length < 8) { toast('Describe the long video in at least 8 characters.', 'err'); return; }
+    setBusy(true);
+    try {
+      const startAt = clips.length;
+      for (let index = startAt; index < clipCount; index += 1) {
+        const prompt = [
+          'Create one 15-second cinematic marketing video clip. This is clip ' + (index + 1) + ' of ' + clipCount + ' in one ' + totalSeconds + '-second campaign.',
+          'Maintain visual continuity, consistent brand palette and subject identity across clips.',
+          'Clip role: ' + (index === 0 ? 'opening hook' : index === clipCount - 1 ? 'closing payoff and call to action' : 'middle story beat ' + index) + '.',
+          'Do not render subtitles, text, logos, watermarks, prices or unsupported factual claims.',
+          'Brand: ' + brand.name + '; industry: ' + brand.industry + '; tone: ' + brand.tone + '.',
+          'Campaign brief: ' + topic.trim(),
+        ].join('\n');
+        const { data, error } = await supabase.functions.invoke('ai-video-generate', {
+          body: { workspace_id: workspaceId, request_id: crypto.randomUUID(), prompt, aspect_ratio: '9:16', duration_seconds: 15, resolution },
+        });
+        if (error || data?.mime_type !== 'video/mp4' || typeof data?.media_id !== 'string' || typeof data?.signed_url !== 'string' || data?.persistence !== 'supabase_storage') {
+          const reason = typeof data?.error === 'string' ? data.error : 'video_generation_or_storage_failed';
+          throw new Error('Clip ' + (index + 1) + ': ' + reason);
+        }
+        const clip: Clip = { id: crypto.randomUUID(), mediaId: data.media_id, url: data.signed_url, prompt, caption: '' };
+        setClips(items => [...items, clip]);
+        setActive(index);
+      }
+      toast(totalSeconds + '-second video assembled as ' + clipCount + ' stored clips. Nothing was published.');
+      log('Generated ' + clipCount + ' long-video clips at ' + resolution);
+    } catch (error) {
+      toast(error instanceof Error ? error.message + '. Completed clips were kept; run again to continue.' : 'Long-video generation stopped. Completed clips were kept.', 'err');
+    } finally { setBusy(false); }
+  };
+
+  const draftCaptions = async () => {
+    if (!selected || !config.aiGenerationEnabled || !supabase || !workspaceId) {
+      toast('Select a generated clip and enable workspace AI to draft captions.', 'err');
+      return;
+    }
+    try {
+      const { data, error } = await supabase.functions.invoke('ai-generate', {
+        body: { workspace_id: workspaceId, request_id: crypto.randomUUID(), prompt: 'Write concise, readable on-screen subtitle lines for this marketing video scene. Return only the caption text, no quotation marks or commentary. Do not invent facts. Scene brief: ' + selected.prompt },
+      });
+      if (error || typeof data?.text !== 'string' || !data.text.trim()) throw new Error('caption_draft_failed');
+      updateSelected({ caption: data.text.trim() });
+      toast('Caption draft created from the scene brief. Please review timing and wording.');
+    } catch {
+      toast('Caption draft failed. No placeholder text was inserted.', 'err');
+    }
+  };
+
+  const exportEditedVideo = async () => {
+    const video = previewRef.current;
+    const canvas = canvasRef.current;
+    if (!video || !canvas || !clips.length) return;
+    if (typeof MediaRecorder === 'undefined' || !canvas.captureStream) {
+      toast('This browser does not support video export. Try a current desktop Chrome or Edge browser.', 'err');
+      return;
+    }
+    setExporting(true);
+    try {
+      const width = exportQuality === '1080p' ? 1080 : 720;
+      const height = Math.round(width * 16 / 9);
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('canvas_unavailable');
+      const canvasStream = canvas.captureStream(30);
+      const recorder = new MediaRecorder(canvasStream, { mimeType: MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm' });
+      const chunks: BlobPart[] = [];
+      recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
+      const stopped = new Promise<void>(resolve => { recorder.onstop = () => resolve(); });
+      const draw = () => {
+        if (video.readyState >= 2) {
+          context.filter = filterCss;
+          context.drawImage(video, 0, 0, width, height);
+          context.filter = 'none';
+          const caption = clips[active]?.caption ?? '';
+          if (caption) {
+            const fontSize = Math.round(width * .045);
+            context.font = (captionStyle === 'bold' ? '800 ' : '600 ') + fontSize + 'px Arial';
+            context.textAlign = 'center';
+            context.textBaseline = 'middle';
+            const words = caption.split(/\s+/);
+            const lines: string[] = [];
+            let line = '';
+            for (const word of words) {
+              const next = line ? line + ' ' + word : word;
+              if (context.measureText(next).width > width * .82 && line) { lines.push(line); line = word; } else line = next;
+            }
+            if (line) lines.push(line);
+            const lineHeight = fontSize * 1.25;
+            const y = height * .78;
+            if (captionStyle === 'boxed') {
+              context.fillStyle = 'rgba(0,0,0,.62)';
+              context.fillRect(width * .07, y - (lines.length * lineHeight) / 2 - fontSize * .35, width * .86, lines.length * lineHeight + fontSize * .7);
+            }
+            context.fillStyle = '#fff';
+            context.shadowColor = captionStyle === 'clean' ? 'rgba(0,0,0,.9)' : 'transparent';
+            context.shadowBlur = captionStyle === 'clean' ? fontSize * .35 : 0;
+            lines.forEach((text, index) => context.fillText(text, width / 2, y + (index - (lines.length - 1) / 2) * lineHeight, width * .82));
+            context.shadowBlur = 0;
+          }
+        }
+      };
+      let frame = 0;
+      const drawLoop = () => { draw(); frame = requestAnimationFrame(drawLoop); };
+      recorder.start(250);
+      drawLoop();
+      for (let index = 0; index < clips.length; index += 1) {
+        setActive(index);
+        video.src = clips[index].url;
+        video.load();
+        await new Promise<void>((resolve, reject) => {
+          video.onloadedmetadata = () => resolve();
+          video.onerror = () => reject(new Error('clip_load_failed'));
+        });
+        await video.play();
+        await new Promise<void>(resolve => { video.onended = () => resolve(); });
+      }
+      cancelAnimationFrame(frame);
+      recorder.stop();
+      await stopped;
+      canvasStream.getTracks().forEach(track => track.stop());
+      const blob = new Blob(chunks, { type: recorder.mimeType || 'video/webm' });
+      if (!blob.size) throw new Error('empty_export');
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = 'promora-edited-video.webm';
+      anchor.click();
+      URL.revokeObjectURL(url);
+      toast('Edited video exported as WebM. Audio is not included in this browser-rendered export.');
+    } catch (error) {
+      toast(error instanceof Error ? 'Export failed: ' + error.message : 'Video export failed.', 'err');
+    } finally { setExporting(false); }
+  };
+
+  const progress = useMemo(() => Math.min(100, Math.round(clips.length / clipCount * 100)), [clips.length, clipCount]);
+
+  return (
+    <div>
+      <PageHead eyebrow="Long Video & Editor" title="Build a 60–90 second story." sub="Generate connected 15-second clips, edit on-screen captions and apply visual filters before exporting a browser-rendered WebM." />
+      <div className="mb-5"><Link to="/app/video" className="btn-ghost inline-flex items-center gap-2 px-4 py-2 text-sm"><ArrowLeft size={15} /> Back to Video Studio</Link></div>
+      <div className="grid xl:grid-cols-[.9fr_1.1fr] gap-5 items-start">
+        <section className="panel-gold p-6 space-y-4">
+          <h2 className="font-display text-2xl font-bold flex items-center gap-2"><Film size={20} className="text-gold" /> Long-video builder</h2>
+          <Field label="Campaign brief"><textarea className="input min-h-[100px]" value={topic} onChange={event => setTopic(event.target.value)} /></Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Total duration"><select className="input" value={totalSeconds} onChange={event => setTotalSeconds(Number(event.target.value) as 60 | 75 | 90)}><option value={60}>60 seconds · 4 clips</option><option value={75}>75 seconds · 5 clips</option><option value={90}>90 seconds · 6 clips</option></select></Field>
+            <Field label="Clip quality"><select className="input" value={resolution} onChange={event => setResolution(event.target.value as typeof resolution)}><option value="240p">240p</option><option value="480p">480p</option><option value="720p">720p</option><option value="1080p">1080p</option></select></Field>
+          </div>
+          <div className="rounded-xl p-3 text-sm" style={{ background: 'var(--bg2)' }}>
+            <p className="font-semibold">{clipCount} clips × 15 seconds = {totalSeconds} seconds</p>
+            <p className="muted text-xs mt-1">Each clip is generated and charged independently using the existing workspace credit rules. Failed clips do not erase completed clips.</p>
+          </div>
+          <button disabled={busy || clips.length >= clipCount} onClick={generateLongVideo} className="btn-gold w-full py-3.5 flex justify-center items-center gap-2 disabled:opacity-50">
+            {busy ? <><Loader2 size={16} className="animate-spin" /> Generating clip {clips.length + 1} of {clipCount}…</> : <><Wand2 size={16} /> {clips.length ? 'Continue generation' : 'Generate long video'}</>}
+          </button>
+          <div className="h-2 rounded-full overflow-hidden" style={{ background: 'var(--bg2)' }}><div className="h-full gold-grad" style={{ width: progress + '%' }} /></div>
+          <p className="text-xs muted">{clips.length} / {clipCount} clips ready · {completedSeconds} / {totalSeconds} seconds</p>
+        </section>
+
+        <section className="panel p-6 space-y-4">
+          <div className="flex items-center justify-between gap-3"><h2 className="font-display text-2xl font-bold">Clip timeline</h2><span className="text-xs muted">{clips.length} assets</span></div>
+          {clips.length === 0 ? <p className="muted text-sm">Your generated clips will appear here in sequence.</p> : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {clips.map((clip, index) => <button key={clip.id} onClick={() => setActive(index)} className={'rounded-xl border p-3 text-left ' + (active === index ? 'border-gold bg-gold/10' : '')} style={{ borderColor: active === index ? 'var(--gold)' : 'var(--line2)' }}><span className="block text-xs text-gold font-bold">CLIP {index + 1}</span><span className="block text-xs muted mt-1">15 seconds · {clip.mediaId.slice(0, 8)}</span></button>)}
+            </div>
+          )}
+          {selected && <div className="space-y-3">
+            <video ref={previewRef} src={selected.url} controls playsInline crossOrigin="anonymous" className="w-full max-h-[420px] rounded-xl bg-black" style={{ filter: filterCss }} />
+            <Field label="Caption overlay"><textarea className="input min-h-[80px]" value={selected.caption} onChange={event => updateSelected({ caption: event.target.value })} placeholder="Write or draft on-screen captions for this clip…" /></Field>
+            <div className="flex flex-wrap gap-2"><button className="btn-ghost px-3 py-2 text-xs" onClick={draftCaptions}><Wand2 size={13} className="inline mr-1" /> Draft caption with AI</button><button className="btn-ghost px-3 py-2 text-xs" onClick={() => updateSelected({ caption: '' })}><Trash2 size={13} className="inline mr-1" /> Clear caption</button></div>
+            <div className="grid sm:grid-cols-2 gap-3">
+              <Field label="Visual filter"><select className="input" value={filter} onChange={event => setFilter(event.target.value as FilterName)}><option value="none">Original</option><option value="warm">Warm</option><option value="mono">Black & white</option><option value="vivid">Vivid</option><option value="soft">Soft light</option></select></Field>
+              <Field label="Caption style"><select className="input" value={captionStyle} onChange={event => setCaptionStyle(event.target.value as typeof captionStyle)}><option value="boxed">Boxed</option><option value="bold">Bold</option><option value="clean">Clean shadow</option></select></Field>
+            </div>
+            <div className="grid sm:grid-cols-2 gap-3"><Field label="Export resolution"><select className="input" value={exportQuality} onChange={event => setExportQuality(event.target.value as typeof exportQuality)}><option value="720p">720p</option><option value="1080p">1080p</option></select></Field><button disabled={exporting || clips.length !== clipCount} className="btn-gold self-end py-3 flex justify-center items-center gap-2 disabled:opacity-50" onClick={exportEditedVideo}>{exporting ? 'Rendering…' : <><Download size={15} /> Export edited video</>}</button></div>
+          </div>}
+          <canvas ref={canvasRef} className="hidden" />
+          <p className="text-xs muted">Export requires all clips. This first editor release exports silent WebM with caption overlays and filters; MP4 muxing, audio mixing and speech-to-text caption timing remain separate follow-up work.</p>
+        </section>
+      </div>
+    </div>
+  );
+}
