@@ -282,7 +282,7 @@ export default function VideoEditor() {
       const remainder = milliseconds % 1000;
       return [hours, minutes, wholeSeconds].map(value => String(value).padStart(2, '0')).join(':') + ',' + String(remainder).padStart(3, '0');
     };
-    const cues = clips.flatMap((clip, index) => {
+    const cues = clips.flatMap(clip => {
       const text = clip.caption.trim();
       if (!text) return [];
       const offset = clip.slot * 15;
