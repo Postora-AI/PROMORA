@@ -49,7 +49,7 @@ The Active Staging inventory remains the eight functions documented in `STAGING_
 
 ## Detailed media contract
 
-The exact request/response protocol and required contract tests for the recovered `media-storage`, `ai-video-generate`, and `ai-image-generate` functions are documented in [STAGING_MEDIA_FRONTEND_CONTRACT.md](./STAGING_MEDIA_FRONTEND_CONTRACT.md). This is a source-grounded implementation specification, not evidence that the frontend has been adapted or that hosted Staging has been changed.
+The exact request/response protocol and required contract tests for the recovered `media-storage`, `ai-video-generate`, and `ai-image-generate` functions are documented in [STAGING_MEDIA_FRONTEND_CONTRACT.md](./STAGING_MEDIA_FRONTEND_CONTRACT.md). The corresponding `ai-agent` and `workspace-invite` request contracts, frontend gaps, and product safety requirements are in [STAGING_AGENT_INVITE_FRONTEND_CONTRACT.md](./STAGING_AGENT_INVITE_FRONTEND_CONTRACT.md). These are source-grounded implementation specifications, not evidence that the frontend has been adapted or that hosted Staging has been changed.
 
 ## Safe next steps
 
