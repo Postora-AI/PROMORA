@@ -82,3 +82,15 @@ test("long-video export restores the timeline-selected preview after rendering",
   assert.match(videoEditor, /const selectedPreviewUrl = clips\[active\]\?\.url/);
   assert.match(videoEditor, /if\s*\(selectedPreviewUrl\s*&&\s*video\.src\s*!==\s*selectedPreviewUrl\)[\s\S]*?video\.src\s*=\s*selectedPreviewUrl;[\s\S]*?video\.load\(\)/);
 });
+
+
+test("long-video captions support editable per-clip timing and export only inside the cue window", () => {
+  assert.match(videoEditor, /captionStartSeconds:\s*number/);
+  assert.match(videoEditor, /captionEndSeconds:\s*number/);
+  assert.match(videoEditor, /captionStartSeconds:\s*0,\s*captionEndSeconds:\s*15/);
+  assert.match(videoEditor, /video\.currentTime\s*>=\s*exportClip\.captionStartSeconds/);
+  assert.match(videoEditor, /video\.currentTime\s*<=\s*exportClip\.captionEndSeconds/);
+  assert.match(videoEditor, /Caption starts \(seconds\)/);
+  assert.match(videoEditor, /Caption ends \(seconds\)/);
+  assert.match(videoEditor, /AI drafts still need manual timing/);
+});
