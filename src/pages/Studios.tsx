@@ -5,6 +5,8 @@ import { PageHead, StatusBadge, DemoBadge, Field, Modal, EmptyState } from '../c
 import { useStore, uid, addDays, generateCaption, hashtagsFor, cap, type Platform, type Post } from '../lib/store';
 import { useAuth } from '../lib/auth';
 import { supabase } from '../lib/supabase';
+import { useWorkspace } from '../lib/WorkspaceProvider';
+import { assignContentToClient, createWorkspaceContent, listClientContentAssignments, listContentItems, listContentReviews, submitContentReview, type ClientContentAssignmentRow, type ContentReviewRow } from '../lib/workspaceData';
 import { ASPECT_RATIOS, validateMediaFile } from '../lib/media';
 import { serverMediaReady, editImageRemote, recordMediaAsset, uploadMediaObject } from '../lib/mediaEngine';
 
@@ -52,6 +54,7 @@ export function ContentStudio() {
   return (
     <div>
       <PageHead eyebrow="Content Studio" title="Write once. Publish everywhere." sub={`Brand voice: ${brand.tone} · ${brand.name}. Generation below is a local planning preview — live AI runs server-side once your provider is connected.`}><DemoBadge /></PageHead>
+      <div className="mb-5"><WorkspaceContentWorkflow title={topic} caption={caption} hashtags={tags} platform={platform} publishingMode={mode === 'Approval required' ? 'approval_required' : 'automatic'} /></div>
       <div className="grid xl:grid-cols-[1fr_1.15fr] gap-5 items-start">
         <div className="space-y-5">
           <form className="panel-gold p-6 space-y-4" onSubmit={generate}>
@@ -131,6 +134,119 @@ export function ContentStudio() {
     </div>
   );
 }
+
+
+function WorkspaceContentWorkflow({ title, caption, hashtags, platform, publishingMode }: { title: string; caption: string; hashtags: string; platform: string; publishingMode: string }) {
+  const { configured, user } = useAuth();
+  const { status, activeWorkspaceId, activeWorkspace, workspaceRole } = useWorkspace();
+  const [items, setItems] = useState<Awaited<ReturnType<typeof listContentItems>>>([]);
+  const [assignments, setAssignments] = useState<ClientContentAssignmentRow[]>([]);
+  const [reviews, setReviews] = useState<ContentReviewRow[]>([]);
+  const [clientIds, setClientIds] = useState<string[]>([]);
+  const [selectedClientId, setSelectedClientId] = useState('');
+  const [feedback, setFeedback] = useState<Record<string, string>>({});
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const canAssign = workspaceRole === 'workspace_owner' || workspaceRole === 'workspace_admin';
+  const isClient = workspaceRole === 'workspace_client';
+
+  const refresh = async () => {
+    if (!configured || !activeWorkspaceId || !workspaceRole || !user?.id || !supabase) return;
+    setLoading(true); setError('');
+    try {
+      const [contentRows, assignmentRows, reviewRows] = await Promise.all([
+        listContentItems(activeWorkspaceId, workspaceRole),
+        listClientContentAssignments(activeWorkspaceId, workspaceRole, user.id),
+        listContentReviews(activeWorkspaceId, workspaceRole, user.id),
+      ]);
+      setItems(contentRows); setAssignments(assignmentRows); setReviews(reviewRows);
+      if (canAssign) {
+        const { data, error: memberError } = await supabase.from('workspace_members').select('user_id')
+          .eq('workspace_id', activeWorkspaceId).eq('role', 'workspace_client');
+        if (memberError) throw new Error('CLIENT_MEMBER_LIST_FAILED');
+        setClientIds((data ?? []).map(row => row.user_id));
+      } else setClientIds([]);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'CONTENT_WORKFLOW_LOAD_FAILED'); }
+    finally { setLoading(false); }
+  };
+
+  useEffect(() => { void refresh(); }, [configured, activeWorkspaceId, workspaceRole, user?.id]);
+
+  const saveDraft = async () => {
+    if (!activeWorkspaceId || !workspaceRole) return;
+    setSaving(true); setError(''); setNotice('');
+    try {
+      const created = await createWorkspaceContent(activeWorkspaceId, workspaceRole, { title, caption, hashtags, platform, publishingMode });
+      setItems(rows => [created, ...rows]);
+      setNotice('Draft saved to the selected workspace database. It has not been scheduled or published.');
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'CONTENT_CREATE_FAILED'); }
+    finally { setSaving(false); }
+  };
+
+  const assign = async (contentItemId: string) => {
+    if (!activeWorkspaceId || !workspaceRole || !user?.id || !selectedClientId) return;
+    setSaving(true); setError(''); setNotice('');
+    try {
+      const row = await assignContentToClient(activeWorkspaceId, workspaceRole, contentItemId, selectedClientId, user.id);
+      setAssignments(rows => [row, ...rows.filter(existing => !(existing.content_item_id === row.content_item_id && existing.client_user_id === row.client_user_id))]);
+      setNotice('Content assigned to the selected Client.');
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'CONTENT_ASSIGNMENT_FAILED'); }
+    finally { setSaving(false); }
+  };
+
+  const review = async (contentItemId: string, decision: 'approved' | 'changes_requested') => {
+    if (!activeWorkspaceId || !workspaceRole || !user?.id) return;
+    setSaving(true); setError(''); setNotice('');
+    try {
+      const row = await submitContentReview(activeWorkspaceId, workspaceRole, user.id, contentItemId, decision, feedback[contentItemId] ?? null);
+      setReviews(rows => [row, ...rows]);
+      setNotice(decision === 'approved' ? 'Approval recorded. Publishing status was not changed.' : 'Change request recorded for the workspace team.');
+      setFeedback(values => ({ ...values, [contentItemId]: '' }));
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'CONTENT_REVIEW_FAILED'); }
+    finally { setSaving(false); }
+  };
+
+  return <section className="panel p-6 space-y-4" aria-label="Workspace content and client approvals">
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div><p className="eyebrow">Workspace database</p><h3 className="font-display text-2xl font-bold">Content assignments & approvals</h3>
+        <p className="text-xs muted mt-1">{activeWorkspace?.name ?? 'Workspace not selected'} · {workspaceRole?.replace(/_/g, ' ') ?? 'Access unresolved'}</p></div>
+      {configured && activeWorkspaceId && workspaceRole && !isClient && <button type="button" disabled={saving || !title.trim() || !caption.trim()} onClick={() => void saveDraft()} className="btn-gold px-4 py-2.5 text-sm disabled:opacity-50">{saving ? 'Saving…' : 'Save current draft to workspace'}</button>}
+    </div>
+    {!configured ? <p className="text-sm muted">Demo mode: this panel does not write to a live workspace database. Use the local preview controls above.</p>
+    : status === 'loading' ? <p className="text-sm muted">Verifying workspace membership…</p>
+    : !activeWorkspaceId || !workspaceRole ? <p className="text-sm muted">A verified workspace membership and selected workspace are required. No local preview data is shown as live content.</p>
+    : <>
+      {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
+      {notice && <p role="status" className="text-sm text-emerald-400">{notice}</p>}
+      {loading ? <p className="text-sm muted">Loading workspace content…</p> : items.length === 0
+        ? <p className="text-sm muted">No content is currently visible in this workspace. Client users only receive rows allowed by their explicit assignments and database RLS.</p>
+        : <div className="space-y-3">{items.map(item => {
+          const assigned = assignments.filter(row => row.content_item_id === item.id);
+          const itemReviews = reviews.filter(row => row.content_item_id === item.id);
+          return <article key={item.id} className="rounded-xl border p-4 space-y-3" style={{ borderColor: 'var(--line2)' }}>
+            <div className="flex flex-wrap items-start justify-between gap-2"><div className="min-w-0"><h4 className="font-semibold">{item.title || 'Untitled content'}</h4><p className="text-xs muted mt-1">{item.platform} · {item.status.replace(/_/g, ' ')} · {new Date(item.created_at).toLocaleString()}</p></div><span className="text-[.65rem] rounded-full border px-2 py-1" style={{ borderColor: 'var(--line2)' }}>{item.content_type}</span></div>
+            {item.caption && <p className="text-sm whitespace-pre-wrap leading-relaxed">{item.caption}</p>}
+            {item.hashtags && <p className="text-xs text-brand">{item.hashtags}</p>}
+            {canAssign && <div className="flex flex-wrap gap-2 items-center">
+              <select className="input text-xs min-w-[220px]" value={selectedClientId} onChange={event => setSelectedClientId(event.target.value)}><option value="">Choose a Client member…</option>{clientIds.map(id => <option key={id} value={id}>{id}</option>)}</select>
+              <button type="button" className="btn-ghost px-3 py-2 text-xs" disabled={saving || !selectedClientId || clientIds.length === 0} onClick={() => void assign(item.id)}>Assign</button>
+              <span className="text-xs muted">{assigned.length} client assignment(s)</span>
+            </div>}
+            {isClient && <div className="space-y-2">
+              <textarea className="input min-h-[68px] text-sm" value={feedback[item.id] ?? ''} maxLength={5000} onChange={event => setFeedback(values => ({ ...values, [item.id]: event.target.value }))} placeholder="Optional feedback for the workspace team (max 5,000 characters)" />
+              <div className="flex flex-wrap gap-2"><button type="button" disabled={saving} className="btn-gold px-3 py-2 text-xs" onClick={() => void review(item.id, 'approved')}>Approve content</button><button type="button" disabled={saving} className="btn-ghost px-3 py-2 text-xs" onClick={() => void review(item.id, 'changes_requested')}>Request changes</button></div>
+            </div>}
+            {itemReviews.length > 0 && <div className="border-t pt-2 space-y-1" style={{ borderColor: 'var(--line2)' }}><p className="text-xs font-semibold">Review history</p>{itemReviews.map(row => <p key={row.id} className="text-xs muted">{row.decision.replace(/_/g, ' ')} · {new Date(row.created_at).toLocaleString()}{row.feedback ? ` — ${row.feedback}` : ''}</p>)}</div>}
+          </article>;
+        })}</div>}
+      <button type="button" className="btn-ghost px-3 py-2 text-xs" disabled={loading || saving} onClick={() => void refresh()}>Refresh workspace content</button>
+    </>}
+    <p className="text-[.7rem] muted">Approval records are separate from publishing. No post is automatically scheduled, published, or sent to Meta by this workflow.</p>
+  </section>;
+}
+
 
 const IMAGE_STYLES = [
   { name: 'Luxury advertising', grad: 'linear-gradient(150deg,#FF1738,#521D2A)', hint: 'cinematic light, obsidian backdrop, gold rim lighting' },
