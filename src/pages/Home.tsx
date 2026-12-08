@@ -5,7 +5,7 @@ import {
   ArrowRight, ArrowUpRight, Activity, Bot, CalendarDays, Check, ChevronDown,
   Facebook, Instagram, Image as ImageIcon, Layers3, MessageSquareText, Play,
   ShieldCheck, Sparkles, Video, WandSparkles, Workflow, Users, Gauge,
-  Settings2, CircleCheck, PenLine, BarChart3, Youtube, Plus,
+  Settings2, CircleCheck, PenLine, BarChart3, Plus,
 } from 'lucide-react';
 import { GoldLink, GhostLink } from '../components/ui';
 
