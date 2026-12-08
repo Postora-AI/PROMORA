@@ -1,25 +1,50 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import {
+  buildSubtitleCues,
+  getMissingClipSlots,
+  reorderClipSlots,
+} from '../src/lib/video-editor-timeline.ts';
 
-const source = readFileSync(new URL('../src/pages/VideoEditor.tsx', import.meta.url), 'utf8');
-
-test('removed long-video clips keep their original timeline slot for regeneration', () => {
-  assert.match(source, /type Clip = \{ id: string; slot: number;/);
-  assert.match(source, /workingClips\.some\(clip => clip\.slot === index\)/);
-  assert.match(source, /slot: index, mediaId: data\.media_id/);
-  assert.match(source, /workingClips\.sort\(\(a, b\) => a\.slot - b\.slot\)/);
+test('removed middle clip keeps its timeline position available for regeneration', () => {
+  const clips = [{ slot: 0 }, { slot: 2 }, { slot: 3 }];
+  assert.deepEqual(getMissingClipSlots(clips, 4), [1]);
 });
 
-test('clip reordering updates timeline slots without changing clip identity', () => {
-  assert.match(source, /return next\.map\(\(clip, index\) => \(\{ \.\.\.clip, slot: index \}\)\)/);
+test('missing-slot calculation ignores invalid and out-of-range slot values', () => {
+  const clips = [{ slot: 0 }, { slot: 1.5 }, { slot: -1 }, { slot: 8 }];
+  assert.deepEqual(getMissingClipSlots(clips, 3), [1, 2]);
 });
 
-test('subtitle timestamps preserve missing clip positions', () => {
-  assert.match(source, /const offset = clip\.slot \* 15/);
+test('clip reordering preserves clip identity and rewrites contiguous timeline slots', () => {
+  const clips = [{ id: 'a', slot: 0 }, { id: 'b', slot: 1 }, { id: 'c', slot: 2 }];
+  const reordered = reorderClipSlots(clips, 0, 2);
+  assert.deepEqual(reordered, [
+    { id: 'c', slot: 0 },
+    { id: 'b', slot: 1 },
+    { id: 'a', slot: 2 },
+  ]);
+  assert.deepEqual(clips.map(clip => clip.id), ['a', 'b', 'c']);
 });
 
-test('complete-video export is blocked while a 15-second slot is missing', () => {
-  assert.match(source, /clips\.length !== clipCount/);
-  assert.match(source, /Fill every 15-second clip slot before exporting the complete video/);
+test('subtitle timestamps include each clip timeline offset and sort chronologically', () => {
+  const cues = buildSubtitleCues([
+    { slot: 2, caption: 'Closing', captionStartSeconds: 1, captionEndSeconds: 3 },
+    { slot: 0, caption: 'Opening', captionStartSeconds: 0, captionEndSeconds: 2 },
+  ]);
+  assert.deepEqual(cues, [
+    { start: 0, end: 2, text: 'Opening' },
+    { start: 31, end: 33, text: 'Closing' },
+  ]);
+});
+
+test('subtitle builder rejects empty, negative, out-of-clip and non-finite timings', () => {
+  const cues = buildSubtitleCues([
+    { slot: 0, caption: '   ', captionStartSeconds: 0, captionEndSeconds: 1 },
+    { slot: 1, caption: 'Negative', captionStartSeconds: -1, captionEndSeconds: 1 },
+    { slot: 2, caption: 'Too long', captionStartSeconds: 1, captionEndSeconds: 16 },
+    { slot: 3, caption: 'Reversed', captionStartSeconds: 5, captionEndSeconds: 4 },
+    { slot: 4, caption: 'Valid', captionStartSeconds: 0, captionEndSeconds: 1 },
+  ]);
+  assert.deepEqual(cues, [{ start: 60, end: 61, text: 'Valid' }]);
 });
