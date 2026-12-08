@@ -3,8 +3,9 @@ import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App';
 import { StoreProvider } from './lib/store';
-import { AuthProvider } from './lib/auth';
+import { AuthProvider, useAuth } from './lib/auth';
 import { WorkspaceProvider, useWorkspace } from './lib/WorkspaceProvider';
+import { resolveWorkspaceStorageNamespace } from './lib/workspaceStorage';
 import './index.css';
 
 function ScopedStoreProvider({ children }: { children: React.ReactNode }) {
