@@ -145,6 +145,14 @@ test('client login does not expose the separate admin portal entry point', () =>
   assert.match(authPage, /export function AdminLogin\(\)/);
 });
 
+test('signup directs unverified accounts to verification and throttles resend requests', () => {
+  const authPage = readFileSync(new URL('../../src/pages/Auth.tsx', import.meta.url), 'utf8');
+  assert.match(authPage, /verify-email\?email=\$\{encodeURIComponent\(email\)\}&sentAt=/);
+  assert.match(authPage, /setCooldown\(60\)/);
+  assert.match(authPage, /Resend available in \$\{cooldown\}s/);
+  assert.match(authPage, /Supabase is temporarily limiting verification emails/);
+});
+
 test('Google OAuth callback establishes session (live Supabase)', { skip: 'BLOCKED: requires Google provider enabled in Supabase dashboard' }, () => {});
 test('password recovery callback + update (live Supabase)', { skip: 'BLOCKED: requires live Supabase project + mail delivery' }, () => {});
 test('admin route restriction with real profiles.role (live Supabase)', { skip: 'BLOCKED: requires live Supabase project; DB-level role tampering covered by tests/security (16/16)' }, () => {});
