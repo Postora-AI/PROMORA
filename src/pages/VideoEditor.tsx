@@ -16,6 +16,7 @@ export default function VideoEditor() {
   const [topic, setTopic] = useState('A cinematic brand story with a strong opening, product showcase and closing call to action');
   const [totalSeconds, setTotalSeconds] = useState<60 | 75 | 90>(60);
   const [resolution, setResolution] = useState<'240p' | '480p' | '720p' | '1080p'>('720p');
+  const [aspectRatio, setAspectRatio] = useState<'9:16' | '16:9'>('9:16');
   const [clips, setClips] = useState<Clip[]>([]);
   const [active, setActive] = useState(0);
   const [filter, setFilter] = useState<FilterName>('none');
@@ -61,7 +62,7 @@ export default function VideoEditor() {
           'Campaign brief: ' + topic.trim(),
         ].join('\n');
         const { data, error } = await supabase.functions.invoke('ai-video-generate', {
-          body: { workspace_id: workspaceId, request_id: crypto.randomUUID(), prompt, aspect_ratio: '9:16', duration_seconds: 15, resolution },
+          body: { workspace_id: workspaceId, request_id: crypto.randomUUID(), prompt, aspect_ratio: aspectRatio, duration_seconds: 15, resolution },
         });
         if (error || data?.mime_type !== 'video/mp4' || typeof data?.media_id !== 'string' || typeof data?.signed_url !== 'string' || data?.persistence !== 'supabase_storage') {
           const reason = typeof data?.error === 'string' ? data.error : 'video_generation_or_storage_failed';
@@ -109,8 +110,9 @@ export default function VideoEditor() {
     let animationFrame = 0;
     let audioDestination: MediaStreamAudioDestinationNode | null = null;
     try {
-      const width = exportQuality === '1080p' ? 1080 : 720;
-      const height = Math.round(width * 16 / 9);
+      const portrait = aspectRatio === '9:16';
+      const width = exportQuality === '1080p' ? (portrait ? 1080 : 1920) : (portrait ? 720 : 1280);
+      const height = exportQuality === '1080p' ? (portrait ? 1920 : 1080) : (portrait ? 1280 : 720);
       canvas.width = width;
       canvas.height = height;
       const context = canvas.getContext('2d');
@@ -245,7 +247,7 @@ export default function VideoEditor() {
 
   return (
     <div>
-      <PageHead eyebrow="Long Video & Editor" title="Build a 60–90 second story." sub="Generate connected 15-second clips, edit on-screen captions and apply visual filters before exporting a browser-rendered WebM." />
+      <PageHead eyebrow="Long Video & Editor" title="Build a 60–90 second story." sub="Generate connected 15-second clips in portrait or landscape, edit on-screen captions and apply visual filters before exporting a browser-rendered WebM." />
       <div className="mb-5"><Link to="/app/video" className="btn-ghost inline-flex items-center gap-2 px-4 py-2 text-sm"><ArrowLeft size={15} /> Back to Video Studio</Link></div>
       <div className="grid xl:grid-cols-[.9fr_1.1fr] gap-5 items-start">
         <section className="panel-gold p-6 space-y-4">
@@ -254,6 +256,7 @@ export default function VideoEditor() {
           <div className="grid grid-cols-2 gap-3">
             <Field label="Total duration"><select className="input" value={totalSeconds} onChange={event => setTotalSeconds(Number(event.target.value) as 60 | 75 | 90)}><option value={60}>60 seconds · 4 clips</option><option value={75}>75 seconds · 5 clips</option><option value={90}>90 seconds · 6 clips</option></select></Field>
             <Field label="Clip quality"><select className="input" value={resolution} onChange={event => setResolution(event.target.value as typeof resolution)}><option value="240p" disabled>240p · transcoding required</option><option value="480p" disabled>480p · transcoding required</option><option value="720p">720p</option><option value="1080p">1080p</option></select></Field>
+            <Field label="Aspect ratio"><select className="input" value={aspectRatio} onChange={event => setAspectRatio(event.target.value as typeof aspectRatio)}><option value="9:16">9:16 · Portrait / Shorts</option><option value="16:9">16:9 · Landscape</option></select></Field>
           </div>
           <div className="rounded-xl p-3 text-sm" style={{ background: 'var(--bg2)' }}>
             <p className="font-semibold">{clipCount} clips × 15 seconds = {totalSeconds} seconds</p>
