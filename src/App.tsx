@@ -1,24 +1,76 @@
-import { Component, type ReactNode } from 'react';
+import { Component, Suspense, lazy, type ReactNode } from 'react';
 import { Routes, Route, Link, Outlet, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from './lib/auth';
 import { resolveGuard } from './lib/pure';
 import { Loader2 } from 'lucide-react';
 import { PublicLayout, AppLayout, AdminLayout, AdminGate } from './components/layouts';
 import { Logo, GoldLink } from './components/ui';
-import Home from './pages/Home';
-import { Features, HowItWorks, Solutions, Pricing, About, Contact, Faq, Legal } from './pages/Public';
-import { Login, Signup, ForgotPassword, ResetPassword, VerifyEmail } from './pages/Auth';
-import { Overview, ScheduledPosts, PublishedPosts } from './pages/Dashboard';
-import Agent from './pages/Agent';
-import { ContentStudio, ImageStudio } from './pages/Studios';
-import { VideoStudio } from './pages/VideoEditor';
-import CalendarPage from './pages/Calendar';
-import { SocialAccounts, Analytics, SeoHub } from './pages/AccountsAnalytics';
-import { BrandProfile, Notifications, Subscription, Settings, Profile, HelpCenter } from './pages/Workspace';
-import {
+// Route-level code splitting keeps the public landing page lightweight and
+// loads workspace/admin modules only when a visitor navigates to those areas.
+const Home = lazy(() => import('./pages/Home'));
+const { Features, HowItWorks, Solutions, Pricing, About, Contact, Faq, Legal } = {
+  Features: lazy(() => import('./pages/Public').then(m => ({ default: m.Features }))),
+  HowItWorks: lazy(() => import('./pages/Public').then(m => ({ default: m.HowItWorks }))),
+  Solutions: lazy(() => import('./pages/Public').then(m => ({ default: m.Solutions }))),
+  Pricing: lazy(() => import('./pages/Public').then(m => ({ default: m.Pricing }))),
+  About: lazy(() => import('./pages/Public').then(m => ({ default: m.About }))),
+  Contact: lazy(() => import('./pages/Public').then(m => ({ default: m.Contact }))),
+  Faq: lazy(() => import('./pages/Public').then(m => ({ default: m.Faq }))),
+  Legal: lazy(() => import('./pages/Public').then(m => ({ default: m.Legal }))),
+};
+const { Login, Signup, ForgotPassword, ResetPassword, VerifyEmail } = {
+  Login: lazy(() => import('./pages/Auth').then(m => ({ default: m.Login }))),
+  Signup: lazy(() => import('./pages/Auth').then(m => ({ default: m.Signup }))),
+  ForgotPassword: lazy(() => import('./pages/Auth').then(m => ({ default: m.ForgotPassword }))),
+  ResetPassword: lazy(() => import('./pages/Auth').then(m => ({ default: m.ResetPassword }))),
+  VerifyEmail: lazy(() => import('./pages/Auth').then(m => ({ default: m.VerifyEmail }))),
+};
+const { Overview, ScheduledPosts, PublishedPosts } = {
+  Overview: lazy(() => import('./pages/Dashboard').then(m => ({ default: m.Overview }))),
+  ScheduledPosts: lazy(() => import('./pages/Dashboard').then(m => ({ default: m.ScheduledPosts }))),
+  PublishedPosts: lazy(() => import('./pages/Dashboard').then(m => ({ default: m.PublishedPosts }))),
+};
+const Agent = lazy(() => import('./pages/Agent'));
+const { ContentStudio, ImageStudio } = {
+  ContentStudio: lazy(() => import('./pages/Studios').then(m => ({ default: m.ContentStudio }))),
+  ImageStudio: lazy(() => import('./pages/Studios').then(m => ({ default: m.ImageStudio }))),
+};
+const { VideoStudio } = {
+  VideoStudio: lazy(() => import('./pages/VideoEditor').then(m => ({ default: m.VideoStudio }))),
+};
+const CalendarPage = lazy(() => import('./pages/Calendar'));
+const { SocialAccounts, Analytics, SeoHub } = {
+  SocialAccounts: lazy(() => import('./pages/AccountsAnalytics').then(m => ({ default: m.SocialAccounts }))),
+  Analytics: lazy(() => import('./pages/AccountsAnalytics').then(m => ({ default: m.Analytics }))),
+  SeoHub: lazy(() => import('./pages/AccountsAnalytics').then(m => ({ default: m.SeoHub }))),
+};
+const { BrandProfile, Notifications, Subscription, Settings, Profile, HelpCenter } = {
+  BrandProfile: lazy(() => import('./pages/Workspace').then(m => ({ default: m.BrandProfile }))),
+  Notifications: lazy(() => import('./pages/Workspace').then(m => ({ default: m.Notifications }))),
+  Subscription: lazy(() => import('./pages/Workspace').then(m => ({ default: m.Subscription }))),
+  Settings: lazy(() => import('./pages/Workspace').then(m => ({ default: m.Settings }))),
+  Profile: lazy(() => import('./pages/Workspace').then(m => ({ default: m.Profile }))),
+  HelpCenter: lazy(() => import('./pages/Workspace').then(m => ({ default: m.HelpCenter }))),
+};
+const {
   AdminOverview, AdminUsers, AdminWorkspaces, AdminSubscriptions, AdminPlans, AdminUsage, AdminCredits,
   AdminIntegrations, AdminLogs, AdminFailed, AdminHealth, AdminSupport, AdminAudit, AdminSecurity,
-} from './pages/Admin';
+} = {
+  AdminOverview: lazy(() => import('./pages/Admin').then(m => ({ default: m.AdminOverview }))),
+  AdminUsers: lazy(() => import('./pages/Admin').then(m => ({ default: m.AdminUsers }))),
+  AdminWorkspaces: lazy(() => import('./pages/Admin').then(m => ({ default: m.AdminWorkspaces }))),
+  AdminSubscriptions: lazy(() => import('./pages/Admin').then(m => ({ default: m.AdminSubscriptions }))),
+  AdminPlans: lazy(() => import('./pages/Admin').then(m => ({ default: m.AdminPlans }))),
+  AdminUsage: lazy(() => import('./pages/Admin').then(m => ({ default: m.AdminUsage }))),
+  AdminCredits: lazy(() => import('./pages/Admin').then(m => ({ default: m.AdminCredits }))),
+  AdminIntegrations: lazy(() => import('./pages/Admin').then(m => ({ default: m.AdminIntegrations }))),
+  AdminLogs: lazy(() => import('./pages/Admin').then(m => ({ default: m.AdminLogs }))),
+  AdminFailed: lazy(() => import('./pages/Admin').then(m => ({ default: m.AdminFailed }))),
+  AdminHealth: lazy(() => import('./pages/Admin').then(m => ({ default: m.AdminHealth }))),
+  AdminSupport: lazy(() => import('./pages/Admin').then(m => ({ default: m.AdminSupport }))),
+  AdminAudit: lazy(() => import('./pages/Admin').then(m => ({ default: m.AdminAudit }))),
+  AdminSecurity: lazy(() => import('./pages/Admin').then(m => ({ default: m.AdminSecurity }))),
+};
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
   state = { hasError: false };
@@ -81,6 +133,11 @@ function NotFound() {
 export default function App() {
   return (
     <ErrorBoundary>
+      <Suspense fallback={
+        <div className="min-h-screen flex items-center justify-center p-6" style={{ background: 'var(--bg)' }} role="status" aria-label="Loading page">
+          <Loader2 size={28} className="animate-spin text-brand" />
+        </div>
+      }>
       <Routes>
         {/* Public */}
         <Route element={<PublicLayout />}>
@@ -149,6 +206,7 @@ export default function App() {
           </Route>
         </Route>
       </Routes>
+      </Suspense>
     </ErrorBoundary>
   );
 }
