@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { PenSquare, Image as ImageIcon, Sparkles, Save, CalendarDays, Check, Upload, RefreshCw, Download, Wand2, AlertTriangle, Facebook, Instagram } from 'lucide-react';
 import { PageHead, StatusBadge, DemoBadge, Field, Modal, EmptyState } from '../components/ui';
 import { useStore, uid, addDays, generateCaption, hashtagsFor, cap, type Platform, type Post } from '../lib/store';
 import { useAuth } from '../lib/auth';
 import { supabase } from '../lib/supabase';
 import { useWorkspace } from '../lib/WorkspaceProvider';
-import { assignContentToClient, createWorkspaceContent, listClientContentAssignments, listContentItems, listContentReviews, submitContentReview, type ClientContentAssignmentRow, type ContentReviewRow } from '../lib/workspaceData';
+import { assignContentToClient, createWorkspaceContent, updateWorkspaceDraft, listClientContentAssignments, listContentItems, listContentReviews, submitContentReview, type ClientContentAssignmentRow, type ContentReviewRow } from '../lib/workspaceData';
 import { ASPECT_RATIOS, validateMediaFile } from '../lib/media';
 import { serverMediaReady, editImageRemote, recordMediaAsset, uploadMediaObject } from '../lib/mediaEngine';
+import { canEditWorkspaceDraft } from '../lib/workspaceDataPolicy';
 
 const PLATFORM_CHIPS: Platform[] = ['Facebook', 'Instagram', 'Both'];
 
@@ -18,6 +19,14 @@ function PlatformChips({ value, onChange }: { value: Platform; onChange: (p: Pla
 
 export function ContentStudio() {
   const { brand, posts, setPosts, toast, log, media } = useStore();
+  const { configured, user } = useAuth();
+  const { activeWorkspaceId, workspaceRole } = useWorkspace();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const draftId = searchParams.get('draft');
+  const [editingDraftId, setEditingDraftId] = useState<string | null>(null);
+  const [draftLoadState, setDraftLoadState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const [workspaceSaveBusy, setWorkspaceSaveBusy] = useState(false);
+  const [workspaceSaveError, setWorkspaceSaveError] = useState('');
   const [topic, setTopic] = useState('Our new seasonal menu is here');
   const [platform, setPlatform] = useState<Platform>('Both');
   const [caption, setCaption] = useState(() => generateCaption('Our new seasonal menu is here', brand, 'Both'));
@@ -26,6 +35,56 @@ export function ContentStudio() {
   const [date, setDate] = useState(addDays(2)); const [time, setTime] = useState('18:00');
   const [attach, setAttach] = useState('');
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    if (!draftId) { setEditingDraftId(null); setDraftLoadState('idle'); return; }
+    if (!configured || !activeWorkspaceId || !workspaceRole || !user?.id) {
+      setDraftLoadState('error'); return;
+    }
+    if (!canEditWorkspaceDraft(workspaceRole)) { setDraftLoadState('error'); return; }
+    setDraftLoadState('loading');
+    listContentItems(activeWorkspaceId, workspaceRole).then(rows => {
+      if (!live) return;
+      const row = rows.find(item => item.id === draftId && item.status === 'draft' && !item.scheduled_at);
+      if (!row) { setDraftLoadState('error'); return; }
+      setEditingDraftId(row.id);
+      setTopic(row.title ?? '');
+      setCaption(row.caption ?? '');
+      setTags(row.hashtags ?? '');
+      setPlatform(row.platform === 'facebook' ? 'Facebook' : row.platform === 'instagram' ? 'Instagram' : 'Both');
+      setMode(row.publishing_mode === 'approval_required' ? 'Approval required' : 'Automatic');
+      setDraftLoadState('ready');
+    }).catch(() => { if (live) setDraftLoadState('error'); });
+    return () => { live = false; };
+  }, [draftId, configured, activeWorkspaceId, workspaceRole, user?.id]);
+
+  const saveWorkspaceDraft = async () => {
+    if (!activeWorkspaceId || !workspaceRole || !canEditWorkspaceDraft(workspaceRole)) return;
+    setWorkspaceSaveBusy(true); setWorkspaceSaveError('');
+    try {
+      if (editingDraftId) {
+        await updateWorkspaceDraft(activeWorkspaceId, workspaceRole, editingDraftId, {
+          title: cap(topic.trim()) || 'Untitled post', caption, hashtags: tags,
+          platform: platform === 'Both' ? 'both' : platform.toLowerCase(),
+          publishingMode: mode === 'Approval required' ? 'approval_required' : 'automatic',
+        });
+        toast('Workspace draft updated. The existing database record was preserved.');
+      } else {
+        const created = await createWorkspaceContent(activeWorkspaceId, workspaceRole, {
+          title: cap(topic.trim()) || 'Untitled post', caption, hashtags: tags,
+          platform: platform === 'Both' ? 'both' : platform.toLowerCase(),
+          publishingMode: mode === 'Approval required' ? 'approval_required' : 'automatic',
+        });
+        setEditingDraftId(created.id);
+        setSearchParams({ draft: created.id }, { replace: true });
+        toast('Draft saved to the selected workspace.');
+      }
+      setDraftLoadState('ready');
+    } catch (cause) {
+      setWorkspaceSaveError(cause instanceof Error ? cause.message : 'CONTENT_DRAFT_SAVE_FAILED');
+    } finally { setWorkspaceSaveBusy(false); }
+  };
 
   const generate = (e: FormEvent) => {
     e.preventDefault();
@@ -38,6 +97,11 @@ export function ContentStudio() {
     }, 700);
   };
   const save = (status: Post['status']) => {
+    if (configured && activeWorkspaceId && workspaceRole) {
+      if (status === 'draft') { void saveWorkspaceDraft(); return; }
+      toast('Workspace scheduling is managed from the Calendar to avoid creating a local-only schedule.', 'err');
+      return;
+    }
     const post: Post = {
       id: uid(), title: cap(topic.trim()) || 'Untitled post', caption, hashtags: tags, platform,
       date, time, status: status === 'scheduled' && mode === 'Approval required' ? 'pending-approval' : status,
@@ -54,7 +118,17 @@ export function ContentStudio() {
   return (
     <div>
       <PageHead eyebrow="Content Studio" title="Write once. Publish everywhere." sub={`Brand voice: ${brand.tone} · ${brand.name}. Generation below is a local planning preview — live AI runs server-side once your provider is connected.`}><DemoBadge /></PageHead>
-      <div className="mb-5"><WorkspaceContentWorkflow title={topic} caption={caption} hashtags={tags} platform={platform} publishingMode={mode === 'Approval required' ? 'approval_required' : 'automatic'} /></div>
+      <div className="mb-5">
+        {draftId && <div className="panel p-4 mb-3 text-sm" role="status">
+          {draftLoadState === 'loading' ? 'Loading the selected workspace draft…'
+            : draftLoadState === 'error' ? 'This draft is unavailable in the active workspace, is no longer an unscheduled draft, or your role cannot edit it.'
+            : 'Editing an existing workspace draft. Saving updates this same record.'}
+          <button type="button" className="ml-3 text-brand underline" onClick={() => { setSearchParams({}); setEditingDraftId(null); setDraftLoadState('idle'); }}>Create new draft</button>
+        </div>}
+        {workspaceSaveError && <p role="alert" className="text-sm text-red-400 mb-2">{workspaceSaveError}</p>}
+        {configured && workspaceRole === 'workspace_client' && <p className="panel p-4 text-sm muted mb-3">Client access is review-only. Draft editing is disabled for this role.</p>}
+        <WorkspaceContentWorkflow title={topic} caption={caption} hashtags={tags} platform={platform} publishingMode={mode === 'Approval required' ? 'approval_required' : 'automatic'} />
+      </div>
       <div className="grid xl:grid-cols-[1fr_1.15fr] gap-5 items-start">
         <div className="space-y-5">
           <form className="panel-gold p-6 space-y-4" onSubmit={generate}>
@@ -86,8 +160,10 @@ export function ContentStudio() {
             <Field label="Caption (editable)"><textarea className="input min-h-[130px]" value={caption} onChange={e => setCaption(e.target.value)} /></Field>
             <Field label="Hashtags (editable)"><textarea className="input" value={tags} onChange={e => setTags(e.target.value)} /></Field>
             <div className="flex flex-wrap gap-2">
-              <button className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2" onClick={() => save('draft')}><Save size={15} /> Save as Draft</button>
-              <button className="btn-gold px-4 py-2.5 text-sm inline-flex items-center gap-2" onClick={() => save('scheduled')}><CalendarDays size={15} /> {mode === 'Approval required' ? 'Send for Approval' : 'Schedule Post'}</button>
+              <button className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2" disabled={workspaceSaveBusy || (configured && (!activeWorkspaceId || !workspaceRole || workspaceRole === 'workspace_client' || draftLoadState === 'loading' || draftLoadState === 'error'))} onClick={() => save('draft')}><Save size={15} /> {workspaceSaveBusy ? 'Saving…' : editingDraftId ? 'Update Draft' : 'Save as Draft'}</button>
+              {configured && activeWorkspaceId && workspaceRole
+                ? <Link to="/app/calendar" className="btn-gold px-4 py-2.5 text-sm inline-flex items-center gap-2"><CalendarDays size={15} /> Manage schedule in Calendar</Link>
+                : <button className="btn-gold px-4 py-2.5 text-sm inline-flex items-center gap-2" onClick={() => save('scheduled')}><CalendarDays size={15} /> {mode === 'Approval required' ? 'Send for Approval' : 'Schedule Post'}</button>}
             </div>
             <p className="text-xs muted">Saved items appear in your calendar, scheduled posts and drafts below.</p>
           </div>
