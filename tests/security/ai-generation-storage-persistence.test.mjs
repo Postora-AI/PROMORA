@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { buildSubtitleCues, reorderClipSlots } from "../../src/lib/video-editor-timeline.ts";
+import { buildSrtDocument, buildSubtitleCues, formatSrtTimestamp, reorderClipSlots } from "../../src/lib/video-editor-timeline.ts";
 
 const image = await readFile(new URL("../../supabase/functions/ai-image-generate/index.ts", import.meta.url), "utf8");
 const video = await readFile(new URL("../../supabase/functions/ai-video-generate/index.ts", import.meta.url), "utf8");
@@ -128,8 +128,12 @@ test("long-video editor can reorder stored clips without changing the selected c
 
 test("long-video editor exports caption cues as synchronized SRT subtitles", () => {
   assert.ok(videoEditor.includes("const cues = buildSubtitleCues(clips)"));
-  assert.ok(videoEditor.includes("formatSrtTime(cue.start)"));
-  assert.ok(videoEditor.includes("formatSrtTime(cue.end)"));
+  assert.ok(videoEditor.includes("buildSrtDocument(cues)"));
+  assert.equal(formatSrtTimestamp(31), "00:00:31,000");
+  assert.equal(
+    buildSrtDocument([{ start: 31, end: 32, text: "Later" }]),
+    "1\\r\\n00:00:31,000 --> 00:00:32,000\\r\\nLater\\r\\n",
+  );
   assert.ok(videoEditor.includes("promora-subtitles.srt"));
   assert.ok(videoEditor.includes("Export subtitles (.srt)"));
   assert.deepEqual(buildSubtitleCues([{ slot: 2, caption: "Later", captionStartSeconds: 1, captionEndSeconds: 2 }]), [{ start: 31, end: 32, text: "Later" }]);
