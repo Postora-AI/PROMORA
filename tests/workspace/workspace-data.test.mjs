@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canDeleteWorkspaceContent, canEditWorkspaceDraft, canManageBrandProfile, canManageWorkspaceContent, canReadBrandProfile, canReadOperationalWorkspaceData, requireWorkspaceScope } from '../../src/lib/workspaceDataPolicy.ts';
+import { canDeleteWorkspaceContent, canEditScheduledWorkspaceContent, canEditWorkspaceDraft, canManageBrandProfile, canManageWorkspaceContent, canReadBrandProfile, canReadOperationalWorkspaceData, requireWorkspaceScope } from '../../src/lib/workspaceDataPolicy.ts';
 
 test('clients cannot request brand profile or operational workspace data', () => {
   assert.equal(canReadBrandProfile('workspace_client'), false);
@@ -34,7 +34,7 @@ test('workspace members can create and update content but Clients cannot', () =>
   assert.equal(canManageWorkspaceContent('workspace_client'), false);
 });
 
-test('only Owners and Admins can delete workspace content', () => {
+test('only workspace owners and admins can delete workspace content', () => {
   assert.equal(canDeleteWorkspaceContent('workspace_owner'), true);
   assert.equal(canDeleteWorkspaceContent('workspace_admin'), true);
   assert.equal(canDeleteWorkspaceContent('workspace_member'), false);
@@ -46,4 +46,13 @@ test('workspace draft editing is allowed for Owner/Admin/Member but denied to Cl
   assert.equal(canEditWorkspaceDraft('workspace_admin'), true);
   assert.equal(canEditWorkspaceDraft('workspace_member'), true);
   assert.equal(canEditWorkspaceDraft('workspace_client'), false);
+});
+
+test('Calendar editing is limited to scheduled, pending-approval and failed items', () => {
+  for (const status of ['scheduled', 'pending_approval', 'failed']) {
+    assert.equal(canEditScheduledWorkspaceContent(status), true);
+  }
+  for (const status of ['draft', 'publishing', 'published', 'archived', 'unknown']) {
+    assert.equal(canEditScheduledWorkspaceContent(status), false);
+  }
 });
