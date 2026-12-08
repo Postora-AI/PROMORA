@@ -71,8 +71,8 @@ Deno.serve(async(req:Request)=>{
   return json(summary,200,origin);
  }catch(error){
   if(insertedIds.length)await admin.from("content_items").delete().in("id",insertedIds).eq("workspace_id",v.workspace_id);
-  if(taskId)await admin.from("ai_tasks").delete().eq("id",taskId).eq("workspace_id",v.workspace_id);
   const refunded=await refund(admin,debit.transaction_id);
+  if(taskId)await admin.from("ai_tasks").update({status:"failed",error_code:refunded.error?"agent_failure_refund_pending":"agent_failure_refunded",updated_at:new Date().toISOString()}).eq("id",taskId).eq("workspace_id",v.workspace_id);
   await admin.from("ai_generation_requests").update({status:"failed",credit_transaction_id:debit.transaction_id,error_code:refunded.error?"agent_failure_refund_pending":"agent_failure_refunded",updated_at:new Date().toISOString()}).eq("workspace_id",v.workspace_id).eq("request_id",v.request_id);
   return json({error:refunded.error?"agent_failed_refund_pending":"agent_failed_credit_refunded"},502,origin);
  }
