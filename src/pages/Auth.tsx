@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Eye, EyeOff, Lock, Mail, User, Loader2, AlertTriangle, ArrowRight, ShieldCheck, CheckCircle2, Chrome, Apple } from 'lucide-react';
 import { Logo } from '../components/ui';
@@ -286,10 +286,6 @@ export function AuthCallback() {
   const [params] = useSearchParams();
   const providerError = params.get('error_description') || params.get('error');
 
-  useEffect(() => {
-    // The shared AuthProvider restores the session and processes the URL.
-    // This component intentionally waits for that result before showing status.
-  }, []);
 
   return (
     <AuthShell title={auth.loading ? 'Verifying your email' : auth.session ? 'Email verified' : 'Verification needs attention'}
