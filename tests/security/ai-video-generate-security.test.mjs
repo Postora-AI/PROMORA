@@ -11,6 +11,8 @@ test("video endpoint restricts origins to configured and exact Preview hosts",()
 });
 test("video payload validates workspace, request, prompt and portrait/landscape ratio",()=>{
  assert.equal(validateVideoPayload(base).ok,true);
+ assert.equal(validateVideoPayload({...base,aspect_ratio:"16:9"}).ok,true);
+ assert.equal(validateVideoPayload({...base,aspect_ratio:"1:1"}).reason,"invalid_aspect_ratio");
  assert.equal(validateVideoPayload({...base,workspace_id:"bad"}).reason,"invalid_workspace_id");
  assert.equal(validateVideoPayload({...base,prompt:"short"}).reason,"invalid_prompt");
  assert.equal(validateVideoPayload({...base,aspect_ratio:"1:1"}).reason,"invalid_aspect_ratio");
