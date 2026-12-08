@@ -54,8 +54,8 @@ test('guard: unconfigured + demo on => demo-allow; demo off => blocked', () => {
 test('admin login route is distinct and admin gate redirects unauthenticated users to it', () => {
   const app = readFileSync(new URL('../../src/App.tsx', import.meta.url), 'utf8');
   const layouts = readFileSync(new URL('../../src/components/layouts.tsx', import.meta.url), 'utf8');
-  assert.match(app, /path="\\/admin\\/login" element={<AdminLogin \/>}/);
-  assert.match(layouts, /Navigate to="\\/admin\\/login"/);
+  assert.ok(app.includes('path="/admin/login" element={<AdminLogin />}'));
+  assert.ok(layouts.includes('Navigate to="/admin/login"'));
 });
 
 test('isAdminRole accepts only admin/super_admin', () => {
