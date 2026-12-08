@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   ArrowRight, Bot, PenSquare, CalendarDays, BarChart3, Sparkles, Facebook, Instagram,
   Zap, Check, ShieldCheck, LayoutDashboard, Settings, Briefcase, Crown,
-  Image as ImageIcon, Clapperboard, Play, Send, Plus, Youtube, Linkedin,
+  Image as ImageIcon, Clapperboard, Play, Send, Plus, Youtube, Linkedin, Share2,
 } from 'lucide-react';
 
 /* PROMORA landing — cinematic red/black reference composition.
@@ -194,7 +194,7 @@ export default function Home() {
           <div className="max-w-[46rem]">
             <p className="lp-eyebrow"><span className="w-1.5 h-1.5 rounded-full bg-[#FF1738] lp-pulse-dot" /> AI-Powered Social Media Workspace</p>
             <h1 className="font-display text-[2.3rem] leading-[1.08] sm:text-5xl lg:text-[3.1rem] xl:text-[4rem] mt-6">
-              Create. Automate.<br />Grow with <span className="lp-red lp-glow-text">PROMORA.</span>
+              Create. Automate.<br />Grow with <span className="lp-grad-text">PROMORA.</span>
             </h1>
             <p className="mt-6 text-base sm:text-lg leading-relaxed max-w-[29rem]" style={{ color: '#A6A0A4' }}>
               The all-in-one AI platform to generate stunning content, automate your social media &amp; grow your brand faster than ever.
@@ -271,9 +271,32 @@ export default function Home() {
         </div>
       </section>
 
+      {/* ============ SECTION 02B — CAPABILITY CARDS (reference row) ============ */}
+      <section className="relative overflow-x-clip">
+        <div className="max-w-[1360px] mx-auto px-4 sm:px-8 pt-4 pb-14 lg:pb-20 grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {[
+            { icon: <Bot size={20} />, t: 'AI Agent', d: 'One instruction becomes a month of planned content.', to: '/app/agent', hot: true },
+            { icon: <Zap size={20} />, t: 'Automation', d: 'Scheduling and publishing on autopilot — or approval-first.', to: '/app/calendar', hot: false },
+            { icon: <BarChart3 size={20} />, t: 'Analytics', d: 'Performance insights and smart recommendations.', to: '/app/analytics', hot: false },
+            { icon: <Share2 size={20} />, t: 'Integrations', d: 'Facebook & Instagram via official Meta APIs.', to: '/app/accounts', hot: false },
+          ].map((c, i) => (
+            <Link key={c.t} to={c.to} className="lp-card group relative p-6 block" data-reveal style={{ transitionDelay: `${i * 80}ms`, ...(c.hot ? { background: 'linear-gradient(150deg,#6E1024,#3A0A15 70%)', borderColor: 'rgba(255,90,120,.45)' } : {}) }}>
+              <span className={`w-11 h-11 rounded-xl flex items-center justify-center mb-5 ${c.hot ? 'bg-[#FF1738] text-white shadow-[0_0_20px_rgba(255,23,56,.65)]' : 'bg-white/[.05] border border-white/10 text-white/85'}`}>{c.icon}</span>
+              <h3 className="font-display text-lg font-bold">{c.t}</h3>
+              <p className="text-sm leading-snug mt-2 max-w-[16rem]" style={{ color: '#A6A0A4' }}>{c.d}</p>
+              <span className="absolute bottom-5 right-5 w-9 h-9 rounded-full border border-white/20 text-white/80 flex items-center justify-center transition-all group-hover:bg-[#FF1738] group-hover:border-[#FF1738] group-hover:text-white group-hover:shadow-[0_0_18px_rgba(255,23,56,.6)]" aria-hidden><ArrowRight size={15} /></span>
+            </Link>
+          ))}
+        </div>
+      </section>
+
       {/* ============ SECTION 03 — PLATFORM STRIP ============ */}
-      <section className="border-y border-white/[.08]" style={{ background: '#070507' }}>
-        <div className="max-w-[1360px] mx-auto px-4 sm:px-8 py-9">
+      <section className="relative overflow-x-clip border-b border-white/[.08]" style={{ background: '#070507' }}>
+        <svg className="absolute -top-6 left-1/2 -translate-x-1/2 w-[170%] sm:w-[130%] lg:w-[105%] max-w-none pointer-events-none" viewBox="0 0 1200 140" preserveAspectRatio="none" aria-hidden>
+          <path d="M0 128 Q600 -24 1200 128" fill="none" stroke="rgba(255,23,56,.4)" strokeWidth="1.5" />
+          <path d="M0 138 Q600 -8 1200 138" fill="none" stroke="rgba(255,23,56,.14)" strokeWidth="1" />
+        </svg>
+        <div className="relative max-w-[1360px] mx-auto px-4 sm:px-8 pt-14 pb-9">
           <p className="text-center text-[10px] sm:text-[11px] font-bold tracking-[.32em] uppercase" style={{ color: '#8A828A' }}>Connected via official Meta Graph APIs</p>
           <div className="flex flex-wrap items-center justify-center gap-x-10 gap-y-4 mt-6">
             <span className="flex items-center gap-2.5 font-display text-lg font-bold text-white/85"><Facebook size={21} style={{ color: '#5B9BF5' }} /> Facebook Pages</span>
@@ -292,7 +315,7 @@ export default function Home() {
           <div className="lg:self-center" data-reveal>
             <p className="lp-eyebrow"><Zap size={12} /> Powerful Features</p>
             <h2 className="font-display text-4xl lg:text-[2.3rem] xl:text-[2.35rem] leading-[1.12] mt-6">
-              Everything You Need to <span className="lp-red lp-glow-text">Supercharge Your Content.</span>
+              Everything You Need to <span className="lp-grad-text">Supercharge Your Content.</span>
             </h2>
             <p className="mt-5 leading-relaxed max-w-md" style={{ color: '#A6A0A4' }}>
               From AI content creation to advanced analytics, PROMORA gives you the tools to work smarter, not harder.
@@ -351,7 +374,7 @@ export default function Home() {
           <div className="relative z-10" data-reveal>
             <p className="lp-eyebrow"><Sparkles size={12} /> Inside the Workspace</p>
             <h2 className="font-display text-4xl sm:text-5xl leading-[1.12] mt-6">
-              Create. Automate.<br />Grow Your <span className="lp-red lp-glow-text">Brand.</span>
+              Create. Automate.<br />Grow Your <span className="lp-grad-text">Brand.</span>
             </h2>
             <p className="mt-5 leading-relaxed" style={{ color: '#A6A0A4' }}>
               Powerful analytics and smart automation help you save time, reach more people, and get better results.
@@ -419,7 +442,7 @@ export default function Home() {
           <div className="text-center" data-reveal>
             <p className="lp-eyebrow"><Sparkles size={12} /> Why PROMORA</p>
             <h2 className="font-display text-4xl sm:text-5xl mt-6">
-              Built for <span className="lp-red lp-glow-text">Creators, Brands &amp; Agencies</span>
+              Built for <span className="lp-grad-text">Creators, Brands &amp; Agencies</span>
             </h2>
           </div>
           <div className="grid md:grid-cols-3 gap-5 mt-14">
@@ -448,7 +471,7 @@ export default function Home() {
             <div className="relative grid md:grid-cols-[1.4fr_1fr] gap-10 items-center">
               <div>
                 <span className="lp-icon-tile !w-14 !h-14 !rounded-2xl mb-6"><Crown size={24} /></span>
-                <h2 className="font-display text-4xl sm:text-5xl leading-[1.12]">Ready to Get <span className="lp-red lp-glow-text">Started?</span></h2>
+                <h2 className="font-display text-4xl sm:text-5xl leading-[1.12]">Ready to Get <span className="lp-grad-text">Started?</span></h2>
                 <p className="mt-4 leading-relaxed max-w-lg" style={{ color: '#A6A0A4' }}>
                   Create your workspace, define your brand, and let PROMORA&apos;s agent take the daily workload off your shoulders.
                 </p>
