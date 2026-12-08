@@ -2,8 +2,8 @@
 FROM node:22-alpine
 RUN apk add --no-cache ffmpeg font-dejavu
 WORKDIR /app
-COPY package.json ./
-RUN npm install --omit=dev --no-audit --no-fund
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --no-audit --no-fund
 COPY server.mjs ./
 ENV PORT=8787
 EXPOSE 8787
