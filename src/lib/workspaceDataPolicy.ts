@@ -21,3 +21,14 @@ export function requireWorkspaceScope(workspaceId: string | null | undefined): s
 export function canManageBrandProfile(role: WorkspaceRole): boolean {
   return role === 'workspace_owner' || role === 'workspace_admin';
 }
+
+
+/** Only workspace Owners/Admins can assign or unassign Client content. */
+export function canManageClientAssignments(role: WorkspaceRole): boolean {
+  return role === 'workspace_owner' || role === 'workspace_admin';
+}
+
+/** Only Client members can submit approval decisions on assigned content. */
+export function canSubmitContentReview(role: WorkspaceRole): boolean {
+  return role === 'workspace_client';
+}
