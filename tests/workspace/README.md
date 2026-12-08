@@ -11,3 +11,5 @@ claim a live Staging user/workspace integration test: the inspected Staging
 workspace tables currently contain zero rows. The provider's Supabase queries
 remain subject to authenticated-user RLS and must be validated with a legitimate
 test account in a disposable or separately approved test environment.
+
+<!-- branch write verification -->
