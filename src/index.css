@@ -438,3 +438,18 @@ html.light .side-item.active svg{color:#E0112F}
 .auth-cinematic .gold-text{color:#FF536F;background:linear-gradient(100deg,#FF7189,#FF1738 55%,#C8102E);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
 @media(max-width:639px){.auth-cinematic main>div{padding:1.35rem;border-radius:20px}}
 @media(prefers-reduced-motion:reduce){.auth-cinematic *{scroll-behavior:auto}}
+
+
+/* Long Video Editor: cinematic treatment while preserving editing controls. */
+.video-editor-cinematic{position:relative;isolation:isolate}
+.video-editor-cinematic .panel,.video-editor-cinematic .panel-gold{background:linear-gradient(150deg,rgba(40,14,23,.94),rgba(13,10,13,.97) 60%,rgba(7,7,9,.99));border-color:rgba(255,80,110,.2);box-shadow:0 18px 44px rgba(0,0,0,.42),0 0 26px rgba(255,23,56,.075)}
+.video-editor-cinematic .panel:hover,.video-editor-cinematic .panel-gold:hover{border-color:rgba(255,23,56,.48);box-shadow:0 20px 48px rgba(0,0,0,.5),0 0 30px rgba(255,23,56,.13)}
+.video-editor-cinematic .rounded-xl[style*='background: var(--bg2)'],.video-editor-cinematic .rounded-xl[style*='background:var(--bg2)']{background:linear-gradient(145deg,rgba(35,14,21,.88),rgba(12,10,13,.96))!important;border-color:rgba(255,80,110,.18)!important}
+.video-editor-cinematic input[type='range']{accent-color:#FF1738}
+.video-editor-cinematic input[type='color']{border-color:rgba(255,80,110,.3)}
+.video-editor-cinematic .chip{border-color:rgba(255,80,110,.25);background:rgba(255,255,255,.025)}
+.video-editor-cinematic .chip.active{background:linear-gradient(120deg,#FF1738,#8F0E24);border-color:transparent;box-shadow:0 0 18px rgba(255,23,56,.22)}
+.video-editor-cinematic .btn-ghost{border-color:rgba(255,255,255,.2);background:rgba(255,255,255,.025)}
+.video-editor-cinematic .btn-ghost:hover{border-color:rgba(255,23,56,.58);background:rgba(255,23,56,.08)}
+@media(max-width:639px){.video-editor-cinematic .panel,.video-editor-cinematic .panel-gold{padding:1rem}.video-editor-cinematic .grid.grid-cols-3{grid-template-columns:1fr}.video-editor-cinematic .flex.items-center.gap-3.mt-4{flex-wrap:wrap}.video-editor-cinematic .flex.items-center.gap-3.mt-4 input[type='range']{min-width:100%;order:3}}
+@media(prefers-reduced-motion:reduce){.video-editor-cinematic .panel,.video-editor-cinematic .panel-gold{transition:none}}
