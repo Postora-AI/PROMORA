@@ -4,6 +4,7 @@ import {
   buildSubtitleCues,
   getMissingClipSlots,
   reorderClipSlots,
+  shouldDrawExportFrame,
 } from '../src/lib/video-editor-timeline.ts';
 
 test('removed middle clip keeps its timeline position available for regeneration', () => {
@@ -47,4 +48,13 @@ test('subtitle builder rejects empty, negative, out-of-clip and non-finite timin
     { slot: 4, caption: 'Valid', captionStartSeconds: 0, captionEndSeconds: 1 },
   ]);
   assert.deepEqual(cues, [{ start: 60, end: 61, text: 'Valid' }]);
+});
+
+test('video export ignores stale or not-yet-ready frames between clip sources', () => {
+  assert.equal(shouldDrawExportFrame(false, 4), false);
+  assert.equal(shouldDrawExportFrame(true, 0), false);
+  assert.equal(shouldDrawExportFrame(true, 1), false);
+  assert.equal(shouldDrawExportFrame(true, 2), true);
+  assert.equal(shouldDrawExportFrame(true, 4), true);
+  assert.equal(shouldDrawExportFrame(true, Number.NaN), false);
 });
