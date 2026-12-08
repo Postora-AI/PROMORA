@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { PenSquare, Image as ImageIcon, Video, Sparkles, Save, CalendarDays, Check, Upload, RefreshCw, Download, Play, Pause, Wand2, Facebook, Instagram, Clock3, AlertTriangle } from 'lucide-react';
+import { PenSquare, Image as ImageIcon, Video, Film, Sparkles, Save, CalendarDays, Check, Upload, RefreshCw, Download, Play, Pause, Wand2, Facebook, Instagram, Clock3, AlertTriangle } from 'lucide-react';
 import { PageHead, StatusBadge, DemoBadge, Field, Modal, EmptyState } from '../components/ui';
 import { useStore, uid, addDays, generateCaption, hashtagsFor, cap, type Platform, type Post } from '../lib/store';
 import { supabase, config } from '../lib/supabase';
@@ -476,6 +476,7 @@ export function VideoStudio() {
   return (
     <div>
       <PageHead eyebrow="Video Studio" title="Short-form video, planned to publish." sub="Create 10–15 second AI video clips with selectable 240p, 480p, 720p or 1080p output. Provider access and workspace credits are required." />
+      <div className="mb-5"><Link to="/app/video-editor" className="btn-ghost inline-flex items-center gap-2 px-4 py-2 text-sm"><Film size={15} /> Open Long Video Editor · 60–90 sec</Link></div>
       <div className="grid xl:grid-cols-[1fr_1.1fr] gap-5 items-start">
         <div className="space-y-5">
           <div className="panel-gold p-6 space-y-4">
