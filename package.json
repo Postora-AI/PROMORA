@@ -12,7 +12,8 @@
     "test:auth": "node --test tests/auth/auth.test.mjs",
     "test": "node --test tests/auth/auth.test.mjs tests/media/media.test.mjs && npm run test:security",
     "test:media": "node --test tests/media/media.test.mjs",
-    "test:functions": "node --test tests/functions/functions.test.mjs"
+    "test:functions": "node --test tests/functions/functions.test.mjs",
+    "test:render": "node --test tests/render/render.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
