@@ -23,6 +23,7 @@ const stripExt = (sql) => sql.replace(/create extension if not exists pgcrypto;/
 const sql001 = stripExt(readFileSync(new URL('../../supabase/migrations/001_initial_schema.sql', import.meta.url), 'utf8'));
 const sql002 = readFileSync(new URL('../../supabase/migrations/002_security_hardening.sql', import.meta.url), 'utf8');
 const sql003 = readFileSync(new URL('../../supabase/migrations/003_admin_credits_media.sql', import.meta.url), 'utf8');
+const sql004 = readFileSync(new URL('../../supabase/migrations/004_generation_jobs.sql', import.meta.url), 'utf8');
 
 const db = new PGlite();
 const OWNER_A = '11111111-1111-1111-1111-111111111111';
@@ -94,6 +95,7 @@ async function main() {
   // --- Apply hardening migration -------------------------------------------
   await db.exec(sql002);
   await db.exec(sql003);
+  await db.exec(sql004);
   await db.exec(`GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;`); // harness only
   await db.exec(`GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;`); // (003 tables) harness only
 
@@ -335,6 +337,72 @@ async function main() {
   record('28. workspace owner_id fallback survives migration 003',
     ownerFallback.rows.length === 1 && helperFallback.ok && helperFallback.rows[0].member === true,
     `workspaceRows=${ownerFallback.rows.length} helper=${helperFallback.rows[0]?.member} err=${helperFallback.error || '-'}`);
+
+  // ---- 004: generation_jobs (Edge-Function job tracking) -------------------
+  // 29. Service role records a job; workspace members can read it back.
+  await asService();
+  const t29 = await attempt(() => db.query(
+    `INSERT INTO public.generation_jobs (workspace_id, user_id, kind, client_request_id, status, provider, credits_charged)
+     VALUES ($1, $2, 'video_clip', 'job-req-1', 'queued', 'test-provider', 25) RETURNING id`, [WS_A, OWNER_A]));
+  const JOB_ID = t29.rows[0]?.id;
+  await asUser(MEMBER_A);
+  const t29read = await attempt(() => db.query(`SELECT id, status FROM public.generation_jobs WHERE id = $1`, [JOB_ID]));
+  record('29. generation job recorded by service; workspace member reads own job',
+    t29.ok && t29read.rows.length === 1,
+    `insertOk=${t29.ok} rows=${t29read.rows.length} err=${t29.error || '-'}`);
+
+  // 30. Cross-workspace reads denied in both directions; outsider sees nothing.
+  await asUser(OWNER_B);
+  const t30a = await attempt(() => db.query(`SELECT id FROM public.generation_jobs WHERE workspace_id = $1`, [WS_A]));
+  await asUser(NEWUSER); // true outsider (OUTSIDER joined WS_A legitimately in Test 10)
+  const t30b = await attempt(() => db.query(`SELECT id FROM public.generation_jobs WHERE workspace_id = $1`, [WS_A]));
+  record('30. cross-workspace + outsider job reads denied',
+    t30a.rows.length === 0 && t30b.rows.length === 0,
+    `otherWsRows=${t30a.rows.length} outsiderRows=${t30b.rows.length}`);
+
+  // 31. Members cannot forge or mutate jobs (writes are service-role only).
+  await asUser(OWNER_A);
+  const t31a = await attempt(() => db.query(
+    `INSERT INTO public.generation_jobs (workspace_id, kind, client_request_id) VALUES ($1, 'video_clip', 'forged-1') RETURNING id`, [WS_A]));
+  const t31b = await attempt(() => db.query(
+    `UPDATE public.generation_jobs SET status = 'succeeded' WHERE id = $1 RETURNING id`, [JOB_ID]));
+  record('31. member cannot insert or update generation jobs',
+    t31a.rows.length === 0 && t31b.rows.length === 0,
+    `inserted=${t31a.rows.length} updated=${t31b.rows.length} errs=${t31a.error || '-'} / ${t31b.error || '-'}`);
+
+  // 32. Idempotency: the same (workspace, client_request_id) cannot be created twice.
+  await asService();
+  const t32 = await attempt(() => db.query(
+    `INSERT INTO public.generation_jobs (workspace_id, kind, client_request_id) VALUES ($1, 'video_clip', 'job-req-1')`, [WS_A]));
+  record('32. duplicate client_request_id rejected (unique per workspace)',
+    !t32.ok && /unique|duplicate/i.test(t32.error || ''),
+    `ok=${t32.ok} err=${t32.error || '-'}`);
+
+  // 33. Credit idempotency end-to-end for jobs: replayed spend/refund move money once.
+  const t33pre = await attempt(() => db.query(`SELECT public.credit_balance($1::uuid) AS b`, [WS_A]));
+  const balBefore = t33pre.rows[0].b;
+  const t33a = await attempt(() => db.query(`SELECT (public.spend_credits($1::uuid, 25, 'video clip job-req-1', 'job-req-1')) ->> 'applied' AS applied`, [WS_A]));
+  const t33b = await attempt(() => db.query(`SELECT (public.spend_credits($1::uuid, 25, 'video clip job-req-1', 'job-req-1')) ->> 'applied' AS applied`, [WS_A]));
+  const t33c = await attempt(() => db.query(`SELECT (public.refund_credits($1::uuid, 25, 'job-req-1 failed', 'job-req-1:refund')) ->> 'applied' AS applied`, [WS_A]));
+  const t33d = await attempt(() => db.query(`SELECT (public.refund_credits($1::uuid, 25, 'job-req-1 failed', 'job-req-1:refund')) ->> 'applied' AS applied`, [WS_A]));
+  const t33post = await attempt(() => db.query(`SELECT public.credit_balance($1::uuid) AS b`, [WS_A]));
+  record('33. job spend+refund idempotent (replays apply once, balance restored)',
+    t33a.rows[0].applied === 'true' && t33b.rows[0].applied === 'false'
+    && t33c.rows[0].applied === 'true' && t33d.rows[0].applied === 'false'
+    && t33post.rows[0].b === balBefore,
+    `spend1=${t33a.rows[0]?.applied} spend2=${t33b.rows[0]?.applied} refund1=${t33c.rows[0]?.applied} refund2=${t33d.rows[0]?.applied} bal=${balBefore}->${t33post.rows[0]?.b}`);
+
+  // 34. media_assets provenance columns + source chain (image edits/renders).
+  const t34a = await attempt(() => db.query(
+    `INSERT INTO public.media_assets (workspace_id, kind, storage_key, provider, meta) VALUES ($1, 'image', $2, 'test-provider', '{"w":1024}'::jsonb) RETURNING id`, [WS_A, `${WS_A}/image/src.png`]));
+  const SRC_ID = t34a.rows[0]?.id;
+  const t34b = await attempt(() => db.query(
+    `INSERT INTO public.media_assets (workspace_id, kind, storage_key, source_asset_id) VALUES ($1, 'image', $2, $3) RETURNING id`, [WS_A, `${WS_A}/image/edit.png`, SRC_ID]));
+  const t34c = await attempt(() => db.query(
+    `UPDATE public.generation_jobs SET status = 'succeeded', result_asset_id = $2, credits_refunded = false WHERE id = $1 RETURNING status`, [JOB_ID, t34b.rows[0]?.id]));
+  record('34. media provenance (provider/meta/source chain) + job result link',
+    t34a.ok && t34b.ok && t34c.rows[0]?.status === 'succeeded',
+    `srcOk=${t34a.ok} editOk=${t34b.ok} jobStatus=${t34c.rows[0]?.status} err=${t34b.error || '-'}`);
 
   const failed = results.filter(r => !r.pass);
   console.log(`\n=== ${results.length - failed.length}/${results.length} security tests passed ===`);
