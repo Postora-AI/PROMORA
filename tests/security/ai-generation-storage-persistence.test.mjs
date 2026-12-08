@@ -94,3 +94,14 @@ test("long-video captions support editable per-clip timing and export only insid
   assert.match(videoEditor, /Caption ends \(seconds\)/);
   assert.match(videoEditor, /AI drafts still need manual timing/);
 });
+
+
+test("image-to-image editing sends the authorized private source image to Gemini", () => {
+  assert.match(image, /source_media_id/);
+  assert.match(image, /\.eq\("workspace_id", workspaceId\)\.eq\("kind", "image"\)/);
+  assert.match(image, /storage\.from\("workspace-media"\)\.download\(source\.storage_key\)/);
+  assert.match(image, /referencePart\s*=\s*\{\s*inlineData:\s*\{\s*mimeType:\s*sourceMime,\s*data:\s*btoa\(binary\)/);
+  assert.match(image, /contents:\s*\[\{\s*role:\s*"user",\s*parts:\s*\[[\s\S]*?\.\.\.\(referencePart\s*\?\s*\[referencePart\]\s*:\s*\[\]\)/);
+  assert.match(image, /Edit the supplied reference image according to this instruction/);
+});
+
