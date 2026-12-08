@@ -5,6 +5,7 @@
 // A WebM result is NEVER renamed to MP4 (or vice versa): container mismatch
 // fails the job and refunds any credits.
 import * as core from '../_shared/core.mjs';
+import { validateRenderSettings } from '../_shared/render-input.mjs';
 import {
   CONTAINER_EXT, CONTAINER_TYPE, isUuid, isWorkspaceStorageKey, resolutionHeight, sniffMedia, validateRenderBody,
 } from '../_shared/validate.mjs';
@@ -37,6 +38,9 @@ Deno.serve(async (req: Request) => {
     const validated = validateRenderBody(body);
     if (!validated.ok) throw new core.HttpError(400, 'bad_request', validated.error);
     const { format, resolution } = validated.value;
+    const renderInput = validateRenderSettings(body.settings || {}, body.captions || []);
+    if (!renderInput.ok) throw new core.HttpError(400, 'bad_request', renderInput.error);
+    const { settings, captions } = renderInput.value;
     const clips = Array.isArray(body.clips) ? body.clips : [];
 
     const { client, user } = await core.requireUser(req);
@@ -94,8 +98,8 @@ Deno.serve(async (req: Request) => {
           }
           form.append(`clip${i}`, new Blob([bytes], { type: CONTAINER_TYPE[sniffed] }), `clip${i}.${CONTAINER_EXT[sniffed]}`);
           clipSpecs.push({
-            file: `clip${i}`, trim_start: Number(c.trim_start ?? 0) || 0,
-            trim_end: c.trim_end != null ? Number(c.trim_end) : null,
+            file: `clip${i}`, trim_start: Number(c.trim_start ?? c.trimStart ?? 0) || 0,
+            trim_end: c.trim_end != null ? Number(c.trim_end) : (c.trimEnd != null ? Number(c.trimEnd) : null),
           });
         }
         // Optional background music from workspace storage.
@@ -107,13 +111,9 @@ Deno.serve(async (req: Request) => {
         }
         if (musicKey) {
           const mBytes = await core.downloadAssetBytes(service, workspaceId, musicKey);
-          form.append('music', new Blob([mBytes], { type: 'audio/mpeg' }), 'music.mp3');
+          form.append('music', new Blob([mBytes], { type: 'application/octet-stream' }), 'music.bin');
         }
-        const spec = {
-          format, resolution, clips: clipSpecs,
-          settings: body.settings || {},
-          captions: Array.isArray(body.captions) ? body.captions : [],
-        };
+        const spec = { format, resolution, clips: clipSpecs, settings, captions };
         form.append('spec', JSON.stringify(spec));
         const res = await rendererFetch(cfg, '/render', { method: 'POST', body: form });
         const text = await res.text();
@@ -164,7 +164,7 @@ Deno.serve(async (req: Request) => {
       const stored = await core.storeAsset(service, {
         workspaceId, kind: 'video', bytes,
         ext: CONTAINER_EXT[sniffed], contentType: CONTAINER_TYPE[sniffed],
-        prompt: String(body.settings?.title || 'server render'), provider: PROVIDER,
+        prompt: String(settings.title || 'server render'), provider: PROVIDER,
         meta: { render: true, format, resolution, probe, bytes: bytes.length },
       });
       job = await core.updateJob(service, job.id, {

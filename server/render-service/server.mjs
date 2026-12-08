@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import Busboy from 'busboy';
+import { safeUploadFilename } from './input-safety.mjs';
 
 const require = createRequire(import.meta.url);
 const PORT = Number(process.env.PORT || 8787);
@@ -367,9 +368,15 @@ const server = createServer(async (req, res) => {
       const bb = Busboy({ headers: req.headers, limits: { fileSize: 200 * 1024 * 1024, files: 16, fields: 4 } });
       const writes = [];
       let totalUploadBytes = 0;
+      let uploadError = null;
       bb.on('field', (name, val) => { if (name === 'spec') { try { spec = JSON.parse(val); } catch { spec = null; } } });
-      bb.on('file', (name, stream, info) => {
-        const safe = `${name.replace(/[^a-zA-Z0-9_-]/g, '_')}.${(info.filename || 'bin').split('.').pop()}`;
+      bb.on('file', (name, stream) => {
+        const safe = safeUploadFilename(name);
+        if (!safe || files[name]) {
+          uploadError = new Error('Unexpected or duplicate upload field.');
+          stream.resume();
+          return;
+        }
         const dest = join(dir, safe);
         files[name] = safe;
         if (name === 'music') musicFile = safe;
@@ -396,6 +403,7 @@ const server = createServer(async (req, res) => {
       bb.on('finish', async () => {
         try {
           await Promise.all(writes);
+          if (uploadError) throw uploadError;
           if (!spec || !Array.isArray(spec.clips) || spec.clips.length === 0 || spec.clips.length > 12) {
             throw new Error('spec.clips must contain 1-12 clips');
           }
