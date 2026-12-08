@@ -75,3 +75,9 @@ test("long-video export registers media events before loading and cleans up capt
   assert.match(videoEditor, /if\s*\(recorder\s*&&\s*recorder\.state\s*!==\s*'inactive'\)\s*recorder\.stop\(\)/);
   assert.match(videoEditor, /disconnect\(audioDestination\)/);
 });
+
+
+test("long-video export restores the timeline-selected preview after rendering", () => {
+  assert.match(videoEditor, /const selectedPreviewUrl = clips\[active\]\?\.url/);
+  assert.match(videoEditor, /if\s*\(selectedPreviewUrl\s*&&\s*video\.src\s*!==\s*selectedPreviewUrl\)[\s\S]*?video\.src\s*=\s*selectedPreviewUrl;[\s\S]*?video\.load\(\)/);
+});
