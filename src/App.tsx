@@ -91,7 +91,10 @@ function RequireAuth() {
     return <Navigate to={`/login?next=${next}`} replace />;
   }
   if (decision === 'unconfigured-blocked') {
-    return <Navigate to="/login" replace />;
+    // Keep the intended destination even when auth is not configured yet;
+    // the workspace remains blocked, but login/setup can return users safely.
+    const next = encodeURIComponent(loc.pathname + loc.search);
+    return <Navigate to={`/login?next=${next}`} replace />;
   }
   return <Outlet />;
 }
