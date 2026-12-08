@@ -211,7 +211,7 @@ export default function Home() {
           </div>
 
           {/* right robot visual */}
-          <div className="relative h-[430px] sm:h-[520px] lg:h-[560px] xl:h-[600px]" aria-label="PROMORA AI robot mascot with product panels">
+          <div className="relative h-[620px] sm:h-[660px] lg:h-[620px] xl:h-[660px]" aria-label="PROMORA AI robot mascot with product panels">
             <div className="lp-orbit-glow" style={{ width: '80%', height: '34%', left: '10%', bottom: '6%' }} aria-hidden />
             <div className="lp-orbit" style={{ width: '118%', height: '44%', left: '-9%', top: '36%', transform: 'rotate(-8deg)' }} aria-hidden />
             <div className="lp-robot-glow" aria-hidden />
@@ -237,7 +237,7 @@ export default function Home() {
             </div>
 
             {/* floating panel: Data Insights */}
-            <div className="lp-glass lp-float lp-float-insights absolute z-20 left-0 lg:-left-6 xl:-left-20 bottom-[20%] w-[158px] sm:w-60 lg:w-64 p-3.5 sm:p-4 flex items-center gap-2.5 sm:gap-3" style={{ animationDelay: '2s' }}>
+            <div className="lp-glass lp-float lp-float-insights absolute z-20 left-0 lg:-left-6 xl:-left-20 bottom-[30%] w-[158px] sm:w-60 lg:w-64 p-3.5 sm:p-4 flex items-center gap-2.5 sm:gap-3" style={{ animationDelay: '2s' }}>
               <Donut />
               <span>
                 <span className="block text-[11px] font-bold">Data Insights</span>
@@ -248,7 +248,7 @@ export default function Home() {
             </div>
 
             {/* floating panel: Performance */}
-            <div className="lp-glass lp-float lp-float-performance absolute z-20 right-0 lg:-right-4 xl:-right-10 bottom-[2%] w-[148px] sm:w-56 lg:w-60 p-3.5 sm:p-4" style={{ animationDelay: '.6s' }}>
+            <div className="lp-glass lp-float lp-float-performance absolute z-20 right-0 lg:-right-4 xl:-right-10 bottom-[30%] w-[148px] sm:w-56 lg:w-60 p-3.5 sm:p-4" style={{ animationDelay: '.6s' }}>
               <p className="text-[11px] font-bold mb-2">Performance</p>
               <MiniBars />
             </div>
