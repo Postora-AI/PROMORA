@@ -7,8 +7,8 @@ import { PublicLayout, AppLayout, AdminLayout, AdminGate } from './components/la
 import { Logo, GoldLink } from './components/ui';
 import Home from './pages/Home';
 import { Features, HowItWorks, Solutions, Pricing, About, Contact, Faq, Legal } from './pages/Public';
-import { Login, Signup, AdminLogin, ForgotPassword, ResetPassword, VerifyEmail } from './pages/Auth';
-import { Overview, ScheduledPosts, PublishedPosts } from './pages/Dashboard';
+import { Login, Signup, AdminLogin, ForgotPassword, ResetPassword, VerifyEmail, AuthCallback } from './pages/Auth';
+import { Overview, ScheduledPosts, PublishedPosts, DraftPosts } from './pages/Dashboard';
 import Agent from './pages/Agent';
 import CalendarPage from './pages/Calendar';
 import { BrandProfile, Notifications, Subscription, Settings, Profile, HelpCenter } from './pages/Workspace';
@@ -140,6 +140,7 @@ export default function App() {
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/verify-email" element={<VerifyEmail />} />
+        <Route path="/auth/callback" element={<AuthCallback />} />
 
         {/* User workspace — protected when Supabase is configured */}
         <Route element={<RequireAuth />}>
@@ -152,6 +153,7 @@ export default function App() {
           <Route path="/app/video" element={lazyEl(<VideoStudio />)} />
           <Route path="/app/calendar" element={<CalendarPage />} />
           <Route path="/app/scheduled" element={<ScheduledPosts />} />
+          <Route path="/app/drafts" element={<DraftPosts />} />
           <Route path="/app/published" element={<PublishedPosts />} />
           <Route path="/app/analytics" element={lazyEl(<Analytics />)} />
           <Route path="/app/seo" element={lazyEl(<SeoHub />)} />

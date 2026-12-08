@@ -123,7 +123,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!supabase) return { error: 'BACKEND_NOT_CONFIGURED', needsEmailConfirm: false };
     const { data, error } = await supabase.auth.signUp({
       email, password,
-      options: { data: { full_name: name }, emailRedirectTo: `${config.siteUrl}/login` },
+      options: { data: { full_name: name }, emailRedirectTo: typeof window !== 'undefined' ? `${window.location.origin}/auth/callback` : `${config.siteUrl}/auth/callback` },
     });
     if (error) return { error: error.message, needsEmailConfirm: false };
     // No session returned => email confirmation required before first login.
@@ -164,7 +164,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const resendVerification = useCallback(async (email: string) => {
     if (!supabase) return { error: 'BACKEND_NOT_CONFIGURED' };
-    const { error } = await supabase.auth.resend({ type: 'signup', email, options: { emailRedirectTo: `${config.siteUrl}/login` } });
+    const { error } = await supabase.auth.resend({ type: 'signup', email, options: { emailRedirectTo: typeof window !== 'undefined' ? `${window.location.origin}/auth/callback` : `${config.siteUrl}/auth/callback` } });
     return { error: error ? error.message : null };
   }, []);
 

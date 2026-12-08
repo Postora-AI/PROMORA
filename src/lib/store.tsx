@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { getWorkspaceStorageKey } from './workspaceStorage';
 
 export type Platform = 'Facebook' | 'Instagram' | 'Both';
 export type PostStatus = 'draft' | 'scheduled' | 'pending-approval' | 'published' | 'failed';
@@ -47,16 +48,24 @@ const seedNotifs: Notif[] = [
   { id: 'n4', title: 'AI credits update', body: 'You have used 140 of 1,000 demo credits this cycle.', kind: 'billing', read: true, time: '2d ago' },
 ];
 
+export const emptyBrand: Brand = { name: '', website: '', industry: '', description: '', audience: '', location: '', language: 'English', tone: 'Professional & trustworthy', colors: '', products: '', objectives: '', preferences: '' };
+
 export const defaultBrand: Brand = {
   name: 'Demo Bistro', website: '', industry: 'Restaurant & Hospitality', description: 'A premium dining experience built around fresh, seasonal ingredients.',
   audience: 'Food lovers aged 25–45 in our city', location: 'Dhaka, Bangladesh', language: 'English', tone: 'Luxury & warm',
   colors: '#FF1738, #08090C', products: 'Signature dishes, weekend specials, seasonal menus', objectives: 'Grow reservations and repeat visits', preferences: 'One post + short videos daily, evenings preferred',
 };
 
-function load<T>(key: string, fallback: T): T {
-  try { const raw = localStorage.getItem('promora:' + key); return raw ? JSON.parse(raw) : fallback; } catch { return fallback; }
+function load<T>(key: string, fallback: T, namespace?: string | null): T {
+  const storageKey = namespace === undefined ? 'promora:' + key : getWorkspaceStorageKey(key, namespace);
+  if (!storageKey) return fallback;
+  try { const raw = localStorage.getItem(storageKey); return raw ? JSON.parse(raw) : fallback; } catch { return fallback; }
 }
-function save(key: string, v: unknown) { try { localStorage.setItem('promora:' + key, JSON.stringify(v)); } catch { /* private mode */ } }
+function save(key: string, value: unknown, namespace?: string | null) {
+  const storageKey = namespace === undefined ? 'promora:' + key : getWorkspaceStorageKey(key, namespace);
+  if (!storageKey) return;
+  try { localStorage.setItem(storageKey, JSON.stringify(value)); } catch { /* private mode */ }
+}
 
 interface Ctx {
   posts: Post[]; setPosts: (f: (p: Post[]) => Post[]) => void;
@@ -73,44 +82,63 @@ interface Ctx {
 const StoreCtx = createContext<Ctx>(null as unknown as Ctx);
 export const useStore = () => useContext(StoreCtx);
 
-export function StoreProvider({ children }: { children: ReactNode }) {
-  const [posts, setPostsState] = useState<Post[]>(() => load('posts', seedPosts));
-  const [tasks, setTasksState] = useState<AgentTask[]>(() => load('tasks', seedTasks));
-  const [notifs, setNotifsState] = useState<Notif[]>(() => load('notifs', seedNotifs));
-  const [brand, setBrandState] = useState<Brand>(() => load('brand', defaultBrand));
-  const [media, setMediaState] = useState<string[]>(() => load('media', []));
-  const [activity, setActivity] = useState<string[]>(() => load('activity', ['AI Agent planned December campaign (demo)', 'Post “Morning ritual” published (demo)', 'Approval requested for reel (demo)']));
+export function StoreProvider({
+  children,
+  storageNamespace = null,
+  demoMode = false,
+}: {
+  children: ReactNode;
+  storageNamespace?: string | null;
+  demoMode?: boolean;
+}) {
+  const [posts, setPostsState] = useState<Post[]>(() => load('posts', demoMode ? seedPosts : [], storageNamespace));
+  const [tasks, setTasksState] = useState<AgentTask[]>(() => load('tasks', demoMode ? seedTasks : [], storageNamespace));
+  const [notifs, setNotifsState] = useState<Notif[]>(() => load('notifs', demoMode ? seedNotifs : [], storageNamespace));
+  const [brand, setBrandState] = useState<Brand>(() => load('brand', demoMode ? defaultBrand : emptyBrand, storageNamespace));
+  const [media, setMediaState] = useState<string[]>(() => load('media', [], storageNamespace));
+  const [activity, setActivity] = useState<string[]>(() => load('activity', demoMode ? ['AI Agent planned December campaign (demo)', 'Post “Morning ritual” published (demo)', 'Approval requested for reel (demo)'] : [], storageNamespace));
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [theme, setTheme] = useState(() => load('theme', 'dark'));
 
   useEffect(() => { document.documentElement.classList.toggle('light', theme === 'light'); save('theme', theme); }, [theme]);
-  useEffect(() => save('posts', posts), [posts]);
-  useEffect(() => save('tasks', tasks), [tasks]);
-  useEffect(() => save('notifs', notifs), [notifs]);
-  useEffect(() => save('brand', brand), [brand]);
-  useEffect(() => save('media', media), [media]);
+  useEffect(() => save('posts', posts, storageNamespace), [posts, storageNamespace]);
+  useEffect(() => save('tasks', tasks, storageNamespace), [tasks, storageNamespace]);
+  useEffect(() => save('notifs', notifs, storageNamespace), [notifs, storageNamespace]);
+  useEffect(() => save('brand', brand, storageNamespace), [brand, storageNamespace]);
+  useEffect(() => save('media', media, storageNamespace), [media, storageNamespace]);
 
   const toast = (msg: string, kind: Toast['kind'] = 'ok') => {
     const id = Date.now() + Math.random();
     setToasts(t => [...t, { id, msg, kind }]);
     setTimeout(() => setToasts(t => t.filter(x => x.id !== id)), 3800);
   };
-  const log = (s: string) => setActivity(a => [s, ...a].slice(0, 30));
+  const log = (message: string) => setActivity(a => [message, ...a].slice(0, 30));
   const value: Ctx = useMemo(() => ({
     posts, tasks, notifs, brand, media, activity, toasts, theme,
-    setPosts: f => setPostsState(f), setTasks: f => setTasksState(f), setNotifs: f => setNotifsState(f),
-    setBrand: b => { setBrandState(b); save('brand', b); }, setMedia: f => setMediaState(f),
-    toast, log, toggleTheme: () => setTheme(t => t === 'dark' ? 'light' : 'dark'),
-    creditsUsed: 140 + tasks.reduce((a, t) => a + t.creditsUsed, 0), creditsTotal: 1000,
-    resetDemo: () => { localStorage.removeItem('promora:posts'); localStorage.removeItem('promora:tasks'); localStorage.removeItem('promora:notifs'); window.location.reload(); },
-  }), [posts, tasks, notifs, brand, media, activity, toasts, theme]);
+    setPosts: update => setPostsState(update),
+    setTasks: update => setTasksState(update),
+    setNotifs: update => setNotifsState(update),
+    setBrand: next => { setBrandState(next); save('brand', next, storageNamespace); },
+    setMedia: update => setMediaState(update),
+    toast, log,
+    toggleTheme: () => setTheme(current => current === 'dark' ? 'light' : 'dark'),
+    creditsUsed: 140 + tasks.reduce((total, task) => total + task.creditsUsed, 0),
+    creditsTotal: 1000,
+    resetDemo: () => {
+      for (const key of ['posts', 'tasks', 'notifs', 'brand', 'media']) {
+        const storageKey = getWorkspaceStorageKey(key, storageNamespace);
+        if (storageKey) localStorage.removeItem(storageKey);
+      }
+      window.location.reload();
+    },
+  }), [posts, tasks, notifs, brand, media, activity, toasts, theme, storageNamespace]);
 
   return (
     <StoreCtx.Provider value={value}>
       {children}
       <div className="fixed bottom-5 right-5 z-[100] flex flex-col gap-2 max-w-[90vw]" aria-live="polite">
-        {toasts.map(t => (
-          <div key={t.id} className={`px-4 py-3 rounded-xl text-sm font-semibold shadow-lg fade-up ${t.kind === 'err' ? 'bg-[#521D2A] text-white border border-red-300/30' : t.kind === 'info' ? 'bg-[#141416] text-white border border-brand/30' : 'bg-[#26060E] text-[#FF6B81] border border-brand/40'}`}>{t.msg}</div>
+        {toasts.map(item => (
+          <div key={item.id} className={`px-4 py-3 rounded-xl text-sm font-semibold shadow-lg fade-up ${item.kind === 'err' ? 'bg-[#521D2A] text-white border border-red-300/30' : item.kind === 'info' ? 'bg-[#141416] text-white border border-brand/30' : 'bg-[#26060E] text-[#FF6B81] border border-brand/40'}`}>{item.msg}</div>
         ))}
       </div>
     </StoreCtx.Provider>

@@ -3,6 +3,8 @@ import { Send, Clock3, PenSquare, Share2, Zap, ArrowRight, Sparkles, CalendarDay
 import { useState } from 'react';
 import { PageHead, StatCard, StatusBadge, DemoBadge, EmptyState, Modal, Field } from '../components/ui';
 import { useStore, fmtDate, type Post } from '../lib/store';
+import { useWorkspaceContentItems } from '../lib/useWorkspaceContentItems';
+import { workspaceContentToPost } from '../lib/workspaceContentMapping';
 
 function PostRow({ p, actions }: { p: Post; actions?: React.ReactNode }) {
   return (
@@ -21,22 +23,24 @@ function PostRow({ p, actions }: { p: Post; actions?: React.ReactNode }) {
 
 export function Overview() {
   const { posts, tasks, creditsUsed, creditsTotal, activity, brand } = useStore();
-  const published = posts.filter(p => p.status === 'published');
-  const scheduled = posts.filter(p => p.status === 'scheduled' || p.status === 'pending-approval');
+  const workspace = useWorkspaceContentItems();
+  const visiblePosts = workspace.configured ? workspace.items.map(workspaceContentToPost) : posts;
+  const published = visiblePosts.filter(p => p.status === 'published');
+  const scheduled = visiblePosts.filter(p => p.status === 'scheduled' || p.status === 'pending-approval');
   const pct = Math.min(100, Math.round((creditsUsed / creditsTotal) * 100));
-  const upcoming = [...posts].filter(p => p.status === 'scheduled' || p.status === 'pending-approval').sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)).slice(0, 4);
+  const upcoming = [...visiblePosts].filter(p => p.status === 'scheduled' || p.status === 'pending-approval').sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)).slice(0, 4);
   return (
     <div>
-      <PageHead eyebrow={`Workspace · ${brand.name}`} title="Good day. Your agent is on duty." sub="Everything below is clearly-labelled demo data until your accounts and backend services are connected.">
+      <PageHead eyebrow={`Workspace · ${brand.name}`} title="Good day. Your agent is on duty." sub={workspace.configured ? "Workspace-backed content. Publishing metrics require connected social accounts." : "Everything below is clearly-labelled demo data until your accounts and backend services are connected."}>
         <Link to="/app/agent" className="btn-gold px-5 py-3 text-sm inline-flex items-center gap-2"><Sparkles size={16} /> Brief AI Agent</Link>
         <Link to="/app/calendar" className="btn-ghost px-5 py-3 text-sm inline-flex items-center gap-2"><CalendarDays size={16} /> Calendar</Link>
       </PageHead>
 
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
         <StatCard label="Connected accounts" value="0" sub="Connect Facebook & Instagram" icon={<Share2 size={20} />} />
-        <StatCard label="Published posts" value={String(published.length)} sub="Demo period" icon={<Send size={20} />} />
-        <StatCard label="Scheduled posts" value={String(scheduled.length)} sub={`${posts.filter(p => p.status === 'pending-approval').length} awaiting approval`} icon={<Clock3 size={20} />} />
-        <StatCard label="Content generated" value={String(posts.length + tasks.length * 12)} sub="Posts, videos & captions" icon={<PenSquare size={20} />} />
+        <StatCard label="Published posts" value={String(published.length)} sub={workspace.configured ? "Workspace records" : "Demo period"} icon={<Send size={20} />} />
+        <StatCard label="Scheduled posts" value={String(scheduled.length)} sub={`${visiblePosts.filter(p => p.status === 'pending-approval').length} awaiting approval`} icon={<Clock3 size={20} />} />
+        <StatCard label="Content generated" value={String(visiblePosts.length + tasks.length * 12)} sub="Posts, videos & captions" icon={<PenSquare size={20} />} />
       </div>
 
       <div className="grid lg:grid-cols-3 gap-5 mb-6">
@@ -67,7 +71,7 @@ export function Overview() {
       <div className="grid lg:grid-cols-3 gap-5">
         <div className="panel lg:col-span-2 overflow-hidden">
           <div className="flex items-center justify-between px-5 pt-5 pb-3"><h3 className="font-display text-2xl font-bold">Upcoming schedule</h3><Link to="/app/scheduled" className="text-brand text-sm font-semibold inline-flex items-center gap-1">View all <ArrowRight size={14} /></Link></div>
-          {upcoming.length ? upcoming.map(p => <PostRow key={p.id} p={p} />) : <p className="px-5 pb-6 muted text-sm">Nothing scheduled yet. Brief your agent or create a post.</p>}
+          {workspace.configured && workspace.loading ? <p className="px-5 pb-6 muted text-sm">Loading workspace schedule…</p> : upcoming.length ? upcoming.map(p => <PostRow key={p.id} p={p} />) : <p className="px-5 pb-6 muted text-sm">Nothing scheduled yet. Brief your agent or create a post.</p>}
         </div>
         <div className="panel p-6">
           <h3 className="font-display text-2xl font-bold mb-4">Recent activity</h3>
@@ -88,71 +92,67 @@ export function Overview() {
 
 export function ScheduledPosts() {
   const { posts, setPosts, toast, log } = useStore();
-  const [edit, setEdit] = useState<Post | null>(null);
-  const [form, setForm] = useState({ title: '', date: '', time: '', platform: 'Both' as Post['platform'] });
-  const list = posts.filter(p => ['scheduled', 'pending-approval', 'failed'].includes(p.status));
-  const act = (p: Post, status: Post['status'], msg: string) => {
-    setPosts(prev => prev.map(x => x.id === p.id ? { ...x, status } : x));
-    toast(msg); log(`${msg} — “${p.title}”`);
-  };
-  const openEdit = (p: Post) => { setEdit(p); setForm({ title: p.title, date: p.date, time: p.time, platform: p.platform }); };
+  const workspace = useWorkspaceContentItems();
+  const visiblePosts = workspace.configured ? workspace.items.map(workspaceContentToPost) : posts;
+  const list = visiblePosts.filter(post => ['scheduled', 'pending-approval', 'failed'].includes(post.status));
   return (
     <div>
-      <PageHead eyebrow="Publishing" title="Scheduled posts" sub="Everything queued, awaiting approval, or needing attention. Demo data — real publishing runs via Meta APIs once connected.">
-        <Link to="/app/content" className="btn-gold px-5 py-3 text-sm inline-flex items-center gap-2"><PenSquare size={16} /> New Post</Link>
+      <PageHead eyebrow="Publishing" title="Scheduled posts" sub={workspace.configured ? "Workspace schedule and approval queue. This page does not trigger publishing." : "Everything queued, awaiting approval, or needing attention. Demo data until accounts are connected."}>
+        <Link to="/app/calendar" className="btn-gold px-5 py-3 text-sm inline-flex items-center gap-2"><CalendarDays size={16} /> Open Calendar</Link>
       </PageHead>
-      <div className="panel overflow-hidden">
-        {list.length === 0 && <div className="p-6"><EmptyState icon={<Clock3 size={24} />} title="Nothing scheduled" body="Brief your AI Agent or create content in the Content Studio and it will appear here." action={<Link to="/app/agent" className="btn-gold px-5 py-2.5 text-sm">Brief AI Agent</Link>} /></div>}
-        {list.map(p => (
-          <PostRow key={p.id} p={p} actions={
-            <span className="flex gap-1.5 flex-wrap">
-              {p.status === 'pending-approval' && <>
-                <button className="btn-gold px-3 py-2 text-xs inline-flex items-center gap-1" onClick={() => act(p, 'scheduled', 'Approved and scheduled.')}><Check size={13} /> Approve</button>
-                <button className="btn-danger px-3 py-2 text-xs inline-flex items-center gap-1" onClick={() => act(p, 'draft', 'Rejected — moved back to drafts.')}><X size={13} /> Reject</button>
-              </>}
-              {p.status === 'failed' && <button className="btn-ghost px-3 py-2 text-xs inline-flex items-center gap-1" onClick={() => act(p, 'scheduled', 'Retry queued. (Demo — publishing requires connected accounts.)')}><RefreshCw size={13} /> Retry</button>}
-              <button className="btn-ghost px-3 py-2 text-xs inline-flex items-center gap-1" onClick={() => openEdit(p)} aria-label={`Reschedule ${p.title}`}><Pencil size={13} /> Edit</button>
-              <button className="btn-danger px-3 py-2 text-xs inline-flex items-center gap-1" onClick={() => act(p, 'draft', 'Moved back to drafts.')} aria-label={`Unschedule ${p.title}`}><Trash2 size={13} /> Remove</button>
-            </span>
-          } />
-        ))}
-      </div>
-      {list.some(p => p.status === 'failed') && (
-        <p role="alert" className="mt-4 flex gap-2.5 text-sm rounded-xl border border-red-300/30 bg-burgundy/40 px-4 py-3.5 text-red-100"><AlertTriangle size={17} className="shrink-0 mt-0.5" /> Some demo posts failed to publish. In production, failures surface here with the platform error and a one-tap retry.</p>
-      )}
-      <Modal open={!!edit} onClose={() => setEdit(null)} title="Reschedule post">
-        <form className="space-y-4" onSubmit={e => {
-          e.preventDefault(); if (!edit) return;
-          setPosts(prev => prev.map(x => x.id === edit.id ? { ...x, ...form } : x));
-          toast('Post rescheduled.'); log(`Rescheduled “${form.title}”`); setEdit(null);
-        }}>
-          <Field label="Title"><input className="input" value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} required /></Field>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Date"><input type="date" className="input" value={form.date} onChange={e => setForm({ ...form, date: e.target.value })} required /></Field>
-            <Field label="Time"><input type="time" className="input" value={form.time} onChange={e => setForm({ ...form, time: e.target.value })} required /></Field>
-          </div>
-          <Field label="Platform"><select className="input" value={form.platform} onChange={e => setForm({ ...form, platform: e.target.value as Post['platform'] })}><option>Facebook</option><option>Instagram</option><option>Both</option></select></Field>
-          <button className="btn-gold w-full py-3 text-sm">Save Schedule</button>
-        </form>
-      </Modal>
+      {workspace.configured && workspace.loading ? <div className="panel p-6 muted text-sm">Loading workspace schedule…</div>
+        : workspace.error ? <div role="alert" className="panel p-6 text-sm text-red-400">{workspace.error}</div>
+        : <div className="panel overflow-hidden">
+          {list.length === 0 && <div className="p-6"><EmptyState icon={<Clock3 size={24} />} title="Nothing scheduled" body="Scheduled workspace content will appear here." action={<Link to="/app/content" className="btn-gold px-5 py-2.5 text-sm">Create content</Link>} /></div>}
+          {list.map(post => <PostRow key={post.id} p={post} actions={workspace.configured
+            ? <span className="text-xs muted">Workspace record · manage schedule in Calendar</span>
+            : <span className="flex gap-1.5 flex-wrap">
+              {post.status === 'pending-approval' && <button className="btn-ghost px-3 py-2 text-xs" onClick={() => { setPosts(rows => rows.map(row => row.id === post.id ? { ...row, status: 'scheduled' } : row)); toast('Demo post approved.'); log('Demo approval recorded'); }}>Approve demo</button>}
+              {post.status === 'failed' && <button className="btn-ghost px-3 py-2 text-xs" onClick={() => { setPosts(rows => rows.map(row => row.id === post.id ? { ...row, status: 'scheduled' } : row)); toast('Demo retry queued.'); }}>Retry demo</button>}
+            </span>} />)}
+        </div>}
     </div>
   );
 }
 
 export function PublishedPosts() {
   const { posts } = useStore();
+  const workspace = useWorkspaceContentItems();
+  const visiblePosts = workspace.configured ? workspace.items.map(workspaceContentToPost) : posts;
   const [filter, setFilter] = useState<'All' | 'Facebook' | 'Instagram'>('All');
-  const list = posts.filter(p => p.status === 'published' && (filter === 'All' || p.platform === filter || p.platform === 'Both'));
+  const list = visiblePosts.filter(post => post.status === 'published' && (filter === 'All' || post.platform === filter || post.platform === 'Both'));
   return (
     <div>
-      <PageHead eyebrow="Publishing" title="Published posts" sub="Demo history. Real entries appear here after publishing through connected Facebook and Instagram accounts.">
-        <span className="flex gap-2">{(['All', 'Facebook', 'Instagram'] as const).map(f => <button key={f} onClick={() => setFilter(f)} className={`chip ${filter === f ? 'active' : ''}`}>{f}</button>)}</span>
+      <PageHead eyebrow="Publishing" title="Published posts" sub={workspace.configured ? "Published content records from this workspace. Reach and engagement require verified platform analytics." : "Demo history. Real entries appear here after publishing through connected accounts."}>
+        <span className="flex gap-2">{(['All', 'Facebook', 'Instagram'] as const).map(value => <button key={value} onClick={() => setFilter(value)} className={`chip ${filter === value ? 'active' : ''}`}>{value}</button>)}</span>
       </PageHead>
-      <div className="panel overflow-hidden">
-        {list.length === 0
-          ? <div className="p-6"><EmptyState icon={<Send size={24} />} title="No published posts yet" body="Published demo posts will appear here. Connect your accounts to start publishing for real." action={<Link to="/app/accounts" className="btn-gold px-5 py-2.5 text-sm">Connect Accounts</Link>} /></div>
-          : list.map(p => <PostRow key={p.id} p={p} actions={<span className="text-xs muted flex items-center gap-1.5"><Eye size={14} /> {p.reach?.toLocaleString()} reach</span>} />)}
-      </div>
+      {workspace.configured && workspace.loading ? <div className="panel p-6 muted text-sm">Loading workspace publishing history…</div>
+        : workspace.error ? <div role="alert" className="panel p-6 text-sm text-red-400">{workspace.error}</div>
+        : <div className="panel overflow-hidden">
+          {list.length === 0 ? <div className="p-6"><EmptyState icon={<Send size={24} />} title="No published posts yet" body="Published workspace records will appear here after a verified publishing integration updates their status." action={<Link to="/app/accounts" className="btn-gold px-5 py-2.5 text-sm">Connect Accounts</Link>} /></div>
+            : list.map(post => <PostRow key={post.id} p={post} actions={<span className="text-xs muted flex items-center gap-1.5"><Eye size={14} /> {workspace.configured ? 'Platform metrics unavailable' : `${post.reach?.toLocaleString() ?? 0} reach`}</span>} />)}
+        </div>}
+    </div>
+  );
+}
+
+
+export function DraftPosts() {
+  const { posts } = useStore();
+  const workspace = useWorkspaceContentItems();
+  const visiblePosts = workspace.configured ? workspace.items.map(workspaceContentToPost) : posts;
+  const list = visiblePosts.filter(post => post.status === 'draft');
+  return (
+    <div>
+      <PageHead eyebrow="Content library" title="Drafts" sub={workspace.configured ? "Draft content saved in the selected workspace." : "Local demo drafts. Connect a workspace to store drafts in the shared database."}>
+        <Link to="/app/content" className="btn-gold px-5 py-3 text-sm inline-flex items-center gap-2"><PenSquare size={16} /> Open Content Studio</Link>
+      </PageHead>
+      {workspace.configured && workspace.loading ? <div className="panel p-6 muted text-sm">Loading workspace drafts…</div>
+        : workspace.error ? <div role="alert" className="panel p-6 text-sm text-red-400">{workspace.error}</div>
+        : <div className="panel overflow-hidden">
+          {list.length ? list.map(post => <PostRow key={post.id} p={post} actions={<Link to={workspace.configured && workspace.workspaceRole === 'workspace_client' ? "/app/content" : workspace.configured ? `/app/content?draft=${encodeURIComponent(post.id)}` : "/app/content"} className="text-brand text-xs font-semibold">{workspace.configured && workspace.workspaceRole === 'workspace_client' ? 'View only' : workspace.configured ? 'Edit draft' : 'Open Content Studio'}</Link>} />)
+            : <div className="p-6"><EmptyState icon={<PenSquare size={24} />} title="No drafts yet" body="Save a draft in Content Studio to see it here." action={<Link to="/app/content" className="btn-gold px-5 py-2.5 text-sm">Create a draft</Link>} /></div>}
+        </div>}
     </div>
   );
 }

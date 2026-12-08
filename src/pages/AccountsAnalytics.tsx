@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { buildMetaAuthUrl, consumeOAuthState, generateOAuthState, parseMetaCallback, saveOAuthState, validateMetaCallback } from '../lib/metaOAuth';
-import { Facebook, Instagram, ShieldCheck, KeyRound, Unplug, Settings2, Download, TrendingUp, Hash, Sparkles, Clock3, Users, Swords } from 'lucide-react';
+import { useAuth } from '../lib/auth';
+import { useWorkspace } from '../lib/WorkspaceProvider';
+import { canManageSocialAccounts } from '../lib/workspaceDataPolicy';
+import { listSocialAccounts, updateSocialAccountPublishingMode, type SocialAccountSummary } from '../lib/workspaceData';
+import { Facebook, Instagram, ShieldCheck, KeyRound, Download, TrendingUp, Hash, Sparkles, Clock3, Users, Swords } from 'lucide-react';
 import { ResponsiveContainer, LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from 'recharts';
 import { PageHead, StatCard, DemoBadge, Field, Modal, Toggle } from '../components/ui';
 import { useStore, hashtagsFor, BEST_TIMES } from '../lib/store';
@@ -8,74 +11,110 @@ import { useStore, hashtagsFor, BEST_TIMES } from '../lib/store';
 const FUTURE = ['YouTube', 'TikTok', 'LinkedIn', 'Pinterest'];
 
 export function SocialAccounts() {
-  const { toast, log } = useStore();
+  const { toast } = useStore();
+  const { configured, user } = useAuth();
+  const { status: workspaceStatus, activeWorkspace, workspaceRole } = useWorkspace();
+  const [accounts, setAccounts] = useState<SocialAccountSummary[]>([]);
+  const [loadingAccounts, setLoadingAccounts] = useState(configured);
+  const [accountError, setAccountError] = useState(false);
   const [platform, setPlatform] = useState<'Facebook' | 'Instagram' | null>(null);
-  const [modes, setModes] = useState({ Facebook: 'Automatic', Instagram: 'Automatic' } as Record<'Facebook' | 'Instagram', string>);
-  const [pageChoice, setPageChoice] = useState('');
+  const canManage = !configured || (workspaceRole ? canManageSocialAccounts(workspaceRole) : false);
 
-  const connectClick = (p: 'Facebook' | 'Instagram') => setPlatform(p);
-  // Handle Meta redirect back: validate CSRF state, strip params, NEVER store
-  // the authorization code or any token in browser storage. Token exchange is
-  // a server-side step (META_APP_SECRET) that does not exist yet.
   useEffect(() => {
-    const cb = parseMetaCallback(window.location.search);
-    if (!cb.code && !cb.error && !cb.state) return;
-    const stored = consumeOAuthState();
-    const verdict = validateMetaCallback(cb, stored?.state ?? null, stored?.issuedAt ?? null);
-    window.history.replaceState({}, '', window.location.pathname);
-    if (verdict.ok) toast('Meta authorization received (state verified). Server-side token exchange is still required to finish connecting — no token was stored in this browser.', 'info');
-    else if (verdict.reason !== 'no-callback') toast(`Meta sign-in did not complete: ${verdict.reason === 'provider-error' ? (cb.errorReason || cb.error || 'provider error') : verdict.reason}. No connection was made.`, 'err');
-  }, [toast]);
+    let cancelled = false;
+    setAccounts([]);
+    setAccountError(false);
+    if (!configured) { setLoadingAccounts(false); return () => { cancelled = true; }; }
+    if (workspaceStatus !== 'ready' || !activeWorkspace || !workspaceRole || !user?.id) {
+      setLoadingAccounts(workspaceStatus === 'loading' || workspaceStatus === 'ready');
+      return () => { cancelled = true; };
+    }
+    if (workspaceRole === 'workspace_client') { setLoadingAccounts(false); return () => { cancelled = true; }; }
+    setLoadingAccounts(true);
+    void listSocialAccounts(activeWorkspace.id, workspaceRole).then(rows => {
+      if (!cancelled) setAccounts(rows);
+    }).catch(() => {
+      if (!cancelled) { setAccounts([]); setAccountError(true); }
+    }).finally(() => { if (!cancelled) setLoadingAccounts(false); });
+    return () => { cancelled = true; };
+  }, [configured, workspaceStatus, activeWorkspace?.id, workspaceRole, user?.id]);
 
-  const attemptOAuth = () => {
-    const appId = (import.meta.env.VITE_META_APP_ID as string | undefined);
-    if (!appId) { toast('Meta OAuth is not configured yet — add your Meta App ID server-side (see setup steps). No connection was made.', 'info'); return; }
-    let state: string;
-    try { state = generateOAuthState(); } catch { toast('Secure random generation (Web Crypto) is unavailable in this browser — Meta sign-in was NOT started.', 'err'); return; }
-    if (!saveOAuthState(state)) { toast('Could not start secure Meta sign-in (browser storage unavailable).', 'err'); return; }
-    const scopes = platform === 'Instagram'
-      ? ['instagram_basic', 'instagram_content_publish', 'pages_show_list']
-      : ['pages_show_list', 'pages_manage_posts', 'publish_video'];
-    window.location.href = buildMetaAuthUrl({
-      appId,
-      redirectUri: `${window.location.origin}/app/accounts`,
-      scopes,
-      state,
-    });
+  const connectClick = (p: 'Facebook' | 'Instagram') => {
+    if (configured && !canManage) { toast('Only workspace owners and admins can manage social accounts.', 'err'); return; }
+    setPlatform(p);
   };
+
+
+  const changeMode = async (account: SocialAccountSummary, value: string) => {
+    if (!activeWorkspace || !workspaceRole || !canManageSocialAccounts(workspaceRole)) {
+      toast('Only workspace owners and admins can change publishing mode.', 'err');
+      return;
+    }
+    try {
+      const updated = await updateSocialAccountPublishingMode(activeWorkspace.id, workspaceRole, account.id, value as 'automatic' | 'approval_required');
+      setAccounts(previous => previous.map(row => row.id === updated.id ? updated : row));
+      toast('Publishing mode updated for this workspace account.');
+    } catch {
+      toast('Publishing mode could not be updated. Workspace access or database policy denied the change.', 'err');
+    }
+  };
+
 
   const cards = [
     { name: 'Facebook' as const, icon: <Facebook size={24} />, title: 'Facebook Pages', desc: 'Publish posts and videos to the Pages you authorise. PROMORA selects only Pages you pick — never your personal password.', perms: ['pages_show_list', 'pages_manage_posts', 'publish_video'] },
     { name: 'Instagram' as const, icon: <Instagram size={24} />, title: 'Instagram Professional Accounts', desc: 'Connect a Professional (Business/Creator) account linked to your Facebook Page to publish feed posts and Reels.', perms: ['instagram_basic', 'instagram_content_publish'] },
   ];
 
+  if (configured && workspaceRole === 'workspace_client') {
+    return <div className="panel p-8"><PageHead eyebrow="Integrations" title="Social accounts restricted" sub="Client members cannot view or manage workspace social connections." /></div>;
+  }
+
   return (
     <div>
-      <PageHead eyebrow="Integrations" title="Social accounts" sub="Official Meta OAuth and Graph APIs only. Nothing shows as “connected” until you authorise it — PROMORA never requests or stores your social passwords." />
+      <PageHead eyebrow="Integrations" title="Social accounts" sub="Official Meta OAuth and Graph APIs only. Account records are loaded from the selected workspace; tokens are never exposed to this browser." />
+      {configured && (
+        <div className="panel p-6 mb-5">
+          <h3 className="font-display text-xl font-bold mb-3">Connected workspace accounts</h3>
+          {loadingAccounts ? <p className="muted text-sm" role="status">Loading accounts for {activeWorkspace?.name ?? 'the selected workspace'}…</p>
+            : accountError ? <p className="text-sm text-red-300" role="alert">Could not load this workspace's social accounts. No demo accounts are shown.</p>
+            : accounts.length === 0 ? <p className="muted text-sm">No social accounts are connected to this workspace.</p>
+            : <div className="space-y-3">
+              {accounts.map(account => (
+                <div key={account.id} className="flex flex-wrap items-center gap-3 rounded-xl p-4" style={{ background: 'var(--bg2)', border: '1px solid var(--line2)' }}>
+                  <span className="w-10 h-10 rounded-xl border border-brand/30 bg-brand/10 text-brand flex items-center justify-center">{account.platform === 'instagram' ? <Instagram size={20} /> : <Facebook size={20} />}</span>
+                  <div className="flex-1 min-w-[160px]">
+                    <p className="font-semibold text-sm">{account.display_name || account.external_account_id}</p>
+                    <p className="text-xs muted capitalize">{account.platform} · {account.status}</p>
+                  </div>
+                  <label className="text-xs muted flex items-center gap-2">Publishing mode
+                    <select className="input !w-auto !py-2 text-xs" value={account.publishing_mode} disabled={!canManage || account.status !== 'connected'} onChange={event => void changeMode(account, event.target.value)}>
+                      <option value="automatic">Automatic</option><option value="approval_required">Approval required</option>
+                    </select>
+                  </label>
+                </div>
+              ))}
+            </div>}
+        </div>
+      )}
       <div className="grid md:grid-cols-2 gap-5 mb-5">
         {cards.map(c => (
           <div key={c.name} className="panel-gold p-7">
             <div className="flex items-start justify-between gap-3 mb-4">
               <span className="w-13 h-13 min-w-[52px] min-h-[52px] rounded-xl border border-brand/30 bg-brand/10 text-brand flex items-center justify-center">{c.icon}</span>
-              <span className="inline-flex items-center gap-1.5 text-[.68rem] font-bold tracking-widest uppercase px-2.5 py-1.5 rounded-full border border-white/15 muted"><span className="w-1.5 h-1.5 rounded-full bg-zinc-400" /> Not connected</span>
+              <span className="inline-flex items-center gap-1.5 text-[.68rem] font-bold tracking-widest uppercase px-2.5 py-1.5 rounded-full border border-white/15 muted"><span className="w-1.5 h-1.5 rounded-full bg-zinc-400" /> {configured ? (accounts.some(a => a.platform === c.name.toLowerCase() && a.status === 'connected') ? 'Connected' : 'No active connection') : 'Demo preview'}</span>
             </div>
             <h3 className="font-display text-2xl font-bold mb-2">{c.title}</h3>
             <p className="muted text-sm leading-relaxed mb-4">{c.desc}</p>
             <p className="text-xs muted mb-4">Minimum permissions: {c.perms.map(p => <code key={p} className="text-brand/90">{p} </code>)}</p>
             <div className="flex flex-wrap gap-2">
-              <button className="btn-gold px-5 py-2.5 text-sm inline-flex items-center gap-2" onClick={() => connectClick(c.name)}><KeyRound size={15} /> Connect {c.name}</button>
-              <button className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2" onClick={() => toast('Disconnect appears here once an account is authorised. Tokens are revoked server-side on disconnect.')}><Unplug size={15} /> Disconnect</button>
+              <button className="btn-gold px-5 py-2.5 text-sm inline-flex items-center gap-2" disabled={configured || !canManage} onClick={() => connectClick(c.name)}><KeyRound size={15} /> Connect {c.name}</button>
             </div>
             <div className="mt-6 pt-5 border-t" style={{ borderColor: 'var(--line2)' }}>
-              <label className="flex items-center justify-between gap-3 text-sm"><span className="font-semibold">Publishing mode<span className="block text-xs muted font-normal mt-0.5">Applies per account once connected</span></span>
-                <select className="input !w-auto !py-2 text-xs font-bold" value={modes[c.name]} onChange={e => { setModes({ ...modes, [c.name]: e.target.value }); toast(`${c.name} publishing mode: ${e.target.value}.`); log(`${c.name} mode set to ${e.target.value}`); }} aria-label={`${c.name} publishing mode`}>
-                  <option>Automatic</option><option>Approval required</option>
-                </select></label>
+              <p className="text-xs muted">Publishing mode is managed per connected account above. New Meta connections remain unavailable until the server-side OAuth exchange is deployed.</p>
             </div>
           </div>
         ))}
       </div>
-
       <div className="panel p-7 mb-5">
         <h3 className="font-display text-2xl font-bold mb-5">Coming next</h3>
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -88,35 +127,16 @@ export function SocialAccounts() {
           ))}
         </div>
       </div>
-
       <div className="panel p-7 flex gap-4">
         <ShieldCheck size={26} className="text-brand shrink-0 mt-0.5" />
         <div className="text-sm muted leading-relaxed space-y-2">
-          <p><b style={{ color: 'var(--text)' }}>Security commitments:</b> official Meta OAuth (no password handling), encrypted server-side token storage with refresh handling, minimum necessary permissions, expired/revoked token handling, and respect for platform publishing limits and policies. Connected Pages/accounts are manageable here at any time — disconnecting revokes PROMORA’s access immediately.</p>
+          <p><b style={{ color: 'var(--text)' }}>Security commitments:</b> Meta account rows are filtered by selected workspace and database RLS. Owner/Admin can change publishing mode; Members are read-only; Clients cannot read the connection list. Disconnect remains server-only because browser roles cannot access the token vault. OAuth/token exchange remains a separate server-side deployment step.</p>
         </div>
       </div>
-
       <Modal open={!!platform} onClose={() => setPlatform(null)} title={`Connect ${platform || ''}`}>
         <div className="space-y-4 text-sm">
-          <p className="muted leading-relaxed">You’ll be redirected to Meta to sign in and choose exactly which {platform === 'Facebook' ? 'Pages' : 'Professional account'} PROMORA may manage. We request only the permissions listed on the account card.</p>
-          {platform === 'Facebook' && (
-            <Field label="Facebook Pages to authorise (after sign-in)">
-              <select className="input" value={pageChoice} onChange={e => setPageChoice(e.target.value)}>
-                <option value="">Choose after Meta sign-in…</option><option>All authorised Pages</option><option>Select specific Pages</option>
-              </select>
-              <span className="block text-xs muted mt-1.5">Page selection happens inside Meta’s dialog — PROMORA only receives the Pages you approve.</span>
-            </Field>
-          )}
-          <ol className="space-y-2 muted leading-relaxed list-decimal pl-5">
-            <li>Create a Meta app and add your App ID server-side (<code className="text-brand">META_APP_ID</code> / secret in your Worker).</li>
-            <li>Register the OAuth redirect URI for this domain and request the publishing permissions for review.</li>
-            <li>Press connect — tokens land encrypted on the server; this browser never stores them.</li>
-          </ol>
-          <div className="flex gap-2 pt-1">
-            <button className="btn-gold flex-1 py-3 text-sm inline-flex items-center justify-center gap-2" onClick={attemptOAuth}><KeyRound size={15} /> Continue with Meta</button>
-            <button className="btn-ghost px-5 text-sm" onClick={() => setPlatform(null)}>Cancel</button>
-          </div>
-          <p className="text-xs muted flex items-center gap-1.5"><Settings2 size={13} className="text-brand" /> Until a Meta App ID is configured, this stays an honest “not connected” state — never a fake success.</p>
+          <p className="muted leading-relaxed">Workspace-bound Meta token exchange is not deployed yet. PROMORA will not redirect or claim a connection until the server can bind the OAuth session to this selected workspace and safely exchange the code.</p>
+          <div className="flex gap-2 pt-1"><button className="btn-ghost flex-1 py-3 text-sm" onClick={() => setPlatform(null)}>Close</button><button className="btn-gold flex-1 py-3 text-sm" disabled>Continue with Meta</button></div>
         </div>
       </Modal>
     </div>

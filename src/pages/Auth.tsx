@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Eye, EyeOff, Lock, Mail, User, Loader2, AlertTriangle, ArrowRight, ShieldCheck, CheckCircle2, Chrome, Apple } from 'lucide-react';
 import { Logo } from '../components/ui';
@@ -101,7 +101,7 @@ export function Login() {
   const google = async () => { const { error } = await auth.signInWithGoogle(next); if (error) f.setError(error); };
   const apple = async () => { const { error } = await auth.signInWithApple(next); if (error) f.setError(error); };
   return (
-    <AuthShell title="Welcome back" sub="Log in to your workspace and let your AI agent get back to work." foot={<>New to PROMORA? <Link to="/signup" className="text-brand font-bold">Create an account</Link><span className="mx-2">·</span><Link to="/admin/login" className="text-brand font-bold">Admin portal</Link></>}>
+    <AuthShell title="Welcome back" sub="Log in to your workspace and let your AI agent get back to work." foot={<>New to PROMORA? <Link to="/signup" className="text-brand font-bold">Create an account</Link></>}>
       <ErrBox error={f.error} />
       <div className="grid gap-3"><button type="button" onClick={google} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2"><Chrome size={17} /> Continue with Google</button><button type="button" onClick={apple} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2"><Apple size={17} /> Continue with Apple</button></div>
       <Divider />
@@ -254,14 +254,25 @@ export function ResetPassword() {
 
 export function VerifyEmail() {
   const [email, setEmail] = useState(''); const f = useFormState();
+  const [cooldown, setCooldown] = useState(0);
   const auth = useAuth();
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = window.setTimeout(() => setCooldown(value => Math.max(0, value - 1)), 1000);
+    return () => window.clearTimeout(timer);
+  }, [cooldown]);
   const resend = async () => {
+    if (f.busy || cooldown > 0) return;
     if (!emailOk(email)) return f.setError('Enter the email you signed up with, then resend.');
-    f.setError(''); f.setBusy(true);
+    f.setError(''); f.setBusy(true); setCooldown(60);
     const { error } = await auth.resendVerification(email);
     f.setBusy(false);
-    if (error) return f.setError(error);
-    f.setNotice('A new verification email has been requested. Check your inbox (and spam folder).');
+    if (error) {
+      const normalized = error.toLowerCase();
+      if (normalized.includes('rate limit') || normalized.includes('over_email_send_rate_limit')) return f.setError('Supabase email sending limit has been reached. Do not keep retrying. The built-in email service has a low project-wide hourly quota; wait for the quota window to reset. Reliable delivery to all addresses requires custom SMTP.');
+      return f.setError(error);
+    }
+    f.setNotice('A verification email request was accepted. Check your inbox and spam folder. If it does not arrive, the Supabase email sending quota may be exhausted.');
   };
   return (
     <AuthShell title="Verify your email" sub="We sent a confirmation link to your inbox. Verify to activate your workspace — the link expires for your security." foot={<Link to="/login" className="text-brand font-bold">Go to log in</Link>}>
@@ -272,7 +283,28 @@ export function VerifyEmail() {
       </div>
       <label className="block mb-4"><span className="label">Email to re-verify</span>
         <span className="relative block"><Mail size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 muted" /><input type="email" className="input !pl-10" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@business.com" /></span></label>
-      <button disabled={f.busy} className="btn-gold w-full py-3.5 text-sm flex items-center justify-center gap-2 disabled:opacity-60" onClick={resend}>{f.busy && <Loader2 size={17} className="animate-spin" />} Resend verification email</button>
+      <button disabled={f.busy || cooldown > 0} className="btn-gold w-full py-3.5 text-sm flex items-center justify-center gap-2 disabled:opacity-60" onClick={resend}>{f.busy ? <Loader2 size={17} className="animate-spin" /> : null}{cooldown > 0 ? "Wait " + cooldown + "s before retrying" : "Resend verification email"}</button>
+    </AuthShell>
+  );
+}
+
+
+// Handles the return from Supabase's email confirmation endpoint.
+// The Supabase client processes the one-time auth tokens from the URL;
+// this page gives the user a clear outcome instead of a blank redirect.
+export function AuthCallback() {
+  const auth = useAuth();
+  const [params] = useSearchParams();
+  const providerError = params.get('error_description') || params.get('error');
+
+
+  return (
+    <AuthShell title={auth.loading ? 'Verifying your email' : auth.session ? 'Email verified' : 'Verification needs attention'}
+      sub={auth.loading ? 'Please wait while PROMORA securely confirms your email address.' : auth.session ? 'Your email address is confirmed and your account is ready.' : 'We could not complete the sign-in session from this verification link. The link may have expired or already been used.'}
+      foot={<Link to={auth.session ? '/app' : '/login'} className="text-brand font-bold">{auth.session ? 'Continue to PROMORA' : 'Return to log in'}</Link>}>
+      {auth.loading ? <div className="panel p-6 text-center text-sm muted">Checking confirmation status…</div> : auth.session ?
+        <div className="panel p-6 text-center"><CheckCircle2 size={30} className="mx-auto text-emerald-400 mb-3" /><p className="font-semibold">Your email is verified.</p><p className="muted text-sm mt-2">You can now continue to your workspace.</p><Link to="/app" className="btn-gold inline-flex justify-center mt-5 px-6 py-3">Continue</Link></div> :
+        <div className="panel p-6"><ErrBox error={providerError || 'The confirmation link could not establish a valid session. Please log in or request a fresh verification email.'} /><Link to="/verify-email" className="text-brand font-bold">Resend verification email</Link></div>}
     </AuthShell>
   );
 }

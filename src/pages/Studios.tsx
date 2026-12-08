@@ -1,21 +1,32 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { PenSquare, Image as ImageIcon, Sparkles, Save, CalendarDays, Check, Upload, RefreshCw, Download, Wand2, AlertTriangle, Facebook, Instagram } from 'lucide-react';
 import { PageHead, StatusBadge, DemoBadge, Field, Modal, EmptyState } from '../components/ui';
 import { useStore, uid, addDays, generateCaption, hashtagsFor, cap, type Platform, type Post } from '../lib/store';
 import { useAuth } from '../lib/auth';
 import { supabase } from '../lib/supabase';
+import { useWorkspace } from '../lib/WorkspaceProvider';
+import { assignContentToClient, createWorkspaceContent, updateWorkspaceDraft, listClientContentAssignments, listContentItems, listContentReviews, listMediaAssets, submitContentReview, type ClientContentAssignmentRow, type ContentReviewRow } from '../lib/workspaceData';
 import { ASPECT_RATIOS, validateMediaFile } from '../lib/media';
-import { serverMediaReady, editImageRemote, recordMediaAsset, uploadMediaObject } from '../lib/mediaEngine';
+import { serverMediaReady, editImageRemote, recordMediaAsset, signedMediaUrl, uploadMediaObject } from '../lib/mediaEngine';
+import { canEditWorkspaceDraft, canUseImageStudio } from '../lib/workspaceDataPolicy';
 
 const PLATFORM_CHIPS: Platform[] = ['Facebook', 'Instagram', 'Both'];
 
-function PlatformChips({ value, onChange }: { value: Platform; onChange: (p: Platform) => void }) {
-  return <div className="flex gap-2 flex-wrap">{PLATFORM_CHIPS.map(p => <button type="button" key={p} onClick={() => onChange(p)} className={`chip ${value === p ? 'active' : ''}`}>{p === 'Both' ? 'Both platforms' : p}</button>)}</div>;
+function PlatformChips({ value, onChange, disabled = false }: { value: Platform; onChange: (p: Platform) => void; disabled?: boolean }) {
+  return <div className="flex gap-2 flex-wrap">{PLATFORM_CHIPS.map(p => <button type="button" key={p} disabled={disabled} onClick={() => onChange(p)} className={`chip ${value === p ? 'active' : ''}`}>{p === 'Both' ? 'Both platforms' : p}</button>)}</div>;
 }
 
 export function ContentStudio() {
   const { brand, posts, setPosts, toast, log, media } = useStore();
+  const { configured, user } = useAuth();
+  const { activeWorkspaceId, workspaceRole } = useWorkspace();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const draftId = searchParams.get('draft');
+  const [editingDraftId, setEditingDraftId] = useState<string | null>(null);
+  const [draftLoadState, setDraftLoadState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const [workspaceSaveBusy, setWorkspaceSaveBusy] = useState(false);
+  const [workspaceSaveError, setWorkspaceSaveError] = useState('');
   const [topic, setTopic] = useState('Our new seasonal menu is here');
   const [platform, setPlatform] = useState<Platform>('Both');
   const [caption, setCaption] = useState(() => generateCaption('Our new seasonal menu is here', brand, 'Both'));
@@ -24,6 +35,57 @@ export function ContentStudio() {
   const [date, setDate] = useState(addDays(2)); const [time, setTime] = useState('18:00');
   const [attach, setAttach] = useState('');
   const [busy, setBusy] = useState(false);
+  const editorReadOnly = configured && (!workspaceRole || !canEditWorkspaceDraft(workspaceRole));
+
+  useEffect(() => {
+    let live = true;
+    if (!draftId) { setEditingDraftId(null); setDraftLoadState('idle'); return; }
+    if (!configured || !activeWorkspaceId || !workspaceRole || !user?.id) {
+      setDraftLoadState('error'); return;
+    }
+    if (!canEditWorkspaceDraft(workspaceRole)) { setDraftLoadState('error'); return; }
+    setDraftLoadState('loading');
+    listContentItems(activeWorkspaceId, workspaceRole).then(rows => {
+      if (!live) return;
+      const row = rows.find(item => item.id === draftId && item.status === 'draft' && !item.scheduled_at);
+      if (!row) { setDraftLoadState('error'); return; }
+      setEditingDraftId(row.id);
+      setTopic(row.title ?? '');
+      setCaption(row.caption ?? '');
+      setTags(row.hashtags ?? '');
+      setPlatform(row.platform === 'facebook' ? 'Facebook' : row.platform === 'instagram' ? 'Instagram' : 'Both');
+      setMode(row.publishing_mode === 'approval_required' ? 'Approval required' : 'Automatic');
+      setDraftLoadState('ready');
+    }).catch(() => { if (live) setDraftLoadState('error'); });
+    return () => { live = false; };
+  }, [draftId, configured, activeWorkspaceId, workspaceRole, user?.id]);
+
+  const saveWorkspaceDraft = async () => {
+    if (!activeWorkspaceId || !workspaceRole || !canEditWorkspaceDraft(workspaceRole)) return;
+    setWorkspaceSaveBusy(true); setWorkspaceSaveError('');
+    try {
+      if (editingDraftId) {
+        await updateWorkspaceDraft(activeWorkspaceId, workspaceRole, editingDraftId, {
+          title: cap(topic.trim()) || 'Untitled post', caption, hashtags: tags,
+          platform: platform === 'Both' ? 'both' : platform.toLowerCase(),
+          publishingMode: mode === 'Approval required' ? 'approval_required' : 'automatic',
+        });
+        toast('Workspace draft updated. The existing database record was preserved.');
+      } else {
+        const created = await createWorkspaceContent(activeWorkspaceId, workspaceRole, {
+          title: cap(topic.trim()) || 'Untitled post', caption, hashtags: tags,
+          platform: platform === 'Both' ? 'both' : platform.toLowerCase(),
+          publishingMode: mode === 'Approval required' ? 'approval_required' : 'automatic',
+        });
+        setEditingDraftId(created.id);
+        setSearchParams({ draft: created.id }, { replace: true });
+        toast('Draft saved to the selected workspace.');
+      }
+      setDraftLoadState('ready');
+    } catch (cause) {
+      setWorkspaceSaveError(cause instanceof Error ? cause.message : 'CONTENT_DRAFT_SAVE_FAILED');
+    } finally { setWorkspaceSaveBusy(false); }
+  };
 
   const generate = (e: FormEvent) => {
     e.preventDefault();
@@ -36,6 +98,12 @@ export function ContentStudio() {
     }, 700);
   };
   const save = (status: Post['status']) => {
+    if (configured) {
+      if (!activeWorkspaceId || !workspaceRole) { toast('Workspace access is still being verified. No local fallback was saved.', 'err'); return; }
+      if (status === 'draft') { void saveWorkspaceDraft(); return; }
+      toast('Workspace scheduling is managed from the Calendar to avoid creating a local-only schedule.', 'err');
+      return;
+    }
     const post: Post = {
       id: uid(), title: cap(topic.trim()) || 'Untitled post', caption, hashtags: tags, platform,
       date, time, status: status === 'scheduled' && mode === 'Approval required' ? 'pending-approval' : status,
@@ -52,39 +120,54 @@ export function ContentStudio() {
   return (
     <div>
       <PageHead eyebrow="Content Studio" title="Write once. Publish everywhere." sub={`Brand voice: ${brand.tone} · ${brand.name}. Generation below is a local planning preview — live AI runs server-side once your provider is connected.`}><DemoBadge /></PageHead>
+      <div className="mb-5">
+        {draftId && <div className="panel p-4 mb-3 text-sm" role="status">
+          {draftLoadState === 'loading' ? 'Loading the selected workspace draft…'
+            : draftLoadState === 'error' ? 'This draft is unavailable in the active workspace, is no longer an unscheduled draft, or your role cannot edit it.'
+            : 'Editing an existing workspace draft. Saving updates this same record.'}
+          <button type="button" className="ml-3 text-brand underline" onClick={() => { setSearchParams({}); setEditingDraftId(null); setDraftLoadState('idle'); }}>Create new draft</button>
+        </div>}
+        {workspaceSaveError && <p role="alert" className="text-sm text-red-400 mb-2">{workspaceSaveError}</p>}
+        {configured && workspaceRole === 'workspace_client' && <p className="panel p-4 text-sm muted mb-3">Client access is review-only. Draft editing is disabled for this role.</p>}
+        <WorkspaceContentWorkflow title={topic} caption={caption} hashtags={tags} platform={platform} publishingMode={mode === 'Approval required' ? 'approval_required' : 'automatic'} />
+      </div>
       <div className="grid xl:grid-cols-[1fr_1.15fr] gap-5 items-start">
         <div className="space-y-5">
           <form className="panel-gold p-6 space-y-4" onSubmit={generate}>
             <h3 className="font-display text-2xl font-bold flex items-center gap-2"><PenSquare size={19} className="text-brand" /> AI post generator</h3>
-            <Field label="Topic / idea"><input className="input" value={topic} onChange={e => setTopic(e.target.value)} placeholder="e.g. Weekend special — two-for-one desserts" /></Field>
-            <Field label="Platforms"><PlatformChips value={platform} onChange={setPlatform} /></Field>
+            <Field label="Topic / idea"><input disabled={editorReadOnly} className="input" value={topic} onChange={e => setTopic(e.target.value)} placeholder="e.g. Weekend special — two-for-one desserts" /></Field>
+            <Field label="Platforms"><PlatformChips value={platform} disabled={editorReadOnly} onChange={setPlatform} /></Field>
             <Field label="Publishing mode">
               <div className="grid grid-cols-2 gap-2">
                 {(['Automatic', 'Approval required'] as const).map(m => (
-                  <button type="button" key={m} onClick={() => setMode(m)} className={`py-2.5 rounded-xl text-sm font-semibold border ${mode === m ? 'gold-grad text-white border-transparent' : 'btn-ghost'}`}>{m === 'Automatic' ? 'Fully Automatic' : 'Approval Required'}</button>
+                  <button type="button" key={m} disabled={editorReadOnly} onClick={() => setMode(m)} className={`py-2.5 rounded-xl text-sm font-semibold border ${mode === m ? 'gold-grad text-white border-transparent' : 'btn-ghost'}`}>{m === 'Automatic' ? 'Fully Automatic' : 'Approval Required'}</button>
                 ))}
               </div>
             </Field>
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Date"><input type="date" className="input" value={date} onChange={e => setDate(e.target.value)} /></Field>
-              <Field label="Time"><input type="time" className="input" value={time} onChange={e => setTime(e.target.value)} /></Field>
+              <Field label="Date"><input disabled={editorReadOnly} type="date" className="input" value={date} onChange={e => setDate(e.target.value)} /></Field>
+              <Field label="Time"><input disabled={editorReadOnly} type="time" className="input" value={time} onChange={e => setTime(e.target.value)} /></Field>
             </div>
             <Field label="Attach media" hint="Choose from your media library or add an image brief in the Image Studio.">
-              <select className="input" value={attach} onChange={e => setAttach(e.target.value)}>
+              <select disabled={editorReadOnly} className="input" value={attach} onChange={e => setAttach(e.target.value)}>
                 <option value="">No attachment — image brief only</option>
                 {media.map((m, i) => <option key={i} value={`Library media ${i + 1}`}>Library media {i + 1}</option>)}
                 <option>Product photography brief</option><option>Luxury advertising brief</option><option>Food photography brief</option>
               </select>
             </Field>
-            <button disabled={busy} className="btn-gold w-full py-3.5 text-sm disabled:opacity-60 flex items-center justify-center gap-2">{busy ? <><RefreshCw size={16} className="animate-spin" /> Writing…</> : <><Sparkles size={16} /> Generate Caption & Hashtags</>}</button>
+            <button disabled={busy || editorReadOnly} className="btn-gold w-full py-3.5 text-sm disabled:opacity-60 flex items-center justify-center gap-2">{busy ? <><RefreshCw size={16} className="animate-spin" /> Writing…</> : <><Sparkles size={16} /> Generate Caption & Hashtags</>}</button>
           </form>
 
           <div className="panel p-6 space-y-4">
-            <Field label="Caption (editable)"><textarea className="input min-h-[130px]" value={caption} onChange={e => setCaption(e.target.value)} /></Field>
-            <Field label="Hashtags (editable)"><textarea className="input" value={tags} onChange={e => setTags(e.target.value)} /></Field>
+            <Field label="Caption (editable)"><textarea disabled={editorReadOnly} className="input min-h-[130px]" value={caption} onChange={e => setCaption(e.target.value)} /></Field>
+            <Field label="Hashtags (editable)"><textarea disabled={editorReadOnly} className="input" value={tags} onChange={e => setTags(e.target.value)} /></Field>
             <div className="flex flex-wrap gap-2">
-              <button className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2" onClick={() => save('draft')}><Save size={15} /> Save as Draft</button>
-              <button className="btn-gold px-4 py-2.5 text-sm inline-flex items-center gap-2" onClick={() => save('scheduled')}><CalendarDays size={15} /> {mode === 'Approval required' ? 'Send for Approval' : 'Schedule Post'}</button>
+              <button className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2" disabled={workspaceSaveBusy || (configured && (!activeWorkspaceId || !workspaceRole || workspaceRole === 'workspace_client' || draftLoadState === 'loading' || draftLoadState === 'error'))} onClick={() => save('draft')}><Save size={15} /> {workspaceSaveBusy ? 'Saving…' : editingDraftId ? 'Update Draft' : 'Save as Draft'}</button>
+              {configured
+                ? activeWorkspaceId && workspaceRole
+                  ? <Link to="/app/calendar" className="btn-gold px-4 py-2.5 text-sm inline-flex items-center gap-2"><CalendarDays size={15} /> Manage schedule in Calendar</Link>
+                  : <button type="button" disabled className="btn-gold px-4 py-2.5 text-sm inline-flex items-center gap-2 opacity-50"><CalendarDays size={15} /> Verify workspace to schedule</button>
+                : <button className="btn-gold px-4 py-2.5 text-sm inline-flex items-center gap-2" onClick={() => save('scheduled')}><CalendarDays size={15} /> {mode === 'Approval required' ? 'Send for Approval' : 'Schedule Post'}</button>}
             </div>
             <p className="text-xs muted">Saved items appear in your calendar, scheduled posts and drafts below.</p>
           </div>
@@ -132,6 +215,118 @@ export function ContentStudio() {
   );
 }
 
+
+function WorkspaceContentWorkflow({ title, caption, hashtags, platform, publishingMode }: { title: string; caption: string; hashtags: string; platform: string; publishingMode: string }) {
+  const { configured, user } = useAuth();
+  const { status, activeWorkspaceId, activeWorkspace, workspaceRole } = useWorkspace();
+  const [items, setItems] = useState<Awaited<ReturnType<typeof listContentItems>>>([]);
+  const [loadedForWorkspaceId, setLoadedForWorkspaceId] = useState<string | null>(null);
+  const requestSequence = useRef(0);
+  const [assignments, setAssignments] = useState<ClientContentAssignmentRow[]>([]);
+  const [reviews, setReviews] = useState<ContentReviewRow[]>([]);
+  const [clientIds, setClientIds] = useState<string[]>([]);
+  const [selectedClientId, setSelectedClientId] = useState('');
+  const [feedback, setFeedback] = useState<Record<string, string>>({});
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const canAssign = workspaceRole === 'workspace_owner' || workspaceRole === 'workspace_admin';
+  const isClient = workspaceRole === 'workspace_client';
+
+  const refresh = async () => {
+    const sequence = ++requestSequence.current;
+    if (!configured || !activeWorkspaceId || !workspaceRole || !user?.id || !supabase) {
+      setItems([]); setAssignments([]); setReviews([]); setClientIds([]); setLoadedForWorkspaceId(null); setLoading(false);
+      return;
+    }
+    setLoading(true); setError('');
+    try {
+      const [contentRows, assignmentRows, reviewRows] = await Promise.all([
+        listContentItems(activeWorkspaceId, workspaceRole),
+        listClientContentAssignments(activeWorkspaceId, workspaceRole, user.id),
+        listContentReviews(activeWorkspaceId, workspaceRole, user.id),
+      ]);
+      if (sequence !== requestSequence.current) return;
+      setItems(contentRows); setAssignments(assignmentRows); setReviews(reviewRows); setLoadedForWorkspaceId(activeWorkspaceId);
+      if (canAssign) {
+        const { data, error: memberError } = await supabase.from('workspace_members').select('user_id')
+          .eq('workspace_id', activeWorkspaceId).eq('role', 'workspace_client');
+        if (memberError) throw new Error('CLIENT_MEMBER_LIST_FAILED');
+        if (sequence === requestSequence.current) setClientIds((data ?? []).map(row => row.user_id));
+      } else setClientIds([]);
+    } catch (cause) { if (sequence === requestSequence.current) setError(cause instanceof Error ? cause.message : 'CONTENT_WORKFLOW_LOAD_FAILED'); }
+    finally { if (sequence === requestSequence.current) setLoading(false); }
+  };
+
+  useEffect(() => {
+    void refresh();
+    return () => { requestSequence.current++; };
+  }, [configured, activeWorkspaceId, workspaceRole, user?.id]);
+
+  const assign = async (contentItemId: string) => {
+    if (!activeWorkspaceId || !workspaceRole || !user?.id || !selectedClientId) return;
+    setSaving(true); setError(''); setNotice('');
+    try {
+      const row = await assignContentToClient(activeWorkspaceId, workspaceRole, contentItemId, selectedClientId, user.id);
+      setAssignments(rows => [row, ...rows.filter(existing => !(existing.content_item_id === row.content_item_id && existing.client_user_id === row.client_user_id))]);
+      setNotice('Content assigned to the selected Client.');
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'CONTENT_ASSIGNMENT_FAILED'); }
+    finally { setSaving(false); }
+  };
+
+  const review = async (contentItemId: string, decision: 'approved' | 'changes_requested') => {
+    if (!activeWorkspaceId || !workspaceRole || !user?.id) return;
+    setSaving(true); setError(''); setNotice('');
+    try {
+      const row = await submitContentReview(activeWorkspaceId, workspaceRole, user.id, contentItemId, decision, feedback[contentItemId] ?? null);
+      setReviews(rows => [row, ...rows]);
+      setNotice(decision === 'approved' ? 'Approval recorded. Publishing status was not changed.' : 'Change request recorded for the workspace team.');
+      setFeedback(values => ({ ...values, [contentItemId]: '' }));
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'CONTENT_REVIEW_FAILED'); }
+    finally { setSaving(false); }
+  };
+
+  return <section className="panel p-6 space-y-4" aria-label="Workspace content and client approvals">
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div><p className="eyebrow">Workspace database</p><h3 className="font-display text-2xl font-bold">Content assignments & approvals</h3>
+        <p className="text-xs muted mt-1">{activeWorkspace?.name ?? 'Workspace not selected'} · {workspaceRole?.replace(/_/g, ' ') ?? 'Access unresolved'}</p></div>
+      {configured && activeWorkspaceId && workspaceRole && !isClient && <span className="text-xs muted">Use the editor below to create or update workspace drafts.</span>}
+    </div>
+    {!configured ? <p className="text-sm muted">Demo mode: this panel does not write to a live workspace database. Use the local preview controls above.</p>
+    : status === 'loading' ? <p className="text-sm muted">Verifying workspace membership…</p>
+    : !activeWorkspaceId || !workspaceRole ? <p className="text-sm muted">A verified workspace membership and selected workspace are required. No local preview data is shown as live content.</p>
+    : <>
+      {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
+      {notice && <p role="status" className="text-sm text-emerald-400">{notice}</p>}
+      {loading || loadedForWorkspaceId !== activeWorkspaceId ? <p className="text-sm muted">Loading workspace content…</p> : items.length === 0
+        ? <p className="text-sm muted">No content is currently visible in this workspace. Client users only receive rows allowed by their explicit assignments and database RLS.</p>
+        : <div className="space-y-3">{items.map(item => {
+          const assigned = assignments.filter(row => row.content_item_id === item.id);
+          const itemReviews = reviews.filter(row => row.content_item_id === item.id);
+          return <article key={item.id} className="rounded-xl border p-4 space-y-3" style={{ borderColor: 'var(--line2)' }}>
+            <div className="flex flex-wrap items-start justify-between gap-2"><div className="min-w-0"><h4 className="font-semibold">{item.title || 'Untitled content'}</h4><p className="text-xs muted mt-1">{item.platform} · {item.status.replace(/_/g, ' ')} · {new Date(item.created_at).toLocaleString()}</p></div><span className="text-[.65rem] rounded-full border px-2 py-1" style={{ borderColor: 'var(--line2)' }}>{item.content_type}</span></div>
+            {item.caption && <p className="text-sm whitespace-pre-wrap leading-relaxed">{item.caption}</p>}
+            {item.hashtags && <p className="text-xs text-brand">{item.hashtags}</p>}
+            {canAssign && <div className="flex flex-wrap gap-2 items-center">
+              <select className="input text-xs min-w-[220px]" value={selectedClientId} onChange={event => setSelectedClientId(event.target.value)}><option value="">Choose a Client member…</option>{clientIds.map(id => <option key={id} value={id}>Client · {id.slice(0, 8)}</option>)}</select>
+              <button type="button" className="btn-ghost px-3 py-2 text-xs" disabled={saving || !selectedClientId || clientIds.length === 0} onClick={() => void assign(item.id)}>Assign</button>
+              <span className="text-xs muted">{assigned.length} client assignment(s)</span>
+            </div>}
+            {isClient && <div className="space-y-2">
+              <textarea className="input min-h-[68px] text-sm" value={feedback[item.id] ?? ''} maxLength={5000} onChange={event => setFeedback(values => ({ ...values, [item.id]: event.target.value }))} placeholder="Optional feedback for the workspace team (max 5,000 characters)" />
+              <div className="flex flex-wrap gap-2"><button type="button" disabled={saving} className="btn-gold px-3 py-2 text-xs" onClick={() => void review(item.id, 'approved')}>Approve content</button><button type="button" disabled={saving} className="btn-ghost px-3 py-2 text-xs" onClick={() => void review(item.id, 'changes_requested')}>Request changes</button></div>
+            </div>}
+            {itemReviews.length > 0 && <div className="border-t pt-2 space-y-1" style={{ borderColor: 'var(--line2)' }}><p className="text-xs font-semibold">Review history</p>{itemReviews.map(row => <p key={row.id} className="text-xs muted">{row.decision.replace(/_/g, ' ')} · {new Date(row.created_at).toLocaleString()}{row.feedback ? ` — ${row.feedback}` : ''}</p>)}</div>}
+          </article>;
+        })}</div>}
+      <button type="button" className="btn-ghost px-3 py-2 text-xs" disabled={loading || saving} onClick={() => void refresh()}>Refresh workspace content</button>
+    </>}
+    <p className="text-[.7rem] muted">Approval records are separate from publishing. No post is automatically scheduled, published, or sent to Meta by this workflow.</p>
+  </section>;
+}
+
+
 const IMAGE_STYLES = [
   { name: 'Luxury advertising', grad: 'linear-gradient(150deg,#FF1738,#521D2A)', hint: 'cinematic light, obsidian backdrop, gold rim lighting' },
   { name: 'Food photography', grad: 'linear-gradient(150deg,#8A4B2A,#521D2A)', hint: 'overhead styling, steam, rich texture, natural light' },
@@ -154,8 +349,17 @@ function blobToDataUrl(blob: Blob): Promise<string> {
 }
 
 export function ImageStudio() {
+  const { configured, user } = useAuth();
+  const workspace = useWorkspace();
+  if (configured && workspace.workspaceRole && !canUseImageStudio(workspace.workspaceRole)) {
+    return <section className="panel p-8 max-w-2xl"><p className="eyebrow mb-2">Client access</p><h2 className="font-display text-2xl font-bold mb-3">Image Studio is not available in review-only mode</h2><p className="muted text-sm leading-relaxed">Image uploads and editing are workspace creation tools. Client members can review assigned content in Content Studio, but cannot create or modify media assets.</p></section>;
+  }
+  const scopeKey = `${user?.id ?? 'demo'}:${workspace.activeWorkspaceId ?? 'demo'}:${workspace.workspaceRole ?? 'none'}`;
+  return <ImageStudioEditor key={scopeKey} workspaceId={workspace.activeWorkspaceId} workspaceRole={workspace.workspaceRole} configured={configured} />;
+}
+
+function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspaceId: string | null; workspaceRole: import('../lib/workspaceContext').WorkspaceRole | null; configured: boolean }) {
   const { toast, log, media, setMedia, brand, setPosts } = useStore();
-  const { user } = useAuth();
   const [prompt, setPrompt] = useState(`Signature dish on a dark slate plate, ${brand.name}, cinematic`);
   const [style, setStyle] = useState(IMAGE_STYLES[1].name);
   const [ratio, setRatio] = useState('4:5');
@@ -165,29 +369,56 @@ export function ImageStudio() {
   const [selected, setSelected] = useState('');
   const [editInstruction, setEditInstruction] = useState('');
   const [editing, setEditing] = useState(false);
-  const [workspaceId, setWorkspaceId] = useState<string | null>(null);
   const sel = IMAGE_STYLES.find(s => s.name === style) || IMAGE_STYLES[0];
   const enhanced = useMemo(() => `${prompt.trim() || 'Premium marketing visual'} — ${sel.hint}, ${ratio} composition, ultra-detailed, brand palette of obsidian black and royal gold.`, [prompt, sel, ratio]);
   const selectedImage = images.find(i => i.name === selected);
 
   useEffect(() => {
-    if (!supabase || !user) { setWorkspaceId(null); return; }
-    let live = true;
-    supabase.from('workspace_members').select('workspace_id').eq('user_id', user.id).limit(1).maybeSingle()
-      .then(({ data, error }) => { if (live) setWorkspaceId(error ? null : (data?.workspace_id as string) || null); });
-    return () => { live = false; };
-  }, [user]);
+    if (!configured || !workspaceId || !workspaceRole) return;
+    let cancelled = false;
+    void listMediaAssets(workspaceId, workspaceRole).then(async rows => {
+      const assets = await Promise.all(rows.filter(row => row.kind === 'image').map(async row => ({
+        name: row.prompt || `Workspace image ${row.id.slice(0, 8)}`,
+        url: row.storage_key ? (await signedMediaUrl(row.storage_key)) ?? undefined : undefined,
+        storageKey: row.storage_key ?? undefined,
+      })));
+      if (!cancelled) {
+        setImages(current => {
+          const localEntries = current.filter(item => !item.storageKey);
+          return [...assets, ...localEntries];
+        });
+      }
+    }).catch(() => {
+      if (!cancelled) toast('Could not load the selected workspace media library.', 'err');
+    });
+    return () => { cancelled = true; };
+  }, [configured, workspaceId, workspaceRole]);
 
-  const attachToPost = () => {
-    setPosts(prev => [{
-      id: uid(), title: `Image post — ${prompt.slice(0, 36) || 'Untitled'}`, caption: generateCaption(prompt, brand, 'Both'), hashtags: hashtagsFor(prompt, brand),
-      platform: 'Both', date: addDays(1), time: '18:00', status: 'draft', type: 'Post', mode: 'Automatic', media: selectedImage?.name || `${style} · ${ratio}`,
-    }, ...prev]);
-    toast('Image brief attached to a new draft post. Find it in Content Studio drafts.');
-    log(`Image attached to post: ${style}`);
+  const attachToPost = async () => {
+    const title = `Image post — ${prompt.slice(0, 36) || 'Untitled'}`;
+    const caption = generateCaption(prompt, brand, 'Both');
+    const hashtags = hashtagsFor(prompt, brand);
+    if (configured) {
+      if (!workspaceId || !workspaceRole) { toast('A verified workspace is required to create a post draft.', 'err'); return; }
+      try {
+        await createWorkspaceContent(workspaceId, workspaceRole, { title, caption, hashtags, platform: 'Both', publishingMode: 'approval_required' });
+        toast('Workspace post draft created. The selected image remains in the media library; linking media directly to content is not available yet.');
+      } catch (cause) {
+        toast(cause instanceof Error ? cause.message : 'Could not create the workspace post draft.', 'err');
+        return;
+      }
+    } else {
+      setPosts(prev => [{
+        id: uid(), title, caption, hashtags,
+        platform: 'Both', date: addDays(1), time: '18:00', status: 'draft', type: 'Post', mode: 'Automatic', media: selectedImage?.name || `${style} · ${ratio}`,
+      }, ...prev]);
+      toast('Image brief added to a local demo draft.');
+    }
+    log(`Image post draft created: ${style}`);
   };
 
   const onUpload = async (f: File) => {
+    if (configured && !workspaceId) { toast('A verified workspace is required to upload media.', 'err'); return; }
     const v = validateMediaFile(f, 'image');
     if (!v.ok) { toast(v.error as string, 'err'); return; }
     const url = URL.createObjectURL(f);
@@ -201,20 +432,21 @@ export function ImageStudio() {
       }
     }
     setImages(prev => [{ name: f.name, url, storageKey }, ...prev]);
-    setMedia(m => [f.name, ...m]);
+    if (!storageKey) setMedia(m => [f.name, ...m]);
     setSelected(f.name);
-    toast(`“${f.name}” added to your workspace library${storageKey ? ' (private storage)' : ''}.`);
+    toast(storageKey ? `“${f.name}” saved to the selected workspace’s private media storage.` : `“${f.name}” is available in this browser only; private workspace storage was not saved.`, storageKey ? 'ok' : 'info');
     log(`Uploaded image: ${f.name}`);
   };
 
   const saveBrief = () => {
     setImages(prev => [{ name: enhanced }, ...prev]);
     setMedia(m => [enhanced, ...m]);
-    toast('Brief saved to your media library.');
+    toast('Brief saved to this browser’s local media library.', 'info');
     log('Image brief saved to library');
   };
 
   const aiEdit = async () => {
+    if (!workspaceId) { toast('Image editing requires a verified workspace. Use local briefs or uploads in demo mode.', 'info'); return; }
     const src = selectedImage;
     if (!src?.url) { toast('Pick an uploaded image as the edit source first — text briefs have no pixels to edit.', 'err'); return; }
     if (editInstruction.trim().length < 3) { toast('Describe the edit first — e.g. “warmer light, darker background”.', 'err'); return; }
@@ -224,17 +456,18 @@ export function ImageStudio() {
       const dataUrl = src.url.startsWith('data:') ? src.url : await blobToDataUrl(await (await fetch(src.url)).blob());
       const out = await editImageRemote(dataUrl, editInstruction.trim(), ratio, undefined, { workspaceId });
       const name = `Edit of ${src.name} — ${editInstruction.trim().slice(0, 40)}`;
-      setImages(prev => [{ name, url: out }, ...prev]);
-      setMedia(m => [name, ...m]);
-      setSelected(name);
-      if (supabase && workspaceId && out.startsWith('data:')) {
+      let storageKey: string | undefined;
+      if (supabase && out.startsWith('data:')) {
         try {
           const blob = await (await fetch(out)).blob();
-          const key = await uploadMediaObject(blob, workspaceId, 'images', `edit-${Date.now()}.png`, 'image/png');
-          await recordMediaAsset(workspaceId, 'image', key, `AI edit: ${editInstruction.trim()}`);
-        } catch { /* edit still shown; storage copy is best-effort */ }
+          storageKey = (await uploadMediaObject(blob, workspaceId, 'images', `edit-${Date.now()}.png`, 'image/png')) ?? undefined;
+          await recordMediaAsset(workspaceId, 'image', storageKey ?? null, `AI edit: ${editInstruction.trim()}`);
+        } catch { /* edit remains available in this session if private storage fails */ }
       }
-      toast('AI edit created as a new image — your source image is unchanged.');
+      setImages(prev => [{ name, url: out, storageKey }, ...prev]);
+      if (!storageKey) setMedia(m => [name, ...m]);
+      setSelected(name);
+      toast(storageKey ? 'AI edit saved as a new private workspace asset; your source image is unchanged.' : 'AI edit created in this browser only; private workspace storage was not saved.');
       log('AI image edit created');
     } catch (e) {
       toast(e instanceof Error ? e.message : 'AI edit failed. Your source image was not changed.', 'err');
@@ -245,7 +478,7 @@ export function ImageStudio() {
 
   return (
     <div>
-      <PageHead eyebrow="AI Image Studio" title="Visuals worthy of your brand." sub="Prompt, style and format your marketing imagery in all ten production ratios. Uploads are validated and stored privately per workspace; AI generation/editing runs through your configured server endpoint — until then, briefs and your library work fully." />
+      <PageHead eyebrow="AI Image Studio" title="Visuals worthy of your brand." sub="Prompt, style and format your marketing imagery in all ten production ratios. Uploaded assets are stored in private workspace storage when connected; saved text briefs remain browser-local. AI editing runs through your configured server endpoint." />
       <div className="grid xl:grid-cols-[1fr_1.1fr] gap-5 items-start">
         <div className="panel-gold p-6 space-y-4">
           <h3 className="font-display text-2xl font-bold flex items-center gap-2"><ImageIcon size={19} className="text-brand" /> Text-to-image</h3>
@@ -264,10 +497,10 @@ export function ImageStudio() {
           <div className="flex flex-wrap gap-2">
             <button className="btn-gold px-5 py-3 text-sm inline-flex items-center gap-2" onClick={() => { setShowSetup(true); }}><Wand2 size={16} /> Generate Image</button>
             <button className="btn-ghost px-4 py-3 text-sm inline-flex items-center gap-2" onClick={() => { setSeed(s => s + 1); toast('Prompt variation created — same brief, fresh composition seed.'); }}><RefreshCw size={15} /> Regenerate Brief</button>
-            <button className="btn-ghost px-4 py-3 text-sm inline-flex items-center gap-2" onClick={attachToPost}><Check size={15} /> Attach to Post Draft</button>
+            <button className="btn-ghost px-4 py-3 text-sm inline-flex items-center gap-2" disabled={configured && (!workspaceId || !workspaceRole)} onClick={() => void attachToPost()}><Check size={15} /> {configured ? 'Create Workspace Post Draft' : 'Add to Demo Post Draft'}</button>
           </div>
           <button className="btn-ghost w-full py-3 text-sm inline-flex items-center justify-center gap-2" onClick={saveBrief}>
-            <Save size={15} /> Save Brief to Media Library
+            <Save size={15} /> Save Brief to Local Media Library
           </button>
         </div>
 
@@ -313,7 +546,7 @@ export function ImageStudio() {
           </div>
 
           <div className="panel p-6">
-            <h3 className="font-display text-2xl font-bold mb-4">Workspace media library</h3>
+            <h3 className="font-display text-2xl font-bold mb-4">{configured ? 'Workspace media library' : 'Local media library'}</h3>
             {images.length === 0
               ? <p className="muted text-sm">Nothing saved yet. Save a brief or upload an image above.</p>
               : <ul className="space-y-2.5">{images.map((m, i) => (
@@ -337,7 +570,7 @@ export function ImageStudio() {
             <li>Store provider credentials only as Edge Function secrets (<code className="text-brand">IMAGE_PROVIDER_BASE_URL / IMAGE_PROVIDER_API_KEY / IMAGE_PROVIDER_MODEL</code>) — never with a <code className="text-brand">VITE_</code> prefix.</li>
             <li>Apply migrations 001–004 so job tracking, credits and the private <code className="text-brand">media</code> bucket policies are in place. See <code className="text-brand">docs/MEDIA_INFRASTRUCTURE.md</code>.</li>
           </ol>
-          <p>Until then, briefs you save here are production-ready and attach to posts as image briefs.</p>
+          <p>Until then, text briefs are saved in this browser. Workspace post drafts can be created, but media-to-content attachment is not yet implemented.</p>
           <button className="btn-gold w-full py-3 text-sm mt-2" onClick={() => setShowSetup(false)}>Got it</button>
         </div>
       </Modal>
