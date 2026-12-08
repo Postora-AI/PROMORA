@@ -107,6 +107,14 @@ test("image-to-image editing sends the authorized private source image to Gemini
 
 
 
+test("long-video editor can remove a selected clip and continue generation to fill the missing duration", () => {
+  assert.match(videoEditor, /const removeSelectedClip = \(\) => \{/);
+  assert.match(videoEditor, /setClips\(items => items\.filter\(\(_, index\) => index !== removedIndex\)\)/);
+  assert.match(videoEditor, /Generate again to fill the missing 15 seconds/);
+  assert.match(videoEditor, /disabled=\{busy \|\| clips\.length >= clipCount\}/);
+  assert.match(videoEditor, /Remove clip/);
+});
+
 test("long-video editor can reorder stored clips without changing the selected clip identity", () => {
   assert.match(videoEditor, /const moveSelectedClip = \(direction: -1 \| 1\) =>/);
   assert.match(videoEditor, /\[next\[active\], next\[target\]\] = \[next\[target\], next\[active\]\]/);
