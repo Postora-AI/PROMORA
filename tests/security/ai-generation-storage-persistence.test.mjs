@@ -17,7 +17,8 @@ for (const [kind, source] of [["image", image], ["video", video]]) {
     assert.match(source, /media_id:\s*mediaId/);
     assert.match(source, /storage_key:\s*storageKey/);
     assert.match(source, /persistence:\s*"supabase_storage"/);
-    // Account for the closing brace inside the duration template interpolation.
+    // The response_format object contains a JavaScript template literal
+    // (`${durationSeconds}s`), so a [^}] character class stops too early.
     if (kind === "video") assert.match(source, /response_format:\s*\{[\s\S]*?delivery:\s*"inline"/);
   });
 
