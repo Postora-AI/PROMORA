@@ -1,10 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Database, Tables } from './database.types';
-import type { WorkspaceRole } from './workspaceContext';
-import type { BrandProfileValues } from './brandProfileMapping';
-import { toBrandProfilePayload } from './brandProfileMapping';
-import { supabase } from './supabase';
-import { canDeleteWorkspaceContent, canEditScheduledWorkspaceContent, canManageBrandProfile, canManageClientAssignments, canManageSocialAccounts, canManageWorkspaceSettings, canManageWorkspaceContent, canReadBrandProfile, canReadOperationalWorkspaceData, canSubmitContentReview, requireWorkspaceScope } from './workspaceDataPolicy';
+import type { Database, Tables } from './database.types.ts';
+import type { WorkspaceRole } from './workspaceContext.ts';
+import type { BrandProfileValues } from './brandProfileMapping.ts';
+import { toBrandProfilePayload } from './brandProfileMapping.ts';
+import { supabase } from './supabase.ts';
+import { canDeleteWorkspaceContent, canEditScheduledWorkspaceContent, canManageBrandProfile, canManageClientAssignments, canManageSocialAccounts, canManageWorkspaceSettings, canManageWorkspaceContent, canReadBrandProfile, canReadOperationalWorkspaceData, canSubmitContentReview, requireWorkspaceScope } from './workspaceDataPolicy.ts';
 
 type Client = SupabaseClient<Database>;
 type BrandProfileRow = Tables<'brand_profiles'>;
