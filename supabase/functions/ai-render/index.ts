@@ -5,8 +5,9 @@
 // A WebM result is NEVER renamed to MP4 (or vice versa): container mismatch
 // fails the job and refunds any credits.
 import * as core from '../_shared/core.mjs';
+import { validateRenderSettings } from '../_shared/render-input.mjs';
 import {
-  CONTAINER_EXT, CONTAINER_TYPE, RENDER_RESOLUTIONS, isUuid, resolutionHeight, sniffMedia, validateResolution,
+  CONTAINER_EXT, CONTAINER_TYPE, isUuid, resolutionHeight, sniffMedia, validateRenderBody,
 } from '../_shared/validate.mjs';
 
 const PROVIDER = 'ffmpeg_renderer';
@@ -34,12 +35,13 @@ Deno.serve(async (req: Request) => {
     if (typeof clientRequestId !== 'string' || !clientRequestId.trim()) {
       throw new core.HttpError(400, 'bad_request', 'client_request_id is required for idempotent rendering.');
     }
-    const format = String(body.format || 'mp4').toLowerCase();
-    if (format !== 'mp4' && format !== 'webm') throw new core.HttpError(400, 'bad_request', 'format must be "mp4" or "webm".');
-    const resolution = validateResolution(String(body.resolution || '720p'), RENDER_RESOLUTIONS);
-    if (!resolution) throw new core.HttpError(400, 'bad_request', 'resolution must be 720p or 1080p.');
+    const validated = validateRenderBody(body);
+    if (!validated.ok) throw new core.HttpError(400, 'bad_request', validated.error);
+    const renderInput = validateRenderSettings(body.settings || {}, body.captions || []);
+    if (!renderInput.ok) throw new core.HttpError(400, 'bad_request', renderInput.error);
+    const { format, resolution } = validated.value;
+    const { settings, captions } = renderInput.value;
     const clips = Array.isArray(body.clips) ? body.clips : [];
-    if (clips.length === 0) throw new core.HttpError(400, 'bad_request', 'At least one clip is required.');
 
     const { client, user } = await core.requireUser(req);
     await core.assertWorkspaceMember(client, workspaceId);
@@ -92,8 +94,8 @@ Deno.serve(async (req: Request) => {
           }
           form.append(`clip${i}`, new Blob([bytes], { type: CONTAINER_TYPE[sniffed] }), `clip${i}.${CONTAINER_EXT[sniffed]}`);
           clipSpecs.push({
-            file: `clip${i}`, trim_start: Number(c.trim_start ?? 0) || 0,
-            trim_end: c.trim_end != null ? Number(c.trim_end) : null,
+            file: `clip${i}`, trim_start: Number(c.trim_start ?? c.trimStart ?? 0) || 0,
+            trim_end: c.trim_end != null ? Number(c.trim_end) : (c.trimEnd != null ? Number(c.trimEnd) : null),
           });
         }
         // Optional background music from workspace storage.
@@ -105,13 +107,9 @@ Deno.serve(async (req: Request) => {
         }
         if (musicKey) {
           const mBytes = await core.downloadAssetBytes(service, musicKey);
-          form.append('music', new Blob([mBytes], { type: 'audio/mpeg' }), 'music.mp3');
+          form.append('music', new Blob([mBytes], { type: 'application/octet-stream' }), 'music.bin');
         }
-        const spec = {
-          format, resolution, clips: clipSpecs,
-          settings: body.settings || {},
-          captions: Array.isArray(body.captions) ? body.captions : [],
-        };
+        const spec = { format, resolution, clips: clipSpecs, settings, captions };
         form.append('spec', JSON.stringify(spec));
         const res = await rendererFetch(cfg, '/render', { method: 'POST', body: form });
         const text = await res.text();
@@ -125,7 +123,7 @@ Deno.serve(async (req: Request) => {
 
       let statusJson: any = null;
       for (let i = 0; i < 12; i++) {
-        const res = await rendererFetch(cfg, `/jobs/${encodeURIComponent(rendererJobId!)}`);
+        const res = await rendererFetch(cfg, `/jobs/${encodeURIComponent(rendererJobId!) }`);
         if (!res.ok) throw new core.HttpError(502, 'renderer_error', `Render status lookup failed (${res.status}).`);
         statusJson = await res.json().catch(() => null);
         if (!statusJson) throw new core.HttpError(502, 'renderer_error', 'Render service returned non-JSON status.');
@@ -136,33 +134,23 @@ Deno.serve(async (req: Request) => {
         job = await core.updateJob(service, job.id, { status: 'running', provider_job_id: rendererJobId });
         return core.json(core.publicJob(job, { progress: statusJson?.progress ?? null, message: 'Render still running; re-invoke with the same client_request_id to resume.' }), 202);
       }
-      if (statusJson.status === 'failed') {
-        throw new core.HttpError(502, 'render_failed', String(statusJson.error || 'Renderer failed.'));
-      }
+      if (statusJson.status === 'failed') throw new core.HttpError(502, 'render_failed', String(statusJson.error || 'Renderer failed.'));
 
       const probe = statusJson.probe || {};
       const fileRes = await rendererFetch(cfg, `/jobs/${encodeURIComponent(rendererJobId!)}/file`);
       if (!fileRes.ok) throw new core.HttpError(502, 'renderer_error', `Could not download rendered file (${fileRes.status}).`);
       const bytes = new Uint8Array(await fileRes.arrayBuffer());
       const sniffed = sniffMedia(bytes);
-      if (sniffed !== format) {
-        throw new core.HttpError(502, 'render_output_invalid', `Rendered container (${sniffed}) does not match requested format (${format}). Refusing to mislabel.`);
-      }
+      if (sniffed !== format) throw new core.HttpError(502, 'render_output_invalid', `Rendered container (${sniffed}) does not match requested format (${format}). Refusing to mislabel.`);
       const expectedHeight = resolutionHeight(resolution)!;
-      if (probe.height && Number(probe.height) !== expectedHeight) {
-        throw new core.HttpError(502, 'render_output_invalid', `Rendered height ${probe.height} does not match requested ${resolution}.`);
-      }
-      if (format === 'mp4' && probe.video_codec && probe.video_codec !== 'h264') {
-        throw new core.HttpError(502, 'render_output_invalid', `MP4 output must be H.264 (probe: ${probe.video_codec}).`);
-      }
-      if (format === 'webm' && probe.video_codec && probe.video_codec !== 'vp9' && probe.video_codec !== 'vp8') {
-        throw new core.HttpError(502, 'render_output_invalid', `WebM output must be VP8/VP9 (probe: ${probe.video_codec}).`);
-      }
+      if (!probe.height || Number(probe.height) !== expectedHeight) throw new core.HttpError(502, 'render_output_invalid', `Rendered height ${probe.height} does not match requested ${resolution}.`);
+      if (format === 'mp4' && probe.video_codec !== 'h264') throw new core.HttpError(502, 'render_output_invalid', `MP4 output must be H.264 (probe: ${probe.video_codec}).`);
+      if (format === 'webm' && !['vp9', 'vp8'].includes(probe.video_codec)) throw new core.HttpError(502, 'render_output_invalid', `WebM output must be VP8/VP9 (probe: ${probe.video_codec}).`);
 
       const stored = await core.storeAsset(service, {
         workspaceId, kind: 'video', bytes,
         ext: CONTAINER_EXT[sniffed], contentType: CONTAINER_TYPE[sniffed],
-        prompt: String(body.settings?.title || 'server render'), provider: PROVIDER,
+        prompt: String(settings.title || 'server render'), provider: PROVIDER,
         meta: { render: true, format, resolution, probe, bytes: bytes.length },
       });
       job = await core.updateJob(service, job.id, {
