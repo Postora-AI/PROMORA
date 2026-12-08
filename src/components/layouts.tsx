@@ -305,7 +305,7 @@ function Shell({ nav, base, title, admin = false }: { nav: NavItem[]; base: stri
             ) : workspaceStatus === 'ready' && activeWorkspace ? (
               <>
                 <div className="mb-5 rounded-xl border border-brand/25 bg-brand/[.06] px-4 py-3 text-xs leading-relaxed muted">
-                  Workspace membership verified for <strong className="text-brand">{activeWorkspace.name}</strong>. Content, tasks and brand details are still browser-local preview data; their live database adapters have not yet been connected.
+                  Workspace membership verified for <strong className="text-brand">{activeWorkspace.name}</strong>. Brand Profile, Content Studio drafts, Calendar and review workflows use workspace-scoped database adapters. Other planning, analytics and editor data may remain local preview until their dedicated workspace integrations are completed.
                 </div>
                 <Outlet />
               </>
