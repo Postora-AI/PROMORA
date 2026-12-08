@@ -16,6 +16,10 @@ export default function CalendarPage() {
   const canWriteWorkspace = Boolean(workspace.configured && workspace.workspaceStatus === 'ready' && workspace.activeWorkspaceId && workspace.workspaceRole && workspace.workspaceRole !== 'workspace_client');
   const canDeleteWorkspace = workspace.workspaceRole === 'workspace_owner' || workspace.workspaceRole === 'workspace_admin';
   const visiblePosts = workspace.configured ? workspacePosts : posts;
+  const canEditWorkspaceCalendarItem = (id: string) => {
+    const source = workspace.items.find(item => item.id === id);
+    return Boolean(source && canEditScheduledWorkspaceContent(source.status));
+  };
   const [view, setView] = useState<View>('Month');
   const [filter, setFilter] = useState<'All' | Platform>('All');
   const [cursor, setCursor] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
@@ -111,8 +115,7 @@ export default function CalendarPage() {
   const openCompose = (date: string, p?: Post) => {
     if (workspace.configured && !canWriteWorkspace) return;
     if (workspace.configured && p) {
-      const source = workspace.items.find(item => item.id === p.id);
-      if (!source || !canEditScheduledWorkspaceContent(source.status)) {
+      if (!canEditWorkspaceCalendarItem(p.id)) {
         toast('This workspace item is not editable in Calendar.', 'err');
         return;
       }
@@ -151,7 +154,7 @@ export default function CalendarPage() {
         </div>
         <div className="space-y-1">
           {items.slice(0, compact ? 4 : 2).map(p => (
-            <button key={p.id} draggable={(!workspace.configured || canWriteWorkspace) && p.status !== 'published'} disabled={workspace.configured && (!canWriteWorkspace || p.status === 'published')} onDragStart={e => { if ((workspace.configured && !canWriteWorkspace) || p.status === 'published') return; setDragId(p.id); e.dataTransfer.setData('text/plain', p.id); }}
+            <button key={p.id} draggable={(!workspace.configured || (canWriteWorkspace && canEditWorkspaceCalendarItem(p.id))) && p.status !== 'published'} disabled={workspace.configured && (!canWriteWorkspace || !canEditWorkspaceCalendarItem(p.id))} onDragStart={e => { if ((workspace.configured && (!canWriteWorkspace || !canEditWorkspaceCalendarItem(p.id))) || p.status === 'published') return; setDragId(p.id); e.dataTransfer.setData('text/plain', p.id); }}
               onClick={() => openCompose(p.date, p)}
               className="w-full text-left rounded-lg px-2 py-1.5 text-[.68rem] leading-tight font-semibold cursor-grab active:cursor-grabbing hover:ring-1 ring-gold/50 transition"
               style={{ background: p.status === 'failed' ? 'rgba(82,29,42,.75)' : p.status === 'pending-approval' ? 'rgba(255,23,56,.45)' : 'rgba(120,10,28,.78)', color: '#F7F5F0' }}
@@ -228,7 +231,7 @@ export default function CalendarPage() {
                     <p className="text-xs muted mt-0.5">{p.time} · {p.platform} · {p.type}</p>
                     <div className="mt-1.5"><StatusBadge status={p.status} /></div>
                   </div>
-                  {(!workspace.configured || (canWriteWorkspace && workspace.items.some(item => item.id === p.id && canEditScheduledWorkspaceContent(item.status)))) && <button aria-label={`Edit ${p.title}`} className="btn-ghost p-2" onClick={() => openCompose(p.date, p)}><Pencil size={14} /></button>}
+                  {(!workspace.configured || (canWriteWorkspace && canEditWorkspaceCalendarItem(p.id))) && <button aria-label={`Edit ${p.title}`} className="btn-ghost p-2" onClick={() => openCompose(p.date, p)}><Pencil size={14} /></button>}
                   {(!workspace.configured || canDeleteWorkspace) && <button aria-label={`Delete ${p.title}`} className="btn-danger p-2" onClick={async () => {
                     if (workspace.configured && workspace.activeWorkspaceId && workspace.workspaceRole) {
                       try { await deleteWorkspaceContent(workspace.activeWorkspaceId, workspace.workspaceRole, p.id); await workspace.refresh(); toast('Content deleted from workspace.'); }
