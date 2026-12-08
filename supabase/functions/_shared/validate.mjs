@@ -13,6 +13,17 @@ export const RENDER_RESOLUTIONS = ['720p', '1080p'];
 const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 export function isUuid(v) { return typeof v === 'string' && UUID_RE.test(v); }
 
+/**
+ * A private Storage object key must be rooted at the exact owning workspace.
+ * Reject traversal, empty path segments, backslashes, and foreign prefixes.
+ */
+export function isWorkspaceStorageKey(storageKey, workspaceId) {
+  if (!isUuid(workspaceId) || typeof storageKey !== 'string') return false;
+  if (!storageKey.startsWith(`${workspaceId}/`) || storageKey.includes('\\\\')) return false;
+  const segments = storageKey.split('/');
+  return segments.length >= 2 && segments.every((part) => part !== '' && part !== '.' && part !== '..');
+}
+
 export function parseAspectRatio(label) {
   if (typeof label !== 'string') return null;
   const m = label.match(/^(\d+):(\d+)$/);
