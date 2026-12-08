@@ -6,7 +6,7 @@ import { useStore, uid, addDays, generateCaption, hashtagsFor, cap, type Platfor
 import { useAuth } from '../lib/auth';
 import { supabase } from '../lib/supabase';
 import { ASPECT_RATIOS, validateMediaFile } from '../lib/media';
-import { IMAGE_EDIT_ENDPOINT, editImageRemote, recordMediaAsset, uploadMediaObject } from '../lib/mediaEngine';
+import { serverMediaReady, editImageRemote, recordMediaAsset, uploadMediaObject } from '../lib/mediaEngine';
 
 const PLATFORM_CHIPS: Platform[] = ['Facebook', 'Instagram', 'Both'];
 
@@ -218,11 +218,11 @@ export function ImageStudio() {
     const src = selectedImage;
     if (!src?.url) { toast('Pick an uploaded image as the edit source first — text briefs have no pixels to edit.', 'err'); return; }
     if (editInstruction.trim().length < 3) { toast('Describe the edit first — e.g. “warmer light, darker background”.', 'err'); return; }
-    if (!IMAGE_EDIT_ENDPOINT) { setShowSetup(true); return; }
+    if (!serverMediaReady) { setShowSetup(true); return; }
     setEditing(true);
     try {
       const dataUrl = src.url.startsWith('data:') ? src.url : await blobToDataUrl(await (await fetch(src.url)).blob());
-      const out = await editImageRemote(dataUrl, editInstruction.trim(), ratio);
+      const out = await editImageRemote(dataUrl, editInstruction.trim(), ratio, undefined, { workspaceId });
       const name = `Edit of ${src.name} — ${editInstruction.trim().slice(0, 40)}`;
       setImages(prev => [{ name, url: out }, ...prev]);
       setMedia(m => [name, ...m]);
@@ -302,7 +302,7 @@ export function ImageStudio() {
             <p className="text-sm muted leading-relaxed">
               Source: <b className="text-white">{selectedImage ? selectedImage.name : 'none selected'}</b>
               {selectedImage && !selectedImage.url ? ' — this library entry is a text brief without an image file. Upload the image to edit it.' : ' — the original is preserved; the edit is saved as a new image.'}
-              {!IMAGE_EDIT_ENDPOINT && ' AI editing endpoint is not configured yet.'}
+              {!serverMediaReady && ' AI editing Edge Function is not deployed/configured yet.'}
             </p>
             <Field label="Edit instruction">
               <input className="input" value={editInstruction} onChange={e => setEditInstruction(e.target.value)} placeholder="e.g. Warmer golden light, darker background, more negative space" />
@@ -333,9 +333,9 @@ export function ImageStudio() {
         <div className="space-y-3 text-sm muted leading-relaxed">
           <p>To render and edit real images, PROMORA needs a server-side image API (keys never in browser code):</p>
           <ol className="list-decimal pl-5 space-y-2">
-            <li>Deploy an endpoint that accepts <code className="text-brand">POST {'{'}prompt|image, instruction, aspectRatio{'}'}</code> with the user’s Supabase bearer token and returns the rendered image.</li>
-            <li>Store the provider key as a server secret (e.g. <code className="text-brand">IMAGE_PROVIDER_API_KEY</code> on your Edge/Worker backend) — never with a <code className="text-brand">VITE_</code> prefix.</li>
-            <li>Set <code className="text-brand">VITE_IMAGE_EDIT_ENDPOINT</code> to the public endpoint URL. Results are saved as new assets in the private <code className="text-brand">media</code> storage bucket; sources are never overwritten.</li>
+            <li>Deploy the <code className="text-brand">ai-image-edit</code> Edge Function (<code className="text-brand">supabase functions deploy ai-image-edit</code>) — it validates the source asset against your workspace, charges credits server-side, and stores results as new private assets. Sources are never overwritten and external image URLs are rejected.</li>
+            <li>Store provider credentials only as Edge Function secrets (<code className="text-brand">IMAGE_PROVIDER_BASE_URL / IMAGE_PROVIDER_API_KEY / IMAGE_PROVIDER_MODEL</code>) — never with a <code className="text-brand">VITE_</code> prefix.</li>
+            <li>Apply migrations 001–004 so job tracking, credits and the private <code className="text-brand">media</code> bucket policies are in place. See <code className="text-brand">docs/MEDIA_INFRASTRUCTURE.md</code>.</li>
           </ol>
           <p>Until then, briefs you save here are production-ready and attach to posts as image briefs.</p>
           <button className="btn-gold w-full py-3 text-sm mt-2" onClick={() => setShowSetup(false)}>Got it</button>

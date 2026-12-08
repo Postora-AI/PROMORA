@@ -5,24 +5,27 @@
 // - Captions come from (a) a configured server STT endpoint, or
 //   (b) the browser's own SpeechRecognition (microphone hears playback),
 //   or (c) manual editing. Captions are never invented from prompts.
-// - Generation/AI-edit call configured server endpoints (public URL only;
-//   provider keys stay server-side). Unconfigured = honest error.
+// - Generation / AI edit / STT / server rendering call Supabase Edge
+//   Functions (ai-video-generate, ai-image-edit, ai-stt-transcribe,
+//   ai-render) — provider keys exist only in Edge Function env, never in
+//   browser code. Unconfigured functions = honest error, never faked
+//   output. See docs/MEDIA_INFRASTRUCTURE.md.
 // - Uploads go to the private Supabase 'media' bucket under
 //   <workspace_id>/… when a backend + workspace are available.
 
-import { supabase } from './supabase';
+import { supabase, supabaseConfigured } from './supabase';
 import {
-  aspectDims, buildFilter, captionAtTime, effectiveClipDuration, mediaId,
+  aspectDims, buildFilter, captionAtTime, effectiveClipDuration, idempotencyKey, mediaId,
   type CaptionCue, type EditorSettings, type VideoClip, type VideoProject,
 } from './media';
 
-export const VIDEO_GEN_ENDPOINT: string = (import.meta.env.VITE_VIDEO_GEN_ENDPOINT as string) || '';
-export const STT_ENDPOINT: string = (import.meta.env.VITE_STT_ENDPOINT as string) || '';
-export const IMAGE_EDIT_ENDPOINT: string = (import.meta.env.VITE_IMAGE_EDIT_ENDPOINT as string) || '';
+/** Server media Edge Functions are reachable only with a configured
+ *  Supabase backend. Provider credentials live in Edge Function env. */
+export const serverMediaReady: boolean = supabaseConfigured;
 
 export class ProviderNotConfiguredError extends Error {
   constructor(what: string) {
-    super(`${what} provider is not connected. Configure its server endpoint (see setup steps) — PROMORA will not fake ${what} output.`);
+    super(`${what} is not connected: deploy the Supabase Edge Functions with provider credentials configured server-side (see docs/MEDIA_INFRASTRUCTURE.md) — PROMORA will not fake ${what} output.`);
     this.name = 'ProviderNotConfiguredError';
   }
 }
@@ -325,17 +328,18 @@ export async function renderExport(opts: ExportOptions): Promise<ExportResult> {
 // ---------------------------------------------------- speech-to-text -------
 export interface ServerSegment { start: number; end: number; text: string }
 
-export async function transcribeWithServer(audioBlob: Blob, signal?: AbortSignal): Promise<CaptionCue[]> {
-  if (!STT_ENDPOINT) throw new ProviderNotConfiguredError('Speech-to-text');
+export async function transcribeWithServer(audioBlob: Blob, workspaceId: string | null, signal?: AbortSignal): Promise<CaptionCue[]> {
+  if (!supabase || !workspaceId) throw new ProviderNotConfiguredError('Speech-to-text');
   const form = new FormData();
   form.append('audio', audioBlob, 'audio.webm');
-  const res = await fetch(STT_ENDPOINT, { method: 'POST', body: form, signal });
-  if (!res.ok) throw new Error(`Speech-to-text endpoint failed (${res.status}). No captions were created.`);
-  const data = (await res.json()) as { segments?: ServerSegment[] };
-  if (!Array.isArray(data.segments)) throw new Error('Speech-to-text response had no segments. No captions were created.');
-  return data.segments
-    .filter(s => typeof s.start === 'number' && typeof s.end === 'number' && s.text?.trim())
-    .map(s => ({ id: mediaId(), start: Math.max(0, s.start), end: Math.max(s.start, s.end), text: s.text.trim() }))
+  form.append('workspace_id', workspaceId);
+  form.append('client_request_id', idempotencyKey('stt'));
+  const data = await invokeMediaFunction('ai-stt-transcribe', form, signal);
+  const cues = (data.cues as Array<{ start: number; end: number; text: string }> | undefined) || [];
+  if (!Array.isArray(cues)) throw new Error('Speech-to-text response had no caption cues. No captions were created.');
+  return cues
+    .filter(c => typeof c.start === 'number' && typeof c.end === 'number' && c.text?.trim())
+    .map(c => ({ id: mediaId(), start: Math.max(0, c.start), end: Math.max(c.start, c.end), text: c.text.trim() }))
     .sort((a, b) => a.start - b.start);
 }
 
@@ -397,71 +401,148 @@ export function createBrowserTranscriber(
   };
 }
 
-// ------------------------------------------- generation (server endpoint) --
-async function authHeaders(): Promise<Record<string, string>> {
-  if (!supabase) return {};
-  const { data } = await supabase.auth.getSession();
-  const token = data.session?.access_token;
-  return token ? { Authorization: `Bearer ${token}` } : {};
+// ------------------------------------------- generation (Edge Functions) --
+
+interface MediaFunctionResult {
+  status?: string; error?: string | null; code?: string;
+  storage_key?: string; credits_refunded?: boolean; cues?: unknown;
+  probe?: Record<string, unknown> | null; [k: string]: unknown;
+}
+
+async function invokeMediaFunction(name: string, body: unknown, signal?: AbortSignal): Promise<MediaFunctionResult> {
+  if (!supabase) throw new ProviderNotConfiguredError('Media generation');
+  if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+  const { data, error } = await supabase.functions.invoke(name, { body: body as never });
+  if (error) {
+    let message = error.message || `${name} failed.`;
+    let code = '';
+    const ctx = (error as { context?: Response }).context;
+    if (ctx) {
+      try {
+        const j = await ctx.clone().json() as { message?: string; code?: string };
+        if (j?.message) message = j.message;
+        code = j?.code || '';
+      } catch { /* keep generic message */ }
+    }
+    if (code === 'provider_not_configured' || code === 'supabase_not_configured' || code === 'renderer_not_configured') {
+      throw new ProviderNotConfiguredError('Media generation');
+    }
+    throw new Error(message);
+  }
+  return (data ?? {}) as MediaFunctionResult;
+}
+
+/** Re-invoking with the same client_request_id resumes the same server job. */
+async function pollMediaFunction(name: string, body: unknown, signal?: AbortSignal, maxAttempts = 30): Promise<MediaFunctionResult> {
+  let last: MediaFunctionResult = {};
+  for (let i = 0; i < maxAttempts; i++) {
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    last = await invokeMediaFunction(name, body, signal);
+    if (last.status === 'succeeded' || last.status === 'failed') return last;
+    await new Promise(r => setTimeout(r, 4000));
+  }
+  return last;
+}
+
+function failedJobError(what: string, data: MediaFunctionResult): Error {
+  return new Error(`${data.error || `${what} failed.`}${data.credits_refunded ? ' Your credits were refunded server-side.' : ''}`);
 }
 
 export async function generateClipRemote(
   clip: VideoClip,
   workspaceId: string | null,
-  opts: { creditCost?: number; signal?: AbortSignal } = {},
+  opts: { creditCost?: number; signal?: AbortSignal; aspectRatio?: string; resolution?: string } = {},
 ): Promise<{ url: string; storageKey?: string }> {
-  if (!VIDEO_GEN_ENDPOINT) throw new ProviderNotConfiguredError('Video generation');
-  // Charge credits BEFORE generation, idempotently (server ledger RPC).
-  if (supabase && workspaceId && opts.creditCost) {
-    const { error } = await supabase.rpc('spend_credits', {
-      p_workspace_id: workspaceId, p_amount: opts.creditCost,
-      p_reason: `video clip generation (${clip.label})`, p_idempotency_key: clip.idempotencyKey,
-    });
-    if (error) throw new Error(`Credit charge failed: ${error.message}. Generation was not started.`);
+  // Credits are charged/refunded server-side by ai-video-generate using
+  // the clip's idempotency key; opts.creditCost is accepted for call-site
+  // compatibility and displayed prices come from server env.
+  if (!supabase || !workspaceId) throw new ProviderNotConfiguredError('Video generation');
+  const data = await pollMediaFunction('ai-video-generate', {
+    workspace_id: workspaceId,
+    client_request_id: clip.idempotencyKey,
+    prompt: clip.prompt,
+    duration_sec: 15,
+    aspect_ratio: opts.aspectRatio || '9:16',
+    resolution: opts.resolution || '720p',
+  }, opts.signal, 30);
+  if (data.status === 'failed') throw failedJobError('Video generation', data);
+  if (data.status !== 'succeeded' || !data.storage_key) {
+    throw new Error('Generation is still running at the provider — reopen this project to resume the same job. No fake clip was created.');
   }
-  try {
-    const res = await fetch(VIDEO_GEN_ENDPOINT, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
-      body: JSON.stringify({
-        prompt: clip.prompt, durationSeconds: 15, idempotencyKey: clip.idempotencyKey,
-        aspectRatio: '9:16',
-      }),
-      signal: opts.signal,
-    });
-    if (!res.ok) throw new Error(`Generation endpoint failed (${res.status}).`);
-    const data = (await res.json()) as { url?: string };
-    if (!data.url) throw new Error('Generation endpoint returned no video URL.');
-    return { url: data.url };
-  } catch (err) {
-    // Ask the ledger for a refund; member-initiated refunds are denied by
-    // design (service role reconciles), so surface that honestly.
-    if (supabase && workspaceId && opts.creditCost) {
-      const { error: rerr } = await supabase.rpc('refund_credits', {
-        p_workspace_id: workspaceId, p_amount: opts.creditCost,
-        p_reason: `generation failed (${clip.label})`, p_idempotency_key: `${clip.idempotencyKey}:refund`,
-      });
-      if (rerr) throw new Error(`${(err as Error).message} Credit refund is reconciled server-side (member refunds are blocked by policy).`);
-    }
-    throw err;
-  }
+  const url = await signedMediaUrl(data.storage_key);
+  return { url: url || '', storageKey: data.storage_key };
+}
+
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.onerror = () => reject(new Error('Could not read generated image.'));
+    r.readAsDataURL(blob);
+  });
 }
 
 export async function editImageRemote(
   imageDataUrl: string, instruction: string, ratio: string, signal?: AbortSignal,
+  opts: { workspaceId?: string | null; sourceAssetId?: string | null } = {},
 ): Promise<string> {
-  if (!IMAGE_EDIT_ENDPOINT) throw new ProviderNotConfiguredError('AI image editing');
-  const res = await fetch(IMAGE_EDIT_ENDPOINT, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
-    body: JSON.stringify({ image: imageDataUrl, instruction, aspectRatio: ratio }),
-    signal,
-  });
-  if (!res.ok) throw new Error(`Image edit endpoint failed (${res.status}). The source image was not changed.`);
-  const data = (await res.json()) as { url?: string; dataUrl?: string };
-  const out = data.url || data.dataUrl;
-  if (!out) throw new Error('Image edit endpoint returned no image.');
-  return out;
+  if (!supabase || !opts.workspaceId) throw new ProviderNotConfiguredError('AI image editing');
+  const data = await invokeMediaFunction('ai-image-edit', {
+    workspace_id: opts.workspaceId,
+    client_request_id: idempotencyKey('imgedit'),
+    prompt: instruction,
+    aspect_ratio: ratio,
+    ...(opts.sourceAssetId ? { source_asset_id: opts.sourceAssetId } : { image_data_url: imageDataUrl }),
+  }, signal);
+  if (data.status === 'failed') throw failedJobError('AI image editing', data);
+  if (!data.storage_key) throw new Error('Image editing returned no stored result. The source image was not changed.');
+  const url = await signedMediaUrl(data.storage_key);
+  if (!url) throw new Error('Edited image was stored but its download URL could not be created.');
+  const blob = await (await fetch(url)).blob();
+  return blobToDataUrl(blob);
+}
+
+// ------------------------------------------------- server-side rendering --
+export interface ServerRenderClip { storageKey: string; trimStart: number; trimEnd: number | null }
+export interface ServerRenderResult { storageKey: string; url: string; probe: Record<string, unknown> | null }
+
+/** Genuine MP4 (H.264) / WebM (VP9) render via the FFmpeg render service.
+ *  Clips must already live in private workspace storage. */
+export async function renderExportServer(
+  args: {
+    workspaceId: string; format: 'mp4' | 'webm'; resolution: '720p' | '1080p';
+    clips: ServerRenderClip[]; settings: EditorSettings; captions: CaptionCue[];
+    musicStorageKey?: string | null;
+  },
+  signal?: AbortSignal,
+): Promise<ServerRenderResult> {
+  if (!supabase) throw new ProviderNotConfiguredError('Server rendering');
+  const st = args.settings;
+  const data = await pollMediaFunction('ai-render', {
+    workspace_id: args.workspaceId,
+    client_request_id: idempotencyKey('render'),
+    format: args.format,
+    resolution: args.resolution,
+    clips: args.clips.map(c => ({ storage_key: c.storageKey, trim_start: c.trimStart, trim_end: c.trimEnd })),
+    settings: {
+      transition: st.transition,
+      filter: { brightness: st.brightness, contrast: st.contrast, saturation: st.saturation },
+      text_overlay: { text: st.overlay.text, position: st.overlay.position, font_size: st.overlay.fontSize, color: st.overlay.color },
+      caption_style: { position: st.captionStyle.position, font_size: st.captionStyle.fontSize, color: st.captionStyle.color },
+      audio_volume: st.originalMuted ? 0 : st.originalVolume,
+      music_volume: st.musicMuted ? 0 : st.musicVolume,
+      muted: st.originalMuted && !args.musicStorageKey,
+    },
+    captions: args.captions,
+    ...(args.musicStorageKey ? { music_storage_key: args.musicStorageKey } : {}),
+  }, signal, 45);
+  if (data.status === 'failed') throw failedJobError('Server rendering', data);
+  if (data.status !== 'succeeded' || !data.storage_key) {
+    throw new Error('Server render is still running — export again with the same project to resume. No partial file was produced.');
+  }
+  const url = await signedMediaUrl(data.storage_key);
+  if (!url) throw new Error('Render finished and was stored, but its download URL could not be created.');
+  return { storageKey: data.storage_key, url, probe: (data.probe as Record<string, unknown>) || null };
 }
 
 // ------------------------------------------------------ storage uploads ----
@@ -479,9 +560,12 @@ export async function uploadMediaObject(
 
 export async function recordMediaAsset(
   workspaceId: string, kind: 'image' | 'video' | 'brief', storageKey: string | null, prompt?: string,
-): Promise<void> {
-  if (!supabase) return;
-  await supabase.from('media_assets').insert({ workspace_id: workspaceId, kind, storage_key: storageKey, prompt: prompt ?? null });
+): Promise<string | null> {
+  if (!supabase) return null;
+  const { data } = await supabase.from('media_assets')
+    .insert({ workspace_id: workspaceId, kind, storage_key: storageKey, prompt: prompt ?? null })
+    .select('id').single();
+  return (data?.id as string) || null;
 }
 
 export async function signedMediaUrl(storageKey: string, expiresInSec = 3600): Promise<string | null> {

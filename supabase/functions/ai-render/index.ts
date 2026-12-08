@@ -96,6 +96,17 @@ Deno.serve(async (req: Request) => {
             trim_end: c.trim_end != null ? Number(c.trim_end) : null,
           });
         }
+        // Optional background music from workspace storage.
+        let musicKey: string | null = null;
+        if (body.music_asset_id && isUuid(body.music_asset_id)) {
+          musicKey = (await core.getAssetRow(service, workspaceId, body.music_asset_id)).storage_key;
+        } else if (typeof body.music_storage_key === 'string' && body.music_storage_key.startsWith(`${workspaceId}/`)) {
+          musicKey = body.music_storage_key;
+        }
+        if (musicKey) {
+          const mBytes = await core.downloadAssetBytes(service, musicKey);
+          form.append('music', new Blob([mBytes], { type: 'audio/mpeg' }), 'music.mp3');
+        }
         const spec = {
           format, resolution, clips: clipSpecs,
           settings: body.settings || {},

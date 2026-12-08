@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle, Captions, ChevronLeft, ChevronRight, Download, FileText, Film, Mic, Music,
-  Check, Pause, Play, Plus, RefreshCw, Save, Scissors, Sparkles, Trash2, Upload, Video, Volume2, VolumeX, Wand2, X,
+  Check, Pause, Play, Plus, RefreshCw, Save, Scissors, Server, Sparkles, Trash2, Upload, Video, Volume2, VolumeX, Wand2, X,
 } from 'lucide-react';
 import { DemoBadge, Field, Modal, PageHead, StatusBadge } from '../components/ui';
 import { useStore, uid, addDays, generateCaption, hashtagsFor } from '../lib/store';
@@ -14,7 +14,7 @@ import {
   buildFilter, type CaptionCue, type EditorSettings, type VideoClip, type VideoProject,
 } from '../lib/media';
 import {
-  VIDEO_GEN_ENDPOINT, STT_ENDPOINT,
+  serverMediaReady, renderExportServer,
   createBrowserTranscriber, generateClipRemote, mp4RecordingSupported, probeVideo,
   recordMediaAsset, renderExport, signedMediaUrl, speechRecognitionSupported,
   transcribeWithServer, uploadMediaObject, type ExportResult,
@@ -235,10 +235,10 @@ export function VideoStudio() {
 
   // ---- sequential generation ----
   const generateAll = async () => {
-    if (!VIDEO_GEN_ENDPOINT) { setShowSetup(true); return; }
+    if (!serverMediaReady) { setShowSetup(true); return; }
     setGenerating(true);
     const res = await runSequentialGeneration(clips, async (clip) => {
-      const r = await generateClipRemote(clip, workspaceId, { creditCost: CLIP_COST });
+      const r = await generateClipRemote(clip, workspaceId, { creditCost: CLIP_COST, aspectRatio: project.aspectRatio });
       return { ...clip, srcUrl: r.url };
     }, (next) => setProject(p => ({ ...p, clips: next })));
     setGenerating(false);
@@ -252,11 +252,11 @@ export function VideoStudio() {
   };
 
   const regenClip = async (clip: VideoClip) => {
-    if (!VIDEO_GEN_ENDPOINT) { setShowSetup(true); return; }
+    if (!serverMediaReady) { setShowSetup(true); return; }
     setGenerating(true);
     const target: VideoClip = { ...clip, status: 'pending', srcUrl: undefined, error: undefined };
     const res = await runSequentialGeneration([target], async (c) => {
-      const r = await generateClipRemote(c, workspaceId, { creditCost: CLIP_COST });
+      const r = await generateClipRemote(c, workspaceId, { creditCost: CLIP_COST, aspectRatio: project.aspectRatio });
       return { ...c, srcUrl: r.url };
     });
     setProject(p => ({ ...p, clips: p.clips.map(x => (x.id === clip.id ? (res.clips[0] as VideoClip) : x)) }));
@@ -326,7 +326,7 @@ export function VideoStudio() {
 
   // ---- captions: server STT via tab-audio capture ----
   const startCapture = async () => {
-    if (!STT_ENDPOINT) { toast('Server speech-to-text endpoint is not configured. Use live browser captioning or manual captions.', 'info'); return; }
+    if (!serverMediaReady) { toast('Server speech-to-text (Edge Function) is not deployed/configured. Use live browser captioning or manual captions.', 'info'); return; }
     try {
       const stream = await navigator.mediaDevices.getDisplayMedia({ audio: true, video: false });
       const rec = new MediaRecorder(stream);
@@ -336,7 +336,7 @@ export function VideoStudio() {
         stream.getTracks().forEach(tr => tr.stop());
         setCapturing(false);
         try {
-          const cues = await transcribeWithServer(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }));
+          const cues = await transcribeWithServer(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }), workspaceId);
           setProject(p => ({ ...p, captions: [...p.captions, ...cues].sort((a, b) => a.start - b.start) }));
           toast(`Server transcription complete — ${cues.length} real caption cue(s) added. Review and correct them below.`);
           log('Auto captions created via server STT');
@@ -393,6 +393,46 @@ export function VideoStudio() {
       setExportError(e instanceof Error ? e.message : 'Export failed.');
     } finally {
       setExportBusy(false);
+    }
+  };
+
+  // ---- server-side FFmpeg export (MP4/WebM, probe-validated) ----
+  const [serverExportBusy, setServerExportBusy] = useState(false);
+  const [serverResult, setServerResult] = useState<{ url: string; storageKey: string; probe: Record<string, unknown> | null } | null>(null);
+  const doServerExport = async () => {
+    setExportError('');
+    if (!supabase || !workspaceId) {
+      setExportError('Server render needs a signed-in workspace with Supabase connected. Browser export below still works with local files.');
+      return;
+    }
+    const clips = project.clips
+      .filter(c => c.storageKey)
+      .map(c => ({ storageKey: c.storageKey as string, trimStart: c.trimStart, trimEnd: c.trimEnd }));
+    if (!clips.length) {
+      setExportError('Server render needs clips saved in private workspace storage first — upload clips or generate them so they have storage keys.');
+      return;
+    }
+    setServerExportBusy(true);
+    setServerResult(null);
+    try {
+      let musicStorageKey: string | null = null;
+      if (musicUrl) {
+        try {
+          const blob = await (await fetch(musicUrl)).blob();
+          musicStorageKey = await uploadMediaObject(blob, workspaceId, 'music', 'background-music', blob.type);
+        } catch { /* music skipped; render continues without it */ }
+      }
+      const res = await renderExportServer({
+        workspaceId, format: exportFmt, resolution: `${exportH}p` as '720p' | '1080p',
+        clips, settings: project.settings, captions: project.captions, musicStorageKey,
+      }, exportCtrlRef.current?.signal);
+      setServerResult(res);
+      toast(`Server ${exportFmt.toUpperCase()} render complete and probe-validated.`);
+      log(`Server-rendered export (${exportFmt} ${exportH}p)`);
+    } catch (e) {
+      setExportError(e instanceof Error ? e.message : 'Server render failed.');
+    } finally {
+      setServerExportBusy(false);
     }
   };
 
@@ -495,13 +535,13 @@ export function VideoStudio() {
           <button className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2" onClick={saveAsPost}><Save size={15} /> Save as Reel draft</button>
           <span className="text-xs muted ml-auto">
             {readyCount}/{clips.length} clips ready · {fmt(totalPlanned)} planned{savedAt ? ` · saved locally ${savedAt}` : ''}
-            {!VIDEO_GEN_ENDPOINT ? ' · generation provider not connected' : ''}
+            {!serverMediaReady ? ' · generation functions not deployed' : ''}
           </span>
         </div>
-        {!VIDEO_GEN_ENDPOINT && (
+        {!serverMediaReady && (
           <p className="text-xs muted mt-3 flex items-center gap-2">
             <AlertTriangle size={14} className="text-brand shrink-0" />
-            AI clip generation needs a server endpoint (VITE_VIDEO_GEN_ENDPOINT). Uploading your own clips works now — nothing is faked.
+            AI clip generation needs the deployed ai-video-generate Edge Function with provider credentials configured server-side. Uploading your own clips works now — nothing is faked.
             <button className="text-brand font-bold underline underline-offset-2" onClick={() => setShowSetup(true)}>Setup steps</button>
           </p>
         )}
@@ -741,10 +781,10 @@ export function VideoStudio() {
             <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Captions size={19} className="text-brand" /> Auto captions</h3>
             <p className="text-sm muted leading-relaxed">
               Real transcription of the spoken audio — never invented from your prompt.
-              {!STT_ENDPOINT && !srAvailable && ' No speech-to-text is available in this browser: configure the server STT endpoint (VITE_STT_ENDPOINT) or edit cues manually below.'}
+              {!serverMediaReady && !srAvailable && ' No speech-to-text is available in this browser: deploy the ai-stt-transcribe Edge Function or edit cues manually below.'}
             </p>
             <div className="flex flex-wrap gap-2">
-              {STT_ENDPOINT ? (
+              {serverMediaReady ? (
                 capturing
                   ? <button className="btn-gold px-4 py-2.5 text-sm inline-flex items-center gap-2" onClick={stopCapture}><Pause size={15} /> Stop capture & transcribe</button>
                   : <button className="btn-gold px-4 py-2.5 text-sm inline-flex items-center gap-2" onClick={() => void startCapture()}><Mic size={15} /> Transcribe with server STT</button>
@@ -831,6 +871,20 @@ export function VideoStudio() {
               <button className="btn-gold w-full py-3.5 text-sm inline-flex items-center justify-center gap-2" disabled={readyCount === 0} onClick={() => void doExport()}>
                 <Download size={16} /> Export {exportFmt.toUpperCase()} · {exportH}p
               </button>
+            )}
+            {serverMediaReady && (
+              <button className="btn-ghost w-full py-3 text-sm inline-flex items-center justify-center gap-2" disabled={serverExportBusy || readyCount === 0} onClick={() => void doServerExport()}>
+                <Server size={16} /> {serverExportBusy ? 'Server rendering (FFmpeg)…' : `Export ${exportFmt.toUpperCase()} · ${exportH}p on server`}
+              </button>
+            )}
+            {serverResult && (
+              <div className="rounded-xl p-4 space-y-1.5" style={{ background: 'var(--bg2)', border: '1px solid var(--line)' }}>
+                <p className="font-bold flex items-center gap-2"><Check size={15} className="text-brand" /> Server render ready — {String(serverResult.probe?.video_codec || '')} · {String(serverResult.probe?.width || '')}×{String(serverResult.probe?.height || '')} · {Number(serverResult.probe?.duration || 0).toFixed(1)}s</p>
+                <p className="text-xs muted">Rendered by FFmpeg and probe-validated ({exportFmt === 'mp4' ? 'H.264 MP4' : 'VP9 WebM'}). Saved to private workspace storage.</p>
+                <a href={serverResult.url} download={`${project.title.replace(/[^a-zA-Z0-9_-]+/g, '-').slice(0, 40) || 'promora-video'}.${exportFmt}`} className="btn-gold px-4 py-2.5 text-sm inline-flex items-center gap-2 mt-1">
+                  <Download size={15} /> Download server {exportFmt.toUpperCase()}
+                </a>
+              </div>
             )}
             {readyCount === 0 && <p className="text-xs text-red-400">Add footage to at least one clip before exporting.</p>}
             {exportError && (
