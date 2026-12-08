@@ -23,8 +23,12 @@ jobs:
           cache: npm
       - name: Install locked dependencies
         run: npm ci
-      - name: Run application and security tests
-        run: npm test
+      - name: Run authentication tests
+        run: npm run test:auth
+      - name: Run media editor tests
+        run: npm run test:media
+      - name: Run PostgreSQL security and RLS tests
+        run: npm run test:security
       - name: Run Edge Function pure-module tests
         run: npm run test:functions
       - name: Typecheck and production build
