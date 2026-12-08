@@ -34,3 +34,8 @@ export function buildSubtitleCues(clips: readonly SubtitleClip[], clipDurationSe
     return [{ start, end, text }];
   }).sort((a, b) => a.start - b.start);
 }
+
+/** Only render frames from the clip currently being exported and actively playing. */
+export function shouldDrawExportFrame(isPlaybackActive: boolean, readyState: number): boolean {
+  return isPlaybackActive && Number.isFinite(readyState) && readyState >= 2;
+}
