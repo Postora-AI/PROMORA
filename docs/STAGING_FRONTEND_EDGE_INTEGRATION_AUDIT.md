@@ -15,9 +15,9 @@ The recovered Edge Function source is authentic, but the current frontend media 
 | Area | Frontend source | Recovered Active Staging source | Impact |
 |---|---|---|---|
 | Video generation slug | `ai-video-generate` | `ai-video-generate` | Slug matches, but the request/response protocol does not. |
-| Video request identifiers | Sends `client_request_id` | Validates/reads `request_id` | Request identifier is not supplied under the field the deployed function expects. |
-| Video duration | Sends `duration_sec` | Reads `duration_seconds` | Duration field does not match. |
-| Video polling | Polls until response `status` is `succeeded` or `failed` | Successful handler response returns `storage_key` and metadata, but no `status` field | Frontend can continue polling a completed job and eventually report it as still running. |
+| Video request identifiers | Sends `client_request_id` containing a prefixed key such as `clip-…` | Requires UUID `request_id` | Both the field name and identifier format differ; the deployed validator rejects the current frontend payload. |
+| Video duration / aspect ratio | Sends `duration_sec`; editor supports ten aspect ratios | Reads `duration_seconds`; validator accepts only `9:16` and `16:9` | Duration field differs; several editor aspect ratios are rejected by the deployed validator. |
+| Video response / retry | Polls until response `status` is `succeeded` or `failed` | Success response contains `storage_key` and metadata but no `status`; a repeated request ID returns HTTP 409 (`video_already_generated_use_new_request_id` or `request_in_progress`) | The current caller does not recognize the successful response and its next poll receives a conflict instead of a resumable job result. |
 | Image editing | Calls `ai-image-edit`; sends `client_request_id` and either `source_asset_id` or `image_data_url` | Active inventory contains `ai-image-generate`, not `ai-image-edit`; deployed image generator expects `request_id` and `source_media_id` | Slug and payload contract do not match. |
 | Server STT | Calls `ai-stt-transcribe` | No such slug in the eight Active Staging functions | Server STT call cannot resolve to a deployed function. |
 | Server rendering | Calls `ai-render` | No such slug in the eight Active Staging functions | Server rendering call cannot resolve to a deployed function. |
@@ -31,7 +31,8 @@ Frontend:
 - `src/pages/Agent.tsx`: campaign task creation and chat are local planning previews, not calls to the deployed `ai-agent` Edge Function. The UI copy itself says backend AI execution requires provider configuration.
 
 Recovered Active Staging source:
-- `supabase/functions/ai-video-generate/index.ts`: request fields include `request_id` and `duration_seconds`; successful response includes `storage_key` but not a `status: succeeded` field; storage uses `workspace-media`.
+- `supabase/functions/ai-video-generate/ai-video-security.mjs`: accepts only `workspace_id`, UUID `request_id`, `prompt`, `aspect_ratio`, `duration_seconds`, and `resolution`; only `9:16` and `16:9` ratios are accepted.
+- `supabase/functions/ai-video-generate/index.ts`: successful response includes `storage_key` but not a `status: succeeded` field; duplicate requests return HTTP 409 rather than a polling status; storage uses `workspace-media`.
 - `supabase/functions/ai-image-generate/index.ts`: expects `request_id` and `source_media_id`; storage uses `workspace-media`.
 - `supabase/functions/media-storage/index.ts`: bucket constant is `workspace-media`; actions are `create_upload`, `complete_upload`, and `create_download`.
 
