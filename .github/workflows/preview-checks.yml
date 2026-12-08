@@ -3,9 +3,11 @@ on:
   push:
     branches:
       - preview/promora-rebuild
+      - feature/ai-agent-video-completion-v2
   pull_request:
     branches:
       - preview/promora-rebuild
+      - feature/ai-generation-storage-persistence
 jobs:
   validate:
     runs-on: ubuntu-latest
