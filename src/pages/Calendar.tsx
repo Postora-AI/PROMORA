@@ -11,7 +11,7 @@ type View = 'Month' | 'Week' | 'Day';
 export default function CalendarPage() {
   const { posts, setPosts, brand, toast, log } = useStore();
   const workspace = useWorkspaceContentItems();
-  const workspacePosts = useMemo(() => workspace.items.map(workspaceContentToPost), [workspace.items]);
+  const workspacePosts = useMemo(() => workspace.items.filter(item => item.scheduled_at !== null).map(workspaceContentToPost), [workspace.items]);
   const canWriteWorkspace = Boolean(workspace.configured && workspace.workspaceStatus === 'ready' && workspace.activeWorkspaceId && workspace.workspaceRole && workspace.workspaceRole !== 'workspace_client');
   const canDeleteWorkspace = workspace.workspaceRole === 'workspace_owner' || workspace.workspaceRole === 'workspace_admin';
   const visiblePosts = workspace.configured ? workspacePosts : posts;
@@ -143,7 +143,7 @@ export default function CalendarPage() {
         </div>
         <div className="space-y-1">
           {items.slice(0, compact ? 4 : 2).map(p => (
-            <button key={p.id} draggable={(!workspace.configured || canWriteWorkspace) && p.status !== 'published'} onDragStart={e => { if ((workspace.configured && !canWriteWorkspace) || p.status === 'published') return; setDragId(p.id); e.dataTransfer.setData('text/plain', p.id); }}
+            <button key={p.id} draggable={(!workspace.configured || canWriteWorkspace) && p.status !== 'published'} disabled={workspace.configured && (!canWriteWorkspace || p.status === 'published')} onDragStart={e => { if ((workspace.configured && !canWriteWorkspace) || p.status === 'published') return; setDragId(p.id); e.dataTransfer.setData('text/plain', p.id); }}
               onClick={() => openCompose(p.date, p)}
               className="w-full text-left rounded-lg px-2 py-1.5 text-[.68rem] leading-tight font-semibold cursor-grab active:cursor-grabbing hover:ring-1 ring-gold/50 transition"
               style={{ background: p.status === 'failed' ? 'rgba(82,29,42,.75)' : p.status === 'pending-approval' ? 'rgba(255,23,56,.45)' : 'rgba(120,10,28,.78)', color: '#F7F5F0' }}
@@ -229,7 +229,7 @@ export default function CalendarPage() {
                   }}><Trash2 size={14} /></button>}
                 </div>
               ))}
-            <button className="btn-gold w-full py-2.5 text-sm mt-4 inline-flex items-center justify-center gap-2" onClick={() => openCompose(selDate)}><Plus size={15} /> Schedule on this day</button>
+            {(!workspace.configured || canWriteWorkspace) && <button className="btn-gold w-full py-2.5 text-sm mt-4 inline-flex items-center justify-center gap-2" onClick={() => openCompose(selDate)}><Plus size={15} /> Schedule on this day</button>}
           </div>
 
           <form className="panel-gold p-6 space-y-4" onSubmit={e => { e.preventDefault(); toast('Automation preferences are currently a local preview; workspace automation settings are not connected yet.', 'info'); log('Updated local automation preview preferences'); }}>
