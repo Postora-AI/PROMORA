@@ -150,7 +150,7 @@ export function DraftPosts() {
       {workspace.configured && workspace.loading ? <div className="panel p-6 muted text-sm">Loading workspace drafts…</div>
         : workspace.error ? <div role="alert" className="panel p-6 text-sm text-red-400">{workspace.error}</div>
         : <div className="panel overflow-hidden">
-          {list.length ? list.map(post => <PostRow key={post.id} p={post} actions={<Link to="/app/content" className="text-brand text-xs font-semibold">Continue editing</Link>} />)
+          {list.length ? list.map(post => <PostRow key={post.id} p={post} actions={<Link to="/app/content" className="text-brand text-xs font-semibold">Open Content Studio</Link>} />)
             : <div className="p-6"><EmptyState icon={<PenSquare size={24} />} title="No drafts yet" body="Save a draft in Content Studio to see it here." action={<Link to="/app/content" className="btn-gold px-5 py-2.5 text-sm">Create a draft</Link>} /></div>}
         </div>}
     </div>
