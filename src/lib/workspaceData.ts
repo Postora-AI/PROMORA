@@ -203,6 +203,30 @@ export interface ScheduleWorkspaceContentInput {
   scheduledAt: string;
 }
 
+/** Update an existing unscheduled draft without changing its row identity or status. */
+export async function updateWorkspaceDraft(
+  workspaceId: string,
+  role: WorkspaceRole,
+  contentItemId: string,
+  input: CreateWorkspaceContentInput,
+  client?: SupabaseClient | null,
+): Promise<ContentItemRow> {
+  const scope = requireWorkspaceScope(workspaceId);
+  if (!canManageWorkspaceContent(role)) throw new Error('CONTENT_WRITE_FORBIDDEN');
+  if (!contentItemId) throw new Error('CONTENT_DRAFT_TARGET_REQUIRED');
+  if (!input.title.trim() || !input.caption.trim()) throw new Error('CONTENT_FIELDS_REQUIRED');
+  const { data, error } = await getClient(client).from('content_items').update({
+    title: input.title.trim().slice(0, 180),
+    caption: input.caption.trim(),
+    hashtags: input.hashtags.trim() || null,
+    platform: input.platform,
+    publishing_mode: input.publishingMode,
+  }).eq('workspace_id', scope).eq('id', contentItemId)
+    .eq('status', 'draft').is('scheduled_at', null).select('*').single();
+  if (error || !data) throw new Error('CONTENT_DRAFT_UPDATE_FAILED');
+  return data;
+}
+
 /** Create a scheduled workspace item. This records a schedule only; it never publishes. */
 export async function createScheduledWorkspaceContent(
   workspaceId: string,
