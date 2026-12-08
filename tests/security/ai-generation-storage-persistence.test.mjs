@@ -133,7 +133,7 @@ test("long-video editor exports caption cues as synchronized SRT subtitles", () 
   assert.equal(formatSrtTimestamp(31), "00:00:31,000");
   assert.equal(
     buildSrtDocument([{ start: 31, end: 32, text: "Later" }]),
-    "1\\r\\n00:00:31,000 --> 00:00:32,000\\r\\nLater\\r\\n",
+    "1\r\n00:00:31,000 --> 00:00:32,000\r\nLater\r\n",
   );
   assert.ok(videoEditor.includes("promora-subtitles.srt"));
   assert.ok(videoEditor.includes("Export subtitles (.srt)"));
