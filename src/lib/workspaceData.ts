@@ -11,7 +11,8 @@ type BrandProfileRow = Tables<'brand_profiles'>;
 export type ContentItemRow = Tables<'content_items'>;
 type AiTaskRow = Tables<'ai_tasks'>;
 type MediaAssetRow = Tables<'media_assets'>;
-export type SocialAccountRow = Tables<'social_accounts'>;
+type SocialAccountRow = Tables<'social_accounts'>;
+export type SocialAccountSummary = Pick<SocialAccountRow, 'id' | 'workspace_id' | 'platform' | 'external_account_id' | 'display_name' | 'token_expires_at' | 'publishing_mode' | 'status' | 'created_at'>;
 export type NotificationRow = Tables<'notifications'>;
 
 function getClient(client: SupabaseClient | null = supabase): Client {
@@ -79,11 +80,12 @@ export async function listSocialAccounts(
   workspaceId: string,
   role: WorkspaceRole,
   client?: Client | null,
-): Promise<SocialAccountRow[]> {
+): Promise<SocialAccountSummary[]> {
   const scope = requireWorkspaceScope(workspaceId);
   if (!canReadOperationalWorkspaceData(role)) return [];
   const { data, error } = await getClient(client).from('social_accounts')
-    .select('*').eq('workspace_id', scope).order('created_at', { ascending: false });
+    .select('id, workspace_id, platform, external_account_id, display_name, token_expires_at, publishing_mode, status, created_at')
+    .eq('workspace_id', scope).order('created_at', { ascending: false });
   return assertRows(data, error);
 }
 
@@ -125,32 +127,15 @@ export async function updateSocialAccountPublishingMode(
   socialAccountId: string,
   mode: 'automatic' | 'approval_required',
   client?: SupabaseClient | null,
-): Promise<SocialAccountRow> {
+): Promise<SocialAccountSummary> {
   const scope = requireWorkspaceScope(workspaceId);
   if (!canManageSocialAccounts(role)) throw new Error('SOCIAL_ACCOUNT_WRITE_FORBIDDEN');
   if (!socialAccountId || !['automatic', 'approval_required'].includes(mode)) throw new Error('SOCIAL_ACCOUNT_SETTINGS_INVALID');
   const { data, error } = await getClient(client).from('social_accounts')
     .update({ publishing_mode: mode }).eq('workspace_id', scope).eq('id', socialAccountId)
-    .select('*').single();
+    .select('id, workspace_id, platform, external_account_id, display_name, token_expires_at, publishing_mode, status, created_at').single();
   if (error || !data) throw new Error('SOCIAL_ACCOUNT_UPDATE_FAILED');
   return data;
-}
-
-/** Disconnect through the audited database RPC; never access token-vault rows in the browser. */
-export async function disconnectWorkspaceSocialAccount(
-  workspaceId: string,
-  role: WorkspaceRole,
-  socialAccountId: string,
-  client?: SupabaseClient | null,
-): Promise<void> {
-  const scope = requireWorkspaceScope(workspaceId);
-  if (!canManageSocialAccounts(role)) throw new Error('SOCIAL_ACCOUNT_WRITE_FORBIDDEN');
-  if (!socialAccountId) throw new Error('SOCIAL_ACCOUNT_TARGET_REQUIRED');
-  const { data, error } = await getClient(client).rpc('disconnect_meta_social_account', {
-    p_social_account_id: socialAccountId,
-    p_workspace_id: scope,
-  });
-  if (error || data !== true) throw new Error('SOCIAL_ACCOUNT_DISCONNECT_FAILED');
 }
 
 /** Mark one notification read, scoped by workspace, authenticated user, and row ID. */
