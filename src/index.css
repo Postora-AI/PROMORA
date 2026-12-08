@@ -83,3 +83,43 @@ table th{font-size:.7rem;text-transform:uppercase;letter-spacing:.07em;color:var
 html.light .gold-text, html.light .eyebrow{color:#8A6D2F}
 html.light .text-gold{color:#8A6D2F}
 html.light .chip.active{color:#171512}
+
+
+/* ============================================================
+   PROMORA Landing — cinematic red/black reference theme.
+   Scoped to the marketing landing page (.lp) + landing header/
+   footer chrome (lp-chrome-*). App interior keeps v2 gold theme.
+   ============================================================ */
+.lp{background:#050505;color:#FFFFFF;overflow-x:clip}
+.lp-red{color:#FF1738}
+.lp-glow-text{text-shadow:0 0 16px rgba(255,23,56,.55),0 0 44px rgba(255,23,56,.28)}
+.lp-eyebrow{display:inline-flex;align-items:center;gap:.45rem;border:1px solid rgba(255,23,56,.38);background:rgba(255,23,56,.09);color:#FF6B84;border-radius:999px;padding:.42rem .95rem;font-size:.7rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase}
+.lp-btn-red{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;background:#FF1738;color:#FFFFFF;font-weight:700;border-radius:999px;border:1px solid #FF1738;box-shadow:0 0 22px rgba(255,23,56,.45),inset 0 1px 0 rgba(255,255,255,.28);transition:all .18s ease;white-space:nowrap}
+.lp-btn-red:hover{background:#FF2B4D;transform:translateY(-1px);box-shadow:0 0 32px rgba(255,23,56,.65),inset 0 1px 0 rgba(255,255,255,.28)}
+.lp-btn-outline{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;background:rgba(255,255,255,.03);color:#FFFFFF;font-weight:600;border-radius:999px;border:1px solid rgba(255,255,255,.28);transition:all .18s ease;white-space:nowrap}
+.lp-btn-outline:hover{border-color:#FF1738;color:#FF6B84;transform:translateY(-1px)}
+.lp-glass{background:linear-gradient(160deg,rgba(42,17,24,.88),rgba(13,8,11,.92));border:1px solid rgba(255,90,120,.30);border-radius:16px;backdrop-filter:blur(10px);box-shadow:0 18px 44px rgba(0,0,0,.6),0 0 26px rgba(255,23,56,.14)}
+.lp-card{background:linear-gradient(180deg,#130D10,#0B080A);border:1px solid rgba(255,255,255,.09);border-radius:18px;transition:all .2s ease}
+.lp-card:hover{border-color:rgba(255,23,56,.55);box-shadow:0 14px 38px rgba(0,0,0,.55),0 0 26px rgba(255,23,56,.16);transform:translateY(-3px)}
+.lp-icon-tile{display:flex;align-items:center;justify-content:center;width:46px;height:46px;border-radius:13px;background:rgba(255,23,56,.13);border:1px solid rgba(255,23,56,.38);color:#FF4D6B;flex-shrink:0}
+.lp-robot-img{mix-blend-mode:screen;-webkit-mask-image:radial-gradient(ellipse 72% 72% at 50% 48%,#000 58%,transparent 82%);mask-image:radial-gradient(ellipse 72% 72% at 50% 48%,#000 58%,transparent 82%)}
+.lp-orbit{position:absolute;border:1.5px solid rgba(255,23,56,.42);border-radius:50%;pointer-events:none}
+.lp-orbit-glow{position:absolute;border-radius:50%;background:radial-gradient(ellipse at center,rgba(255,23,56,.30),transparent 68%);filter:blur(6px);pointer-events:none}
+.lp-streak{position:absolute;height:2px;border-radius:99px;background:linear-gradient(90deg,transparent,rgba(255,23,56,.85),transparent);filter:blur(.6px);pointer-events:none}
+.lp-dash-scene{perspective:1700px}
+.lp-dash{transform:rotateY(-17deg) rotateX(5deg) rotateZ(-1deg);transform-style:preserve-3d;box-shadow:0 40px 90px rgba(0,0,0,.75),0 0 60px rgba(255,23,56,.18)}
+.lp-dash-back{transform:rotateY(-24deg) rotateX(7deg) rotateZ(-2deg)}
+@media (max-width:640px){.lp-dash{transform:rotateY(-8deg) rotateX(3deg)}.lp-dash-back{transform:rotateY(-12deg) rotateX(4deg)}}
+.lp-float{animation:lp-float 6s ease-in-out infinite}
+@keyframes lp-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+@media (prefers-reduced-motion:reduce){.lp-float{animation:none}}
+.lp-chrome-header{background:rgba(5,5,5,.85)!important;border-color:rgba(255,255,255,.09)!important;backdrop-filter:blur(16px)}
+.lp-chrome-footer{background:#080609!important;border-color:rgba(255,255,255,.09)!important}
+.lp-navlink-active{color:#FF1738!important}
+.lp-social{display:inline-flex;align-items:center;justify-content:center;width:37px;height:37px;border-radius:999px;border:1px solid rgba(255,255,255,.16);color:#D8D2D6;transition:all .18s ease}
+.lp-social:hover{border-color:#FF1738;color:#FF1738;box-shadow:0 0 16px rgba(255,23,56,.4)}
+.lp-input{width:100%;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);border-radius:999px;padding:.68rem 1.1rem;font-size:.88rem;color:#FFFFFF;outline:none;transition:border-color .15s ease}
+.lp-input:focus{border-color:#FF1738;box-shadow:0 0 0 3px rgba(255,23,56,.18)}
+.lp-input::placeholder{color:#8A828A}
+/* Landing headlines carry the reference's heavy grotesque weight. */
+.lp .font-display{font-weight:800}

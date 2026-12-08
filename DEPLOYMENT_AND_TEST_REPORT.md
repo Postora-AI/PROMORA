@@ -135,3 +135,26 @@ Skipped ≠ passed: the 7 live-project behaviours remain BLOCKED. Component-leve
 | Production build | `npm run build` | **exit 0** (chunk-size warning only) |
 
 Phase-2.1 fix regression review: (1) crypto fail-closed — covered by unchanged tests ✓; (2) demo opt-in — strengthened (shipped default now false, file-content test) ✓; (3) race conditions — role race unchanged + restoration race now guarded/tested ✓; (4) logout guarantees — signOutSafely tests unchanged ✓; (5) verification — this full battery ✓. The 7 live-Supabase tests remain explicitly **BLOCKED/skipped**, not passes.
+
+---
+
+## LANDING REBUILD ADDENDUM — Reference-matched red/black landing page
+
+Rebuilt `src/pages/Home.tsx` to the supplied reference composition (hero with AI-generated robot
+mascot `public/robot-hero.png` + floating glass panels, platform strip, 3×2 features grid, angled
+dashboard showcase, integrations panel, benefits cards, glowing final CTA) with a landing-scoped
+red theme in `src/index.css` (`.lp*`) and a landing-only header/footer variant in `PublicLayout`
+(other public pages and the whole `/app` interior keep the existing gold design system).
+
+Honesty constraints preserved: only Facebook & Instagram are presented as supported (official Meta
+APIs); YouTube/TikTok/LinkedIn are labelled "Soon"/planned; no fabricated users, ratings,
+testimonials or partner logos (benefit cards occupy the testimonial composition); dashboard mock is
+labelled "Demo preview".
+
+Executed verification: `npm run typecheck` exit 0 · `npm run build` exit 0 · `npm run test:auth`
+26 passed / 0 failed / 7 skipped-BLOCKED (live Supabase, unchanged) · `npm run test:security` 16/16 ·
+all public/auth routes HTTP 200 on the dev server including `/robot-hero.png`.
+**Screenshots BLOCKED:** no browser is available in this sandbox and the Playwright browser download
+(CDN) is outside the permitted outbound hosts — visual comparison against the reference could not be
+executed here; the robot artwork itself was inspected directly and matches the reference treatment.
+Desktop/mobile screenshot capture remains a manual QA step before any production promotion.

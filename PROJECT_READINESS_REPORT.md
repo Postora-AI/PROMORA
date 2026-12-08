@@ -140,3 +140,17 @@ security suites. Phase 3 must not begin until the live-project verification is d
 
 Readiness unchanged at ~55%: the seven live-Supabase behaviours remain **BLOCKED** pending a staging
 project (apply 001+002, configure providers/mail, re-run skipped tests). Phase 3 not started. Not production-ready.
+
+---
+
+## LANDING REBUILD UPDATE — Reference-matched landing page
+
+The marketing landing page now follows the supplied cinematic red/black reference: robot hero with
+floating panels, platform strip, features grid, angled dashboard showcase, integrations, benefit
+cards and glowing CTA — scoped so the authenticated app interior is unchanged. Content remains
+honest (Meta platforms only as supported; no fabricated proof), all CTAs route to real destinations,
+and the full regression battery passes (typecheck ✓, build ✓, auth 26✓/7 skipped-BLOCKED, DB
+security 16/16). Browser screenshots are BLOCKED in this sandbox (no browser; CDN download not
+permitted) and must be captured in a normal browser/CI before promotion. Overall readiness remains
+~55%: live Supabase verification (7 BLOCKED tests), backend services, and screenshot QA are the
+outstanding gates. Not production-ready.

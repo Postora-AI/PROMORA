@@ -2,19 +2,20 @@ import { Link } from 'react-router-dom';
 import { X, Sparkles } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-export function Logo({ size = 40, withWord = true }: { size?: number; withWord?: boolean }) {
+export function Logo({ size = 40, withWord = true, variant = 'gold' }: { size?: number; withWord?: boolean; variant?: 'gold' | 'red' }) {
+  const accent = variant === 'red' ? '#FF1738' : '#C9A961';
   return (
     <span className="inline-flex items-center gap-3 shrink-0">
       <svg width={size} height={size} viewBox="0 0 64 64" role="img" aria-label="PROMORA logo" className="shrink-0">
-        <rect width="64" height="64" rx="14" fill="#0B0B0C" stroke="rgba(201,169,97,.4)" strokeWidth="1.5" />
-        <path d="M22 50V14h13.5c7.7 0 13 4.6 13 11.4 0 6.7-5.3 11.1-13 11.1H29V50h-7zm7-19.6h6.2c3.6 0 6-1.9 6-5 0-3.2-2.4-5.2-6-5.2H29v10.2z" fill="#C9A961" />
-        <path d="M48 14 42.5 23" stroke="#C9A961" strokeWidth="1.4" />
-        <circle cx="48" cy="14" r="2.8" fill="#C9A961" /><circle cx="42.5" cy="23" r="1.8" fill="#C9A961" />
+        <rect width="64" height="64" rx="14" fill="#0B0B0C" stroke={variant === 'red' ? 'rgba(255,23,56,.55)' : 'rgba(201,169,97,.4)'} strokeWidth="1.5" />
+        <path d="M22 50V14h13.5c7.7 0 13 4.6 13 11.4 0 6.7-5.3 11.1-13 11.1H29V50h-7zm7-19.6h6.2c3.6 0 6-1.9 6-5 0-3.2-2.4-5.2-6-5.2H29v10.2z" fill={accent} />
+        <path d="M48 14 42.5 23" stroke={accent} strokeWidth="1.4" />
+        <circle cx="48" cy="14" r="2.8" fill={accent} /><circle cx="42.5" cy="23" r="1.8" fill={accent} />
       </svg>
       {withWord && (
         <span className="leading-none">
-          <span className="block font-display text-lg font-bold tracking-[.14em]" style={{ color: 'var(--text)' }}>PROMORA</span>
-          <span className="block text-[.55rem] tracking-[.3em] font-semibold mt-1" style={{ color: 'var(--muted)' }}>INTELLIGENCE · AUTOMATION · GROWTH</span>
+          <span className="block font-display text-lg font-bold tracking-[.14em]" style={{ color: variant === 'red' ? '#FFFFFF' : 'var(--text)' }}>PROMORA</span>
+          <span className="block text-[.55rem] tracking-[.3em] font-semibold mt-1" style={{ color: variant === 'red' ? '#A6A0A4' : 'var(--muted)' }}>INTELLIGENCE · AUTOMATION · GROWTH</span>
         </span>
       )}
     </span>

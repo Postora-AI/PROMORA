@@ -1,9 +1,10 @@
 import { Link, NavLink, Outlet, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { useState, type ReactNode } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import {
   Menu, X, Sun, Moon, LayoutDashboard, Bot, Share2, PenSquare, Image as ImageIcon, Video, CalendarDays,
   Clock3, Send, BarChart3, Hash, Building2, Bell, CreditCard, Settings, LifeBuoy, User,
   ShieldCheck, Users, Layers, Wallet, Gauge, Plug2, ScrollText, HeartPulse, Inbox, Lock, LogOut, ChevronRight,
+  Facebook, Instagram, ArrowRight, ArrowUp, Check,
 } from 'lucide-react';
 import { Logo } from './ui';
 import { useStore } from '../lib/store';
@@ -28,36 +29,93 @@ export function ThemeBtn() {
 export function PublicLayout() {
   const [open, setOpen] = useState(false);
   const loc = useLocation();
+  const isLanding = loc.pathname === '/';
+  const [email, setEmail] = useState('');
+  const [subscribed, setSubscribed] = useState(false);
+  const submitNewsletter = (e: FormEvent) => {
+    e.preventDefault();
+    if (!/^\S+@\S+\.\S+$/.test(email)) return;
+    try { localStorage.setItem('promora:newsletter', email); } catch { /* storage unavailable */ }
+    setSubscribed(true);
+  };
   return (
     <div className="min-h-screen flex flex-col" style={{ background: 'var(--bg)' }}>
-      <header className="sticky top-0 z-50 border-b" style={{ borderColor: 'var(--line2)', background: 'color-mix(in srgb, var(--bg) 86%, transparent)', backdropFilter: 'blur(16px)' }}>
+      <header className={`sticky top-0 z-50 border-b ${isLanding ? 'lp-chrome-header' : ''}`} style={isLanding ? { color: '#FFFFFF' } : { borderColor: 'var(--line2)', background: 'color-mix(in srgb, var(--bg) 86%, transparent)', backdropFilter: 'blur(16px)' }}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <Link to="/" aria-label="PROMORA home"><Logo /></Link>
+          <Link to="/" aria-label="PROMORA home"><Logo variant={isLanding ? 'red' : 'gold'} /></Link>
           <nav className="hidden lg:flex items-center gap-7 text-sm font-medium" aria-label="Primary">
             {PUBLIC_NAV.map(([label, to]) => (
-              <NavLink key={to} to={to} className={({ isActive }) => `navlink ${isActive ? 'text-gold' : ''}`} style={{ color: 'inherit' }}>{label}</NavLink>
+              <NavLink key={to} to={to} className={({ isActive }) => `navlink ${isActive ? (isLanding ? 'lp-navlink-active' : 'text-gold') : ''}`} style={{ color: 'inherit' }}>{label}</NavLink>
             ))}
           </nav>
           <div className="flex items-center gap-2.5">
             <ThemeBtn />
-            <Link to="/login" className="hidden sm:inline-flex btn-ghost px-4 py-2.5 text-sm">Log in</Link>
-            <Link to="/signup" className="hidden sm:inline-flex btn-gold px-4 py-2.5 text-sm">Start Free</Link>
+            <Link to="/login" className={`hidden sm:inline-flex px-5 py-2.5 text-sm ${isLanding ? 'lp-btn-outline' : 'btn-ghost'}`}>Log in</Link>
+            <Link to="/signup" className={`hidden sm:inline-flex px-5 py-2.5 text-sm ${isLanding ? 'lp-btn-red' : 'btn-gold'}`}>Start Free</Link>
             <button className="lg:hidden btn-ghost p-2.5" aria-label="Open menu" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? <X size={19} /> : <Menu size={19} />}</button>
           </div>
         </div>
         {open && (
-          <nav className="lg:hidden border-t px-4 py-4 flex flex-col gap-1 fade-up" style={{ borderColor: 'var(--line2)', background: 'var(--bg2)' }} aria-label="Mobile">
+          <nav className="lg:hidden border-t px-4 py-4 flex flex-col gap-1 fade-up" style={isLanding ? { borderColor: 'rgba(255,255,255,.09)', background: '#0B080A' } : { borderColor: 'var(--line2)', background: 'var(--bg2)' }} aria-label="Mobile">
             {PUBLIC_NAV.map(([label, to]) => (
-              <Link key={to} to={to} onClick={() => setOpen(false)} className={`flex justify-between items-center px-3 py-3 rounded-xl text-[.95rem] font-medium ${loc.pathname === to ? 'text-gold bg-gold/10' : ''}`}>{label}<ChevronRight size={16} className="muted" /></Link>
+              <Link key={to} to={to} onClick={() => setOpen(false)} className={`flex justify-between items-center px-3 py-3 rounded-xl text-[.95rem] font-medium ${loc.pathname === to ? (isLanding ? 'lp-red bg-[#FF1738]/10' : 'text-gold bg-gold/10') : ''}`}>{label}<ChevronRight size={16} className="muted" /></Link>
             ))}
             <div className="flex gap-2 mt-3">
-              <Link to="/login" onClick={() => setOpen(false)} className="btn-ghost flex-1 py-3 text-sm text-center">Log in</Link>
-              <Link to="/signup" onClick={() => setOpen(false)} className="btn-gold flex-1 py-3 text-sm text-center">Start Free</Link>
+              <Link to="/login" onClick={() => setOpen(false)} className={`flex-1 py-3 text-sm text-center ${isLanding ? 'lp-btn-outline' : 'btn-ghost'}`}>Log in</Link>
+              <Link to="/signup" onClick={() => setOpen(false)} className={`flex-1 py-3 text-sm text-center ${isLanding ? 'lp-btn-red' : 'btn-gold'}`}>Start Free</Link>
             </div>
           </nav>
         )}
       </header>
       <main className="flex-1"><Outlet /></main>
+      {isLanding ? (
+      <footer className="lp-chrome-footer border-t text-white">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-14 grid gap-10 md:grid-cols-2 lg:grid-cols-[1.35fr_1fr_1fr_1.35fr]">
+          <div>
+            <Logo variant="red" />
+            <p className="text-sm mt-4 max-w-xs leading-relaxed" style={{ color: '#A6A0A4' }}>Create. Automate. Grow. PROMORA is your AI-powered social media workspace for Facebook &amp; Instagram.</p>
+            <div className="flex gap-2.5 mt-5">
+              <Link to="/app/accounts" className="lp-social" aria-label="Connect Facebook through PROMORA"><Facebook size={16} /></Link>
+              <Link to="/app/accounts" className="lp-social" aria-label="Connect Instagram through PROMORA"><Instagram size={16} /></Link>
+            </div>
+          </div>
+          {([
+            ['Product', [['Features', '/features'], ['How It Works', '/how-it-works'], ['Solutions', '/solutions'], ['Pricing', '/pricing']]],
+            ['Company', [['About Us', '/about'], ['Contact', '/contact'], ['FAQ', '/faq'], ['Help Center', '/app/help']]],
+          ] as [string, [string, string][]][]).map(([h, links]) => (
+            <nav key={h} aria-label={h}>
+              <h4 className="text-xs font-bold tracking-[.2em] uppercase mb-4">{h}</h4>
+              <ul className="space-y-2.5 text-sm">
+                {links.map(([l, tk]) => <li key={tk + l}><Link to={tk} className="transition hover:text-[#FF1738]" style={{ color: '#A6A0A4' }}>{l}</Link></li>)}
+              </ul>
+            </nav>
+          ))}
+          <div>
+            <h4 className="text-xs font-bold tracking-[.2em] uppercase mb-4">Stay in the loop</h4>
+            <p className="text-sm leading-relaxed" style={{ color: '#A6A0A4' }}>Product updates and launch news, occasionally. No spam.</p>
+            {subscribed ? (
+              <p className="flex items-center gap-2 mt-4 text-sm font-semibold" style={{ color: '#FF6B84' }}><span className="w-6 h-6 rounded-full bg-[#FF1738] text-white flex items-center justify-center shrink-0"><Check size={13} /></span> You&apos;re subscribed — welcome aboard.</p>
+            ) : (
+              <form onSubmit={submitNewsletter} className="flex gap-2 mt-4">
+                <input className="lp-input flex-1 min-w-0" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Your email address" aria-label="Email address" />
+                <button type="submit" className="lp-btn-red w-11 h-11 shrink-0 !px-0" aria-label="Subscribe to updates"><ArrowRight size={17} /></button>
+              </form>
+            )}
+          </div>
+        </div>
+        <div className="border-t py-5" style={{ borderColor: 'rgba(255,255,255,.09)' }}>
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-wrap items-center justify-between gap-3 text-xs" style={{ color: '#A6A0A4' }}>
+            <span>© {new Date().getFullYear()} PROMORA. All rights reserved.</span>
+            <span className="flex items-center gap-4">
+              <Link to="/terms" className="hover:text-[#FF1738] transition">Terms of Service</Link>
+              <Link to="/privacy" className="hover:text-[#FF1738] transition">Privacy Policy</Link>
+              <Link to="/cookies" className="hover:text-[#FF1738] transition">Cookie Settings</Link>
+            </span>
+            <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} className="inline-flex items-center gap-1.5 font-semibold hover:text-[#FF1738] transition">Back to top <ArrowUp size={13} /></button>
+          </div>
+        </div>
+      </footer>
+      ) : (
       <footer className="border-t mt-4" style={{ borderColor: 'var(--line2)', background: 'var(--bg2)' }}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-14 grid gap-10 md:grid-cols-5">
           <div className="md:col-span-2">
@@ -84,6 +142,7 @@ export function PublicLayout() {
           </div>
         </div>
       </footer>
+      )}
     </div>
   );
 }
