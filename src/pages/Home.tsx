@@ -211,23 +211,20 @@ export default function Home() {
           </div>
 
           {/* right robot visual */}
-          <div className="relative h-[620px] sm:h-[660px] lg:h-[620px] xl:h-[660px]" aria-label="PROMORA AI robot mascot with product panels">
+          <div className="relative h-[430px] sm:h-[560px] lg:h-[600px]" aria-label="PROMORA AI robot mascot with product panels">
             <div className="lp-orbit-glow" style={{ width: '80%', height: '34%', left: '10%', bottom: '6%' }} aria-hidden />
             <div className="lp-orbit" style={{ width: '118%', height: '44%', left: '-9%', top: '36%', transform: 'rotate(-8deg)' }} aria-hidden />
-            <div className="lp-robot-glow" aria-hidden />
-            <div className="lp-robot-stage absolute inset-0 pointer-events-none" aria-hidden="true"><img src="/robot-hero.svg" alt="PROMORA dimensional vector robot mascot hovering above a glowing holographic platform" className="lp-robot-img lp-robot-motion absolute left-1/2 top-[47%] -translate-x-1/2 -translate-y-1/2 h-auto w-[132%] sm:w-[min(700px,138%)] lg:w-[160%] xl:w-[min(860px,170%)] max-w-none object-contain select-none" draggable={false} /></div>
-            <div className="lp-platform-base" aria-hidden="true" />
-            <div className="lp-ring-spin top-[73%] sm:top-[77%] lg:top-[73%] xl:top-[80%] w-[88%] sm:w-[70%] lg:w-[115%] xl:w-[121%]" aria-hidden />
+            <img src="/robot-hero.png" alt="PROMORA robot mascot standing on a glowing red holographic platform" className="lp-robot-img absolute inset-0 w-full h-full object-contain sm:object-cover object-center select-none" draggable={false} />
 
             {/* floating panel: AI Analytics */}
-            <div className="lp-glass lp-float lp-float-analytics absolute z-20 left-0 lg:-left-4 xl:-left-14 top-[1%] w-[148px] sm:w-56 lg:w-60 p-3.5 sm:p-4">
-              <p className="flex items-center justify-between text-[11px] font-bold">AI Analytics <span className="w-1.5 h-1.5 rounded-full bg-[#FF1738] lp-pulse-dot" /></p>
+            <div className="lp-glass lp-float absolute z-20 left-0 lg:-left-6 xl:-left-12 top-[2%] w-[132px] sm:w-44 p-3 sm:p-3.5">
+              <p className="flex items-center justify-between text-[11px] font-bold">AI Analytics <span className="w-1.5 h-1.5 rounded-full bg-[#FF1738]" /></p>
               <div className="mt-2"><Sparkline /></div>
               <p className="text-[9px] mt-1.5" style={{ color: '#A6A0A4' }}>Content performance</p>
             </div>
 
             {/* floating panel: Social Planner */}
-            <div className="lp-glass lp-float lp-float-social absolute z-20 right-0 lg:-right-4 xl:-right-14 top-[2%] lg:top-[0%] w-[148px] sm:w-56 lg:w-60 p-3.5 sm:p-4" style={{ animationDelay: '1.2s' }}>
+            <div className="lp-glass lp-float absolute z-20 right-0 lg:-right-5 xl:-right-9 top-[9%] w-[132px] sm:w-44 p-3 sm:p-3.5" style={{ animationDelay: '1.2s' }}>
               <p className="text-[11px] font-bold">Social Planner</p>
               <div className="flex items-center gap-2 mt-2.5">
                 <span className="w-8 h-8 rounded-full bg-[#1877F2] flex items-center justify-center text-white"><Facebook size={14} /></span>
@@ -237,7 +234,7 @@ export default function Home() {
             </div>
 
             {/* floating panel: Data Insights */}
-            <div className="lp-glass lp-float lp-float-insights absolute z-20 left-0 lg:-left-6 xl:-left-20 bottom-[30%] w-[158px] sm:w-60 lg:w-64 p-3.5 sm:p-4 flex items-center gap-2.5 sm:gap-3" style={{ animationDelay: '2s' }}>
+            <div className="lp-glass lp-float absolute z-20 left-0 lg:-left-12 xl:-left-20 bottom-[30%] w-[150px] sm:w-52 p-3 sm:p-3.5 flex items-center gap-2.5 sm:gap-3" style={{ animationDelay: '2s' }}>
               <Donut />
               <span>
                 <span className="block text-[11px] font-bold">Data Insights</span>
@@ -248,24 +245,9 @@ export default function Home() {
             </div>
 
             {/* floating panel: Performance */}
-            <div className="lp-glass lp-float lp-float-performance absolute z-20 right-0 lg:-right-4 xl:-right-10 bottom-[30%] w-[148px] sm:w-56 lg:w-60 p-3.5 sm:p-4" style={{ animationDelay: '.6s' }}>
+            <div className="lp-glass lp-float absolute z-20 right-0 lg:-right-6 xl:-right-10 bottom-[3%] w-[132px] sm:w-44 p-3 sm:p-3.5" style={{ animationDelay: '.6s' }}>
               <p className="text-[11px] font-bold mb-2">Performance</p>
               <MiniBars />
-            </div>
-            
-            <div className="lp-glass lp-float lp-float-content absolute z-20 left-[2%] sm:left-[5%] lg:left-[1%] bottom-[1%] sm:bottom-[0%] w-[148px] sm:w-56 lg:w-60 p-3.5 sm:p-4" style={{ animationDelay: '1.8s' }}>
-              <div className="flex items-center gap-2.5">
-                <span className="lp-mini-icon"><PenSquare size={16}/></span>
-                <span className="min-w-0"><span className="block text-[11px] font-bold">AI Content Studio</span><span className="block text-[9px] mt-1 text-white/55">Captions · Hashtags · Copy</span></span>
-              </div>
-              <div className="mt-3 flex gap-1.5"><span className="h-1.5 flex-1 rounded-full bg-[#FF3355]/80"/><span className="h-1.5 w-8 rounded-full bg-white/15"/><span className="h-1.5 w-5 rounded-full bg-white/10"/></div>
-            </div>
-            <div className="lp-glass lp-float lp-float-media absolute z-20 right-[2%] sm:right-[5%] lg:right-[1%] bottom-[1%] sm:bottom-[0%] w-[148px] sm:w-56 lg:w-60 p-3.5 sm:p-4" style={{ animationDelay: '2.5s' }}>
-              <div className="flex items-center gap-2.5">
-                <span className="lp-mini-icon"><Clapperboard size={16}/></span>
-                <span className="min-w-0"><span className="block text-[11px] font-bold">Image &amp; Video Studio</span><span className="block text-[9px] mt-1 text-white/55">Create · Edit · Export</span></span>
-              </div>
-              <div className="mt-3 flex items-center gap-1.5"><span className="w-5 h-5 rounded-md bg-[#FF1738]/25 border border-[#FF1738]/30"/><span className="h-1.5 flex-1 rounded-full bg-white/15"/><span className="w-5 h-5 rounded-md bg-white/10"/></div>
             </div>
           </div>
         </div>
