@@ -215,7 +215,7 @@ function Shell({ nav, base, title, admin = false }: { nav: NavItem[]; base: stri
   const [open, setOpen] = useState(false);
   const { notifs, theme, toggleTheme, toast, brand } = useStore();
   const { configured, demoEnabled, user, signOut } = useAuth();
-  const { status: workspaceStatus, workspaces, activeWorkspace, activeWorkspaceId, workspaceRole, selectWorkspace } = useWorkspace();
+  const { status: workspaceStatus, error: workspaceError, workspaces, activeWorkspace, activeWorkspaceId, workspaceRole, selectWorkspace, refresh: refreshWorkspace } = useWorkspace();
   const workspaceLabel = activeWorkspace?.name ?? (workspaceStatus === 'no-workspace' ? 'No workspace assigned' : workspaceStatus === 'loading' ? 'Loading workspace…' : configured ? 'Workspace unavailable' : demoEnabled ? brand.name : 'No workspace');
   const navigate = useNavigate();
   const unread = notifs.filter(n => !n.read).length;
@@ -277,7 +277,42 @@ function Shell({ nav, base, title, admin = false }: { nav: NavItem[]; base: stri
             </Link>
           </div>
         </header>
-        <main className="p-4 sm:p-7 max-w-[1400px] mx-auto fade-up"><Outlet /></main>
+        <main className="p-4 sm:p-7 max-w-[1400px] mx-auto fade-up">
+          {!admin && configured ? (
+            workspaceStatus === 'loading' ? (
+              <div className="panel p-8 flex items-center gap-3" role="status"><Loader2 size={20} className="animate-spin text-brand" /><p className="muted text-sm">Verifying your workspace membership…</p></div>
+            ) : workspaceStatus === 'no-workspace' ? (
+              <section className="panel p-8 max-w-2xl" role="status">
+                <p className="eyebrow mb-2">Workspace access required</p>
+                <h2 className="font-display text-2xl font-bold mb-3">No workspace membership found</h2>
+                <p className="muted text-sm leading-relaxed">This account is not currently a member of a PROMORA workspace. Ask a workspace owner to invite this account. PROMORA will not create or assume a workspace automatically.</p>
+                <button type="button" className="btn-ghost px-4 py-2.5 text-sm mt-5" onClick={() => void refreshWorkspace()}>Check again</button>
+              </section>
+            ) : workspaceStatus === 'error' ? (
+              <section className="panel p-8 max-w-2xl" role="alert">
+                <p className="eyebrow mb-2">Workspace verification failed</p>
+                <h2 className="font-display text-2xl font-bold mb-3">Workspace access is temporarily unavailable</h2>
+                <p className="muted text-sm leading-relaxed">Protected workspace pages remain blocked until membership and workspace metadata can be verified. No elevated or fallback access will be attempted.</p>
+                <button type="button" className="btn-ghost px-4 py-2.5 text-sm mt-5" onClick={() => void refreshWorkspace()}>Retry verification</button>
+              </section>
+            ) : workspaceStatus === 'ready' && !activeWorkspace ? (
+              <section className="panel p-8 max-w-2xl" role="status">
+                <p className="eyebrow mb-2">Choose workspace</p>
+                <h2 className="font-display text-2xl font-bold mb-3">Select a workspace to continue</h2>
+                <p className="muted text-sm leading-relaxed">This account belongs to more than one workspace. Choose one from the workspace selector in the sidebar before opening workspace data.</p>
+              </section>
+            ) : workspaceStatus === 'ready' && activeWorkspace ? (
+              <>
+                <div className="mb-5 rounded-xl border border-brand/25 bg-brand/[.06] px-4 py-3 text-xs leading-relaxed muted">
+                  Workspace membership verified for <strong className="text-brand">{activeWorkspace.name}</strong>. Content, tasks and brand details are still browser-local preview data; their live database adapters have not yet been connected.
+                </div>
+                <Outlet />
+              </>
+            ) : (
+              <div className="panel p-8" role="status"><Loader2 size={20} className="animate-spin text-brand" /><p className="muted text-sm mt-3">Preparing workspace access…</p></div>
+            )
+          ) : <Outlet />}
+        </main>
       </div>
     </div>
   );
