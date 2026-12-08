@@ -117,3 +117,104 @@ export async function saveBrandProfile(
   if (error || !data) throw new Error('BRAND_PROFILE_WRITE_FAILED');
   return data;
 }
+
+
+export type ClientContentAssignmentRow = Tables<'client_content_assignments'>;
+export type ContentReviewRow = Tables<'content_reviews'>;
+
+/**
+ * List explicit assignments. Client-role callers are restricted to their own
+ * assignment rows before RLS is applied; workspace admins can inspect all rows.
+ */
+export async function listClientContentAssignments(
+  workspaceId: string,
+  role: WorkspaceRole,
+  userId: string,
+  client?: SupabaseClient | null,
+): Promise<ClientContentAssignmentRow[]> {
+  const scope = requireWorkspaceScope(workspaceId);
+  if (!userId) throw new Error('AUTHENTICATED_USER_REQUIRED');
+  if (role === 'workspace_member') return [];
+  let query = getClient(client).from('client_content_assignments')
+    .select('*').eq('workspace_id', scope);
+  if (role === 'workspace_client') query = query.eq('client_user_id', userId);
+  const { data, error } = await query.order('created_at', { ascending: false });
+  return assertRows(data, error);
+}
+
+/** Client users see only their own review history; RLS is still authoritative. */
+export async function listContentReviews(
+  workspaceId: string,
+  role: WorkspaceRole,
+  userId: string,
+  client?: SupabaseClient | null,
+): Promise<ContentReviewRow[]> {
+  const scope = requireWorkspaceScope(workspaceId);
+  if (!userId) throw new Error('AUTHENTICATED_USER_REQUIRED');
+  let query = getClient(client).from('content_reviews')
+    .select('*').eq('workspace_id', scope);
+  if (role === 'workspace_client') query = query.eq('client_user_id', userId);
+  const { data, error } = await query.order('created_at', { ascending: false });
+  return assertRows(data, error);
+}
+
+/** Only Owner/Admin can assign a content item to a Client member. */
+export async function assignContentToClient(
+  workspaceId: string,
+  role: WorkspaceRole,
+  contentItemId: string,
+  clientUserId: string,
+  client?: SupabaseClient | null,
+): Promise<ClientContentAssignmentRow> {
+  const scope = requireWorkspaceScope(workspaceId);
+  if (!canManageClientAssignments(role)) throw new Error('CONTENT_ASSIGNMENT_FORBIDDEN');
+  if (!contentItemId || !clientUserId) throw new Error('CONTENT_ASSIGNMENT_TARGET_REQUIRED');
+  const { data, error } = await getClient(client).from('client_content_assignments')
+    .insert({ workspace_id: scope, content_item_id: contentItemId, client_user_id: clientUserId })
+    .select('*').single();
+  if (error || !data) throw new Error('CONTENT_ASSIGNMENT_WRITE_FAILED');
+  return data;
+}
+
+/** Assignment removal is limited to Owner/Admin and scoped by all identifiers. */
+export async function unassignContentFromClient(
+  workspaceId: string,
+  role: WorkspaceRole,
+  contentItemId: string,
+  clientUserId: string,
+  client?: SupabaseClient | null,
+): Promise<void> {
+  const scope = requireWorkspaceScope(workspaceId);
+  if (!canManageClientAssignments(role)) throw new Error('CONTENT_ASSIGNMENT_FORBIDDEN');
+  if (!contentItemId || !clientUserId) throw new Error('CONTENT_ASSIGNMENT_TARGET_REQUIRED');
+  const { error } = await getClient(client).from('client_content_assignments')
+    .delete().eq('workspace_id', scope).eq('content_item_id', contentItemId)
+    .eq('client_user_id', clientUserId);
+  if (error) throw new Error('CONTENT_ASSIGNMENT_DELETE_FAILED');
+}
+
+/**
+ * Clients can submit append-only review decisions for content assigned to them.
+ * A review does not change content_items.status and never triggers publishing.
+ */
+export async function submitContentReview(
+  workspaceId: string,
+  role: WorkspaceRole,
+  userId: string,
+  contentItemId: string,
+  decision: 'approved' | 'changes_requested',
+  feedback: string | null,
+  client?: SupabaseClient | null,
+): Promise<ContentReviewRow> {
+  const scope = requireWorkspaceScope(workspaceId);
+  if (!canSubmitContentReview(role)) throw new Error('CONTENT_REVIEW_FORBIDDEN');
+  if (!userId) throw new Error('AUTHENTICATED_USER_REQUIRED');
+  if (!contentItemId) throw new Error('CONTENT_REVIEW_TARGET_REQUIRED');
+  const normalizedFeedback = feedback?.trim() || null;
+  if (normalizedFeedback && normalizedFeedback.length > 5000) throw new Error('CONTENT_REVIEW_FEEDBACK_TOO_LONG');
+  const { data, error } = await getClient(client).from('content_reviews')
+    .insert({ workspace_id: scope, content_item_id: contentItemId, client_user_id: userId, decision, feedback: normalizedFeedback })
+    .select('*').single();
+  if (error || !data) throw new Error('CONTENT_REVIEW_WRITE_FAILED');
+  return data;
+}
