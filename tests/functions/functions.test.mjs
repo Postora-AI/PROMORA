@@ -108,7 +108,7 @@ test('private Storage keys are strictly scoped to their workspace', () => {
   assert.equal(isWorkspaceStorageKey(`${b}/image/private.png`, a), false);
   assert.equal(isWorkspaceStorageKey(`${a}/../${b}/private.png`, a), false);
   assert.equal(isWorkspaceStorageKey(`${a}//private.png`, a), false);
-  assert.equal(isWorkspaceStorageKey(`${a}\\\\private.png`, a), false);
+  assert.equal(isWorkspaceStorageKey(a + String.fromCharCode(92) + 'private.png', a), false);
   assert.equal(isWorkspaceStorageKey('legacy/private.png', a), false);
   assert.equal(isWorkspaceStorageKey(null, a), false);
 });
