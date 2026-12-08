@@ -19,8 +19,8 @@ test('workspace content maps database fields and approval status into calendar p
   assert.equal(post.type, 'Reel');
   assert.equal(post.status, 'pending-approval');
   assert.equal(post.mode, 'Approval required');
-  assert.match(post.date, /^\\d{4}-\\d{2}-\\d{2}$/);
-  assert.match(post.time, /^\\d{2}:\\d{2}$/);
+  assert.match(post.date, /^\d{4}-\d{2}-\d{2}$/);
+  assert.match(post.time, /^\d{2}:\d{2}$/);
 });
 
 test('workspace calendar schedule serializes a valid local date and time', () => {
