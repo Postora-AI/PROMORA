@@ -326,6 +326,7 @@ export function VideoStudio() {
   const [renderedMediaId, setRenderedMediaId] = useState<string | null>(null);
   const [durationSeconds, setDurationSeconds] = useState<10 | 15>(15);
   const [resolution, setResolution] = useState<'240p' | '480p' | '720p' | '1080p'>('720p');
+  const [aspectRatio, setAspectRatio] = useState<'9:16' | '16:9'>('9:16');
 
   const invokeTextAI = async (prompt: string) => {
     if (!config.aiGenerationEnabled || !supabase || !workspaceId) {
@@ -347,7 +348,7 @@ export function VideoStudio() {
         const result = await invokeTextAI([
           'Act as a professional short-form social video creative director.',
           'Return exactly four distinct video concepts, one per line, with no numbering or markdown bullets.',
-          'Each concept should be a concise, production-ready hook and story idea for a 10–15 second vertical video.',
+          'Each concept should be a concise, production-ready hook and story idea for a 10–15 second social video in the selected ' + aspectRatio + ' aspect ratio.',
           'Brand: ' + brand.name + '; industry: ' + brand.industry + '; voice: ' + brand.tone + '; audience: ' + brand.audience + '.',
           'Topic: ' + topic.trim() + '. Campaign goal: ' + goal + '.',
           'Do not invent prices, offers, customer testimonials, addresses or factual business claims.',
@@ -369,7 +370,7 @@ export function VideoStudio() {
     void (async () => {
       try {
         const result = await invokeTextAI([
-          'Create a ' + durationSeconds + '-second vertical social video script as strict JSON only.',
+          'Create a ' + durationSeconds + '-second social video script for aspect ratio ' + aspectRatio + ' as strict JSON only.',
           'Return an array of exactly four objects with keys: time, visual, voiceover, subtitle.',
           'Use four scene time ranges covering exactly ' + durationSeconds + ' seconds in order.',
           'Every value must be a concise string. No markdown fences or commentary.',
@@ -408,7 +409,7 @@ export function VideoStudio() {
     void (async () => {
       try {
         const prompt = [
-          'Create a cinematic ' + durationSeconds + '-second vertical social marketing video from this approved storyboard.',
+          'Create a cinematic ' + durationSeconds + '-second social marketing video in ' + aspectRatio + ' aspect ratio from this approved storyboard.',
           'Use coherent motion, professional lighting and a polished brand-safe visual style.',
           'Do not render captions, text, logos, prices or claims; those can be overlaid later.',
           'Brand: ' + brand.name + '; industry: ' + brand.industry + '; visual voice: ' + brand.tone + '.',
@@ -416,7 +417,7 @@ export function VideoStudio() {
           scenes.map((scene, index) => 'Scene ' + (index + 1) + ': ' + scene.visual + '. Voiceover intent: ' + scene.vo).join('\n'),
         ].join('\n');
         const { data, error } = await supabase!.functions.invoke('ai-video-generate', {
-          body: { workspace_id: workspaceId, request_id: crypto.randomUUID(), prompt, aspect_ratio: '9:16', duration_seconds: durationSeconds, resolution },
+          body: { workspace_id: workspaceId, request_id: crypto.randomUUID(), prompt, aspect_ratio: aspectRatio, duration_seconds: durationSeconds, resolution },
         });
         if (error || data?.mime_type !== 'video/mp4'
           || typeof data?.media_id !== 'string' || typeof data?.signed_url !== 'string'
@@ -445,7 +446,7 @@ export function VideoStudio() {
 
 
   const exportScript = () => {
-    const text = `${brand.name} — Video Script\nTopic: ${topic}\nGoal: ${goal}\nFormat: 9:16 Reel / Facebook video\n\n` + scenes.map((s, i) => `Scene ${i + 1} (${s.time})\nVisual: ${s.visual}\nVoiceover: ${s.vo}\nSubtitle: ${s.subtitle}`).join('\n\n');
+    const text = `${brand.name} — Video Script\nTopic: ${topic}\nGoal: ${goal}\nFormat: ${aspectRatio} social video\n\n` + scenes.map((s, i) => `Scene ${i + 1} (${s.time})\nVisual: ${s.visual}\nVoiceover: ${s.vo}\nSubtitle: ${s.subtitle}`).join('\n\n');
     const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
     const a = document.createElement('a'); a.href = url; a.download = 'promora-video-script.txt'; a.click(); URL.revokeObjectURL(url);
     toast('Script exported as a text file.');
@@ -482,7 +483,7 @@ export function VideoStudio() {
           <div className="panel-gold p-6 space-y-4">
             <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Video size={19} className="text-gold" /> AI video idea generator</h3>
             <Field label="Topic"><input className="input" value={topic} onChange={e => setTopic(e.target.value)} /></Field>
-            <div className="grid sm:grid-cols-2 gap-3"><Field label="Clip duration"><select className="input" value={durationSeconds} onChange={e => setDurationSeconds(Number(e.target.value) as 10 | 15)}><option value={10}>10 seconds</option><option value={15}>15 seconds</option></select></Field><Field label="Video quality"><select className="input" value={resolution} onChange={e => setResolution(e.target.value as typeof resolution)}><option value="240p" disabled>240p · transcoding required</option><option value="480p" disabled>480p · transcoding required</option><option value="720p">720p</option><option value="1080p">1080p</option></select></Field></div>
+            <div className="grid sm:grid-cols-3 gap-3"><Field label="Clip duration"><select className="input" value={durationSeconds} onChange={e => setDurationSeconds(Number(e.target.value) as 10 | 15)}><option value={10}>10 seconds</option><option value={15}>15 seconds</option></select></Field><Field label="Video quality"><select className="input" value={resolution} onChange={e => setResolution(e.target.value as typeof resolution)}><option value="240p" disabled>240p · transcoding required</option><option value="480p" disabled>480p · transcoding required</option><option value="720p">720p</option><option value="1080p">1080p</option></select></Field><Field label="Aspect ratio"><select className="input" value={aspectRatio} disabled={busy || rendering} onChange={e => { const next = e.target.value as typeof aspectRatio; setAspectRatio(next); setIdeas([]); setScenes([]); setSceneIdx(0); setRenderedVideo(''); setRenderedMediaId(null); setPlaying(false); }}><option value="9:16">9:16 · Portrait / Shorts</option><option value="16:9">16:9 · Landscape</option></select></Field></div>
             <Field label="Goal">
               <select className="input" value={goal} onChange={e => setGoal(e.target.value)}><option>Bookings & visits</option><option>Product sales</option><option>Followers & reach</option><option>Event RSVPs</option></select>
             </Field>
@@ -519,9 +520,9 @@ export function VideoStudio() {
         </div>
 
         <div className="panel p-6">
-          <div className="flex items-center justify-between mb-4"><h3 className="font-display text-2xl font-bold">9:16 preview</h3><span className="text-xs muted">Reel / Facebook video</span></div>
+          <div className="flex items-center justify-between mb-4"><h3 className="font-display text-2xl font-bold">{aspectRatio} preview</h3><span className="text-xs muted">{aspectRatio === '9:16' ? 'Reel / Shorts' : 'Landscape / YouTube'}</span></div>
           {renderedVideo && <div className="space-y-2 mb-4"><video src={renderedVideo} controls playsInline className="w-full rounded-xl bg-black" /><button className="btn-ghost w-full py-2.5 text-sm inline-flex items-center justify-center gap-2" onClick={downloadVideo}><Download size={15} /> Download MP4</button><p className="text-xs muted text-center">Generated video is saved to private Workspace Storage after server-side file validation.</p></div>}
-          <div className="mx-auto max-w-[320px] rounded-[28px] overflow-hidden border relative" style={{ borderColor: 'var(--line)', aspectRatio: '9/16', background: 'linear-gradient(170deg,#521D2A,#101D36 55%,#08090C)' }}>
+          <div className="mx-auto max-w-[320px] rounded-[28px] overflow-hidden border relative" style={{ borderColor: 'var(--line)', maxWidth: aspectRatio === '9:16' ? 320 : 560, aspectRatio: aspectRatio.replace(':', '/'), background: 'linear-gradient(170deg,#521D2A,#101D36 55%,#08090C)' }}>
             <div className="absolute inset-0 pattern opacity-20" aria-hidden />
             <div className="relative h-full flex flex-col items-center justify-center px-6 text-center">
               {scenes.length ? <>
