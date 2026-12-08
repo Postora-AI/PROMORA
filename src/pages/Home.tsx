@@ -5,7 +5,7 @@ import {
   ArrowRight, ArrowUpRight, Activity, Bot, CalendarDays, Check, ChevronDown,
   Facebook, Instagram, Image as ImageIcon, Layers3, MessageSquareText, Play,
   ShieldCheck, Sparkles, Video, WandSparkles, Workflow, Users, Gauge,
-  Settings2, CircleCheck, PenLine, BarChart3,
+  Settings2, CircleCheck, PenLine, BarChart3, Youtube, Plus,
 } from 'lucide-react';
 import { GoldLink, GhostLink } from '../components/ui';
 
@@ -95,38 +95,33 @@ export default function Home() {
       </section>
 
       <section className="pm-section pm-feature-section" id="features">
-        <div className="pm-container">
-          <div className="pm-section-heading"><span className="pm-eyebrow"><i/> POWERFUL FEATURES</span><h2>Everything you need to<br/><em>supercharge your content.</em></h2><p>One workspace for AI-assisted creation, social planning, team collaboration and performance insights.</p></div>
+        <div className="pm-container pm-feature-layout">
+          <div className="pm-section-heading"><span className="pm-eyebrow"><i/> POWERFUL FEATURES</span><h2>Everything you need to<br/><em>supercharge your content.</em></h2><p>From AI content creation to social planning, media generation and analytics — bring your complete marketing workflow into one intelligent workspace.</p><Link to="/features" className="pm-text-link">View all features <ArrowRight size={15}/></Link></div>
           <div className="pm-feature-grid">{features.map((f,i)=><Link to={f.to} className="pm-feature-card" key={f.title}><div className="pm-feature-top"><span>{f.tag}</span><b>0{i+1}</b></div><div className="pm-feature-icon">{f.icon}</div><h3>{f.title}</h3><p>{f.text}</p><span className="pm-feature-arrow"><ArrowUpRight size={17}/></span></Link>)}</div>
         </div>
       </section>
 
       <section className="pm-product-section">
         <div className="pm-container pm-product-grid">
-          <div className="pm-product-art"><DashboardPreview/></div>
+          <div className="pm-product-art-stack"><div className="pm-product-art"><DashboardPreview/></div><div className="pm-product-art pm-product-art-secondary"><DashboardPreview/></div><div className="pm-product-orbit-mark">P</div></div>
           <div className="pm-product-copy"><span className="pm-eyebrow"><i/> YOUR COMMAND CENTRE</span><h2>Create. Organise.<br/><em>Grow your brand.</em></h2><p>See your drafts, scheduled content, approvals and performance signals in one clear workspace. Keep every next step visible and every team action accountable.</p><ul><li><Check/> AI Agent and content creation tools</li><li><Check/> Calendar, review and scheduling workflow</li><li><Check/> Facebook and Instagram account management</li><li><Check/> Workspace roles, credits and feature controls</li></ul><Link to="/app" className="pm-text-link">Explore your workspace <ArrowRight size={15}/></Link></div>
         </div>
       </section>
 
-      <section className="pm-section pm-workflow-section">
-        <div className="pm-container"><div className="pm-section-heading centered"><span className="pm-eyebrow"><i/> FROM IDEA TO IMPACT</span><h2>One connected flow.<br/><em>More control at every step.</em></h2><p>Give your team a repeatable way to move from strategy to publishing and learning.</p></div>
-          <div className="pm-steps">{[{n:'01',icon:<Sparkles/>,t:'Plan with context',d:'Start with your brand voice, audience, goals and campaign brief.'},{n:'02',icon:<WandSparkles/>,t:'Create with AI',d:'Generate content ideas, captions, image concepts and video scripts.'},{n:'03',icon:<CalendarDays/>,t:'Review & schedule',d:'Organise drafts, approvals and publishing plans across your workflow.'},{n:'04',icon:<Gauge/>,t:'Measure & improve',d:'Review activity and use insights to guide your next campaign.'}].map(s=><article key={s.n}><span>{s.n} / 04</span><i>{s.icon}</i><h3>{s.t}</h3><p>{s.d}</p></article>)}</div>
+      <section className="pm-section pm-integrations-section"><div className="pm-container pm-integrations-row">
+        <div><span className="pm-eyebrow"><i/> SEAMLESS INTEGRATIONS</span><h2>Connect your favorite tools.</h2><p>Bring your social channels and creative workflow together in one place.</p></div>
+        <div className="pm-integration-strip" aria-label="Supported workflow platforms"><div><Facebook/><span>Facebook</span></div><div><Instagram/><span>Instagram</span></div><div><Youtube/><span>YouTube</span></div><div><b>W</b><span>WordPress</span></div><div><b>N</b><span>Notion</span></div><div><b>✣</b><span>Slack</span></div><div><b>▲</b><span>Drive</span></div><Link to="/app/accounts" aria-label="Manage integrations"><Plus/></Link></div>
+      </div></section>
+
+      <section className="pm-section pm-testimonials-section"><div className="pm-container">
+        <div className="pm-testimonial-heading"><span className="pm-eyebrow"><i/> WHY PROMORA</span><h2>One workspace. <em>More room to grow.</em></h2><p>Designed to make everyday social media work feel more connected, clear and manageable.</p></div>
+        <div className="pm-testimonial-grid">
+          <article><span className="pm-quote-mark">“</span><p>Bring ideas, captions, scripts and creative planning together without jumping between disconnected tools.</p><b>AI-powered creation</b><small>From first idea to ready-to-review content</small></article>
+          <article><span className="pm-quote-mark">“</span><p>Keep drafts, calendars, approvals and connected social accounts organised around one shared workflow.</p><b>Connected social planning</b><small>Plan clearly across your workspace</small></article>
+          <article><span className="pm-quote-mark">“</span><p>Give teams and agencies clear roles, workspace boundaries and flexible credit and feature controls.</p><b>Control for every team</b><small>Collaboration with admin oversight</small></article>
         </div>
-      </section>
-
-      <section className="pm-section pm-integrations-section"><div className="pm-container pm-integrations">
-        <div><span className="pm-eyebrow"><i/> CONNECTED SOCIAL WORKFLOWS</span><h2>Your social channels.<br/><em>One place to manage.</em></h2><p>Connect authorised Facebook Pages and Instagram Professional accounts, then plan content with the right workspace context and permissions.</p><Link to="/app/accounts" className="pm-text-link">Manage social accounts <ArrowRight size={15}/></Link></div>
-        <div className="pm-integration-cards"><div><Facebook/><b>Facebook</b><small>Pages · Publishing workflow</small><span>Meta platform</span></div><div><Instagram/><b>Instagram</b><small>Professional accounts</small><span>Meta platform</span></div><div className="pm-integration-note"><ShieldCheck/><b>Authorised access</b><small>Connect through the official Meta authorisation flow. Live actions depend on permissions and configuration.</small></div></div>
       </div></section>
-
-      <section className="pm-section pm-control-section"><div className="pm-container pm-control-grid">
-        <div><span className="pm-eyebrow"><i/> BUILT FOR TEAMS & AGENCIES</span><h2>Powerful automation.<br/><em>Human control included.</em></h2><p>Bring creators, teams and clients into a shared workspace with clear access boundaries and review steps.</p></div>
-        <div className="pm-control-list"><div><Bot/><span><b>AI Agent workflows</b><small>Turn instructions into organised, reviewable tasks.</small></span></div><div><Users/><span><b>Agency workspace</b><small>Manage team roles, client work and collaboration.</small></span></div><div><ShieldCheck/><span><b>Admin credit & feature control</b><small>Manage individual credit balances and feature access.</small></span></div><div><CircleCheck/><span><b>Approval-first publishing</b><small>Keep a human review step wherever your workflow requires it.</small></span></div></div>
-      </div></section>
-
-      <section className="pm-section pm-faq-section"><div className="pm-container pm-faq-grid"><div><span className="pm-eyebrow"><i/> GOOD TO KNOW</span><h2>Clear answers.<br/><em>Confident decisions.</em></h2><p>Know what PROMORA is designed to do and what needs to be connected before live use.</p><Link to="/faq" className="pm-text-link">Visit help centre <ArrowRight size={15}/></Link></div><div className="pm-faq-list">{faqs.map(([q,a],i)=><article key={q}><button onClick={()=>setOpenFaq(openFaq===i?-1:i)} aria-expanded={openFaq===i}>{q}<ChevronDown className={openFaq===i?'open':''}/></button>{openFaq===i&&<p>{a}</p>}</article>)}</div></div></section>
-
-      <section className="pm-cta-wrap"><div className="pm-container"><div className="pm-final-cta"><div className="pm-cta-orbit"/><span className="pm-eyebrow"><i/> READY WHEN YOU ARE</span><h2>Make room for<br/><em>better marketing.</em></h2><p>Bring your ideas, content and social workflow together with PROMORA.</p><div className="pm-actions"><GoldLink to="/signup">Create your workspace <ArrowRight size={16}/></GoldLink><GhostLink to="/pricing">Explore plans</GhostLink></div><div className="pm-cta-mark">P</div></div></div></section>
+      <section className="pm-cta-wrap"><div className="pm-container"><div className="pm-final-cta"><div className="pm-cta-orbit"/><div className="pm-cta-copy"><span className="pm-eyebrow"><i/> READY TO GET STARTED?</span><h2>Start your <em>PROMORA</em><br/>workspace today.</h2><p>Bring your ideas, content and social workflow together. Start creating with one connected workspace.</p><div className="pm-actions"><GoldLink to="/signup">Start free trial <ArrowRight size={16}/></GoldLink><GhostLink to="/pricing">Learn more</GhostLink></div></div><div className="pm-cta-mark">P</div></div></div></section>
     </div>
   );
 }
