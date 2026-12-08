@@ -4,7 +4,7 @@ import type { WorkspaceRole } from './workspaceContext';
 import type { BrandProfileValues } from './brandProfileMapping';
 import { toBrandProfilePayload } from './brandProfileMapping';
 import { supabase } from './supabase';
-import { canManageBrandProfile, canReadBrandProfile, canReadOperationalWorkspaceData, requireWorkspaceScope } from './workspaceDataPolicy';
+import { canManageBrandProfile, canManageClientAssignments, canReadBrandProfile, canReadOperationalWorkspaceData, canSubmitContentReview, requireWorkspaceScope } from './workspaceDataPolicy';
 
 type Client = SupabaseClient<Database>;
 type BrandProfileRow = Tables<'brand_profiles'>;
