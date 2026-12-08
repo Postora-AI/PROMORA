@@ -2,6 +2,7 @@ import { useMemo, useState, type DragEvent, type FormEvent } from 'react';
 import { useWorkspaceContentItems } from '../lib/useWorkspaceContentItems';
 import { workspaceContentToPost, localScheduleToIso, toDatabasePlatform, toDatabaseContentType } from '../lib/workspaceContentMapping';
 import { createScheduledWorkspaceContent, updateWorkspaceContentSchedule, deleteWorkspaceContent } from '../lib/workspaceData';
+import { canEditScheduledWorkspaceContent } from '../lib/workspaceDataPolicy';
 import { ChevronLeft, ChevronRight, Plus, Trash2, Pencil, Clock3, Sparkles } from 'lucide-react';
 import { PageHead, StatusBadge, Field, Modal, Toggle } from '../components/ui';
 import { useStore, uid, iso, addDays, fmtDate, generateCaption, hashtagsFor, type Platform, type Post } from '../lib/store';
@@ -109,6 +110,13 @@ export default function CalendarPage() {
 
   const openCompose = (date: string, p?: Post) => {
     if (workspace.configured && !canWriteWorkspace) return;
+    if (workspace.configured && p) {
+      const source = workspace.items.find(item => item.id === p.id);
+      if (!source || !canEditScheduledWorkspaceContent(source.status)) {
+        toast('This workspace item is not editable in Calendar.', 'err');
+        return;
+      }
+    }
     setSelDate(date);
     if (p) { setEditPost(p); setForm({ title: p.title, platform: p.platform, time: p.time, type: p.type }); }
     else { setEditPost(null); setForm({ title: '', platform: 'Both', time: '18:00', type: 'Post' }); }
@@ -220,7 +228,7 @@ export default function CalendarPage() {
                     <p className="text-xs muted mt-0.5">{p.time} · {p.platform} · {p.type}</p>
                     <div className="mt-1.5"><StatusBadge status={p.status} /></div>
                   </div>
-                  {(!workspace.configured || (canWriteWorkspace && p.status !== 'published')) && <button aria-label={`Edit ${p.title}`} className="btn-ghost p-2" onClick={() => openCompose(p.date, p)}><Pencil size={14} /></button>}
+                  {(!workspace.configured || (canWriteWorkspace && workspace.items.some(item => item.id === p.id && canEditScheduledWorkspaceContent(item.status)))) && <button aria-label={`Edit ${p.title}`} className="btn-ghost p-2" onClick={() => openCompose(p.date, p)}><Pencil size={14} /></button>}
                   {(!workspace.configured || canDeleteWorkspace) && <button aria-label={`Delete ${p.title}`} className="btn-danger p-2" onClick={async () => {
                     if (workspace.configured && workspace.activeWorkspaceId && workspace.workspaceRole) {
                       try { await deleteWorkspaceContent(workspace.activeWorkspaceId, workspace.workspaceRole, p.id); await workspace.refresh(); toast('Content deleted from workspace.'); }
