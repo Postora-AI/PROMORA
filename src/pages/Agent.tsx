@@ -35,7 +35,7 @@ export default function Agent() {
     void supabase.from('ai_tasks').select('*').eq('workspace_id', workspaceId).order('created_at', { ascending: false }).limit(50)
       .then(({ data, error }) => {
         if (!active || error || !data) return;
-        setTasks((data as AgentTaskRow[]).map((row) => ({
+        setTasks(() => (data as AgentTaskRow[]).map((row) => ({
           id: row.id, actorId: row.actor_id ?? undefined, instruction: row.instruction, start: row.start_date ?? addDays(0), end: row.end_date ?? addDays(0),
           dailyPosts: row.daily_posts ?? 0, dailyVideos: row.daily_videos ?? 0,
           platforms: row.platforms === 'facebook' ? 'Facebook' : row.platforms === 'instagram' ? 'Instagram' : 'Both',
