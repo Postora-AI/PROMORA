@@ -54,7 +54,11 @@ Deno.serve(async (req: Request) => {
       const meta = (job.result_meta || {}) as any;
       return core.json(core.publicJob(job, { cues: meta.cues || [], srt: meta.srt || '', vtt: meta.vtt || '', resumed: true }));
     }
-    if (job && job.status === 'failed') return core.json(core.publicJob(job, { resumed: true }));
+    if (job && job.status === 'failed') {
+      // Retry a transiently failed refund before returning the terminal job.
+      job = await core.refundJobOnce(service, job, 'transcription failed; retrying pending refund');
+      return core.json(core.publicJob(job, { resumed: true }), 200);
+    }
 
     const cfg = providerConfig();
     const rate = core.intEnv('STT_CREDITS_PER_MINUTE', 0);
