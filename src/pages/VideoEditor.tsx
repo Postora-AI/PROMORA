@@ -128,7 +128,6 @@ export default function VideoEditor() {
           source.connect(audioContext.destination);
         }
         audioDestination = audioContext.createMediaStreamDestination();
-        exportAudioDestination = audioDestination;
         source.connect(audioDestination);
         await audioContext.resume();
         audioDestination.stream.getAudioTracks().forEach(track => canvasStream?.addTrack(track));
