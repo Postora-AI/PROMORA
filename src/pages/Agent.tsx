@@ -40,7 +40,7 @@ export default function Agent() {
           dailyPosts: row.daily_posts ?? 0, dailyVideos: row.daily_videos ?? 0,
           platforms: row.platforms === 'facebook' ? 'Facebook' : row.platforms === 'instagram' ? 'Instagram' : 'Both',
           mode: row.publishing_mode === 'approval_required' ? 'Approval required' : 'Automatic',
-          status: row.status === 'completed' ? 'Completed' : row.status === 'paused' ? 'Paused' : row.status === 'needs_attention' ? 'Needs attention' : row.status === 'running' ? 'Running' : 'Planning',
+          status: row.status === 'completed' ? 'Completed' : row.status === 'failed' ? 'Failed' : row.status === 'paused' ? 'Paused' : row.status === 'needs_attention' ? 'Needs attention' : row.status === 'running' ? 'Running' : 'Planning',
           progress: row.progress ?? 0, createdAt: row.created_at, creditsUsed: row.credits_used ?? 0,
         })));
       });
