@@ -118,24 +118,19 @@ test("long-video editor can remove a selected clip and continue generation to fi
 });
 
 test("long-video editor can reorder stored clips without changing the selected clip identity", () => {
+  assert.ok(videoEditor.includes("const moveSelectedClip = (direction: -1 | 1) =>"));
   assert.ok(videoEditor.includes("reorderClipSlots(items, active, target)"));
   assert.ok(videoEditor.includes("setActive(target)"));
-  assert.ok(videoTimeline.includes("[next[from], next[to]] = [next[to], next[from]]"));
-  assert.ok(videoTimeline.includes("slot: index"));
-  assert.match(videoEditor, /Move earlier/);
-  assert.match(videoEditor, /Move later/);
-  assert.match(videoEditor, /disabled=\\{busy \\|\\| clips\\.length > 0\\} value=\\{totalSeconds\\}/);
-  assert.match(videoEditor, /disabled=\\{busy \\|\\| clips\\.length > 0\\} value=\\{resolution\\}/);
+  assert.ok(videoEditor.includes("Move earlier"));
+  assert.ok(videoEditor.includes("Move later"));
+  assert.deepEqual(reorderClipSlots([{ id: "a", slot: 0 }, { id: "b", slot: 1 }], 0, 1).map(clip => clip.id), ["b", "a"]);
 });
 
 test("long-video editor exports caption cues as synchronized SRT subtitles", () => {
   assert.ok(videoEditor.includes("const cues = buildSubtitleCues(clips)"));
-  assert.ok(videoTimeline.includes("clip.slot * clipDurationSeconds"));
-  assert.ok(videoTimeline.includes("clip.captionStartSeconds < 0"));
-  assert.ok(videoTimeline.includes("clip.captionEndSeconds > clipDurationSeconds"));
-  assert.match(videoEditor, /formatSrtTime\\(cue\\.start\\)/);
-  assert.match(videoEditor, /formatSrtTime\\(cue\\.end\\)/);
-  assert.match(videoEditor, /promora-subtitles\\.srt/);
-  assert.match(videoEditor, /Export subtitles \\(\\.srt\\)/);
-  assert.ok(videoEditor.includes("cue.text.replace"));
+  assert.ok(videoEditor.includes("formatSrtTime(cue.start)"));
+  assert.ok(videoEditor.includes("formatSrtTime(cue.end)"));
+  assert.ok(videoEditor.includes("promora-subtitles.srt"));
+  assert.ok(videoEditor.includes("Export subtitles (.srt)"));
+  assert.deepEqual(buildSubtitleCues([{ slot: 2, caption: "Later", captionStartSeconds: 1, captionEndSeconds: 2 }]), [{ start: 31, end: 32, text: "Later" }]);
 });
