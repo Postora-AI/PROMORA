@@ -475,14 +475,14 @@ export function VideoStudio() {
 
   return (
     <div>
-      <PageHead eyebrow="Video Studio" title="Short-form video, planned to publish." sub="Create 10–15 second AI video clips with selectable 240p, 480p, 720p or 1080p output. Provider access and workspace credits are required." />
+      <PageHead eyebrow="Video Studio" title="Short-form video, planned to publish." sub="Create 10–15 second AI video clips at 720p or 1080p. 240p and 480p will unlock when reliable server-side transcoding is available." />
       <div className="mb-5"><Link to="/app/video-editor" className="btn-ghost inline-flex items-center gap-2 px-4 py-2 text-sm"><Film size={15} /> Open Long Video Editor · 60–90 sec</Link></div>
       <div className="grid xl:grid-cols-[1fr_1.1fr] gap-5 items-start">
         <div className="space-y-5">
           <div className="panel-gold p-6 space-y-4">
             <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Video size={19} className="text-gold" /> AI video idea generator</h3>
             <Field label="Topic"><input className="input" value={topic} onChange={e => setTopic(e.target.value)} /></Field>
-            <div className="grid sm:grid-cols-2 gap-3"><Field label="Clip duration"><select className="input" value={durationSeconds} onChange={e => setDurationSeconds(Number(e.target.value) as 10 | 15)}><option value={10}>10 seconds</option><option value={15}>15 seconds</option></select></Field><Field label="Video quality"><select className="input" value={resolution} onChange={e => setResolution(e.target.value as typeof resolution)}><option value="240p">240p</option><option value="480p">480p</option><option value="720p">720p</option><option value="1080p">1080p</option></select></Field></div>
+            <div className="grid sm:grid-cols-2 gap-3"><Field label="Clip duration"><select className="input" value={durationSeconds} onChange={e => setDurationSeconds(Number(e.target.value) as 10 | 15)}><option value={10}>10 seconds</option><option value={15}>15 seconds</option></select></Field><Field label="Video quality"><select className="input" value={resolution} onChange={e => setResolution(e.target.value as typeof resolution)}><option value="240p" disabled>240p · transcoding required</option><option value="480p" disabled>480p · transcoding required</option><option value="720p">720p</option><option value="1080p">1080p</option></select></Field></div>
             <Field label="Goal">
               <select className="input" value={goal} onChange={e => setGoal(e.target.value)}><option>Bookings & visits</option><option>Product sales</option><option>Followers & reach</option><option>Event RSVPs</option></select>
             </Field>
