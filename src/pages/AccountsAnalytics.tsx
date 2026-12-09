@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useAuth } from '../lib/auth';
 import { useWorkspace } from '../lib/WorkspaceProvider';
 import { canManageSocialAccounts } from '../lib/workspaceDataPolicy';
-import { listSocialAccounts, updateSocialAccountPublishingMode, type SocialAccountSummary } from '../lib/workspaceData';
+import { listSocialAccounts, updateSocialAccountPublishingMode, listSocialMetricSnapshots, type SocialAccountSummary, type SocialMetricSnapshot } from '../lib/workspaceData';
 import { Facebook, Instagram, ShieldCheck, KeyRound, Download, TrendingUp, Hash, Sparkles, Clock3, Users, Swords } from 'lucide-react';
 import { ResponsiveContainer, LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from 'recharts';
 import { PageHead, StatCard, DemoBadge, Field, Modal, Toggle } from '../components/ui';
@@ -162,6 +162,228 @@ const SERIES = [
 ];
 
 export function Analytics() {
+  const { configured } = useAuth();
+  return configured ? <LiveAnalytics /> : <DemoAnalytics />;
+}
+
+function LiveAnalytics() {
+  const { configured, user } = useAuth();
+  const { status: workspaceStatus, activeWorkspace, workspaceRole } = useWorkspace();
+  const [range, setRange] = useState<'7d' | '30d' | '90d'>('30d');
+  const [snapshots, setSnapshots] = useState<SocialMetricSnapshot[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const axis = { fontSize: 11, fill: '#A7A29A' };
+
+  useEffect(() => {
+    let cancelled = false;
+    setSnapshots([]);
+    setLoadError(false);
+    if (!configured) {
+      setLoading(false);
+      return () => { cancelled = true; };
+    }
+    if (workspaceStatus === 'loading') {
+      setLoading(true);
+      return () => { cancelled = true; };
+    }
+    if (workspaceStatus !== 'ready' || !activeWorkspace || !workspaceRole || !user?.id) {
+      setLoading(false);
+      return () => { cancelled = true; };
+    }
+    if (workspaceRole === 'workspace_client') {
+      setLoading(false);
+      return () => { cancelled = true; };
+    }
+
+    const days = range === '7d' ? 7 : range === '90d' ? 90 : 30;
+    const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+    setLoading(true);
+    void listSocialMetricSnapshots(activeWorkspace.id, workspaceRole, since)
+      .then(rows => { if (!cancelled) setSnapshots(rows); })
+      .catch(() => { if (!cancelled) { setSnapshots([]); setLoadError(true); } })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [configured, workspaceStatus, activeWorkspace?.id, workspaceRole, user?.id, range]);
+
+  const accountRows = snapshots.filter(row => row.provider_object_type === 'account');
+  const postRows = snapshots.filter(row => row.provider_object_type === 'post');
+  const valueFor = (rows: SocialMetricSnapshot[], key: string) =>
+    rows.filter(row => row.metric_key === key).reduce((sum, row) => sum + Number(row.metric_value || 0), 0);
+  const interactions = (rows: SocialMetricSnapshot[]) => {
+    const explicit = valueFor(rows, 'engagement');
+    return explicit || ['likes', 'comments', 'shares', 'saves', 'replies'].reduce((sum, key) => sum + valueFor(rows, key), 0);
+  };
+
+  const reach = valueFor(accountRows, 'reach');
+  const impressions = valueFor(accountRows, 'impressions');
+  const engagement = interactions(accountRows);
+  const views = valueFor(accountRows, 'video_views');
+  const followerLatest = new Map<string, SocialMetricSnapshot>();
+  for (const row of accountRows.filter(item => item.metric_key === 'follower_count')) {
+    const previous = followerLatest.get(row.social_account_id);
+    if (!previous || Date.parse(row.observed_at) > Date.parse(previous.observed_at)) followerLatest.set(row.social_account_id, row);
+  }
+  const followers = [...followerLatest.values()].reduce((sum, row) => sum + Number(row.metric_value || 0), 0);
+
+  const byDay = new Map<string, SocialMetricSnapshot[]>();
+  for (const row of accountRows) {
+    const stamp = row.period_start || row.observed_at;
+    const day = new Date(stamp).toISOString().slice(0, 10);
+    const current = byDay.get(day) || [];
+    current.push(row);
+    byDay.set(day, current);
+  }
+  const trendData = [...byDay.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([day, rows]) => ({
+    label: new Date(day + 'T00:00:00Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+    reach: valueFor(rows, 'reach'),
+    engagement: interactions(rows),
+    views: valueFor(rows, 'video_views'),
+  }));
+
+  const providers = [...new Set(accountRows.map(row => row.provider))];
+  const platformData = providers.map(provider => {
+    const rows = accountRows.filter(row => row.provider === provider);
+    return { name: provider === 'facebook' ? 'Facebook' : 'Instagram', reach: valueFor(rows, 'reach'), engagement: interactions(rows) };
+  });
+
+  const byPost = new Map<string, SocialMetricSnapshot[]>();
+  for (const row of postRows) {
+    const key = row.provider + ':' + row.provider_object_id;
+    const current = byPost.get(key) || [];
+    current.push(row);
+    byPost.set(key, current);
+  }
+  const postPerformance = [...byPost.entries()].map(([key, rows]) => {
+    const first = rows[0];
+    const postReach = valueFor(rows, 'reach');
+    const postEngagement = interactions(rows);
+    return {
+      id: key,
+      provider: first.provider === 'facebook' ? 'Facebook' : 'Instagram',
+      objectId: first.provider_object_id,
+      reach: postReach,
+      engagement: postEngagement,
+      rate: postReach > 0 ? postEngagement / postReach * 100 : null,
+    };
+  }).sort((a, b) => b.reach - a.reach);
+
+  const latestFetch = snapshots.reduce<string | null>((latest, row) =>
+    !latest || Date.parse(row.fetched_at) > Date.parse(latest) ? row.fetched_at : latest, null);
+
+  const exportCsv = () => {
+    const rows = [
+      ['Observed at', 'Platform', 'Object type', 'Object ID', 'Metric', 'Value', 'Period start', 'Period end', 'Fetched at'],
+      ...snapshots.map(row => [row.observed_at, row.provider, row.provider_object_type, row.provider_object_id, row.metric_key, row.metric_value, row.period_start || '', row.period_end || '', row.fetched_at]),
+    ];
+    const csv = rows.map(row => row.map(value => '"' + String(value ?? '').replace(/"/g, '""') + '"').join(',')).join('\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = 'promora-analytics-' + range + '.csv';
+    anchor.click();
+    URL.revokeObjectURL(url);
+  };
+
+  if (workspaceRole === 'workspace_client') {
+    return <div className="panel p-8"><PageHead eyebrow="Analytics" title="Analytics restricted" sub="Client access to workspace-wide performance metrics is not enabled." /></div>;
+  }
+
+  return (
+    <div>
+      <PageHead eyebrow="Analytics" title="Know what’s working." sub="Provider-backed Facebook and Instagram observations from this workspace. Only verified metrics are displayed.">
+        <span className="flex gap-2">{(['7d', '30d', '90d'] as const).map(item => <button key={item} onClick={() => setRange(item)} className={\`chip \${range === item ? 'active' : ''}\`}>Last {item === '7d' ? '7 days' : item === '30d' ? '30 days' : '90 days'}</button>)}</span>
+        <button className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2" onClick={exportCsv} disabled={snapshots.length === 0}><Download size={15} /> Export CSV</button>
+      </PageHead>
+
+      {workspaceStatus === 'loading' || loading ? (
+        <div className="panel p-8 text-sm muted" role="status">Loading analytics for {activeWorkspace?.name ?? 'the selected workspace'}…</div>
+      ) : workspaceStatus === 'no-workspace' || workspaceStatus === 'signed-out' ? (
+        <div className="panel p-8"><h3 className="font-display text-xl font-bold mb-2">Workspace required</h3><p className="muted text-sm">Sign in and select a workspace to view its analytics.</p></div>
+      ) : !activeWorkspace ? (
+        <div className="panel p-8"><h3 className="font-display text-xl font-bold mb-2">Select a workspace</h3><p className="muted text-sm">Choose the workspace whose connected accounts you want to analyse.</p></div>
+      ) : loadError ? (
+        <div className="panel p-8" role="alert"><h3 className="font-display text-xl font-bold mb-2">Analytics unavailable</h3><p className="muted text-sm">The provider metrics could not be loaded. Confirm that the analytics migration is installed and the Meta Insights sync service is configured. No demo values are substituted.</p></div>
+      ) : snapshots.length === 0 ? (
+        <div className="panel p-8">
+          <h3 className="font-display text-xl font-bold mb-2">No synced analytics yet</h3>
+          <p className="muted text-sm leading-relaxed">This workspace has no provider-backed metric observations for the selected period. Once a Facebook or Instagram account is connected and the secure Insights sync worker is running, real performance data will appear here. Demo metrics are intentionally hidden in configured workspaces.</p>
+        </div>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4 text-xs muted">
+            <span>{activeWorkspace.name} · {snapshots.length.toLocaleString()} verified observations</span>
+            <span>Last synced: {latestFetch ? new Date(latestFetch).toLocaleString() : 'Unknown'}</span>
+          </div>
+          <div className="grid grid-cols-2 xl:grid-cols-5 gap-4 mb-5">
+            <StatCard label="Reach" value={reach.toLocaleString()} sub="Provider observations" icon={<Users size={20} />} />
+            <StatCard label="Impressions" value={impressions.toLocaleString()} sub="Provider observations" icon={<TrendingUp size={20} />} />
+            <StatCard label="Engagement" value={engagement.toLocaleString()} sub="Interactions" icon={<Sparkles size={20} />} />
+            <StatCard label="Video views" value={views.toLocaleString()} sub="Reels & video" icon={<TrendingUp size={20} />} />
+            <StatCard label="Followers" value={followers.toLocaleString()} sub="Latest per account" icon={<Users size={20} />} />
+          </div>
+          <div className="grid xl:grid-cols-[1.6fr_1fr] gap-5 mb-5">
+            <div className="panel p-6">
+              <h3 className="font-display text-2xl font-bold mb-1">Performance trend</h3>
+              <p className="text-xs muted mb-4">Account-level reach and engagement · selected period</p>
+              <div className="h-[300px]">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={trendData} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+                    <CartesianGrid stroke="rgba(255,255,255,.06)" vertical={false} />
+                    <XAxis dataKey="label" tick={axis} tickLine={false} axisLine={false} />
+                    <YAxis tick={axis} tickLine={false} axisLine={false} width={44} />
+                    <Tooltip contentStyle={{ background: '#111318', border: '1px solid rgba(255,23,56,.35)', borderRadius: 12, color: '#F7F5F0' }} />
+                    <Legend wrapperStyle={{ fontSize: 12 }} />
+                    <Line type="monotone" dataKey="reach" name="Reach" stroke="#FF1738" strokeWidth={2.5} dot={false} />
+                    <Line type="monotone" dataKey="engagement" name="Engagement" stroke="#D8D2D6" strokeWidth={2.5} dot={false} />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+            <div className="panel p-6">
+              <h3 className="font-display text-2xl font-bold mb-1">Platform comparison</h3>
+              <p className="text-xs muted mb-4">Account-level reach and engagement</p>
+              <div className="h-[300px]">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={platformData} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+                    <CartesianGrid stroke="rgba(255,255,255,.06)" vertical={false} />
+                    <XAxis dataKey="name" tick={axis} tickLine={false} axisLine={false} />
+                    <YAxis tick={axis} tickLine={false} axisLine={false} width={52} />
+                    <Tooltip contentStyle={{ background: '#111318', border: '1px solid rgba(255,23,56,.35)', borderRadius: 12, color: '#F7F5F0' }} />
+                    <Bar dataKey="reach" name="Reach" fill="#FF1738" radius={[8, 8, 0, 0]} />
+                    <Bar dataKey="engagement" name="Engagement" fill="#521D2A" radius={[8, 8, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          </div>
+          <div className="panel overflow-hidden">
+            <h3 className="font-display text-2xl font-bold px-6 pt-6 pb-4">Content performance</h3>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm min-w-[640px]">
+                <thead><tr className="border-b" style={{ borderColor: 'var(--line2)' }}>{['Provider post ID', 'Platform', 'Reach', 'Engagement', 'Eng. rate'].map(label => <th key={label} className="px-6 py-3">{label}</th>)}</tr></thead>
+                <tbody>
+                  {postPerformance.map(post => (
+                    <tr key={post.id} className="border-b last:border-0 hover:bg-brand/5 transition" style={{ borderColor: 'var(--line2)' }}>
+                      <td className="px-6 py-4 font-medium">{post.objectId}</td>
+                      <td className="px-6 py-4 muted">{post.provider}</td>
+                      <td className="px-6 py-4">{post.reach.toLocaleString()}</td>
+                      <td className="px-6 py-4">{post.engagement.toLocaleString()}</td>
+                      <td className="px-6 py-4 text-brand font-semibold">{post.rate === null ? '—' : post.rate.toFixed(1) + '%'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="px-6 py-4 text-xs muted border-t" style={{ borderColor: 'var(--line2)' }}>Post-level values are grouped by provider post ID. Metrics unavailable from the provider are not represented as zero.</p>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function DemoAnalytics() {
   const { posts, toast } = useStore();
   const [range, setRange] = useState('30d');
   const mult = range === '7d' ? 0.5 : range === '90d' ? 2.8 : 1;
