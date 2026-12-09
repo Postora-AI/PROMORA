@@ -302,15 +302,17 @@ export function AuthCallback() {
   const auth = useAuth();
   const [params] = useSearchParams();
   const providerError = params.get('error_description') || params.get('error');
-
+  // A session alone is not proof that this callback confirmed the user's email.
+  // Require Supabase's server-issued email_confirmed_at timestamp and no callback error.
+  const emailVerified = Boolean(auth.session?.user.email_confirmed_at) && !providerError;
 
   return (
-    <AuthShell title={auth.loading ? 'Verifying your email' : auth.session ? 'Email verified' : 'Verification needs attention'}
-      sub={auth.loading ? 'Please wait while PROMORA securely confirms your email address.' : auth.session ? 'Your email address is confirmed and your account is ready.' : 'We could not complete the sign-in session from this verification link. The link may have expired or already been used.'}
-      foot={<Link to={auth.session ? '/app' : '/login'} className="text-brand font-bold">{auth.session ? 'Continue to PROMORA' : 'Return to log in'}</Link>}>
-      {auth.loading ? <div className="panel p-6 text-center text-sm muted">Checking confirmation status…</div> : auth.session ?
+    <AuthShell title={auth.loading ? 'Verifying your email' : emailVerified ? 'Email verified' : 'Verification needs attention'}
+      sub={auth.loading ? 'Please wait while PROMORA securely confirms your email address.' : emailVerified ? 'Your email address is confirmed and your account is ready.' : 'We could not confirm this email address from the verification link. The link may have expired, already been used, or returned an error.'}
+      foot={<Link to={emailVerified ? '/app' : '/login'} className="text-brand font-bold">{emailVerified ? 'Continue to PROMORA' : 'Return to log in'}</Link>}>
+      {auth.loading ? <div className="panel p-6 text-center text-sm muted">Checking confirmation status…</div> : emailVerified ?
         <div className="panel p-6 text-center"><CheckCircle2 size={30} className="mx-auto text-emerald-400 mb-3" /><p className="font-semibold">Your email is verified.</p><p className="muted text-sm mt-2">You can now continue to your workspace.</p><Link to="/app" className="btn-gold inline-flex justify-center mt-5 px-6 py-3">Continue</Link></div> :
-        <div className="panel p-6"><ErrBox error={providerError || 'The confirmation link could not establish a valid session. Please log in or request a fresh verification email.'} /><Link to="/verify-email" className="text-brand font-bold">Resend verification email</Link></div>}
+        <div className="panel p-6"><ErrBox error={providerError || (auth.session ? 'A session exists, but Supabase has not confirmed this email address.' : 'The confirmation link could not establish a verified session. Please log in or request a fresh verification email.')} /><Link to="/verify-email" className="text-brand font-bold">Resend verification email</Link></div>}
     </AuthShell>
   );
 }
