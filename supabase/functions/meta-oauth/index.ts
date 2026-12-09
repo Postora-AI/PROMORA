@@ -83,7 +83,7 @@ async function candidates(r:Request,p:Record<string,unknown>) {
   if(!await canManage(token,s.workspace_id,actor.id))return response({error:"workspace_access_denied"},403,r.headers.get("origin"));
   try {
     const list=JSON.parse(await decryptMetaToken(s.candidates_ciphertext,env("META_TOKEN_ENCRYPTION_KEY")));
-    return response({candidates:list.map((x:Record<string,string>)=>({candidate_id:x.candidate_id,platform:x.platform,external_account_id:x.external_account_id,display_name:x.display_name,page_id:x.page_id}))},200,r.headers.get("origin"));
+    return response({workspace_id:s.workspace_id,candidates:list.map((x:Record<string,string>)=>({candidate_id:x.candidate_id,platform:x.platform,external_account_id:x.external_account_id,display_name:x.display_name,page_id:x.page_id}))},200,r.headers.get("origin"));
   } catch{return response({error:"candidate_data_unavailable"},503,r.headers.get("origin"))}
 }
 async function disconnect(r:Request,p:unknown) {
