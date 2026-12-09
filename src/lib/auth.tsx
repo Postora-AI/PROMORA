@@ -34,6 +34,14 @@ const Ctx = createContext<AuthCtx | null>(null);
 export const useAuth = () => useContext(Ctx) as AuthCtx;
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong. Please try again.');
+const authErrorMessage = (e: unknown) => {
+  const message = errMsg(e);
+  if (e && typeof e === 'object' && 'code' in e && typeof e.code === 'string') {
+    if (e.code === 'email_not_confirmed') return 'Please verify your email address before logging in. Check your inbox for the confirmation link.';
+    return `${e.code}: ${message}`;
+  }
+  return message;
+};
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
@@ -115,19 +123,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(async (email: string, password: string) => {
     if (!supabase) return { error: 'BACKEND_NOT_CONFIGURED' };
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    return { error: error ? error.message : null };
+    try {
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      return { error: error ? authErrorMessage(error) : null };
+    } catch (e) {
+      return { error: authErrorMessage(e) };
+    }
   }, []);
 
   const signUp = useCallback(async (name: string, email: string, password: string) => {
     if (!supabase) return { error: 'BACKEND_NOT_CONFIGURED', needsEmailConfirm: false };
-    const { data, error } = await supabase.auth.signUp({
-      email, password,
-      options: { data: { full_name: name }, emailRedirectTo: `${config.siteUrl}/auth/callback` },
-    });
-    if (error) return { error: error.message, needsEmailConfirm: false };
-    // No session returned => email confirmation required before first login.
-    return { error: null, needsEmailConfirm: !data.session };
+    try {
+      const { data, error } = await supabase.auth.signUp({
+        email, password,
+        options: { data: { full_name: name }, emailRedirectTo: `${config.siteUrl}/auth/callback` },
+      });
+      if (error) return { error: authErrorMessage(error), needsEmailConfirm: false };
+      // No session returned => email confirmation required before first login.
+      return { error: null, needsEmailConfirm: !data.session };
+    } catch (e) {
+      return { error: authErrorMessage(e), needsEmailConfirm: false };
+    }
   }, []);
 
   const signOut = useCallback(async (): Promise<{ error: string | null }> => {
@@ -164,8 +180,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const resendVerification = useCallback(async (email: string) => {
     if (!supabase) return { error: 'BACKEND_NOT_CONFIGURED' };
-    const { error } = await supabase.auth.resend({ type: 'signup', email, options: { emailRedirectTo: `${config.siteUrl}/auth/callback` } });
-    return { error: error ? error.message : null };
+    try {
+      const { error } = await supabase.auth.resend({ type: 'signup', email, options: { emailRedirectTo: `${config.siteUrl}/auth/callback` } });
+      return { error: error ? authErrorMessage(error) : null };
+    } catch (e) {
+      return { error: authErrorMessage(e) };
+    }
   }, []);
 
   const signInWithGoogle = useCallback(async (next?: string | null) => {
