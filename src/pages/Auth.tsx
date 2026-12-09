@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Eye, EyeOff, Lock, Mail, User, Loader2, AlertTriangle, ArrowRight, ShieldCheck, CheckCircle2, Chrome, Apple } from 'lucide-react';
 import { Logo } from '../components/ui';
 import { useAuth } from '../lib/auth';
@@ -74,6 +74,12 @@ function PasswordField({ value, onChange, placeholder = '•••••••�
 
 const emailOk = (e: string) => /^\S+@\S+\.\S+$/.test(e);
 
+const EMAIL_RATE_LIMIT_MESSAGE = 'Supabase email sending limit has been reached. Do not keep retrying signup or resend. Wait for the quota window to reset. The built-in email service has a low project-wide hourly quota; reliable delivery requires custom SMTP.';
+const isEmailRateLimitError = (error: string) => {
+  const normalized = error.toLowerCase();
+  return normalized.includes('rate limit') || normalized.includes('over_email_send_rate_limit');
+};
+
 function useFormState() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -90,6 +96,7 @@ export function Login() {
   const next = sanitizeNextPath(params.get('next'));
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (f.busy) return;
     if (!emailOk(email)) return f.setError('Please enter a valid email address.');
     if (pw.length < 6) return f.setError('Password must be at least 6 characters.');
     f.setError(''); f.setBusy(true);
@@ -98,12 +105,12 @@ export function Login() {
     if (error) return f.setError(error);
     navigate(next, { replace: true });
   };
-  const google = async () => { const { error } = await auth.signInWithGoogle(next); if (error) f.setError(error); };
-  const apple = async () => { const { error } = await auth.signInWithApple(next); if (error) f.setError(error); };
+  const google = async () => { if (f.busy) return; f.setError(''); f.setBusy(true); const { error } = await auth.signInWithGoogle(next); f.setBusy(false); if (error) f.setError(error); };
+  const apple = async () => { if (f.busy) return; f.setError(''); f.setBusy(true); const { error } = await auth.signInWithApple(next); f.setBusy(false); if (error) f.setError(error); };
   return (
     <AuthShell title="Welcome back" sub="Log in to your workspace and let your AI agent get back to work." foot={<>New to PROMORA? <Link to="/signup" className="text-brand font-bold">Create an account</Link></>}>
       <ErrBox error={f.error} />
-      <div className="grid gap-3"><button type="button" onClick={google} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2"><Chrome size={17} /> Continue with Google</button><button type="button" onClick={apple} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2"><Apple size={17} /> Continue with Apple</button></div>
+      <div className="grid gap-3"><button type="button" disabled={f.busy} onClick={google} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2 disabled:opacity-60"><Chrome size={17} /> Continue with Google</button><button type="button" disabled={f.busy} onClick={apple} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2 disabled:opacity-60"><Apple size={17} /> Continue with Apple</button></div>
       <Divider />
       <form onSubmit={submit} noValidate className="space-y-4">
         <label className="block"><span className="label">Email</span>
@@ -122,10 +129,11 @@ export function AdminLogin() {
   const f = useFormState();
   const auth = useAuth();
   const navigate = useNavigate();
-  const google = async () => { const { error } = await auth.signInWithGoogle('/admin'); if (error) f.setError(error); };
-  const apple = async () => { const { error } = await auth.signInWithApple('/admin'); if (error) f.setError(error); };
+  const google = async () => { if (f.busy) return; f.setError(''); f.setBusy(true); const { error } = await auth.signInWithGoogle('/admin'); f.setBusy(false); if (error) f.setError(error); };
+  const apple = async () => { if (f.busy) return; f.setError(''); f.setBusy(true); const { error } = await auth.signInWithApple('/admin'); f.setBusy(false); if (error) f.setError(error); };
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (f.busy) return;
     if (!emailOk(email)) return f.setError('Please enter a valid email address.');
     if (pw.length < 6) return f.setError('Password must be at least 6 characters.');
     f.setError(''); f.setBusy(true);
@@ -138,8 +146,8 @@ export function AdminLogin() {
     <AuthShell title="Administrator access" sub="Sign in with your authorised PROMORA platform administrator account." foot={<>Client account? <Link to="/login" className="text-brand font-bold">Client login</Link></>}>
       <ErrBox error={f.error} />
       <div className="grid gap-3">
-        <button type="button" onClick={google} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2"><Chrome size={17} /> Continue with Google</button>
-        <button type="button" onClick={apple} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2"><Apple size={17} /> Continue with Apple</button>
+        <button type="button" disabled={f.busy} onClick={google} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2 disabled:opacity-60"><Chrome size={17} /> Continue with Google</button>
+        <button type="button" disabled={f.busy} onClick={apple} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2 disabled:opacity-60"><Apple size={17} /> Continue with Apple</button>
       </div>
       <Divider />
       <form onSubmit={submit} noValidate className="space-y-4">
@@ -163,6 +171,7 @@ export function Signup() {
   const next = sanitizeNextPath(params.get('next'));
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (f.busy) return;
     if (name.trim().length < 2) return f.setError('Please enter your full name.');
     if (!emailOk(email)) return f.setError('Please enter a valid email address.');
     if (pw.length < 8) return f.setError('Password must be at least 8 characters.');
@@ -170,16 +179,16 @@ export function Signup() {
     f.setError(''); f.setBusy(true);
     const { error, needsEmailConfirm } = await auth.signUp(name.trim(), email, pw);
     f.setBusy(false);
-    if (error) return f.setError(error);
-    if (needsEmailConfirm) { f.setNotice('Account created. Please check your inbox to verify your email, then log in.'); return; }
+    if (error) return f.setError(isEmailRateLimitError(error) ? EMAIL_RATE_LIMIT_MESSAGE : error);
+    if (needsEmailConfirm) { navigate('/verify-email', { replace: true, state: { email } }); return; }
     navigate(next, { replace: true });
   };
-  const google = async () => { const { error } = await auth.signInWithGoogle(next); if (error) f.setError(error); };
-  const apple = async () => { const { error } = await auth.signInWithApple(next); if (error) f.setError(error); };
+  const google = async () => { if (f.busy) return; f.setError(''); f.setBusy(true); const { error } = await auth.signInWithGoogle(next); f.setBusy(false); if (error) f.setError(error); };
+  const apple = async () => { if (f.busy) return; f.setError(''); f.setBusy(true); const { error } = await auth.signInWithApple(next); f.setBusy(false); if (error) f.setError(error); };
   return (
     <AuthShell title="Create your workspace" sub="Start free — basic AI content workspace, calendar and scheduling included. No card required." foot={<>Already have an account? <Link to="/login" className="text-brand font-bold">Log in</Link></>}>
       <ErrBox error={f.error} /><NoticeBox notice={f.notice} />
-      <div className="grid gap-3"><button type="button" onClick={google} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2"><Chrome size={17} /> Continue with Google</button><button type="button" onClick={apple} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2"><Apple size={17} /> Continue with Apple</button></div>
+      <div className="grid gap-3"><button type="button" disabled={f.busy} onClick={google} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2 disabled:opacity-60"><Chrome size={17} /> Continue with Google</button><button type="button" disabled={f.busy} onClick={apple} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2 disabled:opacity-60"><Apple size={17} /> Continue with Apple</button></div>
       <Divider />
       <form onSubmit={submit} noValidate className="space-y-4">
         <label className="block"><span className="label">Full name</span>
@@ -199,6 +208,7 @@ export function ForgotPassword() {
   const auth = useAuth();
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (f.busy) return;
     if (!emailOk(email)) return f.setError('Please enter a valid email address.');
     f.setError(''); f.setBusy(true);
     const { error } = await auth.sendPasswordReset(email);
@@ -226,6 +236,7 @@ export function ResetPassword() {
   const { toast } = useStore();
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (f.busy) return;
     if (pw.length < 8) return f.setError('New password must be at least 8 characters.');
     if (pw !== pw2) return f.setError('Passwords do not match.');
     f.setError(''); f.setBusy(true);
@@ -253,7 +264,8 @@ export function ResetPassword() {
 }
 
 export function VerifyEmail() {
-  const [email, setEmail] = useState(''); const f = useFormState();
+  const location = useLocation();
+  const [email, setEmail] = useState(() => typeof location.state?.email === 'string' ? location.state.email : ''); const f = useFormState();
   const [cooldown, setCooldown] = useState(0);
   const auth = useAuth();
   useEffect(() => {
@@ -268,8 +280,7 @@ export function VerifyEmail() {
     const { error } = await auth.resendVerification(email);
     f.setBusy(false);
     if (error) {
-      const normalized = error.toLowerCase();
-      if (normalized.includes('rate limit') || normalized.includes('over_email_send_rate_limit')) return f.setError('Supabase email sending limit has been reached. Do not keep retrying. The built-in email service has a low project-wide hourly quota; wait for the quota window to reset. Reliable delivery to all addresses requires custom SMTP.');
+      if (isEmailRateLimitError(error)) return f.setError(EMAIL_RATE_LIMIT_MESSAGE);
       return f.setError(error);
     }
     f.setNotice('A verification email request was accepted. Check your inbox and spam folder. If it does not arrive, the Supabase email sending quota may be exhausted.');
@@ -294,17 +305,26 @@ export function VerifyEmail() {
 // this page gives the user a clear outcome instead of a blank redirect.
 export function AuthCallback() {
   const auth = useAuth();
-  const [params] = useSearchParams();
-  const providerError = params.get('error_description') || params.get('error');
-
+  const location = useLocation();
+  const queryParams = new URLSearchParams(location.search);
+  const hashParams = new URLSearchParams(location.hash.replace(/^#/, ''));
+  // Supabase implicit-flow callbacks can return both successful sessions and
+  // failure details in the URL fragment. Check both URL sections.
+  const providerError = queryParams.get('error_description') || queryParams.get('error')
+    || hashParams.get('error_description') || hashParams.get('error');
+  const callbackType = queryParams.get('type') || hashParams.get('type');
+  // A pre-existing verified session is not proof that this URL completed signup.
+  // Require the signup callback marker, Supabase's confirmed timestamp, and no error.
+  const hasSignupCallback = callbackType === 'signup';
+  const emailVerified = hasSignupCallback && Boolean(auth.session?.user.email_confirmed_at) && !providerError;
 
   return (
-    <AuthShell title={auth.loading ? 'Verifying your email' : auth.session ? 'Email verified' : 'Verification needs attention'}
-      sub={auth.loading ? 'Please wait while PROMORA securely confirms your email address.' : auth.session ? 'Your email address is confirmed and your account is ready.' : 'We could not complete the sign-in session from this verification link. The link may have expired or already been used.'}
-      foot={<Link to={auth.session ? '/app' : '/login'} className="text-brand font-bold">{auth.session ? 'Continue to PROMORA' : 'Return to log in'}</Link>}>
-      {auth.loading ? <div className="panel p-6 text-center text-sm muted">Checking confirmation status…</div> : auth.session ?
+    <AuthShell title={auth.loading ? 'Verifying your email' : emailVerified ? 'Email verified' : 'Verification needs attention'}
+      sub={auth.loading ? 'Please wait while PROMORA securely confirms your email address.' : emailVerified ? 'Your email address is confirmed and your account is ready.' : 'We could not confirm this email address from the verification link. The link may have expired, already been used, or returned an error.'}
+      foot={<Link to={emailVerified ? '/app' : '/login'} className="text-brand font-bold">{emailVerified ? 'Continue to PROMORA' : 'Return to log in'}</Link>}>
+      {auth.loading ? <div className="panel p-6 text-center text-sm muted">Checking confirmation status…</div> : emailVerified ?
         <div className="panel p-6 text-center"><CheckCircle2 size={30} className="mx-auto text-emerald-400 mb-3" /><p className="font-semibold">Your email is verified.</p><p className="muted text-sm mt-2">You can now continue to your workspace.</p><Link to="/app" className="btn-gold inline-flex justify-center mt-5 px-6 py-3">Continue</Link></div> :
-        <div className="panel p-6"><ErrBox error={providerError || 'The confirmation link could not establish a valid session. Please log in or request a fresh verification email.'} /><Link to="/verify-email" className="text-brand font-bold">Resend verification email</Link></div>}
+        <div className="panel p-6"><ErrBox error={providerError || (auth.session ? 'A session exists, but this URL did not contain a successful signup-confirmation result.' : 'The confirmation link could not establish a verified session. Please log in or request a fresh verification email.')} /><Link to="/verify-email" className="text-brand font-bold">Resend verification email</Link></div>}
     </AuthShell>
   );
 }

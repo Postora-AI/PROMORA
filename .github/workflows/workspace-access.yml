@@ -10,13 +10,14 @@ permissions:
 
 jobs:
   workspace-access:
-    name: Workspace access and isolation tests
+    name: Workspace access, auth, and build checks
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22.16.0
           cache: npm
@@ -24,3 +25,7 @@ jobs:
         run: npm ci
       - name: Run workspace access tests
         run: npm run test:workspace
+      - name: Run authentication and email verification tests
+        run: npm run test:auth
+      - name: Typecheck and production build
+        run: npm run build

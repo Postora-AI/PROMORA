@@ -24,8 +24,10 @@ export const supabase: SupabaseClient | null = supabaseConfigured
     })
   : null;
 
+const configuredSiteUrl = (env.VITE_SITE_URL as string | undefined)?.trim().replace(/\/+$/, '');
+
 export const config = {
-  siteUrl: env.VITE_SITE_URL || (typeof window !== 'undefined' ? window.location.origin : ''),
+  siteUrl: configuredSiteUrl || (typeof window !== 'undefined' ? window.location.origin : ''),
   prices: {
     starter: { monthly: env.VITE_PRICE_STARTER_MONTHLY || 'TBD', yearly: env.VITE_PRICE_STARTER_YEARLY || 'TBD' },
     pro: { monthly: env.VITE_PRICE_PRO_MONTHLY || 'TBD', yearly: env.VITE_PRICE_PRO_YEARLY || 'TBD' },
