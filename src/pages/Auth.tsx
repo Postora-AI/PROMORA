@@ -133,6 +133,7 @@ export function AdminLogin() {
   const apple = async () => { if (f.busy) return; f.setError(''); f.setBusy(true); const { error } = await auth.signInWithApple('/admin'); f.setBusy(false); if (error) f.setError(error); };
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (f.busy) return;
     if (!emailOk(email)) return f.setError('Please enter a valid email address.');
     if (pw.length < 6) return f.setError('Password must be at least 6 characters.');
     f.setError(''); f.setBusy(true);
