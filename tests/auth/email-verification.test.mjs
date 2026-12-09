@@ -78,3 +78,19 @@ test('configured site URL is normalized and used as the callback origin', () => 
   assert.match(client, /const configuredSiteUrl = .*trim\(\)\.replace/);
   assert.match(client, /siteUrl: configuredSiteUrl \|\| \(typeof window !== 'undefined' \? window\.location\.origin : ''\)/);
 });
+
+test('login, signup, and resend convert thrown Auth/network failures into returned errors', () => {
+  const auth = read('../../src/lib/auth.tsx');
+  assert.match(auth, /const authErrorMessage = \(e: unknown\)/);
+  assert.match(auth, /Please verify your email address before logging in/);
+  assert.match(auth, /signInWithPassword\(\{ email, password \}\);[\s\S]*?catch \(e\)/);
+  assert.match(auth, /supabase\.auth\.signUp\([\s\S]*?catch \(e\)/);
+  assert.match(auth, /supabase\.auth\.resend\([\s\S]*?catch \(e\)/);
+  assert.match(auth, /e\.code === 'email_not_confirmed'/);
+});
+
+test('login and signup handlers ignore duplicate submissions while busy', () => {
+  const page = read('../../src/pages/Auth.tsx');
+  assert.match(page, /export function Login\(\)[\s\S]*?if \(f\.busy\) return/);
+  assert.match(page, /export function Signup\(\)[\s\S]*?if \(f\.busy\) return/);
+});
