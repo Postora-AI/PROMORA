@@ -102,3 +102,18 @@ test('Google and Apple OAuth convert thrown provider/network failures into retur
   assert.match(auth, /signInWithGoogle = useCallback[\s\S]*?authErrorMessage\(e\)/);
   assert.match(auth, /signInWithApple = useCallback[\s\S]*?authErrorMessage\(e\)/);
 });
+
+
+test('password reset request and password update convert thrown Auth/network failures into returned errors', () => {
+  const auth = read('../../src/lib/auth.tsx');
+  assert.match(auth, /resetPasswordForEmail\(email,[\s\S]*?catch \(e\)/);
+  assert.match(auth, /updateUser\(\{ password \}\)[\s\S]*?catch \(e\)/);
+  assert.match(auth, /sendPasswordReset = useCallback[\s\S]*?authErrorMessage\(e\)/);
+  assert.match(auth, /updatePassword = useCallback[\s\S]*?authErrorMessage\(e\)/);
+});
+
+test('forgot-password and reset-password forms ignore duplicate submissions while busy', () => {
+  const page = read('../../src/pages/Auth.tsx');
+  assert.match(page, /export function ForgotPassword\(\)[\s\S]*?if \(f\.busy\) return/);
+  assert.match(page, /export function ResetPassword\(\)[\s\S]*?if \(f\.busy\) return/);
+});
