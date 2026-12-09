@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useAuth } from '../lib/auth';
+import { supabase } from '../lib/supabase';
 import { useWorkspace } from '../lib/WorkspaceProvider';
 import { canManageSocialAccounts } from '../lib/workspaceDataPolicy';
 import { listSocialAccounts, updateSocialAccountPublishingMode, listSocialMetricSnapshots, type SocialAccountSummary, type SocialMetricSnapshot } from '../lib/workspaceData';
@@ -18,6 +19,12 @@ export function SocialAccounts() {
   const [loadingAccounts, setLoadingAccounts] = useState(configured);
   const [accountError, setAccountError] = useState(false);
   const [platform, setPlatform] = useState<'Facebook' | 'Instagram' | null>(null);
+  const [oauthStartBusy, setOauthStartBusy] = useState<'Facebook' | 'Instagram' | null>(null);
+  const [oauthSessionId, setOauthSessionId] = useState<string | null>(null);
+  const [oauthCandidates, setOauthCandidates] = useState<Array<{ candidate_id: string; platform: 'facebook' | 'instagram'; external_account_id: string; display_name: string; page_id?: string }>>([]);
+  const [oauthCandidatesBusy, setOauthCandidatesBusy] = useState(false);
+  const [oauthSelectionBusy, setOauthSelectionBusy] = useState<string | null>(null);
+  const callbackHandled = useRef(false);
   const canManage = !configured || (workspaceRole ? canManageSocialAccounts(workspaceRole) : false);
 
   useEffect(() => {
@@ -39,9 +46,91 @@ export function SocialAccounts() {
     return () => { cancelled = true; };
   }, [configured, workspaceStatus, activeWorkspace?.id, workspaceRole, user?.id]);
 
-  const connectClick = (p: 'Facebook' | 'Instagram') => {
-    if (configured && !canManage) { toast('Only workspace owners and admins can manage social accounts.', 'err'); return; }
-    setPlatform(p);
+  useEffect(() => {
+    if (!configured || workspaceStatus !== 'ready' || !activeWorkspace || !workspaceRole || !user?.id || !supabase) return;
+    const currentUrl = new URL(window.location.href);
+    const status = currentUrl.searchParams.get('meta_oauth');
+    if (!status || callbackHandled.current) return;
+    callbackHandled.current = true;
+    const sessionId = currentUrl.searchParams.get('meta_session');
+    currentUrl.searchParams.delete('meta_oauth');
+    currentUrl.searchParams.delete('meta_session');
+    window.history.replaceState({}, '', currentUrl.pathname + currentUrl.search + currentUrl.hash);
+
+    if (status !== 'select_account') {
+      const messages: Record<string, string> = {
+        denied: 'Meta authorization was cancelled.',
+        not_configured: 'Meta OAuth is not configured on the server yet.',
+        invalid_state: 'The Meta authorization session expired or was invalid. Please reconnect.',
+        no_accounts: 'No eligible Facebook Page or Instagram Professional account was found.',
+        provider_error: 'Meta could not complete the authorization. Please try again.',
+      };
+      toast(messages[status] || 'Meta authorization did not complete.', 'err');
+      return;
+    }
+    if (!sessionId || !canManageSocialAccounts(workspaceRole)) {
+      toast('The Meta account-selection session is invalid or your workspace role cannot manage connections.', 'err');
+      return;
+    }
+
+    setOauthSessionId(sessionId);
+    setOauthCandidatesBusy(true);
+    void supabase.functions.invoke('meta-oauth', { body: { action: 'candidates', session_id: sessionId } })
+      .then(({ data, error }) => {
+        if (error || data?.workspace_id !== activeWorkspace.id || !Array.isArray(data?.candidates)) {
+          throw new Error('META_CANDIDATES_UNAVAILABLE');
+        }
+        setOauthCandidates(data.candidates);
+      })
+      .catch(() => {
+        setOauthSessionId(null);
+        toast('Meta account choices could not be loaded for this workspace. Please restart the connection.', 'err');
+      })
+      .finally(() => setOauthCandidatesBusy(false));
+  }, [configured, workspaceStatus, activeWorkspace?.id, workspaceRole, user?.id, toast]);
+
+  const connectClick = async (p: 'Facebook' | 'Instagram') => {
+    if (!configured) { setPlatform(p); return; }
+    if (!activeWorkspace || !workspaceRole || !canManageSocialAccounts(workspaceRole)) {
+      toast('Only workspace owners and admins can manage social accounts.', 'err');
+      return;
+    }
+    if (!supabase) { toast('Supabase is not configured for Meta OAuth.', 'err'); return; }
+    setOauthStartBusy(p);
+    try {
+      const { data, error } = await supabase.functions.invoke('meta-oauth', {
+        body: { action: 'start', workspace_id: activeWorkspace.id, platform: p.toLowerCase() },
+      });
+      if (error || typeof data?.authorization_url !== 'string') throw new Error('META_OAUTH_START_FAILED');
+      const authorizationUrl = new URL(data.authorization_url);
+      if (authorizationUrl.protocol !== 'https:' || authorizationUrl.hostname !== 'www.facebook.com') {
+        throw new Error('META_OAUTH_URL_INVALID');
+      }
+      window.location.assign(authorizationUrl.toString());
+    } catch {
+      toast('Meta connection could not start. Check the server-side Meta App configuration and approved permissions.', 'err');
+      setOauthStartBusy(null);
+    }
+  };
+
+  const selectMetaCandidate = async (candidate: { candidate_id: string; display_name: string; platform: 'facebook' | 'instagram' }) => {
+    if (!supabase || !oauthSessionId || !activeWorkspace || !workspaceRole || !canManageSocialAccounts(workspaceRole)) return;
+    setOauthSelectionBusy(candidate.candidate_id);
+    try {
+      const { data, error } = await supabase.functions.invoke('meta-oauth', {
+        body: { action: 'select', session_id: oauthSessionId, candidate_id: candidate.candidate_id },
+      });
+      if (error || data?.connected !== true) throw new Error('META_ACCOUNT_SAVE_FAILED');
+      const refreshed = await listSocialAccounts(activeWorkspace.id, workspaceRole);
+      setAccounts(refreshed);
+      setOauthCandidates([]);
+      setOauthSessionId(null);
+      toast(candidate.display_name + ' connected to this workspace.');
+    } catch {
+      toast('The selected account could not be saved. The OAuth session may have expired; reconnect and try again.', 'err');
+    } finally {
+      setOauthSelectionBusy(null);
+    }
   };
 
 
@@ -107,10 +196,10 @@ export function SocialAccounts() {
             <p className="muted text-sm leading-relaxed mb-4">{c.desc}</p>
             <p className="text-xs muted mb-4">Minimum permissions: {c.perms.map(p => <code key={p} className="text-brand/90">{p} </code>)}</p>
             <div className="flex flex-wrap gap-2">
-              <button className="btn-gold px-5 py-2.5 text-sm inline-flex items-center gap-2" disabled={configured || !canManage} onClick={() => connectClick(c.name)}><KeyRound size={15} /> Connect {c.name}</button>
+              <button className="btn-gold px-5 py-2.5 text-sm inline-flex items-center gap-2" disabled={!canManage || oauthStartBusy !== null} onClick={() => void connectClick(c.name)}><KeyRound size={15} /> {oauthStartBusy === c.name ? 'Connecting…' : 'Connect ' + c.name}</button>
             </div>
             <div className="mt-6 pt-5 border-t" style={{ borderColor: 'var(--line2)' }}>
-              <p className="text-xs muted">Publishing mode is managed per connected account above. New Meta connections remain unavailable until the server-side OAuth exchange is deployed.</p>
+              <p className="text-xs muted">Publishing mode is managed per connected account. Insights access requires Meta App Review/Advanced Access; unavailable metrics remain clearly marked rather than fabricated.</p>
             </div>
           </div>
         ))}
@@ -130,13 +219,28 @@ export function SocialAccounts() {
       <div className="panel p-7 flex gap-4">
         <ShieldCheck size={26} className="text-brand shrink-0 mt-0.5" />
         <div className="text-sm muted leading-relaxed space-y-2">
-          <p><b style={{ color: 'var(--text)' }}>Security commitments:</b> Meta account rows are filtered by selected workspace and database RLS. Owner/Admin can change publishing mode; Members are read-only; Clients cannot read the connection list. Disconnect remains server-only because browser roles cannot access the token vault. OAuth/token exchange remains a separate server-side deployment step.</p>
+          <p><b style={{ color: 'var(--text)' }}>Security commitments:</b> Meta account rows are filtered by selected workspace and database RLS. Owner/Admin can change publishing mode; Members are read-only; Clients cannot read the connection list. Disconnect remains server-only because browser roles cannot access the token vault. OAuth state, code exchange, candidate selection, and token storage run server-side. This browser receives account metadata only, never access tokens.</p>
         </div>
       </div>
       <Modal open={!!platform} onClose={() => setPlatform(null)} title={`Connect ${platform || ''}`}>
         <div className="space-y-4 text-sm">
-          <p className="muted leading-relaxed">Workspace-bound Meta token exchange is not deployed yet. PROMORA will not redirect or claim a connection until the server can bind the OAuth session to this selected workspace and safely exchange the code.</p>
-          <div className="flex gap-2 pt-1"><button className="btn-ghost flex-1 py-3 text-sm" onClick={() => setPlatform(null)}>Close</button><button className="btn-gold flex-1 py-3 text-sm" disabled>Continue with Meta</button></div>
+          <p className="muted leading-relaxed">Meta account connections are available only in a configured PROMORA workspace. This preview has no live Meta credentials, so no redirect or fake connection will be created.</p>
+          <div className="flex gap-2 pt-1"><button className="btn-ghost flex-1 py-3 text-sm" onClick={() => setPlatform(null)}>Close</button></div>
+        </div>
+      </Modal>
+      <Modal open={!!oauthSessionId} onClose={() => { setOauthSessionId(null); setOauthCandidates([]); }} title="Choose a Meta account">
+        <div className="space-y-3 text-sm">
+          <p className="muted">Choose only the Facebook Page or Instagram Professional account you want to connect to {activeWorkspace?.name || 'this workspace'}.</p>
+          {oauthCandidatesBusy ? <p className="muted" role="status">Loading accounts from Meta…</p>
+            : oauthCandidates.length === 0 ? <p className="muted">No eligible accounts were returned. Close this dialog and reconnect.</p>
+            : oauthCandidates.map(candidate => (
+              <button key={candidate.candidate_id} className="w-full rounded-xl p-4 text-left flex items-center gap-3 hover:border-brand/50 transition" style={{ background: 'var(--bg2)', border: '1px solid var(--line2)' }} disabled={oauthSelectionBusy !== null} onClick={() => void selectMetaCandidate(candidate)}>
+                <span className="w-10 h-10 rounded-xl border border-brand/30 bg-brand/10 text-brand flex items-center justify-center">{candidate.platform === 'instagram' ? <Instagram size={20} /> : <Facebook size={20} />}</span>
+                <span className="flex-1 min-w-0"><span className="block font-semibold">{candidate.display_name}</span><span className="block text-xs muted capitalize">{candidate.platform} · {candidate.external_account_id}</span></span>
+                {oauthSelectionBusy === candidate.candidate_id ? <span className="text-xs muted">Connecting…</span> : <span className="text-xs text-brand font-semibold">Connect</span>}
+              </button>
+            ))}
+          <p className="text-xs muted">Only the selected account will be attached. OAuth tokens remain encrypted and server-side.</p>
         </div>
       </Modal>
     </div>
