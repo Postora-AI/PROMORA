@@ -21,6 +21,13 @@ test('resend is a signup verification request with the same callback', () => {
   assert.match(auth, /supabase\.auth\.resend\(\{\s*type:\s*'signup',\s*email,\s*options:\s*\{\s*emailRedirectTo:[^\n]*\/auth\/callback/s);
 });
 
+test('signup reports the Supabase email quota clearly instead of inviting repeated submissions', () => {
+  const page = read('../../src/pages/Auth.tsx');
+  assert.match(page, /const isEmailRateLimitError = \\(error: string\\)/);
+  assert.match(page, /if \\(error\\) return f\\.setError\\(isEmailRateLimitError\\(error\\) \\? EMAIL_RATE_LIMIT_MESSAGE : error\\)/);
+  assert.match(page, /Do not keep retrying signup or resend/);
+});
+
 test('verification UI prevents rapid duplicate resend requests', () => {
   const page = read('../../src/pages/Auth.tsx');
   assert.match(page, /const \[cooldown, setCooldown\] = useState\(0\)/);
