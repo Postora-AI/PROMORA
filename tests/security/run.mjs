@@ -465,7 +465,7 @@ async function main() {
     `SELECT title FROM public.notifications WHERE workspace_id = $1 AND title = 'Owner announcement'`, [WS_A]));
   record('38. owner can notify a workspace member but cannot target a foreign user',
     t38send.ok && !t38foreignSend.ok && t38memberSees.rows.length === 1,
-    `send=${t38send.ok} foreignSend=${t38foreignSend.ok} recipientSees=${t38memberSees.rows.length}`);
+    `send=${t38send.ok} sendErr=${t38send.error || '-'} foreignSend=${t38foreignSend.ok} foreignErr=${t38foreignSend.error || '-'} recipientSees=${t38memberSees.rows.length}`);
 
   await asUser(MEMBER_A);
   const t39selfInsert = await attempt(() => db.query(
