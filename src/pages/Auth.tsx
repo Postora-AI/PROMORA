@@ -96,6 +96,7 @@ export function Login() {
   const next = sanitizeNextPath(params.get('next'));
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (f.busy) return;
     if (!emailOk(email)) return f.setError('Please enter a valid email address.');
     if (pw.length < 6) return f.setError('Password must be at least 6 characters.');
     f.setError(''); f.setBusy(true);
@@ -169,6 +170,7 @@ export function Signup() {
   const next = sanitizeNextPath(params.get('next'));
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (f.busy) return;
     if (name.trim().length < 2) return f.setError('Please enter your full name.');
     if (!emailOk(email)) return f.setError('Please enter a valid email address.');
     if (pw.length < 8) return f.setError('Password must be at least 8 characters.');
