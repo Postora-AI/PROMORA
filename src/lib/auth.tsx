@@ -191,21 +191,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signInWithGoogle = useCallback(async (next?: string | null) => {
     if (!supabase) return { error: 'BACKEND_NOT_CONFIGURED' };
     const dest = sanitizeNextPath(next, '/app');
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: { redirectTo: `${config.siteUrl}${dest}` },
-    });
-    return { error: error ? error.message : null };
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: `${config.siteUrl}${dest}` },
+      });
+      return { error: error ? authErrorMessage(error) : null };
+    } catch (e) {
+      return { error: authErrorMessage(e) };
+    }
   }, []);
 
   const signInWithApple = useCallback(async (next?: string | null) => {
     if (!supabase) return { error: 'BACKEND_NOT_CONFIGURED' };
     const dest = sanitizeNextPath(next, '/app');
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: 'apple',
-      options: { redirectTo: `${config.siteUrl}${dest}` },
-    });
-    return { error: error ? error.message : null };
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'apple',
+        options: { redirectTo: `${config.siteUrl}${dest}` },
+      });
+      return { error: error ? authErrorMessage(error) : null };
+    } catch (e) {
+      return { error: authErrorMessage(e) };
+    }
   }, []);
 
   const value: AuthCtx = useMemo(() => ({
