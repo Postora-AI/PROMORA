@@ -58,7 +58,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = public
-as $
+as $body$
 begin
   if not public.is_workspace_user(new.workspace_id, new.user_id) then
     raise exception 'notification recipient must belong to workspace'
@@ -66,7 +66,7 @@ begin
   end if;
   return new;
 end;
-$;
+$body$;
 
 drop trigger if exists notifications_guard_recipient on public.notifications;
 create trigger notifications_guard_recipient
