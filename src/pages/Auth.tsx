@@ -207,6 +207,7 @@ export function ForgotPassword() {
   const auth = useAuth();
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (f.busy) return;
     if (!emailOk(email)) return f.setError('Please enter a valid email address.');
     f.setError(''); f.setBusy(true);
     const { error } = await auth.sendPasswordReset(email);
@@ -234,6 +235,7 @@ export function ResetPassword() {
   const { toast } = useStore();
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (f.busy) return;
     if (pw.length < 8) return f.setError('New password must be at least 8 characters.');
     if (pw !== pw2) return f.setError('Passwords do not match.');
     f.setError(''); f.setBusy(true);
