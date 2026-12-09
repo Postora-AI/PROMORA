@@ -59,14 +59,22 @@ test('callback route is registered and displays a verified-session outcome', () 
   assert.match(page, /Your email is verified\./);
 });
 
-test('callback only claims email verification when Supabase confirms the session email and no callback error exists', () => {
+test('callback only claims email verification for a successful signup callback with a confirmed Supabase session', () => {
   const page = read('../../src/pages/Auth.tsx');
-  assert.match(page, /const emailVerified = Boolean\(auth\.session\?\.user\.email_confirmed_at\) && !providerError/);
-  assert.match(page, /auth\.session \? 'A session exists, but Supabase has not confirmed this email address\.'/);
-  assert.match(page, /title=\{auth\.loading \? 'Verifying your email' : emailVerified \? 'Email verified'/);
-  assert.doesNotMatch(page, /auth\.loading \? 'Verifying your email' : auth\.session \? 'Email verified'/);
+  assert.match(page, /const hasSignupCallback = callbackType === 'signup'/);
+  assert.match(page, /const emailVerified = hasSignupCallback && Boolean\\(auth\\.session\\?\\.user\\.email_confirmed_at\\) && !providerError/);
+  assert.match(page, /auth\\.session \\? 'A session exists, but this URL did not contain a successful signup-confirmation result\\.'/);
+  assert.match(page, /title=\\{auth\\.loading \\? 'Verifying your email' : emailVerified \\? 'Email verified'/);
+  assert.doesNotMatch(page, /auth\\.loading \\? 'Verifying your email' : auth\\.session \\? 'Email verified'/);
 });
 
+test('callback reads Supabase verification errors from both query parameters and URL fragments', () => {
+  const page = read('../../src/pages/Auth.tsx');
+  assert.ok(page.includes("const queryParams = new URLSearchParams(location.search);"));
+  assert.ok(page.includes("const hashParams = new URLSearchParams(location.hash.replace(/^#/, ''));"));
+  assert.ok(page.includes("hashParams.get('error_description')"));
+  assert.ok(page.includes("hashParams.get('error')"));
+});
 test('auth callback client is configured to detect Supabase URL sessions', () => {
   const client = read('../../src/lib/supabase.ts');
   assert.match(client, /detectSessionInUrl:\s*true/);
