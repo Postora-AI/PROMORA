@@ -97,8 +97,8 @@ test('login and signup handlers ignore duplicate submissions while busy', () => 
 
 test('Google and Apple OAuth convert thrown provider/network failures into returned errors', () => {
   const auth = read('../../src/lib/auth.tsx');
-  assert.match(auth, /provider: 'google',[\\s\\S]*?catch \\(e\\)/);
-  assert.match(auth, /provider: 'apple',[\\s\\S]*?catch \\(e\\)/);
-  assert.match(auth, /signInWithGoogle = useCallback[\\s\\S]*?authErrorMessage\\(e\\)/);
-  assert.match(auth, /signInWithApple = useCallback[\\s\\S]*?authErrorMessage\\(e\\)/);
+  assert.match(auth, /provider: 'google',[\s\S]*?catch \(e\)/);
+  assert.match(auth, /provider: 'apple',[\s\S]*?catch \(e\)/);
+  assert.match(auth, /signInWithGoogle = useCallback[\s\S]*?authErrorMessage\(e\)/);
+  assert.match(auth, /signInWithApple = useCallback[\s\S]*?authErrorMessage\(e\)/);
 });
