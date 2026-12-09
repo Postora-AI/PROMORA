@@ -139,3 +139,18 @@ test('admin login email form ignores duplicate submissions while busy', () => {
   const page = read('../../src/pages/Auth.tsx');
   assert.match(page, /export function AdminLogin\(\)[\s\S]*?if \(f\.busy\) return/);
 });
+
+
+test('expired or already-used verification links never display a false success and offer a fresh link', () => {
+  const page = read('../../src/pages/Auth.tsx');
+  assert.match(page, /const emailVerified = hasSignupCallback && Boolean\(auth\.session\?\.user\.email_confirmed_at\) && !providerError/);
+  assert.match(page, /The link may have expired, already been used, or returned an error/);
+  assert.match(page, /<Link to="\/verify-email" className="text-brand font-bold">Resend verification email<\/Link>/);
+});
+
+test('verification callback errors from Supabase block the success state even when a session exists', () => {
+  const page = read('../../src/pages/Auth.tsx');
+  assert.match(page, /const providerError = queryParams\.get\('error_description'\) \|\| queryParams\.get\('error'\)[\s\S]*?hashParams\.get\('error_description'\)[\s\S]*?hashParams\.get\('error'\)/);
+  assert.match(page, /emailVerified = hasSignupCallback[\s\S]*?!providerError/);
+  assert.match(page, /A session exists, but this URL did not contain a successful signup-confirmation result/);
+});
