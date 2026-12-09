@@ -61,11 +61,11 @@ test('callback route is registered and displays a verified-session outcome', () 
 
 test('callback only claims email verification for a successful signup callback with a confirmed Supabase session', () => {
   const page = read('../../src/pages/Auth.tsx');
-  assert.match(page, /const hasSignupCallback = callbackType === 'signup'/);
-  assert.match(page, /const emailVerified = hasSignupCallback && Boolean\\(auth\\.session\\?\\.user\\.email_confirmed_at\\) && !providerError/);
-  assert.match(page, /auth\\.session \\? 'A session exists, but this URL did not contain a successful signup-confirmation result\\.'/);
-  assert.match(page, /title=\\{auth\\.loading \\? 'Verifying your email' : emailVerified \\? 'Email verified'/);
-  assert.doesNotMatch(page, /auth\\.loading \\? 'Verifying your email' : auth\\.session \\? 'Email verified'/);
+  assert.ok(page.includes("const hasSignupCallback = callbackType === 'signup';"));
+  assert.ok(page.includes("const emailVerified = hasSignupCallback && Boolean(auth.session?.user.email_confirmed_at) && !providerError;"));
+  assert.ok(page.includes("A session exists, but this URL did not contain a successful signup-confirmation result."));
+  assert.ok(page.includes("title={auth.loading ? 'Verifying your email' : emailVerified ? 'Email verified'"));
+  assert.ok(!page.includes("auth.loading ? 'Verifying your email' : auth.session ? 'Email verified'"));
 });
 
 test('callback reads Supabase verification errors from both query parameters and URL fragments', () => {
