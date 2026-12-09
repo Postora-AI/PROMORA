@@ -1,4 +1,4 @@
-name: Audit Security and Build # Includes workspace notification RLS regression coverage; trigger-based recipient validation enabled
+name: Audit Security and Build # Includes workspace notification RLS regression coverage; trigger-based recipient validation enabled; dollar-quote fix
 on:
   push:
     branches:
