@@ -1,0 +1,39 @@
+name: Email Verification Tests
+
+on:
+  pull_request:
+    branches:
+      - feature/workspace-context-foundation
+    paths:
+      - 'src/lib/auth.tsx'
+      - 'src/lib/supabase.ts'
+      - 'src/pages/Auth.tsx'
+      - 'src/App.tsx'
+      - 'tests/auth/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/email-verification.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  email-verification:
+    name: Email verification regression tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Run authentication and email verification tests
+        run: npm run test:auth
+      - name: Typecheck and production build
+        run: npm run build
