@@ -18,7 +18,7 @@ test('signup requires Supabase confirmation and uses the application callback', 
 test('resend is a signup verification request with the same callback', () => {
   const auth = read('../../src/lib/auth.tsx');
   assert.match(auth, /supabase\.auth\.resend\(\{\s*type:\s*'signup'/);
-  assert.match(auth, /resend\(\{[^}]*emailRedirectTo:[^}]*\/auth\/callback/s);
+  assert.match(auth, /supabase\.auth\.resend\(\{\s*type:\s*'signup',\s*email,\s*options:\s*\{\s*emailRedirectTo:[^\n]*\/auth\/callback/s);
 });
 
 test('verification UI prevents rapid duplicate resend requests', () => {
