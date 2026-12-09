@@ -117,3 +117,17 @@ test('forgot-password and reset-password forms ignore duplicate submissions whil
   assert.match(page, /export function ForgotPassword\(\)[\s\S]*?if \(f\.busy\) return/);
   assert.match(page, /export function ResetPassword\(\)[\s\S]*?if \(f\.busy\) return/);
 });
+
+
+test('all login screens prevent duplicate OAuth attempts while an auth request is busy', () => {
+  const page = read('../../src/pages/Auth.tsx');
+  assert.equal((page.match(/const google = async \(\) => \{ if \(f\.busy\) return;/g) || []).length, 3);
+  assert.equal((page.match(/const apple = async \(\) => \{ if \(f\.busy\) return;/g) || []).length, 3);
+  assert.equal((page.match(/disabled=\{f\.busy\} onClick=\{google\}/g) || []).length, 3);
+  assert.equal((page.match(/disabled=\{f\.busy\} onClick=\{apple\}/g) || []).length, 3);
+});
+
+test('admin login email form ignores duplicate submissions while busy', () => {
+  const page = read('../../src/pages/Auth.tsx');
+  assert.match(page, /export function AdminLogin\(\)[\s\S]*?if \(f\.busy\) return/);
+});
