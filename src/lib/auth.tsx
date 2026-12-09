@@ -165,17 +165,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const sendPasswordReset = useCallback(async (email: string) => {
     if (!supabase) return { error: 'BACKEND_NOT_CONFIGURED' };
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${config.siteUrl}/reset-password`,
-    });
-    return { error: error ? error.message : null };
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: `${config.siteUrl}/reset-password`,
+      });
+      return { error: error ? authErrorMessage(error) : null };
+    } catch (e) {
+      return { error: authErrorMessage(e) };
+    }
   }, []);
 
   const updatePassword = useCallback(async (password: string) => {
     if (!supabase) return { error: 'BACKEND_NOT_CONFIGURED' };
-    const { error } = await supabase.auth.updateUser({ password });
-    if (!error) setIsRecovery(false);
-    return { error: error ? error.message : null };
+    try {
+      const { error } = await supabase.auth.updateUser({ password });
+      if (!error) setIsRecovery(false);
+      return { error: error ? authErrorMessage(error) : null };
+    } catch (e) {
+      return { error: authErrorMessage(e) };
+    }
   }, []);
 
   const resendVerification = useCallback(async (email: string) => {
