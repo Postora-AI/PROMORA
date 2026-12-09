@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Eye, EyeOff, Lock, Mail, User, Loader2, AlertTriangle, ArrowRight, ShieldCheck, CheckCircle2, Chrome, Apple } from 'lucide-react';
 import { Logo } from '../components/ui';
 import { useAuth } from '../lib/auth';
@@ -177,7 +177,7 @@ export function Signup() {
     const { error, needsEmailConfirm } = await auth.signUp(name.trim(), email, pw);
     f.setBusy(false);
     if (error) return f.setError(isEmailRateLimitError(error) ? EMAIL_RATE_LIMIT_MESSAGE : error);
-    if (needsEmailConfirm) { f.setNotice('Account created. Please check your inbox to verify your email, then log in.'); return; }
+    if (needsEmailConfirm) { navigate('/verify-email', { replace: true, state: { email } }); return; }
     navigate(next, { replace: true });
   };
   const google = async () => { const { error } = await auth.signInWithGoogle(next); if (error) f.setError(error); };
@@ -259,7 +259,8 @@ export function ResetPassword() {
 }
 
 export function VerifyEmail() {
-  const [email, setEmail] = useState(''); const f = useFormState();
+  const location = useLocation();
+  const [email, setEmail] = useState(() => typeof location.state?.email === 'string' ? location.state.email : ''); const f = useFormState();
   const [cooldown, setCooldown] = useState(0);
   const auth = useAuth();
   useEffect(() => {
