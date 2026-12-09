@@ -121,10 +121,15 @@ export function SocialAccounts() {
         body: { action: 'select', session_id: oauthSessionId, candidate_id: candidate.candidate_id },
       });
       if (error || data?.connected !== true) throw new Error('META_ACCOUNT_SAVE_FAILED');
-      const refreshed = await listSocialAccounts(activeWorkspace.id, workspaceRole);
-      setAccounts(refreshed);
       setOauthCandidates([]);
       setOauthSessionId(null);
+      try {
+        const refreshed = await listSocialAccounts(activeWorkspace.id, workspaceRole);
+        setAccounts(refreshed);
+        setAccountError(false);
+      } catch {
+        setAccountError(true);
+      }
       toast(candidate.display_name + ' connected to this workspace.');
     } catch {
       toast('The selected account could not be saved. The OAuth session may have expired; reconnect and try again.', 'err');
