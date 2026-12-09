@@ -15,6 +15,23 @@ type SocialAccountRow = Tables<'social_accounts'>;
 export type SocialAccountSummary = Pick<SocialAccountRow, 'id' | 'workspace_id' | 'platform' | 'external_account_id' | 'display_name' | 'token_expires_at' | 'publishing_mode' | 'status' | 'created_at'>;
 export type NotificationRow = Tables<'notifications'>;
 
+export interface SocialMetricSnapshot {
+  id: string;
+  workspace_id: string;
+  social_account_id: string;
+  content_item_id: string | null;
+  provider: 'facebook' | 'instagram';
+  provider_object_type: 'account' | 'post';
+  provider_object_id: string;
+  metric_key: string;
+  metric_value: number;
+  observed_at: string;
+  period_start: string | null;
+  period_end: string | null;
+  fetched_at: string;
+  source_api: string;
+}
+
 function getClient(client: SupabaseClient | null = supabase): Client {
   if (!client) throw new Error('SUPABASE_NOT_CONFIGURED');
   // Keep the generated Staging schema scoped to this adapter until legacy
@@ -87,6 +104,31 @@ export async function listSocialAccounts(
     .select('id, workspace_id, platform, external_account_id, display_name, token_expires_at, publishing_mode, status, created_at')
     .eq('workspace_id', scope).order('created_at', { ascending: false });
   return assertRows(data, error);
+}
+
+
+/** Provider-backed analytics observations; browser access is read-only and RLS-scoped. */
+export async function listSocialMetricSnapshots(
+  workspaceId: string,
+  role: WorkspaceRole,
+  sinceIso: string,
+  client?: SupabaseClient | null,
+): Promise<SocialMetricSnapshot[]> {
+  const scope = requireWorkspaceScope(workspaceId);
+  if (!canReadOperationalWorkspaceData(role)) return [];
+  if (!Number.isFinite(Date.parse(sinceIso))) throw new Error('INVALID_ANALYTICS_RANGE');
+
+  // The generated database.types.ts intentionally remains a snapshot of the
+  // currently inspected Staging schema; this new table is introduced by a
+  // pending migration and is typed locally until Staging is reconciled.
+  const analyticsClient = getClient(client) as unknown as SupabaseClient;
+  const { data, error } = await analyticsClient.from('social_metric_snapshots')
+    .select('id, workspace_id, social_account_id, content_item_id, provider, provider_object_type, provider_object_id, metric_key, metric_value, observed_at, period_start, period_end, fetched_at, source_api')
+    .eq('workspace_id', scope)
+    .gte('observed_at', sinceIso)
+    .order('observed_at', { ascending: true });
+  if (error) throw new Error('SOCIAL_ANALYTICS_READ_FAILED');
+  return (data ?? []) as unknown as SocialMetricSnapshot[];
 }
 
 export async function listNotifications(
