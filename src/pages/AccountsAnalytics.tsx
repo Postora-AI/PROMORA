@@ -173,12 +173,15 @@ function LiveAnalytics() {
   const [snapshots, setSnapshots] = useState<SocialMetricSnapshot[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  const [loadedScope, setLoadedScope] = useState<string | null>(null);
+  const requestScope = user?.id && activeWorkspace?.id ? [user.id, activeWorkspace.id, range].join(':') : null;
   const axis = { fontSize: 11, fill: '#A7A29A' };
 
   useEffect(() => {
     let cancelled = false;
     setSnapshots([]);
     setLoadError(false);
+    setLoadedScope(null);
     if (!configured) {
       setLoading(false);
       return () => { cancelled = true; };
@@ -200,11 +203,11 @@ function LiveAnalytics() {
     const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
     setLoading(true);
     void listSocialMetricSnapshots(activeWorkspace.id, workspaceRole, since)
-      .then(rows => { if (!cancelled) setSnapshots(rows); })
-      .catch(() => { if (!cancelled) { setSnapshots([]); setLoadError(true); } })
+      .then(rows => { if (!cancelled) { setSnapshots(rows); setLoadedScope(requestScope); } })
+      .catch(() => { if (!cancelled) { setSnapshots([]); setLoadError(true); setLoadedScope(requestScope); } })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [configured, workspaceStatus, activeWorkspace?.id, workspaceRole, user?.id, range]);
+  }, [configured, workspaceStatus, activeWorkspace?.id, workspaceRole, user?.id, range, requestScope]);
 
   const accountRows = snapshots.filter(row => row.provider_object_type === 'account');
   const postRows = snapshots.filter(row => row.provider_object_type === 'post');
@@ -296,7 +299,7 @@ function LiveAnalytics() {
         <button className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2" onClick={exportCsv} disabled={snapshots.length === 0}><Download size={15} /> Export CSV</button>
       </PageHead>
 
-      {workspaceStatus === 'loading' || loading ? (
+      {workspaceStatus === 'loading' || loading || Boolean(requestScope && loadedScope !== requestScope) ? (
         <div className="panel p-8 text-sm muted" role="status">Loading analytics for {activeWorkspace?.name ?? 'the selected workspace'}…</div>
       ) : workspaceStatus === 'no-workspace' || workspaceStatus === 'signed-out' ? (
         <div className="panel p-8"><h3 className="font-display text-xl font-bold mb-2">Workspace required</h3><p className="muted text-sm">Sign in and select a workspace to view its analytics.</p></div>
