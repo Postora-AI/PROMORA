@@ -48,10 +48,34 @@ create policy notifications_select on public.notifications
 -- Automated system notifications should use the service role.
 create policy notifications_insert on public.notifications
   for insert
-  with check (
-    public.is_workspace_owner(workspace_id)
-    and public.is_workspace_user(workspace_id, user_id)
-  );
+  with check (public.is_workspace_owner(workspace_id));
+
+-- Keep recipient validation in a SECURITY DEFINER trigger as well as RLS.
+-- This avoids relying on nested policy evaluation for the target user's
+-- membership while still rejecting cross-workspace recipients.
+create or replace function public.guard_notification_recipient()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $
+begin
+  if not public.is_workspace_user(new.workspace_id, new.user_id) then
+    raise exception 'notification recipient must belong to workspace'
+      using errcode = '42501';
+  end if;
+  return new;
+end;
+$;
+
+drop trigger if exists notifications_guard_recipient on public.notifications;
+create trigger notifications_guard_recipient
+  before insert or update of workspace_id, user_id
+  on public.notifications
+  for each row
+  execute function public.guard_notification_recipient();
+
+revoke all on function public.guard_notification_recipient() from public, anon, authenticated;
 
 -- Recipients may mark their own notifications read; no owner override.
 create policy notifications_update on public.notifications
