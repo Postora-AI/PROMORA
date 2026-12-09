@@ -74,6 +74,12 @@ function PasswordField({ value, onChange, placeholder = '•••••••�
 
 const emailOk = (e: string) => /^\S+@\S+\.\S+$/.test(e);
 
+const EMAIL_RATE_LIMIT_MESSAGE = 'Supabase email sending limit has been reached. Do not keep retrying signup or resend. Wait for the quota window to reset. The built-in email service has a low project-wide hourly quota; reliable delivery requires custom SMTP.';
+const isEmailRateLimitError = (error: string) => {
+  const normalized = error.toLowerCase();
+  return normalized.includes('rate limit') || normalized.includes('over_email_send_rate_limit');
+};
+
 function useFormState() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -170,7 +176,7 @@ export function Signup() {
     f.setError(''); f.setBusy(true);
     const { error, needsEmailConfirm } = await auth.signUp(name.trim(), email, pw);
     f.setBusy(false);
-    if (error) return f.setError(error);
+    if (error) return f.setError(isEmailRateLimitError(error) ? EMAIL_RATE_LIMIT_MESSAGE : error);
     if (needsEmailConfirm) { f.setNotice('Account created. Please check your inbox to verify your email, then log in.'); return; }
     navigate(next, { replace: true });
   };
@@ -268,8 +274,7 @@ export function VerifyEmail() {
     const { error } = await auth.resendVerification(email);
     f.setBusy(false);
     if (error) {
-      const normalized = error.toLowerCase();
-      if (normalized.includes('rate limit') || normalized.includes('over_email_send_rate_limit')) return f.setError('Supabase email sending limit has been reached. Do not keep retrying. The built-in email service has a low project-wide hourly quota; wait for the quota window to reset. Reliable delivery to all addresses requires custom SMTP.');
+      if (isEmailRateLimitError(error)) return f.setError(EMAIL_RATE_LIMIT_MESSAGE);
       return f.setError(error);
     }
     f.setNotice('A verification email request was accepted. Check your inbox and spam folder. If it does not arrive, the Supabase email sending quota may be exhausted.');
