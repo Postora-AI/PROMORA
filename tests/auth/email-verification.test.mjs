@@ -59,6 +59,14 @@ test('callback route is registered and displays a verified-session outcome', () 
   assert.match(page, /Your email is verified\./);
 });
 
+test('callback only claims email verification when Supabase confirms the session email and no callback error exists', () => {
+  const page = read('../../src/pages/Auth.tsx');
+  assert.match(page, /const emailVerified = Boolean\(auth\.session\?\.user\.email_confirmed_at\) && !providerError/);
+  assert.match(page, /auth\.session \? 'A session exists, but Supabase has not confirmed this email address\.'/);
+  assert.match(page, /title=\{auth\.loading \? 'Verifying your email' : emailVerified \? 'Email verified'/);
+  assert.doesNotMatch(page, /auth\.loading \? 'Verifying your email' : auth\.session \? 'Email verified'/);
+});
+
 test('auth callback client is configured to detect Supabase URL sessions', () => {
   const client = read('../../src/lib/supabase.ts');
   assert.match(client, /detectSessionInUrl:\s*true/);
