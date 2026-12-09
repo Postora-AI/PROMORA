@@ -26,6 +26,7 @@ const sql003 = readFileSync(new URL('../../supabase/migrations/003_admin_credits
 const sql004 = readFileSync(new URL('../../supabase/migrations/004_generation_jobs.sql', import.meta.url), 'utf8');
 const sql005 = readFileSync(new URL('../../supabase/migrations/005_media_storage_tenant_isolation.sql', import.meta.url), 'utf8');
 const sql006 = readFileSync(new URL('../../supabase/migrations/006_notifications_recipient_isolation.sql', import.meta.url), 'utf8');
+const sql007 = readFileSync(new URL('../../supabase/migrations/007_social_metric_snapshots.sql', import.meta.url), 'utf8');
 
 const db = new PGlite();
 const OWNER_A = '11111111-1111-1111-1111-111111111111';
@@ -84,7 +85,8 @@ async function main() {
       ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '${MEMBER_A}', 'workspace_member'),
       ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', '${OWNER_B}', 'workspace_owner');
     INSERT INTO public.social_accounts (id, workspace_id, platform, external_account_id, display_name, token_ref) VALUES
-      ('cccccccc-cccc-cccc-cccc-cccccccccccc', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'facebook', 'fb-page-1', 'Demo Page', 'ENCRYPTED-TOKEN-SECRET');
+      ('cccccccc-cccc-cccc-cccc-cccccccccccc', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'facebook', 'fb-page-1', 'Demo Page', 'ENCRYPTED-TOKEN-SECRET'),
+      ('99999999-9999-9999-9999-999999999999', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'facebook', 'fb-page-2', 'Workspace B Page', null);
     INSERT INTO public.content_items (id, workspace_id, title, caption, status) VALUES
       ('dddddddd-dddd-dddd-dddd-dddddddddddd', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'A post', 'hello', 'draft'),
       ('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'B post', 'secret b', 'draft');
@@ -103,6 +105,7 @@ async function main() {
   await db.exec(sql004);
   await db.exec(sql005);
   await db.exec(sql006);
+  await db.exec(sql007);
   await db.exec(`GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;`); // harness only
   await db.exec(`GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;`); // (003 tables) harness only
 
@@ -477,6 +480,73 @@ async function main() {
   record('39. workspace member cannot forge notifications through client insert',
     !t39selfInsert.ok && t39selfInsert.rows.length === 0,
     `insertOk=${t39selfInsert.ok} rows=${t39selfInsert.rows.length}`);
+
+
+  // ---- 007: provider analytics snapshots are tenant-scoped and server-written
+  await asService();
+  const t40a = await attempt(() => db.query(
+    `INSERT INTO public.social_metric_snapshots
+      (workspace_id, social_account_id, content_item_id, provider, provider_object_type, provider_object_id, metric_key, metric_value, observed_at)
+     VALUES ($1, $2, $3, 'facebook', 'post', 'fb-post-a', 'reach', 1234, '2026-12-01T12:00:00Z') RETURNING id`,
+    [WS_A, 'cccccccc-cccc-cccc-cccc-cccccccccccc', 'dddddddd-dddd-dddd-dddd-dddddddddddd']));
+  const t40b = await attempt(() => db.query(
+    `INSERT INTO public.social_metric_snapshots
+      (workspace_id, social_account_id, content_item_id, provider, provider_object_type, provider_object_id, metric_key, metric_value, observed_at)
+     VALUES ($1, $2, $3, 'facebook', 'post', 'fb-post-b', 'reach', 987, '2026-12-01T12:00:00Z') RETURNING id`,
+    [WS_B, '99999999-9999-9999-9999-999999999999', 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee']));
+  record('40. service role ingests provider metrics for matching workspace accounts',
+    t40a.ok && t40b.ok, `workspaceA=${t40a.ok} workspaceB=${t40b.ok} errors=${t40a.error || '-'} / ${t40b.error || '-'}`);
+
+  await asUser(MEMBER_A);
+  const t41own = await attempt(() => db.query(
+    `SELECT metric_value FROM public.social_metric_snapshots WHERE workspace_id = $1`, [WS_A]));
+  const t41foreign = await attempt(() => db.query(
+    `SELECT metric_value FROM public.social_metric_snapshots WHERE workspace_id = $1`, [WS_B]));
+  record('41. workspace member reads own analytics but not another workspace',
+    t41own.rows.length === 1 && Number(t41own.rows[0].metric_value) === 1234 && t41foreign.rows.length === 0,
+    `own=${t41own.rows.length} foreign=${t41foreign.rows.length}`);
+
+  await asUser(OWNER_B);
+  const t42ownerB = await attempt(() => db.query(
+    `SELECT metric_value FROM public.social_metric_snapshots WHERE workspace_id = $1`, [WS_B]));
+  await asUser(NEWUSER);
+  const t42outsider = await attempt(() => db.query(
+    `SELECT id FROM public.social_metric_snapshots`));
+  record('42. workspace B owner sees B metrics; unrelated user sees none',
+    t42ownerB.rows.length === 1 && t42outsider.rows.length === 0,
+    `ownerB=${t42ownerB.rows.length} outsider=${t42outsider.rows.length}`);
+
+  await asUser(MEMBER_A);
+  const t43insert = await attempt(() => db.query(
+    `INSERT INTO public.social_metric_snapshots
+      (workspace_id, social_account_id, provider, provider_object_type, provider_object_id, metric_key, metric_value, observed_at)
+     VALUES ($1, $2, 'facebook', 'account', 'fb-page-1', 'follower_count', 10, '2026-12-02T12:00:00Z') RETURNING id`,
+    [WS_A, 'cccccccc-cccc-cccc-cccc-cccccccccccc']));
+  const t43update = await attempt(() => db.query(
+    `UPDATE public.social_metric_snapshots SET metric_value = 1 WHERE workspace_id = $1 RETURNING id`, [WS_A]));
+  record('43. authenticated workspace members cannot forge or alter provider metrics',
+    !t43insert.ok && !t43update.ok,
+    `insertOk=${t43insert.ok} updateOk=${t43update.ok}`);
+
+  await asService();
+  const t44accountMismatch = await attempt(() => db.query(
+    `INSERT INTO public.social_metric_snapshots
+      (workspace_id, social_account_id, provider, provider_object_type, provider_object_id, metric_key, metric_value, observed_at)
+     VALUES ($1, $2, 'facebook', 'account', 'fb-page-1', 'follower_count', 10, '2026-12-03T12:00:00Z') RETURNING id`,
+    [WS_B, 'cccccccc-cccc-cccc-cccc-cccccccccccc']));
+  const t44contentMismatch = await attempt(() => db.query(
+    `INSERT INTO public.social_metric_snapshots
+      (workspace_id, social_account_id, content_item_id, provider, provider_object_type, provider_object_id, metric_key, metric_value, observed_at)
+     VALUES ($1, $2, $3, 'facebook', 'post', 'fb-post-cross', 'reach', 10, '2026-12-03T12:00:00Z') RETURNING id`,
+    [WS_A, 'cccccccc-cccc-cccc-cccc-cccccccccccc', 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee']));
+  const t44duplicate = await attempt(() => db.query(
+    `INSERT INTO public.social_metric_snapshots
+      (workspace_id, social_account_id, content_item_id, provider, provider_object_type, provider_object_id, metric_key, metric_value, observed_at)
+     VALUES ($1, $2, $3, 'facebook', 'post', 'fb-post-a', 'reach', 9999, '2026-12-01T12:00:00Z')`,
+    [WS_A, 'cccccccc-cccc-cccc-cccc-cccccccccccc', 'dddddddd-dddd-dddd-dddd-dddddddddddd']));
+  record('44. ingestion rejects cross-workspace links and duplicate observations',
+    !t44accountMismatch.ok && !t44contentMismatch.ok && !t44duplicate.ok,
+    `accountMismatch=${t44accountMismatch.ok} contentMismatch=${t44contentMismatch.ok} duplicate=${t44duplicate.ok}`);
 
   const failed = results.filter(r => !r.pass);
   console.log(`\n=== ${results.length - failed.length}/${results.length} security tests passed ===`);
