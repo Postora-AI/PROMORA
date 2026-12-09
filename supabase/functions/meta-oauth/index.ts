@@ -3,7 +3,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { decryptMetaToken, encryptMetaToken, extractMetaCandidates, generateOAuthState, hashOAuthState, isSafeMetaCallbackUri, isSafeMetaRedirectUri, isValidCandidateSelection, isValidMetaDisconnectPayload, isValidMetaGraphVersion, metaScopesForPlatform, resolveMetaReturnUrl, validateMetaStartPayload } from "./meta-security.mjs";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
-const origins = new Set((env("PROMORA_ALLOWED_ORIGINS") || "https://promora-preview.pages.dev").split(",").map(v=>v.trim()).filter(Boolean));
+const origins = new Set((env("PROMORA_ALLOWED_ORIGINS") || "https://promora-preview.pages.dev,https://promora-preview.jawadazimkhan.workers.dev").split(",").map(v=>v.trim()).filter(Boolean));
 const response = (body: unknown, status: number, origin: string | null) => {
   const h: Record<string,string> = {"Content-Type":"application/json","Cache-Control":"no-store","Pragma":"no-cache","Referrer-Policy":"no-referrer","Vary":"Origin","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS"};
   if (origin && (origins.has(origin) || /^https:\/\/[a-z0-9-]+\.promora-preview\.pages\.dev$/i.test(origin))) h["Access-Control-Allow-Origin"] = origin;
