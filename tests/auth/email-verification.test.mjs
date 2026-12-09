@@ -28,6 +28,13 @@ test('signup reports the Supabase email quota clearly instead of inviting repeat
   assert.match(page, /Do not keep retrying signup or resend/);
 });
 
+test('signup routes users to verification and carries the email without a query string', () => {
+  const page = read('../../src/pages/Auth.tsx');
+  assert.match(page, /navigate\('\/verify-email', \{ replace: true, state: \{ email \} \}\)/);
+  assert.match(page, /const location = useLocation\(\)/);
+  assert.match(page, /location\.state\?\.email === 'string'/);
+});
+
 test('verification UI prevents rapid duplicate resend requests', () => {
   const page = read('../../src/pages/Auth.tsx');
   assert.match(page, /const \[cooldown, setCooldown\] = useState\(0\)/);
