@@ -44,11 +44,11 @@ create policy notifications_select on public.notifications
     and public.is_workspace_member(workspace_id)
   );
 
--- Owners may issue notifications only to a real member/owner of that workspace.
--- Automated system notifications should use the service role.
+-- The trigger below enforces sender and recipient checks for authenticated inserts.
+-- Service-role inserts remain available for trusted automated notifications.
 create policy notifications_insert on public.notifications
   for insert
-  with check (public.is_workspace_owner(workspace_id));
+  with check (true);
 
 -- Keep recipient validation in a SECURITY DEFINER trigger as well as RLS.
 -- This avoids relying on nested policy evaluation for the target user's
@@ -60,9 +60,17 @@ security definer
 set search_path = public
 as $body$
 begin
-  if not public.is_workspace_user(new.workspace_id, new.user_id) then
-    raise exception 'notification recipient must belong to workspace'
-      using errcode = '42501';
+  -- Authenticated browser writes require an owner sender and a real recipient.
+  -- Trusted service-role writes have no auth.uid() and remain permitted.
+  if auth.uid() is not null then
+    if not public.is_workspace_owner(new.workspace_id) then
+      raise exception 'notification creation requires workspace owner'
+        using errcode = '42501';
+    end if;
+    if not public.is_workspace_user(new.workspace_id, new.user_id) then
+      raise exception 'notification recipient must belong to workspace'
+        using errcode = '42501';
+    end if;
   end if;
   return new;
 end;
