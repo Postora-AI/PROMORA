@@ -458,10 +458,10 @@ async function main() {
     `SELECT public.is_workspace_owner($1::uuid) AS owner, public.is_workspace_member($1::uuid) AS current_member, public.is_workspace_user($1::uuid, $2::uuid) AS recipient_member`,
     [WS_A, MEMBER_A]));
   const t38send = await attempt(() => db.query(
-    `INSERT INTO public.notifications (workspace_id, user_id, title) VALUES ($1, $2, 'Owner announcement') RETURNING id`,
+    `INSERT INTO public.notifications (workspace_id, user_id, title) VALUES ($1, $2, 'Owner announcement')`,
     [WS_A, MEMBER_A]));
   const t38foreignSend = await attempt(() => db.query(
-    `INSERT INTO public.notifications (workspace_id, user_id, title) VALUES ($1, $2, 'Foreign announcement') RETURNING id`,
+    `INSERT INTO public.notifications (workspace_id, user_id, title) VALUES ($1, $2, 'Foreign announcement')`,
     [WS_A, OWNER_B]));
   await asUser(MEMBER_A);
   const t38memberSees = await attempt(() => db.query(
