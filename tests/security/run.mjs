@@ -454,6 +454,9 @@ async function main() {
     `own=${t37memberRead.rows.length} foreign=${t37foreignRead.rows.length} ownUpdate=${t37ownUpdate.rows.length}`);
 
   await asUser(OWNER_A);
+  const t38helpers = await attempt(() => db.query(
+    `SELECT public.is_workspace_owner($1::uuid) AS owner, public.is_workspace_member($1::uuid) AS current_member, public.is_workspace_user($1::uuid, $2::uuid) AS recipient_member`,
+    [WS_A, MEMBER_A]));
   const t38send = await attempt(() => db.query(
     `INSERT INTO public.notifications (workspace_id, user_id, title) VALUES ($1, $2, 'Owner announcement') RETURNING id`,
     [WS_A, MEMBER_A]));
@@ -465,7 +468,7 @@ async function main() {
     `SELECT title FROM public.notifications WHERE workspace_id = $1 AND title = 'Owner announcement'`, [WS_A]));
   record('38. owner can notify a workspace member but cannot target a foreign user',
     t38send.ok && !t38foreignSend.ok && t38memberSees.rows.length === 1,
-    `send=${t38send.ok} sendErr=${t38send.error || '-'} foreignSend=${t38foreignSend.ok} foreignErr=${t38foreignSend.error || '-'} recipientSees=${t38memberSees.rows.length}`);
+    `helpers=${JSON.stringify(t38helpers.rows[0] || {})} helperErr=${t38helpers.error || '-'} send=${t38send.ok} sendErr=${t38send.error || '-'} foreignSend=${t38foreignSend.ok} foreignErr=${t38foreignSend.error || '-'} recipientSees=${t38memberSees.rows.length}`);
 
   await asUser(MEMBER_A);
   const t39selfInsert = await attempt(() => db.query(
