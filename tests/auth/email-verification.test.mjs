@@ -67,6 +67,6 @@ test('auth callback client is configured to detect Supabase URL sessions', () =>
 
 test('configured site URL is normalized and used as the callback origin', () => {
   const client = read('../../src/lib/supabase.ts');
-  assert.ok(client.includes(String.raw`const configuredSiteUrl = (env.VITE_SITE_URL as string | undefined)?.trim().replace(/\\/+$/, '');`));
+  assert.ok(client.includes(String.raw`const configuredSiteUrl = (env.VITE_SITE_URL as string | undefined)?.trim().replace(/\/+$/, '');`));
   assert.match(client, /siteUrl: configuredSiteUrl \|\| \(typeof window !== 'undefined' \? window\.location\.origin : ''\)/);
 });
