@@ -1,4 +1,4 @@
-// PROMORA security test suite — runs migrations 001 through 005 against a disposable
+// PROMORA security test suite — runs migrations 001 through 006 against a disposable
 // embedded Postgres (PGlite/WASM) with a stubbed Supabase `auth` schema.
 // This executes REAL PostgreSQL RLS/trigger/grant enforcement. It does NOT touch
 // any hosted Supabase project. Exit code 0 = all tests passed, 1 = failures.
@@ -25,6 +25,7 @@ const sql002 = readFileSync(new URL('../../supabase/migrations/002_security_hard
 const sql003 = readFileSync(new URL('../../supabase/migrations/003_admin_credits_media.sql', import.meta.url), 'utf8');
 const sql004 = readFileSync(new URL('../../supabase/migrations/004_generation_jobs.sql', import.meta.url), 'utf8');
 const sql005 = readFileSync(new URL('../../supabase/migrations/005_media_storage_tenant_isolation.sql', import.meta.url), 'utf8');
+const sql006 = readFileSync(new URL('../../supabase/migrations/006_notifications_recipient_isolation.sql', import.meta.url), 'utf8');
 
 const db = new PGlite();
 const OWNER_A = '11111111-1111-1111-1111-111111111111';
@@ -89,6 +90,9 @@ async function main() {
       ('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'B post', 'secret b', 'draft');
     INSERT INTO public.subscriptions (workspace_id, plan, status) VALUES
       ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'free', 'active');
+    INSERT INTO public.notifications (id, workspace_id, user_id, title, body) VALUES
+      ('77777777-7777-7777-7777-777777777777', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '${OWNER_A}', 'Owner private inbox', 'owner-only'),
+      ('88888888-8888-8888-8888-888888888888', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '${MEMBER_A}', 'Member private inbox', 'member-only');
     INSERT INTO public.audit_logs (actor_id, actor_role, action) VALUES
       ('${ADMIN}', 'admin', 'seed');
   `);
@@ -98,6 +102,7 @@ async function main() {
   await db.exec(sql003);
   await db.exec(sql004);
   await db.exec(sql005);
+  await db.exec(sql006);
   await db.exec(`GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;`); // harness only
   await db.exec(`GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;`); // (003 tables) harness only
 
@@ -421,6 +426,54 @@ async function main() {
   record('35. media Storage keys cannot cross workspace boundaries',
     !t35bad.ok && t35good.ok && !t35update.ok,
     `foreignInsert=${t35bad.ok} ownInsert=${t35good.ok} foreignUpdate=${t35update.ok}`);
+
+
+  // ---- 006: notification inbox is private to its recipient ---------------
+  await asUser(OWNER_A);
+  const t36ownerRead = await attempt(() => db.query(
+    `SELECT id, title FROM public.notifications WHERE workspace_id = $1`, [WS_A]));
+  const t36ownerUpdate = await attempt(() => db.query(
+    `UPDATE public.notifications SET is_read = true WHERE id = $1 RETURNING id`,
+    ['88888888-8888-8888-8888-888888888888']));
+  record('36. workspace owner cannot read or mutate another member inbox',
+    t36ownerRead.rows.length === 1 && t36ownerRead.rows[0].title === 'Owner private inbox'
+      && t36ownerUpdate.rows.length === 0,
+    `visible=${t36ownerRead.rows.length} foreignUpdate=${t36ownerUpdate.rows.length}`);
+
+  await asUser(MEMBER_A);
+  const t37memberRead = await attempt(() => db.query(
+    `SELECT id, title FROM public.notifications WHERE workspace_id = $1`, [WS_A]));
+  const t37foreignRead = await attempt(() => db.query(
+    `SELECT id FROM public.notifications WHERE workspace_id = $1`, [WS_B]));
+  const t37ownUpdate = await attempt(() => db.query(
+    `UPDATE public.notifications SET is_read = true WHERE id = $1 RETURNING id`,
+    ['88888888-8888-8888-8888-888888888888']));
+  record('37. member reads and updates only their own workspace notification',
+    t37memberRead.rows.length === 1 && t37memberRead.rows[0].title === 'Member private inbox'
+      && t37foreignRead.rows.length === 0 && t37ownUpdate.rows.length === 1,
+    `own=${t37memberRead.rows.length} foreign=${t37foreignRead.rows.length} ownUpdate=${t37ownUpdate.rows.length}`);
+
+  await asUser(OWNER_A);
+  const t38send = await attempt(() => db.query(
+    `INSERT INTO public.notifications (workspace_id, user_id, title) VALUES ($1, $2, 'Owner announcement') RETURNING id`,
+    [WS_A, MEMBER_A]));
+  const t38foreignSend = await attempt(() => db.query(
+    `INSERT INTO public.notifications (workspace_id, user_id, title) VALUES ($1, $2, 'Foreign announcement') RETURNING id`,
+    [WS_A, OWNER_B]));
+  await asUser(MEMBER_A);
+  const t38memberSees = await attempt(() => db.query(
+    `SELECT title FROM public.notifications WHERE workspace_id = $1 AND title = 'Owner announcement'`, [WS_A]));
+  record('38. owner can notify a workspace member but cannot target a foreign user',
+    t38send.ok && !t38foreignSend.ok && t38memberSees.rows.length === 1,
+    `send=${t38send.ok} foreignSend=${t38foreignSend.ok} recipientSees=${t38memberSees.rows.length}`);
+
+  await asUser(MEMBER_A);
+  const t39selfInsert = await attempt(() => db.query(
+    `INSERT INTO public.notifications (workspace_id, user_id, title) VALUES ($1, $2, 'Forged notification') RETURNING id`,
+    [WS_A, MEMBER_A]));
+  record('39. workspace member cannot forge notifications through client insert',
+    !t39selfInsert.ok && t39selfInsert.rows.length === 0,
+    `insertOk=${t39selfInsert.ok} rows=${t39selfInsert.rows.length}`);
 
   const failed = results.filter(r => !r.pass);
   console.log(`\n=== ${results.length - failed.length}/${results.length} security tests passed ===`);
