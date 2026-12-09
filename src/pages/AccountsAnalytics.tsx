@@ -292,7 +292,7 @@ function LiveAnalytics() {
   return (
     <div>
       <PageHead eyebrow="Analytics" title="Know what’s working." sub="Provider-backed Facebook and Instagram observations from this workspace. Only verified metrics are displayed.">
-        <span className="flex gap-2">{(['7d', '30d', '90d'] as const).map(item => <button key={item} onClick={() => setRange(item)} className={\`chip \${range === item ? 'active' : ''}\`}>Last {item === '7d' ? '7 days' : item === '30d' ? '30 days' : '90 days'}</button>)}</span>
+        <span className="flex gap-2">{(['7d', '30d', '90d'] as const).map(item => <button key={item} onClick={() => setRange(item)} className={`chip ${range === item ? 'active' : ''}`}>Last {item === '7d' ? '7 days' : item === '30d' ? '30 days' : '90 days'}</button>)}</span>
         <button className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2" onClick={exportCsv} disabled={snapshots.length === 0}><Download size={15} /> Export CSV</button>
       </PageHead>
 
