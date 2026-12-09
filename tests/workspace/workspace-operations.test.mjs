@@ -7,6 +7,7 @@ import {
   markAllWorkspaceNotificationsRead,
   listSocialAccounts,
   listNotifications,
+  listSocialMetricSnapshots,
 } from '../../src/lib/workspaceData.ts';
 
 function fakeClient() {
@@ -18,6 +19,7 @@ function fakeClient() {
         update(payload) { calls.push({ method: 'update', payload }); return this; },
         select(columns) { calls.push({ method: 'select', columns }); return this; },
         eq(column, value) { calls.push({ method: 'eq', column, value }); return this; },
+        gte(column, value) { calls.push({ method: 'gte', column, value }); return this; },
         order(column, options) { calls.push({ method: 'order', column, options }); return this; },
         single() { calls.push({ method: 'single' }); return Promise.resolve({ data: { id: 'row-1', name: 'New name' }, error: null }); },
         then(resolve, reject) { return Promise.resolve({ data: [{ id: 'row-1' }], error: null }).then(resolve, reject); },
@@ -90,4 +92,23 @@ test('notification reads include both active workspace and authenticated user', 
   assert.ok(calls.some(call => call.method === 'from' && call.table === 'notifications'));
   assert.ok(calls.some(call => call.method === 'eq' && call.column === 'workspace_id' && call.value === 'workspace-a'));
   assert.ok(calls.some(call => call.method === 'eq' && call.column === 'user_id' && call.value === 'user-a'));
+});
+
+test('analytics reader scopes queries to workspace and date and returns provider snapshots', async () => {
+  const { client, calls } = fakeClient();
+  const since = '2026-12-01T00:00:00.000Z';
+  const rows = await listSocialMetricSnapshots('workspace-a', 'workspace_member', since, client);
+  assert.deepEqual(rows, [{ id: 'row-1' }]);
+  assert.ok(calls.some(call => call.method === 'from' && call.table === 'social_metric_snapshots'));
+  assert.ok(calls.some(call => call.method === 'eq' && call.column === 'workspace_id' && call.value === 'workspace-a'));
+  assert.ok(calls.some(call => call.method === 'gte' && call.column === 'observed_at' && call.value === since));
+  assert.ok(calls.some(call => call.method === 'order' && call.column === 'observed_at' && call.options.ascending === true));
+});
+
+test('analytics reader blocks Client role and rejects invalid workspace/date context', async () => {
+  const { client, calls } = fakeClient();
+  assert.deepEqual(await listSocialMetricSnapshots('workspace-a', 'workspace_client', '2026-12-01T00:00:00Z', client), []);
+  assert.equal(calls.length, 0);
+  await assert.rejects(listSocialMetricSnapshots('', 'workspace_member', '2026-12-01T00:00:00Z', client), /WORKSPACE_SCOPE_REQUIRED/);
+  await assert.rejects(listSocialMetricSnapshots('workspace-a', 'workspace_member', 'not-a-date', client), /INVALID_ANALYTICS_RANGE/);
 });
