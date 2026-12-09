@@ -10,7 +10,7 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 test('signup requires Supabase confirmation and uses the application callback', () => {
   const auth = read('../../src/lib/auth.tsx');
   assert.match(auth, /supabase\.auth\.signUp\(/);
-  assert.match(auth, /emailRedirectTo:[^\n]*\/auth\/callback/);
+  assert.match(auth, /emailRedirectTo: `\$\{config\.siteUrl\}\/auth\/callback`/);
   assert.match(auth, /needsEmailConfirm: !data\.session/);
   assert.doesNotMatch(auth, /email_confirm:\s*false|confirm_email:\s*false/i);
 });
@@ -18,7 +18,7 @@ test('signup requires Supabase confirmation and uses the application callback', 
 test('resend is a signup verification request with the same callback', () => {
   const auth = read('../../src/lib/auth.tsx');
   assert.match(auth, /supabase\.auth\.resend\(\{\s*type:\s*'signup'/);
-  assert.match(auth, /supabase\.auth\.resend\(\{\s*type:\s*'signup',\s*email,\s*options:\s*\{\s*emailRedirectTo:[^\n]*\/auth\/callback/s);
+  assert.match(auth, /supabase\.auth\.resend\(\{\s*type:\s*'signup',\s*email,\s*options:\s*\{\s*emailRedirectTo: `\$\{config\.siteUrl\}\/auth\/callback`\s*\}\s*\}\)/s);
 });
 
 test('signup reports the Supabase email quota clearly instead of inviting repeated submissions', () => {
@@ -63,4 +63,10 @@ test('auth callback client is configured to detect Supabase URL sessions', () =>
   const client = read('../../src/lib/supabase.ts');
   assert.match(client, /detectSessionInUrl:\s*true/);
   assert.match(client, /persistSession:\s*true/);
+});
+
+test('configured site URL is normalized and used as the callback origin', () => {
+  const client = read('../../src/lib/supabase.ts');
+  assert.match(client, /const configuredSiteUrl = \(env\.VITE_SITE_URL as string \| undefined\)\?\.trim\(\)\.replace\(\/\\\/+\$\/, ''\)/);
+  assert.match(client, /siteUrl: configuredSiteUrl \|\| \(typeof window !== 'undefined' \? window\.location\.origin : ''\)/);
 });
