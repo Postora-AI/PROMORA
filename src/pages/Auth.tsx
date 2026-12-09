@@ -105,12 +105,12 @@ export function Login() {
     if (error) return f.setError(error);
     navigate(next, { replace: true });
   };
-  const google = async () => { const { error } = await auth.signInWithGoogle(next); if (error) f.setError(error); };
-  const apple = async () => { const { error } = await auth.signInWithApple(next); if (error) f.setError(error); };
+  const google = async () => { if (f.busy) return; f.setError(''); f.setBusy(true); const { error } = await auth.signInWithGoogle(next); f.setBusy(false); if (error) f.setError(error); };
+  const apple = async () => { if (f.busy) return; f.setError(''); f.setBusy(true); const { error } = await auth.signInWithApple(next); f.setBusy(false); if (error) f.setError(error); };
   return (
     <AuthShell title="Welcome back" sub="Log in to your workspace and let your AI agent get back to work." foot={<>New to PROMORA? <Link to="/signup" className="text-brand font-bold">Create an account</Link></>}>
       <ErrBox error={f.error} />
-      <div className="grid gap-3"><button type="button" onClick={google} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2"><Chrome size={17} /> Continue with Google</button><button type="button" onClick={apple} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2"><Apple size={17} /> Continue with Apple</button></div>
+      <div className="grid gap-3"><button type="button" disabled={f.busy} onClick={google} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2 disabled:opacity-60"><Chrome size={17} /> Continue with Google</button><button type="button" disabled={f.busy} onClick={apple} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2 disabled:opacity-60"><Apple size={17} /> Continue with Apple</button></div>
       <Divider />
       <form onSubmit={submit} noValidate className="space-y-4">
         <label className="block"><span className="label">Email</span>
@@ -129,8 +129,8 @@ export function AdminLogin() {
   const f = useFormState();
   const auth = useAuth();
   const navigate = useNavigate();
-  const google = async () => { const { error } = await auth.signInWithGoogle('/admin'); if (error) f.setError(error); };
-  const apple = async () => { const { error } = await auth.signInWithApple('/admin'); if (error) f.setError(error); };
+  const google = async () => { if (f.busy) return; f.setError(''); f.setBusy(true); const { error } = await auth.signInWithGoogle('/admin'); f.setBusy(false); if (error) f.setError(error); };
+  const apple = async () => { if (f.busy) return; f.setError(''); f.setBusy(true); const { error } = await auth.signInWithApple('/admin'); f.setBusy(false); if (error) f.setError(error); };
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!emailOk(email)) return f.setError('Please enter a valid email address.');
@@ -145,8 +145,8 @@ export function AdminLogin() {
     <AuthShell title="Administrator access" sub="Sign in with your authorised PROMORA platform administrator account." foot={<>Client account? <Link to="/login" className="text-brand font-bold">Client login</Link></>}>
       <ErrBox error={f.error} />
       <div className="grid gap-3">
-        <button type="button" onClick={google} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2"><Chrome size={17} /> Continue with Google</button>
-        <button type="button" onClick={apple} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2"><Apple size={17} /> Continue with Apple</button>
+        <button type="button" disabled={f.busy} onClick={google} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2 disabled:opacity-60"><Chrome size={17} /> Continue with Google</button>
+        <button type="button" disabled={f.busy} onClick={apple} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2 disabled:opacity-60"><Apple size={17} /> Continue with Apple</button>
       </div>
       <Divider />
       <form onSubmit={submit} noValidate className="space-y-4">
@@ -187,7 +187,7 @@ export function Signup() {
   return (
     <AuthShell title="Create your workspace" sub="Start free — basic AI content workspace, calendar and scheduling included. No card required." foot={<>Already have an account? <Link to="/login" className="text-brand font-bold">Log in</Link></>}>
       <ErrBox error={f.error} /><NoticeBox notice={f.notice} />
-      <div className="grid gap-3"><button type="button" onClick={google} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2"><Chrome size={17} /> Continue with Google</button><button type="button" onClick={apple} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2"><Apple size={17} /> Continue with Apple</button></div>
+      <div className="grid gap-3"><button type="button" disabled={f.busy} onClick={google} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2 disabled:opacity-60"><Chrome size={17} /> Continue with Google</button><button type="button" disabled={f.busy} onClick={apple} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2 disabled:opacity-60"><Apple size={17} /> Continue with Apple</button></div>
       <Divider />
       <form onSubmit={submit} noValidate className="space-y-4">
         <label className="block"><span className="label">Full name</span>
