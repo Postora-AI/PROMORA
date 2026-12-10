@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { metricsForPlatform, normalizeDateRange, normalizeInsightsPayload, safeNextPage, graphErrorCode } from "../../supabase/functions/meta-insights-sync/meta-insights-core.mjs";
+import { createHmac } from "node:crypto";
+import { generateAppSecretProof, metricsForPlatform, normalizeDateRange, normalizeInsightsPayload, safeNextPage, graphErrorCode } from "../../supabase/functions/meta-insights-sync/meta-insights-core.mjs";
 
 test("date ranges default to seven days and reject ranges over 90 days", () => {
   const range = normalizeDateRange({}, new Date("2026-12-10T13:00:00.000Z"));
@@ -42,4 +43,10 @@ test("provider error codes are extracted without exposing provider messages", ()
   assert.equal(graphErrorCode({ error: { code: 80002, message: "private provider detail" } }), 80002);
   assert.equal(graphErrorCode({ error: { code: "190" } }), 190);
   assert.equal(graphErrorCode({}), null);
+});
+
+test("Meta appsecret_proof matches HMAC-SHA256 over the access token", async () => {
+  const expected = createHmac("sha256", "test-app-secret").update("test-access-token").digest("hex");
+  assert.equal(await generateAppSecretProof("test-access-token", "test-app-secret"), expected);
+  await assert.rejects(() => generateAppSecretProof("", "test-app-secret"), /invalid_app_secret_proof_input/);
 });
