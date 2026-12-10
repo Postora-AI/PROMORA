@@ -276,3 +276,23 @@ The current Staging project has no Supabase development branches. A clean-bootst
 GitHub Actions **Audit Security and Build run #294** for audit commit `b8a53c7d9f8164f61dcd8aa47ce985d8f37e49bb` completed with conclusion **SUCCESS**. The workflow completed locked dependency installation, dependency advisory reporting, authentication tests, media editor tests, PostgreSQL security/RLS tests, Edge Function pure-module tests, FFmpeg renderer syntax validation, and TypeScript plus production build.
 
 This validates the repository's configured CI checks for the documentation revision; it is **not** a clean-database migration bootstrap, live Meta publishing test, or proof that the two missing migration source files have been recovered. Those remain explicit follow-up gates.
+
+### Publishing migration source-lineage recovery (2026-12-11 follow-up)
+
+A further read-only GitHub history inspection recovered four historical publishing migration files from the feature/admin-unlimited-entitlements branch (also present in related historical feature branches):
+
+- 20261207190000_publishing_job_leases.sql
+- 20261207200000_publishing_approval_retry_guards.sql
+- 20261207210000_lease_guarded_publishing_transitions.sql
+- 20261207220000_provider_publish_metadata.sql
+
+The source contents establish this historical progression:
+
+1. The lease migration adds lease/idempotency/timing fields and an atomic claim_due_publishing_jobs function using FOR UPDATE SKIP LOCKED, workspace-consistent content/account joins, service-role gating, and bounded claim/lease parameters.
+2. The approval/retry migration replaces the claim function with attempt-cap handling, scheduled-content and connected-account checks, workspace-matched media validation, and latest-review approval enforcement.
+3. The transition migration adds service-role-only, lease-token- and expiry-guarded completion/failure RPCs, allowlisted error categories, and bounded retry delays.
+4. The provider metadata migration adds provider post ID/permalink/publication timestamp fields and a uniqueness constraint, then replaces the completion RPC to validate and persist provider identity.
+
+These four files are historical source evidence for the publishing queue and RPC lifecycle. They are NOT the two missing Staging migration sources. In particular, they do not reproduce the exact extension installation/schema/grant sequence or the original Vault secret plus inactive Cron DDL. The historical files also contain explicit Preview-only / pre-rollout comments, so their presence in a feature branch must not be interpreted as proof that the same SQL was applied to hosted Staging.
+
+The deployed Staging catalog and worker review remain the authoritative evidence for current runtime behavior. Keep the two missing migration versions as provenance gaps; do not rename these four files, fabricate replacement files under the missing versions, or replay them against Staging. This source-lineage recovery was read-only and made no database, Cron, Edge Function, Production, or payment changes.
