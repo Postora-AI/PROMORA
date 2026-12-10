@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { fetchMetaInsightsPages, generateAppSecretProof, metricsForPlatform, normalizeDateRange, normalizeInsightsPayload, safeNextPage, graphErrorCode, parseAccountOffset, paginateAccountRows } from "../../supabase/functions/meta-insights-sync/meta-insights-core.mjs";
+import { fetchMetaInsightsPages, generateAppSecretProof, metricsForPlatform, normalizeDateRange, normalizeInsightsPayload, safeNextPage, graphErrorCode, parseAccountOffset, paginateAccountRows, parseAccountPageSize } from "../../supabase/functions/meta-insights-sync/meta-insights-core.mjs";
 
 test("date ranges default to seven days and reject ranges over 90 days", () => {
   const range = normalizeDateRange({}, new Date("2026-12-10T13:00:00.000Z"));
@@ -131,4 +131,24 @@ test("account page returns at most 100 rows and a continuation offset only when 
   assert.equal(second.nextOffset, null);
   assert.throws(() => paginateAccountRows({}, 0), /invalid_account_page/);
   assert.throws(() => paginateAccountRows(firstRows, 100000), /account_pagination_limit/);
+});
+
+
+test("scheduler account page size is bounded", () => {
+  assert.equal(parseAccountPageSize(undefined), 100);
+  assert.equal(parseAccountPageSize(25), 25);
+  for (const value of [0, -1, 101, 1.5, "25", Number.NaN]) {
+    assert.throws(() => parseAccountPageSize(value), /invalid_account_page_size/);
+  }
+});
+
+test("keyset pagination exposes the last returned account ID as its cursor", () => {
+  const rows = Array.from({ length: 3 }, (_, n) => ({ id: "account-" + (n + 1) }));
+  const first = paginateAccountRows(rows, 0, 2);
+  assert.deepEqual(first.accounts, rows.slice(0, 2));
+  assert.equal(first.nextCursor, "account-2");
+  assert.equal(first.nextOffset, 2);
+  const last = paginateAccountRows([{ id: "account-3" }], 2, 2);
+  assert.equal(last.nextCursor, null);
+  assert.equal(last.nextOffset, null);
 });
