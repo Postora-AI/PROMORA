@@ -140,7 +140,8 @@ returns uuid
 language plpgsql
 security invoker
 set search_path = public
-as $metric$1declare
+as $metric$
+declare
   v_snapshot_id uuid;
 begin
   if p_workspace_id is null or p_social_account_id is null
