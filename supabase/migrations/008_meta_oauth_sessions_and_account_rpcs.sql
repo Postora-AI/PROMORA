@@ -119,6 +119,72 @@ begin
 end;
 $$;
 
+-- Idempotent normalized metric write API. The expression index in migration
+-- 007 intentionally treats null period boundaries as the observation timestamp;
+-- this RPC uses the exact same conflict target so retries update, not duplicate.
+create or replace function public.upsert_social_metric_snapshot(
+  p_workspace_id uuid,
+  p_social_account_id uuid,
+  p_provider text,
+  p_provider_object_type text,
+  p_provider_object_id text,
+  p_metric_key text,
+  p_metric_value numeric,
+  p_observed_at timestamptz,
+  p_content_item_id uuid default null,
+  p_period_start timestamptz default null,
+  p_period_end timestamptz default null,
+  p_source_api text default 'meta_graph'
+)
+returns uuid
+language plpgsql
+security invoker
+set search_path = public
+as $
+declare
+  v_snapshot_id uuid;
+begin
+  if p_workspace_id is null or p_social_account_id is null
+    or p_provider not in ('facebook', 'instagram')
+    or p_provider_object_type not in ('account', 'post')
+    or nullif(btrim(p_provider_object_id), '') is null
+    or nullif(btrim(p_metric_key), '') is null
+    or p_metric_value is null or p_metric_value < 0
+    or p_observed_at is null
+    or nullif(btrim(p_source_api), '') is null then
+    raise exception 'invalid_social_metric_payload' using errcode = '22023';
+  end if;
+
+  insert into public.social_metric_snapshots (
+    workspace_id, social_account_id, content_item_id, provider,
+    provider_object_type, provider_object_id, metric_key, metric_value,
+    observed_at, period_start, period_end, fetched_at, source_api
+  ) values (
+    p_workspace_id, p_social_account_id, p_content_item_id, p_provider,
+    p_provider_object_type, btrim(p_provider_object_id), btrim(p_metric_key),
+    p_metric_value, p_observed_at, p_period_start, p_period_end, now(),
+    btrim(p_source_api)
+  )
+  on conflict (
+    workspace_id, social_account_id, provider, provider_object_type,
+    provider_object_id, metric_key,
+    (coalesce(period_start, observed_at)),
+    (coalesce(period_end, observed_at)),
+    source_api
+  )
+  do update set
+    content_item_id = excluded.content_item_id,
+    metric_value = excluded.metric_value,
+    observed_at = excluded.observed_at,
+    period_start = excluded.period_start,
+    period_end = excluded.period_end,
+    fetched_at = now()
+  returning id into v_snapshot_id;
+
+  return v_snapshot_id;
+end;
+$;
+
 revoke all on function public.save_meta_social_account(uuid, text, text, text, text)
   from public, anon, authenticated;
 revoke all on function public.disconnect_meta_social_account(uuid, uuid)
@@ -126,4 +192,8 @@ revoke all on function public.disconnect_meta_social_account(uuid, uuid)
 grant execute on function public.save_meta_social_account(uuid, text, text, text, text)
   to service_role;
 grant execute on function public.disconnect_meta_social_account(uuid, uuid)
+  to service_role;
+revoke all on function public.upsert_social_metric_snapshot(uuid, uuid, text, text, text, text, numeric, timestamptz, uuid, timestamptz, timestamptz, text)
+  from public, anon, authenticated;
+grant execute on function public.upsert_social_metric_snapshot(uuid, uuid, text, text, text, text, numeric, timestamptz, uuid, timestamptz, timestamptz, text)
   to service_role;
