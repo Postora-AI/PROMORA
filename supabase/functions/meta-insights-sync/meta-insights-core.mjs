@@ -169,6 +169,7 @@ export function paginateAccountRows(rows, offset, pageSize = 100) {
     throw new Error("invalid_account_page");
   }
   const hasMore = rows.length > pageSize;
+  if (hasMore && offset + pageSize > 100000) throw new Error("account_pagination_limit");
   return {
     accounts: rows.slice(0, pageSize),
     nextOffset: hasMore ? offset + pageSize : null,
