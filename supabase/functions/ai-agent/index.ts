@@ -3,6 +3,8 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import type { Database, Json } from "../../../src/lib/database.types.ts";
 import { isAllowedAgentOrigin, resolveAgentOrigins, validateAgentItems, validateAgentPayload } from "./ai-agent-security.mjs";
 
+function featureFlag(value: Json | null | undefined, key: string): boolean | undefined { if (!value || typeof value !== "object" || Array.isArray(value)) return undefined; const flag = value[key]; return typeof flag === "boolean" ? flag : undefined; }
+
 const allowed=resolveAgentOrigins(Deno.env.get("PROMORA_ALLOWED_ORIGINS"),["https://promora-preview.pages.dev","http://localhost:5173"]);
 const headers=(origin:string|null)=>{const h:Record<string,string>={"Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Max-Age":"86400","Cache-Control":"no-store","Vary":"Origin","Content-Type":"application/json"};if(origin&&isAllowedAgentOrigin(origin,allowed))h["Access-Control-Allow-Origin"]=origin;return h;};
 const json=(body:Record<string,unknown>,status:number,origin:string|null)=>new Response(JSON.stringify(body),{status,headers:headers(origin)});
