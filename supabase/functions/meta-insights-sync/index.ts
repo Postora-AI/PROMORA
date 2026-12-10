@@ -1,7 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { decryptMetaToken, isValidMetaGraphVersion } from "../meta-oauth/meta-security.mjs";
-import { fetchMetaInsightsPages, normalizeDateRange, paginateAccountRows, parseAccountOffset, parseAccountPageSize } from "./meta-insights-core.mjs";
+import { emptySyncPageResult, fetchMetaInsightsPages, normalizeDateRange, paginateAccountRows, parseAccountOffset, parseAccountPageSize } from "./meta-insights-core.mjs";
 
 const env = (name: string) => Deno.env.get(name) ?? "";
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
@@ -90,7 +90,7 @@ Deno.serve(async (request: Request) => {
   } catch (error) {
     return json({ error: error instanceof Error && error.message === "account_pagination_limit" ? "account_pagination_limit" : "account_lookup_failed" }, 422);
   }
-  if (!accounts.length) return json({ ok: true, range: { since: range.since, until: range.until }, accounts: 0, observations: 0, failures: [], next_account_offset: null });
+  if (!accounts.length) return json(emptySyncPageResult(range));
 
   const ids = accounts.map(account => account.id);
   const { data: vaultRows, error: vaultError } = await db.from("social_token_vault")
