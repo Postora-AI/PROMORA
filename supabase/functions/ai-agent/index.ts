@@ -24,7 +24,7 @@ Deno.serve(async(req:Request)=>{
  let raw="";try{raw=await req.text();}catch{return json({error:"invalid_json"},400,origin);}
  if(new TextEncoder().encode(raw).length>16384)return json({error:"payload_too_large"},413,origin);
  let body:unknown;try{body=JSON.parse(raw);}catch{return json({error:"invalid_json"},400,origin);}
- const valid=validateAgentPayload(body);if(!valid.ok)return json({error:valid.reason},400,origin);
+ const valid=validateAgentPayload(body);if(!valid.ok||!valid.value)return json({error:valid.reason??"invalid_payload"},400,origin);
  const url=Deno.env.get("SUPABASE_URL"),anon=Deno.env.get("SUPABASE_ANON_KEY"),service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"),key=Deno.env.get("GEMINI_API_KEY");
  if(!url||!anon||!service||!key)return json({error:"agent_provider_not_configured"},503,origin);
  const user=createClient(url,anon,{global:{headers:{Authorization:"Bearer "+token}},auth:{persistSession:false,autoRefreshToken:false}});
