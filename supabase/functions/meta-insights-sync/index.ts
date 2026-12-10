@@ -140,6 +140,10 @@ Deno.serve(async (request: Request) => {
     } catch (error) {
       const code = error instanceof Error && /^[a-z_]{3,64}$/.test(error.message)
         ? error.message : "account_sync_failed";
+      if (code === "provider_token_invalid") {
+        await db.from("social_accounts").update({ status: "expired" })
+          .eq("id", account.id).eq("workspace_id", account.workspace_id).eq("status", "connected");
+      }
       failures.push({ account_id: account.id, code });
     }
   }
