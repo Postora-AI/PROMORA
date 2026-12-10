@@ -501,7 +501,7 @@ async function main() {
       AND policyname IN ('notifications_select', 'notifications_update', 'notifications_delete')
     ORDER BY policyname
   `);
-  const usesInitPlan = (value) => /select auth\\.uid\\(\\)/i.test(value ?? '');
+  const usesInitPlan = (value) => /select auth\.uid\(\)/i.test(value ?? '');
   record('40. notification RLS policies cache auth.uid() per statement',
     t40policies.rows.length === 3
       && t40policies.rows.every((p) => usesInitPlan(p.qual))
