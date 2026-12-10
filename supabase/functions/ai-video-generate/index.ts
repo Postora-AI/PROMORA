@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import type { Database } from "../../../src/lib/database.types.ts";
+import type { Database, Json } from "../../../src/lib/database.types.ts";
 import { isAllowedVideoOrigin, isValidMp4Bytes, resolveVideoOrigins, validateVideoPayload } from "./ai-video-security.mjs";
 
 const allowedOrigins = resolveVideoOrigins(Deno.env.get("PROMORA_ALLOWED_ORIGINS"), ["https://promora-preview.pages.dev", "http://localhost:5173"]);
@@ -37,19 +37,21 @@ Deno.serve(async (request:Request) => {
   const {data:membership,error:membershipError}=await userClient.from("workspace_members").select("role").eq("workspace_id",workspaceId).eq("user_id",authData.user.id).maybeSingle();
   if(membershipError||!membership)return json({error:"workspace_access_denied"},403,origin);
   if(!["workspace_owner","workspace_admin","workspace_member"].includes(membership.role))return json({error:"workspace_ai_permission_denied"},403,origin);
+  function featureFlag(value: Json | null | undefined, key: string): boolean | undefined { if (!value || typeof value !== "object" || Array.isArray(value)) return undefined; const flag = value[key]; return typeof flag === "boolean" ? flag : undefined; }
   const admin=createClient<Database>(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
   const [{ data: userEntitlement, error: userEntitlementError }, { data: workspaceEntitlement, error: workspaceEntitlementError }] = await Promise.all([
     admin.from("user_entitlements").select("feature_overrides").eq("user_id", authData.user.id).maybeSingle(),
     admin.from("workspace_entitlements").select("feature_overrides").eq("workspace_id", workspaceId).maybeSingle(),
   ]);
   if (userEntitlementError || workspaceEntitlementError) return json({ error: "feature_entitlement_check_failed" }, 503, origin);
-  const userFeature = userEntitlement?.feature_overrides?.ai_video;
-  const workspaceFeature = workspaceEntitlement?.feature_overrides?.ai_video;
+  const userFeature = featureFlag(userEntitlement?.feature_overrides, "ai_video");
+  const workspaceFeature = featureFlag(workspaceEntitlement?.feature_overrides, "ai_video");
   if (userFeature === false || (userFeature !== true && workspaceFeature === false)) return json({ error: "feature_not_enabled" }, 403, origin);
   if (userFeature !== true && workspaceFeature !== true && userFeature !== false && workspaceFeature !== false) {
     // No explicit override: subscription plan defaults remain authoritative.
   }
-  const promptHash=await sha256(`${prompt}:${aspectRatio}:${durationSeconds}:${resolution}`);
+  const resolutionKey = resolution as "240p" | "480p" | "720p" | "1080p";
+   const promptHash=await sha256(`${prompt}:${aspectRatio}:${durationSeconds}:${resolution}`);
   const {error:claimError}=await admin.from("ai_generation_requests").insert({workspace_id:workspaceId,request_id:requestId,actor_id:authData.user.id,prompt_hash:promptHash,status:"pending"});
   if(claimError){
     if(claimError.code==="23505"){
@@ -61,7 +63,7 @@ Deno.serve(async (request:Request) => {
     }
     return json({error:"request_claim_failed"},503,origin);
   }
-  const {data:debitData,error:debitError}=await userClient.rpc("consume_workspace_ai_credits",{p_workspace_id:workspaceId,p_amount:Math.ceil((durationSeconds / 6) * ({ "240p": 0.5, "480p": 0.75, "720p": 1, "1080p": 1.5 }[resolution]) * 100),p_request_id:requestId,p_reason:"ai_video_generation"});
+  const {data:debitData,error:debitError}=await userClient.rpc("consume_workspace_ai_credits",{p_workspace_id:workspaceId,p_amount:Math.ceil((durationSeconds / 6) * ({ "240p": 0.5, "480p": 0.75, "720p": 1, "1080p": 1.5 }[resolutionKey]) * 100),p_request_id:requestId,p_reason:"ai_video_generation"});
   const debit=Array.isArray(debitData)?debitData[0]:debitData;
   if(debitError||!debit?.transaction_id){
     await admin.from("ai_generation_requests").update({status:"failed",error_code:"credit_debit_failed",updated_at:new Date().toISOString()}).eq("workspace_id",workspaceId).eq("request_id",requestId);
