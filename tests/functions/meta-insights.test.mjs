@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { fetchMetaInsightsPages, generateAppSecretProof, metricsForPlatform, normalizeDateRange, normalizeInsightsPayload, safeNextPage, graphErrorCode, parseAccountOffset } from "../../supabase/functions/meta-insights-sync/meta-insights-core.mjs";
+import { fetchMetaInsightsPages, generateAppSecretProof, metricsForPlatform, normalizeDateRange, normalizeInsightsPayload, safeNextPage, graphErrorCode, parseAccountOffset, paginateAccountRows } from "../../supabase/functions/meta-insights-sync/meta-insights-core.mjs";
 
 test("date ranges default to seven days and reject ranges over 90 days", () => {
   const range = normalizeDateRange({}, new Date("2026-12-10T13:00:00.000Z"));
@@ -115,4 +115,19 @@ test("mock Graph integration retries bounded 429 responses and sanitizes provide
     fetchImpl: async () => ({ ok: false, status: 400, headers: new Headers(), json: async () => ({ error: { code: 190, message: "secret detail" } }) }),
     sleep: async () => {},
   }), /provider_token_invalid/);
+});
+
+
+test("account page returns at most 100 rows and a continuation offset only when needed", () => {
+  const firstRows = Array.from({ length: 101 }, (_, id) => ({ id: String(id).padStart(3, "0") }));
+  const first = paginateAccountRows(firstRows, 0);
+  assert.equal(first.accounts.length, 100);
+  assert.equal(first.accounts[0].id, "000");
+  assert.equal(first.accounts[99].id, "099");
+  assert.equal(first.nextOffset, 100);
+
+  const second = paginateAccountRows([{ id: "100" }], first.nextOffset);
+  assert.deepEqual(second.accounts, [{ id: "100" }]);
+  assert.equal(second.nextOffset, null);
+  assert.throws(() => paginateAccountRows({}, 0), /invalid_account_page/);
 });
