@@ -40,7 +40,7 @@ async function graph(path:string,params:Record<string,string>) {
 }
 async function start(r:Request,p:unknown) {
   const token=bearer(r); if(!token)return response({error:"unauthorized"},401,r.headers.get("origin"));
-  const v=validateMetaStartPayload(p); if(!v.ok)return response({error:v.reason},400,r.headers.get("origin"));
+  const v=validateMetaStartPayload(p); if(!v.ok||!v.value)return response({error:v.reason??"invalid_payload"},400,r.headers.get("origin"));
   const actor=await authUser(token); if(!actor)return response({error:"unauthorized"},401,r.headers.get("origin"));
   if(!await canManage(token,v.value.workspace_id,actor.id))return response({error:"workspace_admin_permission_required"},403,r.headers.get("origin"));
   const state=generateOAuthState(), stateHash=await hashOAuthState(state);
