@@ -8,8 +8,8 @@ returns boolean
 language sql
 stable
 security definer
-set search_path = public
-as $$
+set search_path = ''
+as $
   select target_user is not null and (
     exists (
       select 1
@@ -26,8 +26,9 @@ as $$
   );
 $$;
 
-revoke all on function public.is_workspace_user(uuid, uuid) from public, anon;
-grant execute on function public.is_workspace_user(uuid, uuid) to authenticated;
+-- This helper is only called by the SECURITY DEFINER trigger below.
+-- Do not expose a membership-enumeration RPC to authenticated clients.
+revoke all on function public.is_workspace_user(uuid, uuid) from public, anon, authenticated;
 
 drop policy if exists notifications_workspace on public.notifications;
 drop policy if exists notifications_select on public.notifications;
@@ -57,7 +58,7 @@ create or replace function public.guard_notification_recipient()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $body$
 begin
   -- Authenticated browser writes require an owner sender and a real recipient.
