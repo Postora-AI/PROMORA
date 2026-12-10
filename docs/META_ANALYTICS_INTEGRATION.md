@@ -52,12 +52,13 @@ Existing connections do not automatically gain newly requested scopes. They must
 The branch now includes `supabase/functions/meta-insights-sync/index.ts` and pure normalization helpers/tests:
 
 - Accepts only POST requests and requires both the configured service-role bearer credential (for the Supabase Edge gateway) and a separate `x-meta-insights-secret` shared secret. It does not expose browser CORS. It also enforces a 2 KB request-body cap even when `Content-Length` is absent.
+- Account enumeration is stable and bounded: requests accept an optional integer `account_offset` (0–100,000), sort by account ID, fetch 101 rows to detect another page, process at most 100 accounts per invocation, and return `next_account_offset` when more remain. Continue with that offset from a trusted scheduler; a single-account request cannot be combined with a non-zero offset.
 - Reads only connected Facebook/Instagram accounts and their matching encrypted token-vault rows; decrypts tokens in the function and never returns or logs them.
 - Defaults to a seven-day UTC range and rejects invalid, reversed, or greater-than-90-day windows.
 - Uses the configured Graph API version, bounded pagination, request timeouts, and bounded retries for rate-limit/temporary server responses. It adds Meta's HMAC `appsecret_proof` to server-side Graph API requests. Invalid pagination URLs fail closed rather than silently truncating results. One account's failure does not prevent other accounts from syncing.
 - Current conservative mapping: Facebook `page_post_engagements` to `engagement`; Instagram `reach`, `profile_views`, `website_clicks`, and `accounts_engaged` to their normalized supported keys. It intentionally does not relabel Page media views or follows as reach/follower totals.
 - Persists each normalized observation through the service-only `upsert_social_metric_snapshot` RPC. Invalid/expired provider tokens mark only the affected connected account as `expired` to prevent repeated failing sync attempts. Provider error text and raw payloads are not returned to callers.
-- Pure tests cover date bounds, metric allowlists, numeric normalization, Graph pagination host/version checks, and sanitized provider error codes.
+- Pure and mocked integration tests cover date bounds, metric allowlists, numeric normalization, Graph pagination host/version checks, bounded account offsets, HMAC token proof, multi-page Graph responses, bounded 429 retry behavior, and sanitized invalid-token errors. No live Meta request is needed for these tests.
 
 The worker source has **not** been deployed or invoked against Meta. Before scheduling or manually invoking it, configure `META_INSIGHTS_SYNC_SECRET` and ensure `META_APP_SECRET` is present in Edge Function secrets and provide both required headers from a trusted server-side scheduler. Do not place either credential in browser code. The deployed gateway must retain JWT verification so the service-role bearer passes the platform check; the extra shared secret is independently checked by the function.
 
@@ -76,3 +77,10 @@ The worker source has **not** been deployed or invoked against Meta. Before sche
 - https://developers.facebook.com/docs/graph-api/reference/insights/
 - https://developers.facebook.com/docs/graph-api/reference/shadow-ig-user/insights
 - https://developers.facebook.com/docs/development/release/tech-providers/
+
+
+## Account pagination and mock integration test notes
+
+The sync endpoint processes a maximum of 100 connected accounts per invocation and uses a stable ascending account-ID order with an explicit offset. It fetches one extra row to determine whether a next page exists and returns `next_account_offset`; a trusted scheduler must continue from that value until it is null. Offsets are restricted to safe integers from 0 through 100,000. This prevents the previous silent 100-account truncation while bounding each invocation's work.
+
+The Node test suite uses a fake Graph API transport. It verifies the request host, token HMAC proof, multi-page normalization order, capped Retry-After behavior, and invalid-token error classification. These are mock tests, not evidence of live Meta credentials, account permissions, or real provider connectivity. No cron job or scheduler is installed or enabled.
