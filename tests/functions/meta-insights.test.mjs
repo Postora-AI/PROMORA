@@ -10,8 +10,8 @@ test("date ranges default to seven days and reject ranges over 90 days", () => {
   assert.throws(() => normalizeDateRange({ since: "2026-12-11", until: "2026-12-10" }), /invalid_date_range/);
   assert.throws(() => normalizeDateRange({ since: "2026-02-31", until: "2026-03-05" }), /invalid_date_range/);
   assert.throws(() => normalizeDateRange({ since: "2026-1-01", until: "2026-03-05" }), /invalid_date_range/);
-  assert.throws(() => normalizeDateRange({ since: "2026-01-01", until: "2026-03-31" }), /invalid_date_range/);
   assert.equal(normalizeDateRange({ since: "2026-01-01", until: "2026-03-31" }).until, "2026-03-31");
+  assert.throws(() => normalizeDateRange({ since: "2026-01-01", until: "2026-04-01" }), /invalid_date_range/);
 });
 
 test("platform metric allowlists do not request deprecated or unsupported names", () => {
