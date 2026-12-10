@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { buildSyncRequestBody, parseSyncPageResult } from "./meta-insights-scheduler-core.mjs";
+import { buildSyncRequestBody, parseSyncPageResult, resolveReleaseCursor } from "./meta-insights-scheduler-core.mjs";
 
 const env = (name: string) => Deno.env.get(name) ?? "";
 const PAGE_SIZE = 10;
@@ -55,6 +55,7 @@ Deno.serve(async (request: Request) => {
   }
 
   let cursor: string | null = claimRows[0].cursor_after_id ?? null;
+  let persistedCursor: string | null = cursor;
   let pages = 0;
   let accounts = 0;
   let observations = 0;
@@ -99,6 +100,7 @@ Deno.serve(async (request: Request) => {
         lastError = "scheduler_progress_write_failed";
         break;
       }
+      persistedCursor = cursor;
       if (cursor === null) break;
     }
   } catch {
@@ -107,7 +109,7 @@ Deno.serve(async (request: Request) => {
 
   const finishedAt = new Date().toISOString();
   const { error: releaseError } = await db.from("meta_insights_sync_state").update({
-    cursor_after_id: cursor,
+    cursor_after_id: resolveReleaseCursor(persistedCursor, cursor, lastError !== "scheduler_progress_write_failed"),
     lease_expires_at: null,
     last_error_code: lastError ?? (failedAccounts ? "partial_account_failures" : null),
     last_accounts_processed: accounts,
