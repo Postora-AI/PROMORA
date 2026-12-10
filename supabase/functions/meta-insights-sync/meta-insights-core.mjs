@@ -81,3 +81,17 @@ export function graphErrorCode(payload) {
   const code = Number(payload?.error?.code);
   return Number.isInteger(code) ? code : null;
 }
+
+export async function generateAppSecretProof(token, appSecret, cryptoApi = globalThis.crypto) {
+  if (typeof token !== "string" || !token || typeof appSecret !== "string" || !appSecret ||
+      !cryptoApi?.subtle) throw new Error("invalid_app_secret_proof_input");
+  const key = await cryptoApi.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(appSecret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const signature = await cryptoApi.subtle.sign("HMAC", key, new TextEncoder().encode(token));
+  return Array.from(new Uint8Array(signature), byte => byte.toString(16).padStart(2, "0")).join("");
+}
