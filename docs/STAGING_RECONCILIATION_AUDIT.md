@@ -195,3 +195,17 @@ A transaction-scoped integration check created temporary owner/member/outsider f
 ### Updated reconciliation decision
 
 Do not replay the 47 applied migrations. Recover the two missing SQL sources, inspect the exact content and dependencies for the 45 name-matched migrations, and establish one canonical clean-database bootstrap chain before any new environment is provisioned. Keep this report documentation-only until that work is complete. Production, `main`, live publishing, and payment configuration remain unchanged.
+
+
+
+### Publishing migration objects observed during source recovery
+
+A read-only catalog inspection of Staging found the following objects relevant to the two missing publishing migration sources:
+
+- `pg_cron` 1.6.4 is installed in `pg_catalog`; `pg_net` 0.20.4 is installed in `public`.
+- Cron job `promora-publishing-worker` exists on `* * * * *` and remains **inactive**.
+- Its command posts to the Staging `publishing-worker` Edge Function and reads the `publishing_worker_secret` value from `vault.decrypted_secrets`. Only the secret name/reference was inspected; no secret value was queried.
+- `public.get_publishing_worker_secret()` is SECURITY DEFINER with an empty search path, checks that the JWT role is `service_role`, reads the named Vault secret, and rejects a missing/short secret. Execute permission remains restricted to `service_role`.
+- The publishing RPCs `claim_due_publishing_jobs`, `complete_publishing_job`, and `fail_publishing_job` are present.
+
+These catalog objects are useful recovery evidence for `publishing_scheduler_extensions` and `publishing_worker_vault_and_inactive_cron`, but they do not reproduce the original migration SQL or establish the intended extension relocation/grant sequence. Keep the cron inactive and do not move `pg_net` until the exact dependency and deployment plan is reviewed.
