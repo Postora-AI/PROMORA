@@ -54,7 +54,7 @@ test('guard: unconfigured + demo on => demo-allow; demo off => blocked', () => {
 test('admin login route is distinct and admin gate redirects unauthenticated users to it', () => {
   const app = readFileSync(new URL('../../src/App.tsx', import.meta.url), 'utf8');
   const layouts = readFileSync(new URL('../../src/components/layouts.tsx', import.meta.url), 'utf8');
-  assert.match(app, /path="\\/admin\\/login"\\s+element=\\{(?:lazyEl\\()?<AdminLogin\\s*\\/>\\)?\\}/);
+  assert.ok(app.includes('path="/admin/login"') && app.includes('lazyEl(<AdminLogin />)'));
   assert.ok(layouts.includes('Navigate to="/admin/login"'));
 });
 
