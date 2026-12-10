@@ -3,8 +3,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { buildSyncRequestBody, parseSyncPageResult } from "./meta-insights-scheduler-core.mjs";
 
 const env = (name: string) => Deno.env.get(name) ?? "";
-const PAGE_SIZE = 25;
-const MAX_PAGES_PER_RUN = 4;
+const PAGE_SIZE = 10;
 const LEASE_SECONDS = 180;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -64,7 +63,7 @@ Deno.serve(async (request: Request) => {
   const endpoint = env("SUPABASE_URL").replace(/\\/$/, "") + "/functions/v1/meta-insights-sync";
 
   try {
-    while (pages < MAX_PAGES_PER_RUN) {
+    while (pages < 1) {
       const response = await fetch(endpoint, {
         method: "POST",
         headers: {
@@ -81,10 +80,6 @@ Deno.serve(async (request: Request) => {
         break;
       }
       const page = parseSyncPageResult(payload);
-      if (page.accounts === 0 && cursor !== null) {
-        lastError = "sync_cursor_stalled";
-        break;
-      }
       pages++;
       accounts += page.accounts;
       observations += page.observations;
