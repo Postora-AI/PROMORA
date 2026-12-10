@@ -140,8 +140,7 @@ returns uuid
 language plpgsql
 security invoker
 set search_path = public
-as $
-declare
+as $metric$1declare
   v_snapshot_id uuid;
 begin
   if p_workspace_id is null or p_social_account_id is null
@@ -183,7 +182,7 @@ begin
 
   return v_snapshot_id;
 end;
-$;
+$metric$;
 
 revoke all on function public.save_meta_social_account(uuid, text, text, text, text)
   from public, anon, authenticated;
