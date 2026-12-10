@@ -1,4 +1,4 @@
-// PROMORA security test suite — runs migrations 001 through 008 against a disposable
+// PROMORA security test suite — runs migrations 001 through 009 against a disposable
 // embedded Postgres (PGlite/WASM) with a stubbed Supabase `auth` schema.
 // This executes REAL PostgreSQL RLS/trigger/grant enforcement. It does NOT touch
 // any hosted Supabase project. Exit code 0 = all tests passed, 1 = failures.
@@ -28,6 +28,7 @@ const sql005 = readFileSync(new URL('../../supabase/migrations/005_media_storage
 const sql006 = readFileSync(new URL('../../supabase/migrations/006_notifications_recipient_isolation.sql', import.meta.url), 'utf8');
 const sql007 = readFileSync(new URL('../../supabase/migrations/007_social_metric_snapshots.sql', import.meta.url), 'utf8');
 const sql008 = readFileSync(new URL('../../supabase/migrations/008_meta_oauth_sessions_and_account_rpcs.sql', import.meta.url), 'utf8');
+const sql009 = readFileSync(new URL('../../supabase/migrations/009_meta_insights_sync_scheduler.sql', import.meta.url), 'utf8');
 
 const db = new PGlite();
 const OWNER_A = '11111111-1111-1111-1111-111111111111';
@@ -108,6 +109,7 @@ async function main() {
   await db.exec(sql006);
   await db.exec(sql007);
   await db.exec(sql008);
+  await db.exec(sql009);
   await db.exec(`GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;`); // harness only
   await db.exec(`GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;`); // (003 tables) harness only
 
@@ -649,6 +651,27 @@ async function main() {
     )`, [WS_A, 'cccccccc-cccc-cccc-cccc-cccccccccccc']));
   record('51. authenticated members cannot execute provider metric upsert RPC',
     !t51rpc.ok, `rpcAllowed=${t51rpc.ok} error=${t51rpc.error || '-'}`);
+
+  // ---- 009: private scheduler state and exclusive lease ------------------
+  await asUser(MEMBER_A);
+  const t52read = await attempt(() => db.query(
+    `SELECT singleton FROM public.meta_insights_sync_state`));
+  const t52write = await attempt(() => db.query(
+    `UPDATE public.meta_insights_sync_state SET last_error_code = 'forged' WHERE singleton = true`));
+  await asService();
+  const t52claim1 = await attempt(() => db.query(
+    `SELECT * FROM public.claim_meta_insights_sync_lease(60)`));
+  const t52claim2 = await attempt(() => db.query(
+    `SELECT * FROM public.claim_meta_insights_sync_lease(60)`));
+  const t52invalid = await attempt(() => db.query(
+    `SELECT * FROM public.claim_meta_insights_sync_lease(5)`));
+  await db.query(`UPDATE public.meta_insights_sync_state SET lease_expires_at = now() - interval '1 second' WHERE singleton = true`);
+  const t52reclaim = await attempt(() => db.query(
+    `SELECT * FROM public.claim_meta_insights_sync_lease(60)`));
+  record('52. scheduled sync state is private and lease claim is exclusive/recoverable',
+    !t52read.ok && !t52write.ok && t52claim1.rows.length === 1 &&
+      t52claim2.rows.length === 0 && !t52invalid.ok && t52reclaim.rows.length === 1,
+    `memberRead=${t52read.ok} memberWrite=${t52write.ok} firstClaim=${t52claim1.rows.length} concurrentClaim=${t52claim2.rows.length} invalidLease=${t52invalid.ok} reclaimed=${t52reclaim.rows.length}`);
 
   const failed = results.filter(r => !r.pass);
   console.log(`\n=== ${results.length - failed.length}/${results.length} security tests passed ===`);
