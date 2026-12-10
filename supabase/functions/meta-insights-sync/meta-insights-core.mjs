@@ -12,7 +12,7 @@ const ALLOWED_METRICS = Object.freeze({
 export function normalizeDateRange(input, now = new Date()) {
   const parseDate = (value, fallback) => {
     if (value === undefined || value === null || value === "") return fallback;
-    if (typeof value !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) {
+    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
       throw new Error("invalid_date_range");
     }
     const parsed = new Date(value + "T00:00:00.000Z");
