@@ -130,4 +130,5 @@ test("account page returns at most 100 rows and a continuation offset only when 
   assert.deepEqual(second.accounts, [{ id: "100" }]);
   assert.equal(second.nextOffset, null);
   assert.throws(() => paginateAccountRows({}, 0), /invalid_account_page/);
+  assert.throws(() => paginateAccountRows(firstRows, 100000), /account_pagination_limit/);
 });
