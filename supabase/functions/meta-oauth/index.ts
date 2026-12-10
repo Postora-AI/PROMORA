@@ -79,7 +79,7 @@ async function callback(r:Request) {
 async function candidates(r:Request,p:Record<string,unknown>) {
   const token=bearer(r);if(!token || typeof p.session_id!=="string")return response({error:"invalid_request"},400,r.headers.get("origin"));
   const actor=await authUser(token);if(!actor)return response({error:"unauthorized"},401,r.headers.get("origin"));
-  const {data:s}=await admin().from("meta_oauth_sessions").select("id,actor_id,workspace_id,expires_at,consumed_at,candidates_ciphertext").eq("id",p.session_id).maybeSingle();
+  const {data:s}=await admin().from("meta_oauth_sessions").select("id,actor_id,workspace_id,expires_at,consumed_at,candidates_ciphertext").eq("id",selection.session_id).maybeSingle();
   if(!s || s.actor_id!==actor.id || !s.consumed_at || new Date(s.expires_at).getTime()<=Date.now() || !s.candidates_ciphertext)return response({error:"oauth_session_expired"},404,r.headers.get("origin"));
   if(!await canManage(token,s.workspace_id,actor.id))return response({error:"workspace_access_denied"},403,r.headers.get("origin"));
   try {
