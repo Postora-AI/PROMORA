@@ -10,15 +10,28 @@ const ALLOWED_METRICS = Object.freeze({
 });
 
 export function normalizeDateRange(input, now = new Date()) {
-  const end = input?.until ? new Date(input.until + "T00:00:00.000Z") : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-  const start = input?.since ? new Date(input.since + "T00:00:00.000Z") : new Date(end.getTime() - 6 * DAY_MS);
-  if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(input?.since ?? start.toISOString().slice(0,10)) ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(input?.until ?? end.toISOString().slice(0,10)) ||
-      start >= end || end.getTime() - start.getTime() > 90 * DAY_MS) {
-    throw new Error("invalid_date_range");
-  }
-  return { since: start.toISOString().slice(0,10), until: end.toISOString().slice(0,10), sinceUnix: Math.floor(start.getTime()/1000), untilUnix: Math.floor(end.getTime()/1000) };
+  const parseDate = (value, fallback) => {
+    if (value === undefined || value === null || value === "") return fallback;
+    if (typeof value !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) {
+      throw new Error("invalid_date_range");
+    }
+    const parsed = new Date(value + "T00:00:00.000Z");
+    if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) {
+      throw new Error("invalid_date_range");
+    }
+    return parsed;
+  };
+  const endFallback = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const end = parseDate(input?.until, endFallback);
+  const start = parseDate(input?.since, new Date(end.getTime() - 6 * DAY_MS));
+  const inclusiveDays = Math.floor((end.getTime() - start.getTime()) / DAY_MS) + 1;
+  if (start >= end || inclusiveDays > 90) throw new Error("invalid_date_range");
+  return {
+    since: start.toISOString().slice(0, 10),
+    until: end.toISOString().slice(0, 10),
+    sinceUnix: Math.floor(start.getTime() / 1000),
+    untilUnix: Math.floor(end.getTime() / 1000),
+  };
 }
 
 export function metricsForPlatform(platform) {
