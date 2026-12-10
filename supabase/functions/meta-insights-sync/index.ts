@@ -15,7 +15,7 @@ function constantTimeEqual(a: string, b: string): boolean {
 }
 function configured() {
   return !!env("SUPABASE_URL") && !!env("SUPABASE_SERVICE_ROLE_KEY") &&
-    !!env("META_TOKEN_ENCRYPTION_KEY") && !!env("META_INSIGHTS_SYNC_SECRET") &&
+    !!env("META_TOKEN_ENCRYPTION_KEY") && !!env("META_APP_SECRET") && !!env("META_INSIGHTS_SYNC_SECRET") &&
     isValidMetaGraphVersion(env("META_GRAPH_API_VERSION"));
 }
 function admin() {
@@ -23,15 +23,22 @@ function admin() {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 }
+async function metaAppSecretProof(token: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(env("META_APP_SECRET")),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(token));
+  return Array.from(new Uint8Array(signature), byte => byte.toString(16).padStart(2, "0")).join("");
+}
 async function graphJson(url: URL, token: string): Promise<Record<string, unknown>> {
   url.searchParams.set("access_token", token);
+  url.searchParams.set("appsecret_proof", await metaAppSecretProof(token));
   for (let attempt = 0; attempt < 3; attempt++) {
-    const requestUrl = new URL(url);
-    requestUrl.searchParams.delete("access_token");
-    const response = await fetch(requestUrl, {
-      headers: { authorization: "Bearer " + token },
-      signal: AbortSignal.timeout(15_000),
-    });
+    const response = await fetch(url, { signal: AbortSignal.timeout(15_000) });
     const body = await response.json().catch(() => null);
     if (response.ok && body && !body.error) return body as Record<string, unknown>;
     const code = graphErrorCode(body);
@@ -83,7 +90,9 @@ Deno.serve(async (request: Request) => {
   if (Number.isFinite(length) && length > 2048) return json({ error: "payload_too_large" }, 413);
   let input: Record<string, unknown> = {};
   try {
-    const value = await request.json();
+    const rawBody = await request.text();
+    if (new TextEncoder().encode(rawBody).length > 2048) return json({ error: "payload_too_large" }, 413);
+    const value = JSON.parse(rawBody);
     if (!value || typeof value !== "object" || Array.isArray(value) ||
         Object.keys(value).some(key => !["since", "until", "social_account_id"].includes(key))) {
       return json({ error: "invalid_payload" }, 400);
@@ -95,7 +104,7 @@ Deno.serve(async (request: Request) => {
     if ((input.since !== undefined && typeof input.since !== "string") ||
         (input.until !== undefined && typeof input.until !== "string") ||
         (input.social_account_id !== undefined && (typeof input.social_account_id !== "string" ||
-          !/^[0-9a-f-]{36}$/i.test(input.social_account_id)))) throw new Error("invalid_date_range");
+          !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.social_account_id)))) throw new Error("invalid_date_range");
     range = normalizeDateRange({ since: input.since as string | undefined, until: input.until as string | undefined });
   } catch { return json({ error: "invalid_date_range" }, 400); }
 
