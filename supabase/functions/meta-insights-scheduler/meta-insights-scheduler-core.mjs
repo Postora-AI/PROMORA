@@ -26,3 +26,7 @@ export function parseSyncPageResult(payload) {
     nextCursor: payload.next_account_cursor,
   };
 }
+
+export function resolveReleaseCursor(persistedCursor, candidateCursor, progressWriteSucceeded) {
+  return progressWriteSucceeded ? candidateCursor : persistedCursor;
+}
