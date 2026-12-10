@@ -48,6 +48,7 @@ declare
   v_account_id uuid;
 begin
   if p_workspace_id is null
+    or p_platform is null
     or p_platform not in ('facebook', 'instagram')
     or nullif(btrim(p_external_account_id), '') is null
     or nullif(p_encrypted_token, '') is null
