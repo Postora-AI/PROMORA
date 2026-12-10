@@ -1,7 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { decryptMetaToken, isValidMetaGraphVersion } from "../meta-oauth/meta-security.mjs";
-import { graphErrorCode, metricsForPlatform, normalizeDateRange, normalizeInsightsPayload, safeNextPage } from "./meta-insights-core.mjs";
+import { generateAppSecretProof, graphErrorCode, metricsForPlatform, normalizeDateRange, normalizeInsightsPayload, safeNextPage } from "./meta-insights-core.mjs";
 
 const env = (name: string) => Deno.env.get(name) ?? "";
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
@@ -23,20 +23,9 @@ function admin() {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 }
-async function metaAppSecretProof(token: string): Promise<string> {
-  const key = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(env("META_APP_SECRET")),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(token));
-  return Array.from(new Uint8Array(signature), byte => byte.toString(16).padStart(2, "0")).join("");
-}
 async function graphJson(url: URL, token: string): Promise<Record<string, unknown>> {
   url.searchParams.set("access_token", token);
-  url.searchParams.set("appsecret_proof", await metaAppSecretProof(token));
+  url.searchParams.set("appsecret_proof", await generateAppSecretProof(token, env("META_APP_SECRET")));
   for (let attempt = 0; attempt < 3; attempt++) {
     const response = await fetch(url, { signal: AbortSignal.timeout(15_000) });
     const body = await response.json().catch(() => null);
