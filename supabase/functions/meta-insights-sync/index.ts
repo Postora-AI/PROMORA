@@ -1,7 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { decryptMetaToken, isValidMetaGraphVersion } from "../meta-oauth/meta-security.mjs";
-import { fetchMetaInsightsPages, normalizeDateRange, parseAccountOffset } from "./meta-insights-core.mjs";
+import { fetchMetaInsightsPages, normalizeDateRange, paginateAccountRows, parseAccountOffset } from "./meta-insights-core.mjs";
 
 const env = (name: string) => Deno.env.get(name) ?? "";
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
@@ -67,9 +67,7 @@ Deno.serve(async (request: Request) => {
   const { data: accountRows, error: accountError } = await accountQuery
     .order("id", { ascending: true }).range(accountOffset, accountOffset + 100);
   if (accountError) return json({ error: "account_lookup_failed" }, 503);
-  const hasMoreAccounts = (accountRows?.length ?? 0) > 100;
-  const accounts = (accountRows ?? []).slice(0, 100);
-  const nextAccountOffset = hasMoreAccounts ? accountOffset + 100 : null;
+  const { accounts, nextOffset: nextAccountOffset } = paginateAccountRows(accountRows ?? [], accountOffset, 100);
   if (!accounts.length) return json({ ok: true, range: { since: range.since, until: range.until }, accounts: 0, observations: 0, failures: [], next_account_offset: null });
 
   const ids = accounts.map(account => account.id);
