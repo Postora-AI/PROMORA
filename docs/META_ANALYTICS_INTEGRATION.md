@@ -47,12 +47,26 @@ Existing connections do not automatically gain newly requested scopes. They must
 - Do not store raw provider payloads or access tokens in the browser. Read tokens only from the server-side token vault, decrypt in the worker, and never log token values.
 - Persist normalized observations through the server/service role into `social_metric_snapshots`; authenticated browser roles are read-only and subject to workspace RLS.
 
+## Server-side Insights sync worker (source only; not deployed)
+
+The branch now includes `supabase/functions/meta-insights-sync/index.ts` and pure normalization helpers/tests:
+
+- Accepts only POST requests and requires both the configured service-role bearer credential (for the Supabase Edge gateway) and a separate `x-meta-insights-secret` shared secret. It does not expose browser CORS.
+- Reads only connected Facebook/Instagram accounts and their matching encrypted token-vault rows; decrypts tokens in the function and never returns or logs them.
+- Defaults to a seven-day UTC range and rejects invalid, reversed, or greater-than-90-day windows.
+- Uses the configured Graph API version, bounded pagination, request timeouts, and bounded retries for rate-limit responses. One account's failure does not prevent other accounts from syncing.
+- Current conservative mapping: Facebook `page_post_engagements` to `engagement`; Instagram `reach`, `profile_views`, `website_clicks`, and `accounts_engaged` to their normalized supported keys. It intentionally does not relabel Page media views or follows as reach/follower totals.
+- Persists each normalized observation through the service-only `upsert_social_metric_snapshot` RPC. Provider error text and raw payloads are not returned to callers.
+- Pure tests cover date bounds, metric allowlists, numeric normalization, Graph pagination host/version checks, and sanitized provider error codes.
+
+The worker source has **not** been deployed or invoked against Meta. Before scheduling or manually invoking it, configure `META_INSIGHTS_SYNC_SECRET` in Edge Function secrets and provide both required headers from a trusted server-side scheduler. Do not place either credential in browser code. The deployed gateway must retain JWT verification so the service-role bearer passes the platform check; the extra shared secret is independently checked by the function.
+
 ## Next implementation gates
 
-1. Confirm Meta App ID/secret, redirect URI, Graph API version, token encryption key, and allowed frontend origins are configured without exposing secret values.
+1. Confirm Meta App ID/secret, redirect URI, Graph API version, token encryption key, sync secret, and allowed frontend origins are configured without exposing secret values.
 2. Confirm App Review/Advanced Access for `read_insights` and `instagram_manage_insights`.
 3. Re-authorize a controlled test Facebook Page and Instagram Professional account.
-4. Implement the server-side Insights sync worker using the service-only upsert RPC, rate-limit handling, bounded date windows, and metric-version compatibility.
+4. Verify metric availability for the configured Graph API version and the connected test account types.
 5. Run a controlled live sync and compare returned values with Meta's own Insights UI before declaring Analytics live.
 
 ## Official Meta references
