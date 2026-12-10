@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import type { Database } from "../../../src/lib/database.types.ts";
 import {
   extractInteractionText,
   isAllowedOrigin,
@@ -37,7 +38,7 @@ const sha256 = async (value: string) => {
 };
 
 const updateRequest = async (
-  adminClient: ReturnType<typeof createClient>,
+  adminClient: ReturnType<typeof createClient<Database>>,
   workspaceId: string,
   requestId: string,
   values: Record<string, unknown>,
@@ -48,7 +49,7 @@ const updateRequest = async (
   .eq("request_id", requestId);
 
 const refundDebit = async (
-  adminClient: ReturnType<typeof createClient>,
+  adminClient: ReturnType<typeof createClient<Database>>,
   debitTransactionId: string,
 ) => adminClient.rpc("refund_workspace_ai_credits", {
   p_debit_transaction_id: debitTransactionId,
@@ -101,7 +102,7 @@ Deno.serve(async (request: Request) => {
     return json({ error: "ai_provider_not_configured" }, 503, origin);
   }
 
-  const userClient = createClient(supabaseUrl, anonKey, {
+  const userClient = createClient<Database>(supabaseUrl, anonKey, {
     global: { headers: { Authorization: `Bearer ${bearer[1]}` } },
     auth: { persistSession: false, autoRefreshToken: false },
   });
@@ -121,7 +122,7 @@ Deno.serve(async (request: Request) => {
     return json({ error: "workspace_ai_permission_denied" }, 403, origin);
   }
 
-  const adminClient = createClient(supabaseUrl, serviceRoleKey, {
+  const adminClient = createClient<Database>(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const promptHash = await sha256(prompt);
