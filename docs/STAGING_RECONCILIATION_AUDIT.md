@@ -209,3 +209,47 @@ A read-only catalog inspection of Staging found the following objects relevant t
 - The publishing RPCs `claim_due_publishing_jobs`, `complete_publishing_job`, and `fail_publishing_job` are present.
 
 These catalog objects are useful recovery evidence for `publishing_scheduler_extensions` and `publishing_worker_vault_and_inactive_cron`, but they do not reproduce the original migration SQL or establish the intended extension relocation/grant sequence. Keep the cron inactive and do not move `pg_net` until the exact dependency and deployment plan is reviewed.
+
+
+### Publishing scheduler and worker — deeper catalog recovery (2026-12-10)
+
+A second, read-only inspection recovered additional database and runtime details. This is **current catalog evidence**, not a reconstruction of the original applied migration text.
+
+#### Extension and scheduler state
+
+- `pg_cron` is installed at version `1.6.4` in `pg_catalog`.
+- `pg_net` is installed at version `0.20.4` with its extension schema recorded as `public`; its implementation objects are under schema `net` (including `net.http_request_queue`, `net._http_response`, and extension-owned functions/types).
+- The `pg_net` extension owns multiple catalog objects. No relocation or extension reinstall was attempted; the Security Advisor warning must not be “fixed” by moving the extension without a supported dependency-aware procedure.
+- Cron job `promora-publishing-worker` (job id 1) runs on the one-minute schedule `* * * * *`, but `active = false`. Its command invokes the Staging `publishing-worker` Edge Function and obtains the header secret from `vault.decrypted_secrets` by the name `publishing_worker_secret`.
+- One matching Vault secret record exists. Only its name/presence was checked; decrypted or encrypted secret values were not queried.
+- The cron job remains inactive. No post was triggered.
+
+#### Publishing job table and policy state
+
+`public.publishing_jobs` currently has 17 columns, including workspace/content/account references, queue status, attempt count, run time, lease token/expiry, idempotency key, start/completion timestamps, provider post ID/permalink, and published timestamp. The current indexes include due-job and expired-lease partial indexes, a unique idempotency key, and a unique provider-post identity per social account.
+
+RLS is enabled. Current policies:
+- workspace members other than Clients can read jobs;
+- workspace admins can insert, update, and delete jobs;
+- policies use the private workspace membership/admin helpers.
+
+#### Current privileged RPC definitions and grants
+
+The following current definitions were inspected with `pg_get_functiondef`; all are `SECURITY DEFINER`, pin `search_path` to the empty string, and explicitly reject requests unless `request.jwt.claim.role` is `service_role`. ACL inspection shows EXECUTE for `postgres` and `service_role`; no browser-role execute grant was found.
+
+- `claim_due_publishing_jobs(p_limit, p_lease_seconds)` atomically claims due queued or expired-running jobs using `FOR UPDATE SKIP LOCKED`, checks same-workspace content/account relationships, requires a connected social account, enforces scheduled content and latest approval when either content or account requires approval, limits the batch and lease duration, and terminally fails expired leases at the attempt cap.
+- `complete_publishing_job(...)` requires the current unexpired lease token, validates the provider post ID and optional Facebook/Instagram permalink, records provider identity and publish timestamps, and transitions the matching content item to published.
+- `fail_publishing_job(...)` sanitizes provider error codes, allows bounded retry only for selected transient/rate-limit classes, clears lease state, and marks content failed on terminal failure.
+- `get_publishing_worker_secret()` reads only the Vault secret named `publishing_worker_secret`, rejects missing/short values, and is service-role-only.
+
+#### Deployed worker source recovery
+
+The connected Staging project currently reports `publishing-worker` as **ACTIVE, version 3**, with `verify_jwt = false`. The deployed source was retrieved for review (not redeployed). It independently validates a dedicated `x-publishing-worker-secret` using a constant-time comparison, uses the service-role client, claims jobs through the restricted RPC, rechecks workspace/content/account/approval state, loads encrypted Meta tokens server-side, validates private media and inspection state, and invokes lease-guarded completion/failure RPCs. The current code supports Facebook text/image/video and Instagram image/Reels paths, subject to Meta configuration and provider-side permissions.
+
+This supersedes the older historical statements in this report that the worker was absent from the inspected source/deployment snapshot. It does **not** certify live Meta publishing: no connected account/provider round trip was performed, and the Cron remains inactive.
+
+#### Recovery decision
+
+The live catalog now supplies enough evidence to document the behavior and dependency surface of both missing migrations, but **not enough to claim exact source recovery**. In particular, the exact extension creation/schema/grant sequence and the exact original Vault/cron DDL are still not available as source files. Do not fabricate replacement files under the original migration names or replay any SQL against Staging.
+
+The next safe engineering step is to prepare a separately named, explicitly marked **reconstructed baseline candidate** from reviewed catalog state, compare every object against the full current source chain, and validate it on a disposable clean database. Preserve the original missing migration names as unresolved provenance gaps until exact SQL is recovered or a formally reviewed baseline supersedes them. No Staging DDL, cron activation, Edge Function deployment, Production deployment, PR merge, or payment change was performed in this follow-up.
