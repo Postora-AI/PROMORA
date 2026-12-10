@@ -26,6 +26,7 @@ const sql003 = readFileSync(new URL('../../supabase/migrations/003_admin_credits
 const sql004 = readFileSync(new URL('../../supabase/migrations/004_generation_jobs.sql', import.meta.url), 'utf8');
 const sql005 = readFileSync(new URL('../../supabase/migrations/005_media_storage_tenant_isolation.sql', import.meta.url), 'utf8');
 const sql006 = readFileSync(new URL('../../supabase/migrations/006_notifications_recipient_isolation.sql', import.meta.url), 'utf8');
+const sql007 = readFileSync(new URL('../../supabase/migrations/007_notifications_private_membership_helper.sql', import.meta.url), 'utf8');
 
 const db = new PGlite();
 const OWNER_A = '11111111-1111-1111-1111-111111111111';
@@ -103,6 +104,7 @@ async function main() {
   await db.exec(sql004);
   await db.exec(sql005);
   await db.exec(sql006);
+  await db.exec(sql007);
   await db.exec(`GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;`); // harness only
   await db.exec(`GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;`); // (003 tables) harness only
 
