@@ -340,7 +340,7 @@ async function main() {
   await db.query(`INSERT INTO public.workspaces (id, name, owner_id, plan) VALUES ($1, 'Owner-only workspace', $2, 'free')`, [OWNER_ONLY_WS, NEWUSER]);
   await asUser(NEWUSER);
   const ownerFallback = await attempt(() => db.query(`SELECT id FROM public.workspaces WHERE id=$1`, [OWNER_ONLY_WS]));
-  const helperFallback = await attempt(() => db.query(`SELECT public.is_workspace_member($1::uuid) AS member`, [OWNER_ONLY_WS]));
+  const helperFallback = await attempt(() => db.query(`SELECT private.is_workspace_member($1::uuid) AS member`, [OWNER_ONLY_WS]));
   record('28. workspace owner_id fallback survives migration 003',
     ownerFallback.rows.length === 1 && helperFallback.ok && helperFallback.rows[0].member === true,
     `workspaceRows=${ownerFallback.rows.length} helper=${helperFallback.rows[0]?.member} err=${helperFallback.error || '-'}`);
