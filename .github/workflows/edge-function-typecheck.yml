@@ -36,7 +36,7 @@ jobs:
           deno-version: v2.x
       - name: Typecheck deployed function entrypoints
         run: |
-          deno check --no-lock \
+          deno check --no-lock --node-modules-dir=auto \
             supabase/functions/ai-agent/index.ts \
             supabase/functions/ai-generate/index.ts \
             supabase/functions/ai-image-generate/index.ts \
