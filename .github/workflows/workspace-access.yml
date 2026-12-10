@@ -1,4 +1,4 @@
-name: Workspace Access Tests
+name: Workspace Access and Build Checks
 
 on:
   pull_request:
@@ -10,8 +10,9 @@ permissions:
 
 jobs:
   workspace-access:
-    name: Workspace access and isolation tests
+    name: Workspace access, auth, and production build
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -24,3 +25,7 @@ jobs:
         run: npm ci
       - name: Run workspace access tests
         run: npm run test:workspace
+      - name: Run authentication regression tests
+        run: npm run test:auth
+      - name: Typecheck and production build
+        run: npm run build
