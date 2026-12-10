@@ -10,6 +10,19 @@ Status: source recovery and permission preparation only. This document does not 
 - The function's environment configuration requires `META_APP_ID`, `META_APP_SECRET`, `META_GRAPH_API_VERSION`, `META_REDIRECT_URI`, `META_FRONTEND_RETURN_URL`, `META_TOKEN_ENCRYPTION_KEY`, and the Supabase service configuration. Secret values are not readable through the available project inspection and were not changed.
 - No connected social-account rows or recent `meta-oauth` Edge Function requests were found in the inspected Staging snapshot/log window. This is not evidence of a successful live connection.
 
+## Branch database prerequisites (not deployed)
+
+The analytics branch now includes migration `008_meta_oauth_sessions_and_account_rpcs.sql`:
+
+- `meta_oauth_sessions` is service-role-only and stores hashed OAuth state plus encrypted candidate data.
+- `save_meta_social_account` atomically upserts the social account and encrypted token-vault row.
+- `disconnect_meta_social_account` revokes the account and removes its encrypted token; repeated disconnect requests are safe.
+- `upsert_social_metric_snapshot` is the service-role-only write path matching the expression-based idempotency index from migration 007.
+
+The migration is source-controlled and covered by the local PGlite security harness. It has **not** been applied to Staging or deployed. Do not enable the live OAuth/Insights flow until the migration is reviewed and explicitly applied in the intended environment.
+
+The Meta OAuth CORS fallback now includes the current Preview Worker origin. If `PROMORA_ALLOWED_ORIGINS` is explicitly configured, it must also include that exact origin. The Edge Function source change has not been deployed.
+
 ## Insights permissions
 
 The recovered OAuth function now requests these permissions:
@@ -39,7 +52,7 @@ Existing connections do not automatically gain newly requested scopes. They must
 1. Confirm Meta App ID/secret, redirect URI, Graph API version, token encryption key, and allowed frontend origins are configured without exposing secret values.
 2. Confirm App Review/Advanced Access for `read_insights` and `instagram_manage_insights`.
 3. Re-authorize a controlled test Facebook Page and Instagram Professional account.
-4. Implement the server-side Insights sync worker with idempotent upserts, rate-limit handling, and bounded date windows.
+4. Implement the server-side Insights sync worker using the service-only upsert RPC, rate-limit handling, bounded date windows, and metric-version compatibility.
 5. Run a controlled live sync and compare returned values with Meta's own Insights UI before declaring Analytics live.
 
 ## Official Meta references
