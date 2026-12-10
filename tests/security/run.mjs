@@ -453,10 +453,11 @@ async function main() {
       && t37foreignRead.rows.length === 0 && t37ownUpdate.rows.length === 1,
     `own=${t37memberRead.rows.length} foreign=${t37foreignRead.rows.length} ownUpdate=${t37ownUpdate.rows.length}`);
 
-  await asUser(OWNER_A);
+  await asSuper();
   const t38helpers = await attempt(() => db.query(
-    `SELECT public.is_workspace_owner($1::uuid) AS owner, public.is_workspace_member($1::uuid) AS current_member, public.is_workspace_user($1::uuid, $2::uuid) AS recipient_member`,
+    `SELECT public.is_workspace_owner($1::uuid) AS owner, public.is_workspace_member($1::uuid) AS current_member, private.is_workspace_user($1::uuid, $2::uuid) AS recipient_member, has_function_privilege('authenticated', 'private.is_workspace_user(uuid,uuid)', 'EXECUTE') AS recipient_helper_exposed`,
     [WS_A, MEMBER_A]));
+  await asUser(OWNER_A);
   const t38send = await attempt(() => db.query(
     `INSERT INTO public.notifications (workspace_id, user_id, title) VALUES ($1, $2, 'Owner announcement')`,
     [WS_A, MEMBER_A]));
@@ -467,7 +468,11 @@ async function main() {
   const t38memberSees = await attempt(() => db.query(
     `SELECT title FROM public.notifications WHERE workspace_id = $1 AND title = 'Owner announcement'`, [WS_A]));
   record('38. owner can notify a workspace member but cannot target a foreign user',
-    t38send.ok && !t38foreignSend.ok && t38memberSees.rows.length === 1,
+    t38helpers.ok && t38helpers.rows[0]?.owner === true
+      && t38helpers.rows[0]?.current_member === true
+      && t38helpers.rows[0]?.recipient_member === true
+      && t38helpers.rows[0]?.recipient_helper_exposed === false
+      && t38send.ok && !t38foreignSend.ok && t38memberSees.rows.length === 1,
     `helpers=${JSON.stringify(t38helpers.rows[0] || {})} helperErr=${t38helpers.error || '-'} send=${t38send.ok} sendErr=${t38send.error || '-'} foreignSend=${t38foreignSend.ok} foreignErr=${t38foreignSend.error || '-'} recipientSees=${t38memberSees.rows.length}`);
 
   await asUser(MEMBER_A);
