@@ -27,6 +27,7 @@ const sql004 = readFileSync(new URL('../../supabase/migrations/004_generation_jo
 const sql005 = readFileSync(new URL('../../supabase/migrations/005_media_storage_tenant_isolation.sql', import.meta.url), 'utf8');
 const sql006 = readFileSync(new URL('../../supabase/migrations/006_notifications_recipient_isolation.sql', import.meta.url), 'utf8');
 const sql007 = readFileSync(new URL('../../supabase/migrations/007_social_metric_snapshots.sql', import.meta.url), 'utf8');
+const sql008 = readFileSync(new URL('../../supabase/migrations/008_meta_oauth_sessions_and_account_rpcs.sql', import.meta.url), 'utf8');
 
 const db = new PGlite();
 const OWNER_A = '11111111-1111-1111-1111-111111111111';
@@ -106,6 +107,7 @@ async function main() {
   await db.exec(sql005);
   await db.exec(sql006);
   await db.exec(sql007);
+  await db.exec(sql008);
   await db.exec(`GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;`); // harness only
   await db.exec(`GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;`); // (003 tables) harness only
 
@@ -547,6 +549,74 @@ async function main() {
   record('44. ingestion rejects cross-workspace links and duplicate observations',
     !t44accountMismatch.ok && !t44contentMismatch.ok && !t44duplicate.ok,
     `accountMismatch=${t44accountMismatch.ok} contentMismatch=${t44contentMismatch.ok} duplicate=${t44duplicate.ok}`);
+
+
+  // ---- 008: Meta OAuth sessions and account-token RPCs --------------------
+  const HASH_A = 'a'.repeat(64);
+  await asService();
+  const t45session = await attempt(() => db.query(
+    `INSERT INTO public.meta_oauth_sessions (state_hash, actor_id, workspace_id, platform, expires_at)
+     VALUES ($1, $2, $3, 'facebook', now() + interval '10 minutes') RETURNING id`,
+    [HASH_A, OWNER_A, WS_A]));
+  const SESSION_ID = t45session.rows[0]?.id;
+  await asUser(MEMBER_A);
+  const t45read = await attempt(() => db.query(
+    `SELECT id FROM public.meta_oauth_sessions WHERE id = $1`, [SESSION_ID]));
+  const t45insert = await attempt(() => db.query(
+    `INSERT INTO public.meta_oauth_sessions (state_hash, actor_id, workspace_id, platform, expires_at)
+     VALUES ($1, $2, $3, 'facebook', now() + interval '10 minutes')`,
+    ['b'.repeat(64), MEMBER_A, WS_A]));
+  record('45. OAuth session records are service-role-only',
+    t45session.ok && t45read.rows.length === 0 && !t45insert.ok,
+    `serviceInsert=${t45session.ok} memberRead=${t45read.rows.length} memberInsert=${t45insert.ok}`);
+
+  await asService();
+  const t46claim = await attempt(() => db.query(
+    `UPDATE public.meta_oauth_sessions SET consumed_at = now(), expires_at = now() + interval '10 minutes'
+     WHERE id = $1 AND consumed_at IS NULL AND expires_at > now() RETURNING id`, [SESSION_ID]));
+  const t46cipher = await attempt(() => db.query(
+    `UPDATE public.meta_oauth_sessions SET candidates_ciphertext = 'v1.encrypted.payload'
+     WHERE id = $1 RETURNING id`, [SESSION_ID]));
+  const t46replay = await attempt(() => db.query(
+    `UPDATE public.meta_oauth_sessions SET consumed_at = now()
+     WHERE id = $1 AND consumed_at IS NULL RETURNING id`, [SESSION_ID]));
+  record('46. OAuth session claim is one-time and encrypted candidates require consumption',
+    t46claim.rows.length === 1 && t46cipher.rows.length === 1 && t46replay.rows.length === 0,
+    `claim=${t46claim.rows.length} candidateStore=${t46cipher.rows.length} replay=${t46replay.rows.length}`);
+
+  const t47a = await attempt(() => db.query(
+    `SELECT public.save_meta_social_account($1, 'facebook', 'fb-page-new', 'New Page', 'v1.cipher.one') AS id`, [WS_A]));
+  const ACCOUNT_NEW = t47a.rows[0]?.id;
+  const t47b = await attempt(() => db.query(
+    `SELECT public.save_meta_social_account($1, 'facebook', 'fb-page-new', 'Renamed Page', 'v1.cipher.two') AS id`, [WS_A]));
+  const t47vault = await attempt(() => db.query(
+    `SELECT encrypted_token FROM public.social_token_vault WHERE social_account_id = $1`, [ACCOUNT_NEW]));
+  const t47count = await attempt(() => db.query(
+    `SELECT count(*)::int AS n FROM public.social_accounts WHERE workspace_id = $1 AND platform = 'facebook' AND external_account_id = 'fb-page-new'`, [WS_A]));
+  record('47. Meta account save is atomic and idempotent with token rotation',
+    t47a.ok && t47b.ok && t47a.rows[0]?.id === t47b.rows[0]?.id
+      && t47vault.rows[0]?.encrypted_token === 'v1.cipher.two' && t47count.rows[0]?.n === 1,
+    `first=${t47a.rows[0]?.id || t47a.error} replay=${t47b.rows[0]?.id || t47b.error} tokenUpdated=${t47vault.rows[0]?.encrypted_token === 'v1.cipher.two'} rows=${t47count.rows[0]?.n}`);
+
+  await asUser(MEMBER_A);
+  const t48rpc = await attempt(() => db.query(
+    `SELECT public.save_meta_social_account($1, 'facebook', 'fb-forged', 'Forged', 'v1.fake')`, [WS_A]));
+  record('48. authenticated members cannot execute Meta token persistence RPC',
+    !t48rpc.ok, `rpcAllowed=${t48rpc.ok} error=${t48rpc.error || '-'}`);
+
+  await asService();
+  const t49disconnect = await attempt(() => db.query(
+    `SELECT public.disconnect_meta_social_account($1, $2) AS disconnected`, [WS_A, ACCOUNT_NEW]));
+  const t49again = await attempt(() => db.query(
+    `SELECT public.disconnect_meta_social_account($1, $2) AS disconnected`, [WS_A, ACCOUNT_NEW]));
+  const t49state = await attempt(() => db.query(
+    `SELECT a.status, count(v.id)::int AS vault_rows FROM public.social_accounts a
+     LEFT JOIN public.social_token_vault v ON v.social_account_id = a.id
+     WHERE a.id = $1 GROUP BY a.id, a.status`, [ACCOUNT_NEW]));
+  record('49. Meta disconnect revokes account and deletes encrypted token',
+    t49disconnect.rows[0]?.disconnected === true && t49again.rows[0]?.disconnected === false
+      && t49state.rows[0]?.status === 'revoked' && t49state.rows[0]?.vault_rows === 0,
+    `first=${t49disconnect.rows[0]?.disconnected} replay=${t49again.rows[0]?.disconnected} status=${t49state.rows[0]?.status} vaultRows=${t49state.rows[0]?.vault_rows}`);
 
   const failed = results.filter(r => !r.pass);
   console.log(`\n=== ${results.length - failed.length}/${results.length} security tests passed ===`);
