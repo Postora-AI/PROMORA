@@ -26,7 +26,7 @@ Deno.serve(async (request:Request) => {
   let raw:string;try{raw=await request.text()}catch{return json({error:"invalid_json"},400,origin)}
   if(new TextEncoder().encode(raw).byteLength>16384)return json({error:"payload_too_large"},413,origin);
   let payload:unknown;try{payload=JSON.parse(raw)}catch{return json({error:"invalid_json"},400,origin)}
-  const validated=validateVideoPayload(payload);if(!validated.ok)return json({error:validated.reason},400,origin);
+  const validated=validateVideoPayload(payload);if(!validated.ok||!validated.value)return json({error:validated.reason??"invalid_payload"},400,origin);
   const url=Deno.env.get("SUPABASE_URL"),anon=Deno.env.get("SUPABASE_ANON_KEY"),service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"),apiKey=Deno.env.get("GEMINI_API_KEY");
   if(!url||!anon||!service||!apiKey)return json({error:"video_provider_not_configured"},503,origin);
   const userClient=createClient(url,anon,{global:{headers:{Authorization:`Bearer ${bearer[1]}`}},auth:{persistSession:false,autoRefreshToken:false}});
