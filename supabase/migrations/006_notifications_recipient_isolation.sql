@@ -63,7 +63,16 @@ begin
   -- Authenticated browser writes require an owner sender and a real recipient.
   -- Trusted service-role writes have no auth.uid() and remain permitted.
   if auth.uid() is not null then
-    if not public.is_workspace_owner(new.workspace_id) then
+    -- Check the authoritative membership row directly. The owner helper has
+    -- moved between public/private schemas across deployed migration history;
+    -- keeping this guard self-contained avoids a runtime missing-function gap.
+    if not exists (
+      select 1
+      from public.workspace_members m
+      where m.workspace_id = new.workspace_id
+        and m.user_id = auth.uid()
+        and m.role = 'workspace_owner'
+    ) then
       raise exception 'notification creation requires workspace owner'
         using errcode = '42501';
     end if;
