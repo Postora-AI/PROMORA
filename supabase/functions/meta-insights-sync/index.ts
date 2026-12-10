@@ -47,13 +47,15 @@ Deno.serve(async (request: Request) => {
   } catch { return json({ error: "invalid_json" }, 400); }
   let range: ReturnType<typeof normalizeDateRange>;
   try {
+    input.account_offset = parseAccountOffset(input.account_offset);
+    if (input.social_account_id && input.account_offset !== 0) throw new Error("invalid_account_offset");
+  } catch { return json({ error: "invalid_account_offset" }, 400); }
+  try {
     if ((input.since !== undefined && typeof input.since !== "string") ||
         (input.until !== undefined && typeof input.until !== "string") ||
         (input.social_account_id !== undefined && (typeof input.social_account_id !== "string" ||
           !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.social_account_id)))) throw new Error("invalid_date_range");
     range = normalizeDateRange({ since: input.since as string | undefined, until: input.until as string | undefined });
-    input.account_offset = parseAccountOffset(input.account_offset);
-    if (input.social_account_id && input.account_offset !== 0) throw new Error("invalid_account_offset");
   } catch { return json({ error: "invalid_date_range" }, 400); }
 
   const db = admin();
