@@ -36,7 +36,7 @@ Deno.serve(async (request: Request) => {
   let payload: unknown;
   try { payload = JSON.parse(raw); } catch { return json({ error: "invalid_json" }, 400, origin); }
   const validated = validateImagePayload(payload);
-  if (!validated.ok) return json({ error: validated.reason }, 400, origin);
+  if (!validated.ok || !validated.value) return json({ error: validated.reason ?? "invalid_payload" }, 400, origin);
 
   const url = Deno.env.get("SUPABASE_URL");
   const anon = Deno.env.get("SUPABASE_ANON_KEY");
