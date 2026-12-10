@@ -170,8 +170,21 @@ export function paginateAccountRows(rows, offset, pageSize = 100) {
   }
   const hasMore = rows.length > pageSize;
   if (hasMore && offset + pageSize > 100000) throw new Error("account_pagination_limit");
+  const accounts = rows.slice(0, pageSize);
+  const lastId = accounts[accounts.length - 1]?.id;
+  if (hasMore && (typeof lastId !== "string" || !lastId)) throw new Error("invalid_account_page");
   return {
-    accounts: rows.slice(0, pageSize),
+    accounts,
     nextOffset: hasMore ? offset + pageSize : null,
+    nextCursor: hasMore ? lastId : null,
   };
+}
+
+
+export function parseAccountPageSize(value) {
+  if (value === undefined || value === null) return 100;
+  if (!Number.isSafeInteger(value) || value < 1 || value > 100) {
+    throw new Error("invalid_account_page_size");
+  }
+  return value;
 }
