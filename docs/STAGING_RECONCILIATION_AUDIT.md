@@ -258,3 +258,21 @@ The next safe engineering step is to prepare a separately named, explicitly mark
 #### Extension relocation and execution-history confirmation
 
 A follow-up catalog check confirmed `pg_net.extrelocatable = false` (and `pg_cron.extrelocatable = false`). Therefore, moving `pg_net` with `ALTER EXTENSION ... SET SCHEMA` is not supported by this installed extension build; do not attempt a relocation workaround. The `cron.job_run_details` query for job id 1 returned no execution records. Together with `active = false`, this confirms that the Staging publishing schedule has not recorded a Cron execution in the available job history. This does not rule out manual invocation of the Edge Function, which was not tested.
+
+
+### Canonical baseline readiness checkpoint (2026-12-11)
+
+#### Applied migration ledger
+
+A fresh Supabase migration-ledger read confirms 47 applied versions in Staging, from `20261206200458` through `20261210084843`. The two unresolved source-provenance entries remain exactly:
+
+- `20261207191859_publishing_scheduler_extensions`
+- `20261207191919_publishing_worker_vault_and_inactive_cron`
+
+The current Staging project has no Supabase development branches. A clean-bootstrap test therefore has not been run. Creating a disposable Supabase branch can incur hourly compute charges; no branch was created and no cost was accepted. A future isolated bootstrap must be done only after the canonical candidate has been assembled and its branch cost/organization are explicitly approved.
+
+#### CI validation of this audit revision
+
+GitHub Actions **Audit Security and Build run #294** for audit commit `b8a53c7d9f8164f61dcd8aa47ce985d8f37e49bb` completed with conclusion **SUCCESS**. The workflow completed locked dependency installation, dependency advisory reporting, authentication tests, media editor tests, PostgreSQL security/RLS tests, Edge Function pure-module tests, FFmpeg renderer syntax validation, and TypeScript plus production build.
+
+This validates the repository's configured CI checks for the documentation revision; it is **not** a clean-database migration bootstrap, live Meta publishing test, or proof that the two missing migration source files have been recovered. Those remain explicit follow-up gates.
