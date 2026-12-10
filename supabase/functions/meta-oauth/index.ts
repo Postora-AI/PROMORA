@@ -90,6 +90,7 @@ async function candidates(r:Request,p:Record<string,unknown>) {
 async function disconnect(r:Request,p:unknown) {
   const token=bearer(r);
   if(!token || !isValidMetaDisconnectPayload(p))return response({error:"invalid_request"},400,r.headers.get("origin"));
+  const disconnectPayload = p as { social_account_id: string };
   const actor=await authUser(token);
   if(!actor)return response({error:"unauthorized"},401,r.headers.get("origin"));
   const db=admin();
