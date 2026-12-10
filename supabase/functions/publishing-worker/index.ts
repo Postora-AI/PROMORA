@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import type { Database } from "../../../src/lib/database.types.ts";
 import { decryptMetaToken } from "./token-crypto.mjs";
 
 const env = (name: string) => Deno.env.get(name) ?? "";
@@ -61,13 +62,13 @@ async function graphGet(path: string, params: Record<string, string>) {
   if (!response.ok || !data || data.error) throw new Error("provider_temporary");
   return data as Record<string, unknown>;
 }
-async function loadToken(db: ReturnType<typeof createClient>, account: Record<string, unknown>) {
+async function loadToken(db: ReturnType<typeof createClient<Database>>, account: Record<string, unknown>) {
   if (typeof account.token_ref !== "string" || !account.token_ref) throw new Error("token_missing");
   const { data, error } = await db.from("social_token_vault").select("encrypted_token").eq("id", account.token_ref).eq("social_account_id", account.id).eq("workspace_id", account.workspace_id).maybeSingle();
   if (error || typeof data?.encrypted_token !== "string") throw new Error("token_missing");
   return await decryptMetaToken(data.encrypted_token, env("META_TOKEN_ENCRYPTION_KEY"));
 }
-async function mediaUrl(db: ReturnType<typeof createClient>, content: Record<string, unknown>) {
+async function mediaUrl(db: ReturnType<typeof createClient<Database>>, content: Record<string, unknown>) {
   if (!content.media_asset_id) return null;
   const { data: media, error } = await db.from("media_assets").select("id,workspace_id,kind,storage_key").eq("id", content.media_asset_id).eq("workspace_id", content.workspace_id).maybeSingle();
   if (error || !media || typeof media.storage_key !== "string") throw new Error("media_missing");
@@ -126,7 +127,7 @@ async function publishFacebook(account: Record<string, unknown>, token: string, 
   const result = await graphPost(`${id}/feed`, { message: caption, access_token: token });
   return { id: String(result.id), permalink: null };
 }
-async function processJob(db: ReturnType<typeof createClient>, job: Record<string, unknown>) {
+async function processJob(db: ReturnType<typeof createClient<Database>>, job: Record<string, unknown>) {
   const workspaceId = String(job.workspace_id), jobId = String(job.id), leaseToken = String(job.lease_token);
   try {
     const { data: content, error: contentError } = await db.from("content_items").select("id,workspace_id,title,caption,hashtags,platform,content_type,status,media_asset_id,publishing_mode").eq("id", job.content_id).eq("workspace_id", workspaceId).maybeSingle();
@@ -168,7 +169,7 @@ Deno.serve(async (request: Request) => {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: { "Access-Control-Allow-Origin": origin ?? "", "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "authorization, apikey, content-type", "Vary": "Origin" } });
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405, origin);
   if (!env("SUPABASE_URL") || !env("SUPABASE_SERVICE_ROLE_KEY")) return json({ error: "worker_unavailable" }, 503, origin);
-  const db = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false, autoRefreshToken: false } });
+  const db = createClient<Database>(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false, autoRefreshToken: false } });
   const { data: expectedSecret, error: secretError } = await db.rpc("get_publishing_worker_secret");
   if (secretError || typeof expectedSecret !== "string" || !secretMatches(request.headers.get("x-publishing-worker-secret"), expectedSecret)) {
     return json({ error: "worker_forbidden" }, 403, origin);
