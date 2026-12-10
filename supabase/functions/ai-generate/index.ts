@@ -157,7 +157,9 @@ Deno.serve(async (request: Request) => {
         return json({ error: "idempotency_key_conflict" }, 409, origin);
       }
       if (previous.status === "succeeded" && previous.result) {
-        return json({ ...previous.result, replayed: true }, 200, origin);
+        const replay = previous.result;
+        if (typeof replay === "object" && replay !== null && !Array.isArray(replay)) return json({ ...replay, replayed: true }, 200, origin);
+        return json({ error: "stored_result_invalid" }, 503, origin);
       }
       return json({ error: previous.status === "pending" ? "request_in_progress" : "request_failed_use_new_id" }, 409, origin);
     }
