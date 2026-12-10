@@ -456,6 +456,9 @@ async function main() {
     `own=${t37memberRead.rows.length} foreign=${t37foreignRead.rows.length} ownUpdate=${t37ownUpdate.rows.length}`);
 
   await asSuper();
+  // Keep superuser privileges for inspecting the revoked helper while supplying
+  // the simulated owner identity expected by auth.uid()-based membership checks.
+  await db.exec(`SELECT set_config('app.user_id', '${OWNER_A}', false);`);
   const t38helpers = await attempt(() => db.query(
     `SELECT public.is_workspace_owner($1::uuid) AS owner, private.is_workspace_member($1::uuid) AS current_member, private.is_workspace_user($1::uuid, $2::uuid) AS recipient_member, has_function_privilege('authenticated', 'private.is_workspace_user(uuid,uuid)', 'EXECUTE') AS recipient_helper_exposed`,
     [WS_A, MEMBER_A]));
