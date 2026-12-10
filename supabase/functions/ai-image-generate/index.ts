@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import type { Database } from "../../../src/lib/database.types.ts";
 import { isAllowedImageOrigin, isValidImageBytes, resolveImageOrigins, validateImagePayload } from "./ai-image-security.mjs";
 
 const allowedOrigins = resolveImageOrigins(Deno.env.get("PROMORA_ALLOWED_ORIGINS"), [
@@ -44,7 +45,7 @@ Deno.serve(async (request: Request) => {
   const apiKey = Deno.env.get("GEMINI_API_KEY");
   if (!url || !anon || !serviceKey || !apiKey) return json({ error: "image_provider_not_configured" }, 503, origin);
 
-  const userClient = createClient(url, anon, {
+  const userClient = createClient<Database>(url, anon, {
     global: { headers: { Authorization: `Bearer ${bearer[1]}` } },
     auth: { persistSession: false, autoRefreshToken: false },
   });
@@ -58,7 +59,7 @@ Deno.serve(async (request: Request) => {
     return json({ error: "workspace_ai_permission_denied" }, 403, origin);
   }
 
-  const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  const admin = createClient<Database>(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
   const [{ data: userEntitlement, error: userEntitlementError }, { data: workspaceEntitlement, error: workspaceEntitlementError }] = await Promise.all([
     admin.from("user_entitlements").select("feature_overrides").eq("user_id", authData.user.id).maybeSingle(),
     admin.from("workspace_entitlements").select("feature_overrides").eq("workspace_id", workspaceId).maybeSingle(),
