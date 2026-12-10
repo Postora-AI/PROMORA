@@ -138,3 +138,9 @@ select cron.schedule(
 ```
 
 To stop it, use `select cron.unschedule('promora-meta-insights-sync');`. Review executions in `cron.job_run_details`. The schedule above is documentation only and has **not** been run. The migration, functions, secrets, and schedule have not been applied/configured/deployed in Staging or Production.
+
+## Empty-page cursor contract follow-up (2026-12-11)
+
+Source review found that the sync endpoint's empty-account fast path omitted next_account_cursor, while the scheduler requires that field to be present and explicitly null at end-of-data. The endpoint now uses a shared emptySyncPageResult helper that returns next_account_cursor: null, next_account_offset: null, failed_accounts: 0, and the normal range/count/failure fields. A regression test asserts the complete empty terminal response shape. This prevents an empty terminal page from being misclassified as a malformed worker response and leaving the scheduler to retry the same persisted cursor.
+
+This is a source-branch change only. The analytics migration and Edge Functions remain undeployed, and live Meta credentials/provider behavior remain unverified.
