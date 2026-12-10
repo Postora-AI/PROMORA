@@ -6,12 +6,39 @@ import { Loader2 } from 'lucide-react';
 import { PublicLayout, AppLayout, AdminLayout, AdminGate } from './components/layouts';
 import { Logo, GoldLink } from './components/ui';
 import Home from './pages/Home';
-import { Features, HowItWorks, Solutions, Pricing, About, Contact, Faq, Legal } from './pages/Public';
-import { Login, Signup, AdminLogin, ForgotPassword, ResetPassword, VerifyEmail, AuthCallback } from './pages/Auth';
-import { Overview, ScheduledPosts, PublishedPosts, DraftPosts } from './pages/Dashboard';
-import Agent from './pages/Agent';
-import CalendarPage from './pages/Calendar';
-import { BrandProfile, Notifications, Subscription, Settings, Profile, HelpCenter } from './pages/Workspace';
+
+// Keep the landing page eager, but defer secondary public pages and all
+// account/workspace screens until their route is visited.
+const Features = lazy(() => import('./pages/Public').then((m) => ({ default: m.Features })));
+const HowItWorks = lazy(() => import('./pages/Public').then((m) => ({ default: m.HowItWorks })));
+const Solutions = lazy(() => import('./pages/Public').then((m) => ({ default: m.Solutions })));
+const Pricing = lazy(() => import('./pages/Public').then((m) => ({ default: m.Pricing })));
+const About = lazy(() => import('./pages/Public').then((m) => ({ default: m.About })));
+const Contact = lazy(() => import('./pages/Public').then((m) => ({ default: m.Contact })));
+const Faq = lazy(() => import('./pages/Public').then((m) => ({ default: m.Faq })));
+const Legal = lazy(() => import('./pages/Public').then((m) => ({ default: m.Legal })));
+
+const Login = lazy(() => import('./pages/Auth').then((m) => ({ default: m.Login })));
+const Signup = lazy(() => import('./pages/Auth').then((m) => ({ default: m.Signup })));
+const AdminLogin = lazy(() => import('./pages/Auth').then((m) => ({ default: m.AdminLogin })));
+const ForgotPassword = lazy(() => import('./pages/Auth').then((m) => ({ default: m.ForgotPassword })));
+const ResetPassword = lazy(() => import('./pages/Auth').then((m) => ({ default: m.ResetPassword })));
+const VerifyEmail = lazy(() => import('./pages/Auth').then((m) => ({ default: m.VerifyEmail })));
+const AuthCallback = lazy(() => import('./pages/Auth').then((m) => ({ default: m.AuthCallback })));
+
+const Overview = lazy(() => import('./pages/Dashboard').then((m) => ({ default: m.Overview })));
+const ScheduledPosts = lazy(() => import('./pages/Dashboard').then((m) => ({ default: m.ScheduledPosts })));
+const PublishedPosts = lazy(() => import('./pages/Dashboard').then((m) => ({ default: m.PublishedPosts })));
+const DraftPosts = lazy(() => import('./pages/Dashboard').then((m) => ({ default: m.DraftPosts })));
+const Agent = lazy(() => import('./pages/Agent'));
+const CalendarPage = lazy(() => import('./pages/Calendar'));
+
+const BrandProfile = lazy(() => import('./pages/Workspace').then((m) => ({ default: m.BrandProfile })));
+const Notifications = lazy(() => import('./pages/Workspace').then((m) => ({ default: m.Notifications })));
+const Subscription = lazy(() => import('./pages/Workspace').then((m) => ({ default: m.Subscription })));
+const Settings = lazy(() => import('./pages/Workspace').then((m) => ({ default: m.Settings })));
+const Profile = lazy(() => import('./pages/Workspace').then((m) => ({ default: m.Profile })));
+const HelpCenter = lazy(() => import('./pages/Workspace').then((m) => ({ default: m.HelpCenter })));
 import { Skeleton } from './components/ui';
 
 // Route-level code splitting: heavy modules (video engine, studios,
@@ -119,50 +146,50 @@ export default function App() {
         {/* Public */}
         <Route element={<PublicLayout />}>
           <Route path="/" element={<Home />} />
-          <Route path="/features" element={<Features />} />
-          <Route path="/how-it-works" element={<HowItWorks />} />
-          <Route path="/solutions" element={<Solutions />} />
-          <Route path="/pricing" element={<Pricing />} />
-          <Route path="/about" element={<About />} />
-          <Route path="/contact" element={<Contact />} />
-          <Route path="/faq" element={<Faq />} />
-          <Route path="/privacy" element={<Legal kind="privacy" />} />
-          <Route path="/terms" element={<Legal kind="terms" />} />
-          <Route path="/cookies" element={<Legal kind="cookies" />} />
+          <Route path="/features" element={lazyEl(<Features />)} />
+          <Route path="/how-it-works" element={lazyEl(<HowItWorks />)} />
+          <Route path="/solutions" element={lazyEl(<Solutions />)} />
+          <Route path="/pricing" element={lazyEl(<Pricing />)} />
+          <Route path="/about" element={lazyEl(<About />)} />
+          <Route path="/contact" element={lazyEl(<Contact />)} />
+          <Route path="/faq" element={lazyEl(<Faq />)} />
+          <Route path="/privacy" element={lazyEl(<Legal kind="privacy" />)} />
+          <Route path="/terms" element={lazyEl(<Legal kind="terms" />)} />
+          <Route path="/cookies" element={lazyEl(<Legal kind="cookies" />)} />
           <Route path="*" element={<NotFound />} />
         </Route>
 
         {/* Auth */}
-        <Route path="/login" element={<Login />} />
-        <Route path="/admin/login" element={<AdminLogin />} />
-        <Route path="/signup" element={<Signup />} />
-          <Route path="/register" element={<Signup />} />
-        <Route path="/forgot-password" element={<ForgotPassword />} />
-        <Route path="/reset-password" element={<ResetPassword />} />
-        <Route path="/verify-email" element={<VerifyEmail />} />
-        <Route path="/auth/callback" element={<AuthCallback />} />
+        <Route path="/login" element={lazyEl(<Login />)} />
+        <Route path="/admin/login" element={lazyEl(<AdminLogin />)} />
+        <Route path="/signup" element={lazyEl(<Signup />)} />
+          <Route path="/register" element={lazyEl(<Signup />)} />
+        <Route path="/forgot-password" element={lazyEl(<ForgotPassword />)} />
+        <Route path="/reset-password" element={lazyEl(<ResetPassword />)} />
+        <Route path="/verify-email" element={lazyEl(<VerifyEmail />)} />
+        <Route path="/auth/callback" element={lazyEl(<AuthCallback />)} />
 
         {/* User workspace — protected when Supabase is configured */}
         <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>
-          <Route path="/app" element={<Overview />} />
-          <Route path="/app/agent" element={<Agent />} />
+          <Route path="/app" element={lazyEl(<Overview />)} />
+          <Route path="/app/agent" element={lazyEl(<Agent />)} />
           <Route path="/app/accounts" element={lazyEl(<SocialAccounts />)} />
           <Route path="/app/content" element={lazyEl(<ContentStudio />)} />
           <Route path="/app/image" element={lazyEl(<ImageStudio />)} />
           <Route path="/app/video" element={lazyEl(<VideoStudio />)} />
-          <Route path="/app/calendar" element={<CalendarPage />} />
-          <Route path="/app/scheduled" element={<ScheduledPosts />} />
-          <Route path="/app/drafts" element={<DraftPosts />} />
-          <Route path="/app/published" element={<PublishedPosts />} />
+          <Route path="/app/calendar" element={lazyEl(<CalendarPage />)} />
+          <Route path="/app/scheduled" element={lazyEl(<ScheduledPosts />)} />
+          <Route path="/app/drafts" element={lazyEl(<DraftPosts />)} />
+          <Route path="/app/published" element={lazyEl(<PublishedPosts />)} />
           <Route path="/app/analytics" element={lazyEl(<Analytics />)} />
           <Route path="/app/seo" element={lazyEl(<SeoHub />)} />
-          <Route path="/app/brand" element={<BrandProfile />} />
-          <Route path="/app/notifications" element={<Notifications />} />
-          <Route path="/app/subscription" element={<Subscription />} />
-          <Route path="/app/settings" element={<Settings />} />
-          <Route path="/app/profile" element={<Profile />} />
-          <Route path="/app/help" element={<HelpCenter />} />
+          <Route path="/app/brand" element={lazyEl(<BrandProfile />)} />
+          <Route path="/app/notifications" element={lazyEl(<Notifications />)} />
+          <Route path="/app/subscription" element={lazyEl(<Subscription />)} />
+          <Route path="/app/settings" element={lazyEl(<Settings />)} />
+          <Route path="/app/profile" element={lazyEl(<Profile />)} />
+          <Route path="/app/help" element={lazyEl(<HelpCenter />)} />
         </Route>
         </Route>
 
