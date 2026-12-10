@@ -188,3 +188,17 @@ export function parseAccountPageSize(value) {
   }
   return value;
 }
+
+export function emptySyncPageResult(range) {
+  return {
+    ok: true,
+    range: { since: range.since, until: range.until },
+    accounts: 0,
+    observations: 0,
+    failed_accounts: 0,
+    failures: [],
+    next_account_offset: null,
+    next_account_cursor: null,
+  };
+}
+
