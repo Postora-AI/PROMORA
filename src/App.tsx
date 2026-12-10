@@ -6,6 +6,7 @@ import { Loader2 } from 'lucide-react';
 import { PublicLayout, AppLayout, AdminLayout, AdminGate } from './components/layouts';
 import { Logo, GoldLink } from './components/ui';
 import Home from './pages/Home';
+import { Skeleton } from './components/ui';
 
 // Keep the landing page eager, but defer secondary public pages and all
 // account/workspace screens until their route is visited.
@@ -39,11 +40,7 @@ const Subscription = lazy(() => import('./pages/Workspace').then((m) => ({ defau
 const Settings = lazy(() => import('./pages/Workspace').then((m) => ({ default: m.Settings })));
 const Profile = lazy(() => import('./pages/Workspace').then((m) => ({ default: m.Profile })));
 const HelpCenter = lazy(() => import('./pages/Workspace').then((m) => ({ default: m.HelpCenter })));
-import { Skeleton } from './components/ui';
-
-// Route-level code splitting: heavy modules (video engine, studios,
-// recharts-backed analytics/admin) load on demand instead of bloating
-// the initial bundle. Public/landing and core workspace stay eager.
+// Existing heavy studio, analytics and admin routes remain lazy-loaded.
 const VideoStudio = lazy(() => import('./pages/VideoEditor').then((m) => ({ default: m.VideoStudio })));
 const ContentStudio = lazy(() => import('./pages/Studios').then((m) => ({ default: m.ContentStudio })));
 const ImageStudio = lazy(() => import('./pages/Studios').then((m) => ({ default: m.ImageStudio })));
