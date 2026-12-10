@@ -91,7 +91,7 @@ Deno.serve(async (request: Request) => {
     return json({ error: "invalid_json" }, 400, origin);
   }
   const validated = validateGeneratePayload(parsed);
-  if (!validated.ok) return json({ error: validated.reason }, 400, origin);
+  if (!validated.ok || !validated.value) return json({ error: validated.reason ?? "invalid_payload" }, 400, origin);
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
