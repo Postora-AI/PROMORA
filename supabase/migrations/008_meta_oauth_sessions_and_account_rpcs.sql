@@ -104,6 +104,7 @@ begin
   where id = p_social_account_id
     and workspace_id = p_workspace_id
     and platform in ('facebook', 'instagram')
+    and status <> 'revoked'
   returning id into v_account_id;
 
   if v_account_id is null then
