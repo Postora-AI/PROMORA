@@ -67,7 +67,15 @@ Deno.serve(async (request: Request) => {
   const { data: accountRows, error: accountError } = await accountQuery
     .order("id", { ascending: true }).range(accountOffset, accountOffset + 100);
   if (accountError) return json({ error: "account_lookup_failed" }, 503);
-  const { accounts, nextOffset: nextAccountOffset } = paginateAccountRows(accountRows ?? [], accountOffset, 100);
+  let accounts: typeof accountRows = [];
+  let nextAccountOffset: number | null = null;
+  try {
+    const page = paginateAccountRows(accountRows ?? [], accountOffset, 100);
+    accounts = page.accounts;
+    nextAccountOffset = page.nextOffset;
+  } catch (error) {
+    return json({ error: error instanceof Error && error.message === "account_pagination_limit" ? "account_pagination_limit" : "account_lookup_failed" }, 422);
+  }
   if (!accounts.length) return json({ ok: true, range: { since: range.since, until: range.until }, accounts: 0, observations: 0, failures: [], next_account_offset: null });
 
   const ids = accounts.map(account => account.id);
