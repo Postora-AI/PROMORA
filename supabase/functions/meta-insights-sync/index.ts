@@ -26,15 +26,24 @@ function admin() {
 async function graphJson(url: URL, token: string): Promise<Record<string, unknown>> {
   url.searchParams.set("access_token", token);
   for (let attempt = 0; attempt < 3; attempt++) {
-    const response = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+    const requestUrl = new URL(url);
+    requestUrl.searchParams.delete("access_token");
+    const response = await fetch(requestUrl, {
+      headers: { authorization: "Bearer " + token },
+      signal: AbortSignal.timeout(15_000),
+    });
     const body = await response.json().catch(() => null);
     if (response.ok && body && !body.error) return body as Record<string, unknown>;
     const code = graphErrorCode(body);
-    if ((response.status === 429 || code === 4 || code === 17 || code === 80002) && attempt < 2) {
-      await new Promise(resolve => setTimeout(resolve, 250 * (2 ** attempt)));
+    if ((response.status === 429 || response.status >= 500 || code === 4 || code === 17 || code === 80001 || code === 80002) && attempt < 2) {
+      const retryAfter = Number(response.headers.get("retry-after") ?? "");
+      const delay = Number.isFinite(retryAfter) && retryAfter > 0
+        ? Math.min(5_000, retryAfter * 1_000)
+        : 500 * (2 ** attempt);
+      await new Promise(resolve => setTimeout(resolve, delay));
       continue;
     }
-    throw new Error(code === 190 ? "provider_token_invalid" : code === 200 ? "provider_permission_denied" : code === 4 || code === 17 || code === 80002 ? "provider_rate_limited" : "provider_request_failed");
+    throw new Error(code === 190 ? "provider_token_invalid" : code === 200 ? "provider_permission_denied" : code === 4 || code === 17 || code === 80001 || code === 80002 ? "provider_rate_limited" : "provider_request_failed");
   }
   throw new Error("provider_request_failed");
 }
@@ -53,8 +62,9 @@ async function fetchMetricPages(accountId: string, platform: string, token: stri
     const body = await graphJson(next, token);
     observations.push(...normalizeInsightsPayload(body, platform));
     const paging = body.paging as Record<string, unknown> | undefined;
-    next = safeNextPage(typeof paging?.next === "string" ? paging.next : null, version)
-      ? new URL(paging!.next as string) : null;
+    const nextValue = typeof paging?.next === "string" ? paging.next : null;
+    if (nextValue && !safeNextPage(nextValue, version)) throw new Error("provider_pagination_url_invalid");
+    next = nextValue ? new URL(nextValue) : null;
     pages++;
   }
   if (next) throw new Error("provider_pagination_limit");
