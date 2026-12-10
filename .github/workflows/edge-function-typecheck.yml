@@ -1,0 +1,47 @@
+name: Supabase Edge Function Typecheck
+
+on:
+  push:
+    branches:
+      - recovery/staging-edge-function-source
+  pull_request:
+    branches:
+      - arena/05371413-promora
+      - main
+    paths:
+      - "supabase/functions/**"
+      - ".github/workflows/edge-function-typecheck.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  deno-check:
+    name: Deno typecheck recovered Edge Functions
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Typecheck deployed function entrypoints
+        run: |
+          deno check --no-lock --node-modules-dir=auto \
+            supabase/functions/ai-agent/index.ts \
+            supabase/functions/ai-generate/index.ts \
+            supabase/functions/ai-image-generate/index.ts \
+            supabase/functions/ai-video-generate/index.ts \
+            supabase/functions/media-storage/index.ts \
+            supabase/functions/meta-oauth/index.ts \
+            supabase/functions/publishing-worker/index.ts \
+            supabase/functions/workspace-invite/index.ts

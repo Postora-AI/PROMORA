@@ -1,166 +1,124 @@
-// PROMORA ai-video-generate — real provider video generation, server-side.
-// Credits are charged before generation (spend_credits, idempotent per
-// client_request_id) and refunded exactly once on failure. Provider output
-// is downloaded, container-sniffed and stored in private Supabase Storage
-// before any success is reported. Re-invoking with the same
-// client_request_id resumes polling of the same provider job.
-import * as core from '../_shared/core.mjs';
-import {
-  CONTAINER_EXT, CONTAINER_TYPE, MAX_VIDEO_BYTES, isSafeProviderUrl, isUuid,
-  parseVideoProviderResponse, resolutionHeight, sniffMedia, validateResolution, validateVideoBody,
-} from '../_shared/validate.mjs';
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "npm:@supabase/supabase-js@2";
+import type { Database, Json } from "../../../src/lib/database.types.ts";
+import { isAllowedVideoOrigin, isValidMp4Bytes, resolveVideoOrigins, validateVideoPayload } from "./ai-video-security.mjs";
 
-const PROVIDER = 'video'; // provider label stored on jobs/assets
+const allowedOrigins = resolveVideoOrigins(Deno.env.get("PROMORA_ALLOWED_ORIGINS"), ["https://promora-preview.pages.dev", "http://localhost:5173"]);
+const headersFor = (origin: string | null) => {
+  const h: Record<string,string> = {"Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Max-Age":"86400","Cache-Control":"no-store","Vary":"Origin","Content-Type":"application/json"};
+  if (origin && isAllowedVideoOrigin(origin, allowedOrigins)) h["Access-Control-Allow-Origin"] = origin;
+  return h;
+};
+const json = (body:Record<string,unknown>,status:number,origin:string|null) => new Response(JSON.stringify(body),{status,headers:headersFor(origin)});
+const sha256 = async (value:string) => {
+  const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
+};
 
-function providerConfig() {
-  core.requireEnv(['VIDEO_PROVIDER_BASE_URL', 'VIDEO_PROVIDER_API_KEY', 'VIDEO_PROVIDER_MODEL'], 'Video generation provider');
-  return {
-    base: core.env('VIDEO_PROVIDER_BASE_URL')!.replace(/\/$/, ''),
-    key: core.env('VIDEO_PROVIDER_API_KEY')!,
-    model: core.env('VIDEO_PROVIDER_MODEL')!,
-    resolutions: (core.env('VIDEO_PROVIDER_RESOLUTIONS') || '480p,720p,1080p').split(',').map((s) => s.trim()).filter(Boolean),
-  };
-}
-
-async function providerFetch(cfg: any, path: string, init: RequestInit = {}) {
-  const res = await fetch(`${cfg.base}${path}`, {
-    ...init,
-    headers: { Authorization: `Bearer ${cfg.key}`, 'Content-Type': 'application/json', ...(init.headers || {}) },
-  });
-  const text = await res.text();
-  let json: any = null;
-  try { json = JSON.parse(text); } catch { /* non-JSON provider error body */ }
-  if (!res.ok) {
-    throw new core.HttpError(502, 'provider_error', `Video provider request failed (${res.status}): ${text.slice(0, 300)}`);
+Deno.serve(async (request:Request) => {
+  const origin=request.headers.get("origin");
+  if(origin && !isAllowedVideoOrigin(origin,allowedOrigins))return json({error:"origin_not_allowed"},403,null);
+  if(request.method==="OPTIONS")return new Response(null,{status:204,headers:headersFor(origin)});
+  if(request.method!=="POST")return json({error:"method_not_allowed"},405,origin);
+  const bearer=request.headers.get("Authorization")?.match(/^Bearer\s+([^\s]+)$/i);
+  if(!bearer)return json({error:"unauthorized"},401,origin);
+  const declared=Number(request.headers.get("content-length")??"0");
+  if(Number.isFinite(declared)&&declared>16384)return json({error:"payload_too_large"},413,origin);
+  let raw:string;try{raw=await request.text()}catch{return json({error:"invalid_json"},400,origin)}
+  if(new TextEncoder().encode(raw).byteLength>16384)return json({error:"payload_too_large"},413,origin);
+  let payload:unknown;try{payload=JSON.parse(raw)}catch{return json({error:"invalid_json"},400,origin)}
+  const validated=validateVideoPayload(payload);if(!validated.ok||!validated.value)return json({error:validated.reason??"invalid_payload"},400,origin);
+  const url=Deno.env.get("SUPABASE_URL"),anon=Deno.env.get("SUPABASE_ANON_KEY"),service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"),apiKey=Deno.env.get("GEMINI_API_KEY");
+  if(!url||!anon||!service||!apiKey)return json({error:"video_provider_not_configured"},503,origin);
+  const userClient=createClient<Database>(url,anon,{global:{headers:{Authorization:`Bearer ${bearer[1]}`}},auth:{persistSession:false,autoRefreshToken:false}});
+  const {data:authData,error:authError}=await userClient.auth.getUser(bearer[1]);
+  if(authError||!authData.user)return json({error:"unauthorized"},401,origin);
+  const {workspace_id:workspaceId,request_id:requestId,prompt,aspect_ratio:aspectRatio,duration_seconds:durationSeconds,resolution}=validated.value;
+  const {data:membership,error:membershipError}=await userClient.from("workspace_members").select("role").eq("workspace_id",workspaceId).eq("user_id",authData.user.id).maybeSingle();
+  if(membershipError||!membership)return json({error:"workspace_access_denied"},403,origin);
+  if(!["workspace_owner","workspace_admin","workspace_member"].includes(membership.role))return json({error:"workspace_ai_permission_denied"},403,origin);
+  function featureFlag(value: Json | null | undefined, key: string): boolean | undefined { if (!value || typeof value !== "object" || Array.isArray(value)) return undefined; const flag = value[key]; return typeof flag === "boolean" ? flag : undefined; }
+  const admin=createClient<Database>(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
+  const [{ data: userEntitlement, error: userEntitlementError }, { data: workspaceEntitlement, error: workspaceEntitlementError }] = await Promise.all([
+    admin.from("user_entitlements").select("feature_overrides").eq("user_id", authData.user.id).maybeSingle(),
+    admin.from("workspace_entitlements").select("feature_overrides").eq("workspace_id", workspaceId).maybeSingle(),
+  ]);
+  if (userEntitlementError || workspaceEntitlementError) return json({ error: "feature_entitlement_check_failed" }, 503, origin);
+  const userFeature = featureFlag(userEntitlement?.feature_overrides, "ai_video");
+  const workspaceFeature = featureFlag(workspaceEntitlement?.feature_overrides, "ai_video");
+  if (userFeature === false || (userFeature !== true && workspaceFeature === false)) return json({ error: "feature_not_enabled" }, 403, origin);
+  if (userFeature !== true && workspaceFeature !== true && userFeature !== false && workspaceFeature !== false) {
+    // No explicit override: subscription plan defaults remain authoritative.
   }
-  return json;
-}
-
-async function downloadValidated(url: string): Promise<{ bytes: Uint8Array; container: string }> {
-  if (!isSafeProviderUrl(url)) throw new core.HttpError(502, 'provider_output_invalid', 'Provider returned an unsafe result URL.');
-  const res = await fetch(url);
-  if (!res.ok) throw new core.HttpError(502, 'provider_download_failed', `Could not download generated video (${res.status}).`);
-  const bytes = new Uint8Array(await res.arrayBuffer());
-  if (bytes.length === 0 || bytes.length > MAX_VIDEO_BYTES) {
-    throw new core.HttpError(502, 'provider_output_invalid', `Generated video size is invalid (${bytes.length} bytes).`);
+  const resolutionKey = resolution as "240p" | "480p" | "720p" | "1080p";
+   const promptHash=await sha256(`${prompt}:${aspectRatio}:${durationSeconds}:${resolution}`);
+  const {error:claimError}=await admin.from("ai_generation_requests").insert({workspace_id:workspaceId,request_id:requestId,actor_id:authData.user.id,prompt_hash:promptHash,status:"pending"});
+  if(claimError){
+    if(claimError.code==="23505"){
+      const {error:recoveryError}=await admin.rpc("recover_stale_ai_generation_request",{p_workspace_id:workspaceId,p_request_id:requestId});
+      if(recoveryError)return json({error:"request_recovery_unavailable"},503,origin);
+      const {data:previous,error}=await admin.from("ai_generation_requests").select("actor_id,prompt_hash,status").eq("workspace_id",workspaceId).eq("request_id",requestId).maybeSingle();
+      if(error||!previous||previous.actor_id!==authData.user.id||previous.prompt_hash!==promptHash)return json({error:"idempotency_key_conflict"},409,origin);
+      return json({error:previous.status==="succeeded"?"video_already_generated_use_new_request_id":previous.status==="pending"?"request_in_progress":"request_failed_use_new_id"},409,origin);
+    }
+    return json({error:"request_claim_failed"},503,origin);
   }
-  const container = sniffMedia(bytes);
-  if (container !== 'mp4' && container !== 'webm') {
-    throw new core.HttpError(502, 'provider_output_invalid', `Provider output is not a valid MP4/WebM video (sniffed: ${container}).`);
+  const {data:debitData,error:debitError}=await userClient.rpc("consume_workspace_ai_credits",{p_workspace_id:workspaceId,p_amount:Math.ceil((durationSeconds / 6) * ({ "240p": 0.5, "480p": 0.75, "720p": 1, "1080p": 1.5 }[resolutionKey]) * 100),p_request_id:requestId,p_reason:"ai_video_generation"});
+  const debit=Array.isArray(debitData)?debitData[0]:debitData;
+  if(debitError||!debit?.transaction_id){
+    await admin.from("ai_generation_requests").update({status:"failed",error_code:"credit_debit_failed",updated_at:new Date().toISOString()}).eq("workspace_id",workspaceId).eq("request_id",requestId);
+    const insufficient=debitError?.message?.includes("insufficient_ai_credits");
+    return json({error:insufficient?"insufficient_credits":"credit_debit_failed"},insufficient?402:403,origin);
   }
-  return { bytes, container };
-}
-
-Deno.serve(async (req: Request) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: core.corsHeaders });
-  if (req.method !== 'POST') return core.json({ code: 'method_not_allowed', message: 'POST only.' }, 405);
-  try {
-    const body = await req.json().catch(() => null);
-    if (!body || typeof body !== 'object') throw new core.HttpError(400, 'bad_request', 'JSON body is required.');
-    const { workspace_id: workspaceId, client_request_id: clientRequestId } = body;
-    if (!isUuid(workspaceId)) throw new core.HttpError(400, 'bad_request', 'workspace_id (uuid) is required.');
-    if (typeof clientRequestId !== 'string' || clientRequestId.trim() === '') {
-      throw new core.HttpError(400, 'bad_request', 'client_request_id is required for idempotent generation.');
+  const model=Deno.env.get("GEMINI_VIDEO_MODEL")||"gemini-omni-1.2-flash";
+  let uploadedStorageKey:string|null=null;
+  let generatedMediaId:string|null=null;
+  try{
+    const provider=await fetch("https://generativelanguage.googleapis.com/v1beta/interactions",{
+      method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":apiKey},
+      body:JSON.stringify({
+        model,
+        input:[{type:"text",text:`Generate a single polished ${durationSeconds}-second marketing video clip. No subtitles, logos, watermarks, prices or unsupported factual claims unless explicitly requested.\n\n${prompt}`}],
+        response_format:{type:"video",duration:`${durationSeconds}s`,resolution,aspect_ratio:aspectRatio,delivery:"inline"},
+        store:false,
+      }),
+      signal:AbortSignal.timeout(180000),
+    });
+    if(!provider.ok)throw new Error("provider_request_failed");
+    const data=await provider.json();
+    if(data.status!=="completed")throw new Error("provider_incomplete");
+    const content:Record<string,unknown>[]=Array.isArray(data?.steps)?data.steps.filter((step:Record<string,unknown>)=>step.type==="model_output"&&Array.isArray(step.content)).flatMap((step:Record<string,unknown>)=>(step.content as unknown[]).filter((part):part is Record<string,unknown>=>!!part&&typeof part==="object")):[];
+    const videoPart=content.find((part)=>part&&typeof part==="object"&&part.type==="video"&&typeof part.data==="string");
+    const videoData=videoPart?.data;
+    const mimeType=videoPart?.mime_type||"video/mp4";
+    if(typeof videoData!=="string"||videoData.length>64_000_000||mimeType!=="video/mp4")throw new Error("provider_video_invalid");
+    const binary=atob(videoData);
+    const bytes=Uint8Array.from(binary,ch=>ch.charCodeAt(0));
+    if(!isValidMp4Bytes(bytes)||bytes.length>45_000_000)throw new Error("provider_video_signature_invalid");
+    const mediaId=crypto.randomUUID();
+    const storageKey=`${workspaceId}/${mediaId}/generated-${requestId}.mp4`;
+    const {error:uploadError}=await admin.storage.from("workspace-media").upload(storageKey,bytes,{contentType:"video/mp4",cacheControl:"3600",upsert:false});
+    if(uploadError)throw new Error("media_storage_upload_failed");
+    uploadedStorageKey=storageKey;generatedMediaId=mediaId;
+    const {error:mediaError}=await admin.from("media_assets").insert({id:mediaId,workspace_id:workspaceId,kind:"video",storage_key:storageKey,prompt});
+    if(mediaError)throw new Error("media_asset_record_failed");
+    const now=new Date().toISOString();
+    const {error:inspectionError}=await admin.from("media_asset_inspections").insert({media_id:mediaId,workspace_id:workspaceId,expected_content_type:"video/mp4",expected_size_bytes:bytes.length,validation_status:"validated",detected_content_type:"video/mp4",actual_size_bytes:bytes.length,validated_at:now});
+    if(inspectionError)throw new Error("media_inspection_record_failed");
+    const metadata={kind:"video",model,mime_type:mimeType,size_bytes:bytes.length,duration:`${durationSeconds}s`,resolution,aspect_ratio:aspectRatio,media_id:mediaId,storage_bucket:"workspace-media",storage_key:storageKey};
+    const {error:saveError}=await admin.from("ai_generation_requests").update({status:"succeeded",result:metadata,credit_transaction_id:debit.transaction_id,error_code:null,updated_at:now}).eq("workspace_id",workspaceId).eq("request_id",requestId);
+    if(saveError)throw new Error("result_save_failed");
+    const {data:signed,error:signedError}=await admin.storage.from("workspace-media").createSignedUrl(storageKey,3600);
+    if(signedError||!signed?.signedUrl)throw new Error("media_signed_url_failed");
+    return json({mime_type:mimeType,model,request_id:requestId,credits_balance:debit.balance_after,size_bytes:bytes.length,duration:`${durationSeconds}s`,resolution,aspect_ratio:aspectRatio,media_id:mediaId,storage_key:storageKey,signed_url:signed.signedUrl,persistence:"supabase_storage"},200,origin);
+  }catch{
+    if(uploadedStorageKey)await admin.storage.from("workspace-media").remove([uploadedStorageKey]);
+    if(generatedMediaId){
+      await admin.from("media_asset_inspections").delete().eq("media_id",generatedMediaId).eq("workspace_id",workspaceId);
+      await admin.from("media_assets").delete().eq("id",generatedMediaId).eq("workspace_id",workspaceId);
     }
-    const validated = validateVideoBody(body);
-    if (!validated.ok) throw new core.HttpError(400, 'bad_request', validated.error);
-    const { prompt, duration, aspectRatio } = validated.value;
-
-    const { client, user } = await core.requireUser(req);
-    await core.assertWorkspaceMember(client, workspaceId);
-    const service = core.serviceClient();
-
-    // Idempotent resume: same client_request_id always resolves to one job.
-    let job = await core.findJob(service, workspaceId, clientRequestId);
-    if (job && job.status === 'succeeded' && job.result_asset_id) {
-      const asset = await core.getAssetRow(service, workspaceId, job.result_asset_id).catch(() => null);
-      return core.json(core.publicJob(job, { storage_key: asset?.storage_key ?? null, resumed: true }));
-    }
-    if (job && job.status === 'failed') {
-      // Retry a transiently failed refund before returning the terminal job.
-      job = await core.refundJobOnce(service, job, 'video generation failed; retrying pending refund');
-      return core.json(core.publicJob(job, { resumed: true }), 200);
-    }
-
-    const cfg = providerConfig();
-    const resolution = validateResolution(String(body.resolution || '720p'), cfg.resolutions);
-    if (!resolution) {
-      throw new core.HttpError(400, 'unsupported_resolution',
-        `Resolution "${body.resolution}" is not supported by the configured provider (supports: ${cfg.resolutions.join(', ')}).`);
-    }
-    const creditCost = core.intEnv('VIDEO_CLIP_CREDITS', 25);
-
-    if (!job) {
-      job = await core.createJob(service, {
-        workspace_id: workspaceId, user_id: user.id, kind: 'video_clip',
-        client_request_id: clientRequestId, status: 'queued', provider: PROVIDER,
-        credits_charged: 0, result_meta: { duration_sec: duration, aspect_ratio: aspectRatio, resolution },
-      });
-    }
-
-    try {
-      // Charge BEFORE generation (idempotent: replay applies once).
-      if (creditCost > 0 && job.credits_charged === 0) {
-        await core.spendCredits(service, workspaceId, creditCost, clientRequestId, `video clip generation (${aspectRatio}, ${duration}s)`);
-        job = await core.updateJob(service, job.id, { credits_charged: creditCost, status: 'running', attempts: (job.attempts || 0) + 1 });
-      } else if (job.status === 'queued') {
-        job = await core.updateJob(service, job.id, { status: 'running', attempts: (job.attempts || 0) + 1 });
-      }
-
-      let parsed = { state: 'unknown' } as any;
-      if (!job.provider_job_id) {
-        const created = await providerFetch(cfg, '/videos/generations', {
-          method: 'POST',
-          body: JSON.stringify({
-            model: cfg.model, prompt, duration, aspect_ratio: aspectRatio, resolution,
-            idempotency_key: clientRequestId,
-          }),
-        });
-        parsed = parseVideoProviderResponse(created);
-        if (parsed.state === 'pending' && parsed.providerJobId) {
-          job = await core.updateJob(service, job.id, { provider_job_id: parsed.providerJobId });
-        }
-      } else {
-        parsed = { state: 'pending', providerJobId: job.provider_job_id };
-      }
-
-      // Bounded polling; re-invocation with the same key resumes here.
-      for (let i = 0; i < 12 && parsed.state === 'pending'; i++) {
-        await core.sleep(4000);
-        if (!parsed.providerJobId) break;
-        const polled = await providerFetch(cfg, `/videos/generations/${encodeURIComponent(parsed.providerJobId)}`);
-        parsed = parseVideoProviderResponse(polled);
-      }
-
-      if (parsed.state === 'pending') {
-        job = await core.updateJob(service, job.id, { status: 'running', provider_job_id: parsed.providerJobId || job.provider_job_id });
-        return core.json(core.publicJob(job, { message: 'Generation still running at the provider; re-invoke with the same client_request_id to resume.' }), 202);
-      }
-      if (parsed.state !== 'succeeded' || !parsed.url) {
-        throw new core.HttpError(502, 'provider_failed', parsed.error || 'Video provider returned no usable video URL.');
-      }
-
-      const { bytes, container } = await downloadValidated(parsed.url);
-      const stored = await core.storeAsset(service, {
-        workspaceId, kind: 'video', bytes,
-        ext: CONTAINER_EXT[container], contentType: CONTAINER_TYPE[container],
-        prompt, provider: PROVIDER,
-        meta: { duration_sec: duration, aspect_ratio: aspectRatio, resolution, height: resolutionHeight(resolution), container, bytes: bytes.length },
-      });
-      job = await core.updateJob(service, job.id, {
-        status: 'succeeded', result_asset_id: stored.id, error_detail: null,
-        result_meta: { ...(job.result_meta || {}), container, bytes: bytes.length },
-      });
-      return core.json(core.publicJob(job, { storage_key: stored.storageKey, url: parsed.url }));
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      const failed = await core.updateJob(service, job.id, { status: 'failed', error_detail: message.slice(0, 1000) }).catch(() => job);
-      await core.refundJobOnce(service, failed, `video generation failed (${aspectRatio})`).catch(() => undefined);
-      if (err instanceof core.HttpError) throw err;
-      throw new core.HttpError(502, 'generation_failed', message);
-    }
-  } catch (err) {
-    if (err instanceof core.HttpError) return core.json({ code: err.code, message: err.message }, err.status);
-    return core.json({ code: 'internal_error', message: String(err instanceof Error ? err.message : err) }, 500);
+    const refund=await admin.rpc("refund_workspace_ai_credits",{p_debit_transaction_id:debit.transaction_id,p_reason:"ai_video_generation_failure"});
+    await admin.from("ai_generation_requests").update({status:"failed",credit_transaction_id:debit.transaction_id,error_code:refund.error?"generation_failure_refund_pending":"generation_failure_refunded",updated_at:new Date().toISOString()}).eq("workspace_id",workspaceId).eq("request_id",requestId);
+    return json({error:refund.error?"generation_failed_refund_pending":"generation_failed_credit_refunded"},502,origin);
   }
 });
