@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import type { Database } from "../../../src/lib/database.types.ts";
+import type { Database, Json } from "../../../src/lib/database.types.ts";
 import { isAllowedAgentOrigin, resolveAgentOrigins, validateAgentItems, validateAgentPayload } from "./ai-agent-security.mjs";
 
 const allowed=resolveAgentOrigins(Deno.env.get("PROMORA_ALLOWED_ORIGINS"),["https://promora-preview.pages.dev","http://localhost:5173"]);
@@ -40,7 +40,7 @@ Deno.serve(async(req:Request)=>{
   admin.from("workspace_entitlements").select("feature_overrides").eq("workspace_id",v.workspace_id).maybeSingle()
  ]);
  if(ueError||weError)return json({error:"feature_entitlement_check_failed"},503,origin);
- const uf=ue?.feature_overrides?.ai_agent,wf=we?.feature_overrides?.ai_agent;
+ const uf=featureFlag(ue?.feature_overrides,"ai_agent"),wf=featureFlag(we?.feature_overrides,"ai_agent");
  if(uf===false||(uf!==true&&wf===false))return json({error:"feature_not_enabled"},403,origin);
  const promptHash=await hash(JSON.stringify(v));
  const {error:claimError}=await admin.from("ai_generation_requests").insert({workspace_id:v.workspace_id,request_id:v.request_id,actor_id:auth.user.id,prompt_hash:promptHash,status:"pending"});
@@ -58,10 +58,10 @@ Deno.serve(async(req:Request)=>{
   const text=extract(pdata);if(!text)throw new Error("provider_empty_output");
   const cleaned=text.replace(/^\u0060\u0060\u0060(?:json)?\s*/i,"").replace(/\s*\u0060\u0060\u0060$/,"");
   const plan=JSON.parse(cleaned) as Record<string,unknown>;
-  const checked=validateAgentItems(plan.items,expected,v.days,v.daily_posts,v.daily_videos);if(!checked.ok)throw new Error(checked.reason);
-  const {data:task,error:taskError}=await admin.from("ai_tasks").insert({workspace_id:v.workspace_id,actor_id:auth.user.id,instruction:v.instruction,start_date:v.start_date,end_date:v.end_date,daily_posts:v.daily_posts,daily_videos:v.daily_videos,platforms:v.platforms,publishing_mode:v.publishing_mode,status:"planning",progress:35,credits_used:20,plan:{summary:typeof plan.summary==="string"?plan.summary:"Campaign plan generated",strategy:typeof plan.strategy==="string"?plan.strategy:"",items:checked.items.length,model:Deno.env.get("GEMINI_AGENT_MODEL")||Deno.env.get("GEMINI_MODEL")||"gemini-3.8-flash"}}).select("id").single();
+  const checked=validateAgentItems(plan.items,expected,v.days,v.daily_posts,v.daily_videos);if(!checked.ok||!Array.isArray(checked.items))throw new Error(checked.reason??"invalid_generated_items");const checkedItems=checked.items;
+  const {data:task,error:taskError}=await admin.from("ai_tasks").insert({workspace_id:v.workspace_id,actor_id:auth.user.id,instruction:v.instruction,start_date:v.start_date,end_date:v.end_date,daily_posts:v.daily_posts,daily_videos:v.daily_videos,platforms:v.platforms,publishing_mode:v.publishing_mode,status:"planning",progress:35,credits_used:20,plan:{summary:typeof plan.summary==="string"?plan.summary:"Campaign plan generated",strategy:typeof plan.strategy==="string"?plan.strategy:"",items:checkedItems.length,model:Deno.env.get("GEMINI_AGENT_MODEL")||Deno.env.get("GEMINI_MODEL")||"gemini-3.8-flash"}}).select("id").single();
   if(taskError||!task)throw new Error("task_persistence_failed");taskId=task.id;
-  const rows=checked.items.map((item:Record<string,unknown>)=>{const d=new Date(v.start_date+"T00:00:00.000Z");d.setUTCDate(d.getUTCDate()+Number(item.day_offset));const time=typeof item.time==="string"&&/^([01]\d|2[0-3]):[0-5]\d$/.test(item.time)?item.time:"12:00";const scheduled=localTimeToIso(d.toISOString().slice(0,10),time,v.time_zone);return{workspace_id:v.workspace_id,title:String(item.title).trim(),caption:String(item.caption).trim(),hashtags:String(item.hashtags??""),platform:v.platforms,content_type:item.content_type==="video"?"video":"post",status:v.publishing_mode==="approval_required"?"pending_approval":"draft",scheduled_at:scheduled,publishing_mode:v.publishing_mode};});
+  const rows=checkedItems.map((item:Record<string,unknown>)=>{const d=new Date(v.start_date+"T00:00:00.000Z");d.setUTCDate(d.getUTCDate()+Number(item.day_offset));const time=typeof item.time==="string"&&/^([01]\d|2[0-3]):[0-5]\d$/.test(item.time)?item.time:"12:00";const scheduled=localTimeToIso(d.toISOString().slice(0,10),time,v.time_zone);return{workspace_id:v.workspace_id,title:String(item.title).trim(),caption:String(item.caption).trim(),hashtags:String(item.hashtags??""),platform:v.platforms,content_type:item.content_type==="video"?"video":"post",status:v.publishing_mode==="approval_required"?"pending_approval":"draft",scheduled_at:scheduled,publishing_mode:v.publishing_mode};});
   const {data:created,error:contentError}=await admin.from("content_items").insert(rows).select("id");
   if(contentError||!created||created.length!==rows.length)throw new Error("content_persistence_failed");insertedIds=created.map((x:Record<string,string>)=>x.id);
   const {error:completeError}=await admin.from("ai_tasks").update({status:"completed",progress:100,completed_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq("id",taskId).eq("workspace_id",v.workspace_id);
