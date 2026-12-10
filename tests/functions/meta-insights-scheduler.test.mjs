@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildSyncRequestBody, parseSyncPageResult } from "../../supabase/functions/meta-insights-scheduler/meta-insights-scheduler-core.mjs";
+import { buildSyncRequestBody, parseSyncPageResult, resolveReleaseCursor } from "../../supabase/functions/meta-insights-scheduler/meta-insights-scheduler-core.mjs";
 
 test("scheduler starts at the first keyset page and resumes with a validated cursor", () => {
   assert.deepEqual(buildSyncRequestBody(null, 25), { page_size: 25 });
@@ -20,4 +20,12 @@ test("scheduler accepts a bounded page result and preserves continuation", () =>
   }), { accounts: 0, observations: 0, failedAccounts: 0, nextCursor: null });
   assert.throws(() => parseSyncPageResult({ accounts: -1, observations: 0, next_account_cursor: null }), /invalid_sync_response/);
   assert.throws(() => parseSyncPageResult({ accounts: 1, observations: 0, next_account_cursor: "bad" }), /invalid_sync_response/);
+});
+
+test("scheduler never advances the durable cursor when progress persistence fails", () => {
+  const persisted = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const candidate = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  assert.equal(resolveReleaseCursor(persisted, candidate, false), persisted);
+  assert.equal(resolveReleaseCursor(persisted, candidate, true), candidate);
+  assert.equal(resolveReleaseCursor(null, candidate, false), null);
 });
