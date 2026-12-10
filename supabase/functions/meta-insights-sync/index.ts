@@ -81,11 +81,12 @@ Deno.serve(async (request: Request) => {
   if (accountError) return json({ error: "account_lookup_failed" }, 503);
   let accounts: typeof accountRows = [];
   let nextAccountOffset: number | null = null;
+  let nextAccountCursor: string | null = null;
   try {
     const page = paginateAccountRows(accountRows ?? [], rangeStart, pageSize);
     accounts = page.accounts;
     nextAccountOffset = input.after_account_id ? null : page.nextOffset;
-    var nextAccountCursor = page.nextCursor;
+    nextAccountCursor = page.nextCursor;
   } catch (error) {
     return json({ error: error instanceof Error && error.message === "account_pagination_limit" ? "account_pagination_limit" : "account_lookup_failed" }, 422);
   }
