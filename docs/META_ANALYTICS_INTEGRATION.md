@@ -84,3 +84,57 @@ The worker source has **not** been deployed or invoked against Meta. Before sche
 The sync endpoint processes a maximum of 100 connected accounts per invocation and uses a stable ascending account-ID order with an explicit offset. It fetches one extra row to determine whether a next page exists and returns `next_account_offset`; a trusted scheduler must continue from that value until it is null. Offsets are restricted to safe integers from 0 through 100,000. If another page would require an offset beyond that ceiling, the worker returns an explicit `account_pagination_limit` error instead of silently skipping the remaining accounts. This prevents the previous silent 100-account truncation while bounding each invocation's work.
 
 The Node test suite uses a fake Graph API transport. It verifies the request host, token HMAC proof, multi-page normalization order, capped Retry-After behavior, and invalid-token error classification. These are mock tests, not evidence of live Meta credentials, account permissions, or real provider connectivity. No cron job or scheduler is installed or enabled.
+
+
+## Scheduled sync coordinator (source only; not enabled)
+
+The branch also contains `supabase/functions/meta-insights-scheduler/` and migration `009_meta_insights_sync_scheduler.sql`. This is a prepared, opt-in deployment path only:
+
+- The migration creates one private cursor/lease row and a service-role-only atomic lease-claim RPC. It does **not** enable `pg_cron`/`pg_net`, create a Cron job, or invoke any Edge Function.
+- The scheduler accepts POST only, verifies both the service-role bearer and `x-meta-insights-scheduler-secret` in constant time, and refuses to run until all required environment secrets exist.
+- It claims a 3-minute lease to prevent overlapping scheduled runs. Each invocation processes at most four pages of 25 accounts (100 accounts maximum), then stores the keyset cursor so the next scheduled invocation resumes after the last account ID. This avoids offset pagination skipping accounts when earlier accounts change status.
+- Progress is saved after every page. If the scheduler crashes or times out, the lease expires and the next run resumes from the last persisted cursor. A failed worker request does not advance the cursor. Per-account provider failures are counted and surfaced while allowing the remaining accounts to progress.
+- The worker supports `after_account_id` and a bounded `page_size`; cursor values must be UUIDs and batch sizes are restricted to 1–100.
+- The scheduler uses the existing `META_INSIGHTS_SYNC_SECRET` internally when calling the sync worker and a separate `META_INSIGHTS_SCHEDULER_SECRET` for the Cron-to-scheduler boundary. Both remain server-side only.
+
+### Required configuration before any activation
+
+1. Deploy migration `009_meta_insights_sync_scheduler.sql` only after the existing analytics migrations have been reviewed and applied in the intended environment.
+2. Deploy both `meta-insights-sync` and `meta-insights-scheduler` Edge Functions with JWT verification enabled.
+3. Configure Edge Function secrets: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `META_INSIGHTS_SYNC_SECRET`, `META_INSIGHTS_SCHEDULER_SECRET`, and the sync worker's existing `META_TOKEN_ENCRYPTION_KEY`, `META_APP_SECRET`, and `META_GRAPH_API_VERSION`.
+4. Enable `pg_cron` and `pg_net` through the Supabase Dashboard Extensions page, and ensure Vault is available.
+5. Store the project URL, service-role key, and scheduler secret in Vault. Never paste these values into source control, a browser bundle, or a chat message.
+
+Example one-time Vault setup (replace placeholders in the SQL editor; do not commit real values):
+
+```sql
+select vault.create_secret('https://<project-ref>.supabase.co', 'promora_project_url');
+select vault.create_secret('<service-role-key>', 'promora_service_role_key');
+select vault.create_secret('<scheduler-secret>', 'promora_meta_insights_scheduler_secret');
+```
+
+Only after explicit operator approval, create the recurring job (example: every 15 minutes):
+
+```sql
+select cron.schedule(
+  'promora-meta-insights-sync',
+  '*/15 * * * *',
+  $job$
+  select net.http_post(
+    url := (select decrypted_secret from vault.decrypted_secrets where name = 'promora_project_url')
+      || '/functions/v1/meta-insights-scheduler',
+    headers := jsonb_build_object(
+      'Content-Type', 'application/json',
+      'apikey', (select decrypted_secret from vault.decrypted_secrets where name = 'promora_service_role_key'),
+      'Authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'promora_service_role_key'),
+      'x-meta-insights-scheduler-secret',
+        (select decrypted_secret from vault.decrypted_secrets where name = 'promora_meta_insights_scheduler_secret')
+    ),
+    body := '{}'::jsonb,
+    timeout_milliseconds := 120000
+  );
+  $job$
+);
+```
+
+To stop it, use `select cron.unschedule('promora-meta-insights-sync');`. Review executions in `cron.job_run_details`. The schedule above is documentation only and has **not** been run. The migration, functions, secrets, and schedule have not been applied/configured/deployed in Staging or Production.
