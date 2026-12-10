@@ -1,7 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { decryptMetaToken, isValidMetaGraphVersion } from "../meta-oauth/meta-security.mjs";
-import { generateAppSecretProof, graphErrorCode, metricsForPlatform, normalizeDateRange, normalizeInsightsPayload, safeNextPage } from "./meta-insights-core.mjs";
+import { fetchMetaInsightsPages, normalizeDateRange, parseAccountOffset } from "./meta-insights-core.mjs";
 
 const env = (name: string) => Deno.env.get(name) ?? "";
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
@@ -23,49 +23,6 @@ function admin() {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 }
-async function graphJson(url: URL, token: string): Promise<Record<string, unknown>> {
-  url.searchParams.set("access_token", token);
-  url.searchParams.set("appsecret_proof", await generateAppSecretProof(token, env("META_APP_SECRET")));
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const response = await fetch(url, { signal: AbortSignal.timeout(15_000) });
-    const body = await response.json().catch(() => null);
-    if (response.ok && body && !body.error) return body as Record<string, unknown>;
-    const code = graphErrorCode(body);
-    if ((response.status === 429 || response.status >= 500 || code === 4 || code === 17 || code === 80001 || code === 80002) && attempt < 2) {
-      const retryAfter = Number(response.headers.get("retry-after") ?? "");
-      const delay = Number.isFinite(retryAfter) && retryAfter > 0
-        ? Math.min(5_000, retryAfter * 1_000)
-        : 500 * (2 ** attempt);
-      await new Promise(resolve => setTimeout(resolve, delay));
-      continue;
-    }
-    throw new Error(code === 190 ? "provider_token_invalid" : code === 200 ? "provider_permission_denied" : code === 4 || code === 17 || code === 80001 || code === 80002 ? "provider_rate_limited" : "provider_request_failed");
-  }
-  throw new Error("provider_request_failed");
-}
-async function fetchMetricPages(accountId: string, platform: string, token: string, range: ReturnType<typeof normalizeDateRange>) {
-  const version = env("META_GRAPH_API_VERSION");
-  const metrics = metricsForPlatform(platform).join(",");
-  const first = new URL("https://graph.facebook.com/" + version + "/" + encodeURIComponent(accountId) + "/insights");
-  first.searchParams.set("metric", metrics);
-  first.searchParams.set("period", "day");
-  first.searchParams.set("since", String(range.sinceUnix));
-  first.searchParams.set("until", String(range.untilUnix));
-  let next: URL | null = first;
-  const observations: ReturnType<typeof normalizeInsightsPayload> = [];
-  let pages = 0;
-  while (next && pages < 12) {
-    const body = await graphJson(next, token);
-    observations.push(...normalizeInsightsPayload(body, platform));
-    const paging = body.paging as Record<string, unknown> | undefined;
-    const nextValue = typeof paging?.next === "string" ? paging.next : null;
-    if (nextValue && !safeNextPage(nextValue, version)) throw new Error("provider_pagination_url_invalid");
-    next = nextValue ? new URL(nextValue) : null;
-    pages++;
-  }
-  if (next) throw new Error("provider_pagination_limit");
-  return observations;
-}
 Deno.serve(async (request: Request) => {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   if (!configured()) return json({ error: "sync_not_configured" }, 503);
@@ -83,7 +40,7 @@ Deno.serve(async (request: Request) => {
     if (new TextEncoder().encode(rawBody).length > 2048) return json({ error: "payload_too_large" }, 413);
     const value = JSON.parse(rawBody);
     if (!value || typeof value !== "object" || Array.isArray(value) ||
-        Object.keys(value).some(key => !["since", "until", "social_account_id"].includes(key))) {
+        Object.keys(value).some(key => !["since", "until", "social_account_id", "account_offset"].includes(key))) {
       return json({ error: "invalid_payload" }, 400);
     }
     input = value as Record<string, unknown>;
@@ -95,6 +52,8 @@ Deno.serve(async (request: Request) => {
         (input.social_account_id !== undefined && (typeof input.social_account_id !== "string" ||
           !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.social_account_id)))) throw new Error("invalid_date_range");
     range = normalizeDateRange({ since: input.since as string | undefined, until: input.until as string | undefined });
+    input.account_offset = parseAccountOffset(input.account_offset);
+    if (input.social_account_id && input.account_offset !== 0) throw new Error("invalid_account_offset");
   } catch { return json({ error: "invalid_date_range" }, 400); }
 
   const db = admin();
@@ -102,9 +61,14 @@ Deno.serve(async (request: Request) => {
     .select("id,workspace_id,platform,external_account_id,status")
     .eq("status", "connected").in("platform", ["facebook", "instagram"]);
   if (input.social_account_id) accountQuery = accountQuery.eq("id", input.social_account_id);
-  const { data: accounts, error: accountError } = await accountQuery.limit(100);
+  const accountOffset = input.account_offset as number;
+  const { data: accountRows, error: accountError } = await accountQuery
+    .order("id", { ascending: true }).range(accountOffset, accountOffset + 100);
   if (accountError) return json({ error: "account_lookup_failed" }, 503);
-  if (!accounts?.length) return json({ ok: true, range: { since: range.since, until: range.until }, accounts: 0, observations: 0, failures: [] });
+  const hasMoreAccounts = (accountRows?.length ?? 0) > 100;
+  const accounts = (accountRows ?? []).slice(0, 100);
+  const nextAccountOffset = hasMoreAccounts ? accountOffset + 100 : null;
+  if (!accounts.length) return json({ ok: true, range: { since: range.since, until: range.until }, accounts: 0, observations: 0, failures: [], next_account_offset: null });
 
   const ids = accounts.map(account => account.id);
   const { data: vaultRows, error: vaultError } = await db.from("social_token_vault")
@@ -119,7 +83,14 @@ Deno.serve(async (request: Request) => {
       const tokenRow = vault.get(account.id);
       if (!tokenRow || tokenRow.workspace_id !== account.workspace_id) throw new Error("token_unavailable");
       const accessToken = await decryptMetaToken(tokenRow.encrypted_token, env("META_TOKEN_ENCRYPTION_KEY"));
-      const observations = await fetchMetricPages(account.external_account_id, account.platform, accessToken, range);
+      const observations = await fetchMetaInsightsPages({
+        accountId: account.external_account_id,
+        platform: account.platform,
+        token: accessToken,
+        range,
+        graphVersion: env("META_GRAPH_API_VERSION"),
+        appSecret: env("META_APP_SECRET"),
+      });
       for (const item of observations) {
         const { error } = await db.rpc("upsert_social_metric_snapshot", {
           p_workspace_id: account.workspace_id,
@@ -154,5 +125,6 @@ Deno.serve(async (request: Request) => {
     observations: observationCount,
     failed_accounts: failures.length,
     failures,
+    next_account_offset: nextAccountOffset,
   }, failures.length ? 207 : 200);
 });
