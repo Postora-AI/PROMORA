@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import type { Database } from "../../../src/lib/database.types.ts";
+import type { Database, Json } from "../../../src/lib/database.types.ts";
 import { isAllowedImageOrigin, isValidImageBytes, resolveImageOrigins, validateImagePayload } from "./ai-image-security.mjs";
 
 const allowedOrigins = resolveImageOrigins(Deno.env.get("PROMORA_ALLOWED_ORIGINS"), [
@@ -59,14 +59,16 @@ Deno.serve(async (request: Request) => {
     return json({ error: "workspace_ai_permission_denied" }, 403, origin);
   }
 
+  function featureFlag(value: Json | null | undefined, key: string): boolean | undefined { if (!value || typeof value !== "object" || Array.isArray(value)) return undefined; const flag = value[key]; return typeof flag === "boolean" ? flag : undefined; }
+
   const admin = createClient<Database>(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
   const [{ data: userEntitlement, error: userEntitlementError }, { data: workspaceEntitlement, error: workspaceEntitlementError }] = await Promise.all([
     admin.from("user_entitlements").select("feature_overrides").eq("user_id", authData.user.id).maybeSingle(),
     admin.from("workspace_entitlements").select("feature_overrides").eq("workspace_id", workspaceId).maybeSingle(),
   ]);
   if (userEntitlementError || workspaceEntitlementError) return json({ error: "feature_entitlement_check_failed" }, 503, origin);
-  const userFeature = userEntitlement?.feature_overrides?.ai_image;
-  const workspaceFeature = workspaceEntitlement?.feature_overrides?.ai_image;
+  const userFeature = featureFlag(userEntitlement?.feature_overrides, "ai_image");
+  const workspaceFeature = featureFlag(workspaceEntitlement?.feature_overrides, "ai_image");
   if (userFeature === false || (userFeature !== true && workspaceFeature === false)) return json({ error: "feature_not_enabled" }, 403, origin);
   if (userFeature !== true && workspaceFeature !== true && userFeature !== false && workspaceFeature !== false) {
     // No explicit override: subscription plan defaults remain authoritative.
