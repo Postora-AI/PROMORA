@@ -457,7 +457,7 @@ async function main() {
 
   await asSuper();
   const t38helpers = await attempt(() => db.query(
-    `SELECT public.is_workspace_owner($1::uuid) AS owner, public.is_workspace_member($1::uuid) AS current_member, private.is_workspace_user($1::uuid, $2::uuid) AS recipient_member, has_function_privilege('authenticated', 'private.is_workspace_user(uuid,uuid)', 'EXECUTE') AS recipient_helper_exposed`,
+    `SELECT public.is_workspace_owner($1::uuid) AS owner, private.is_workspace_member($1::uuid) AS current_member, private.is_workspace_user($1::uuid, $2::uuid) AS recipient_member, has_function_privilege('authenticated', 'private.is_workspace_user(uuid,uuid)', 'EXECUTE') AS recipient_helper_exposed`,
     [WS_A, MEMBER_A]));
   await asUser(OWNER_A);
   const t38send = await attempt(() => db.query(
