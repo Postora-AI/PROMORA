@@ -113,7 +113,7 @@ export async function fetchMetaInsightsPages({
   timeoutMs = 15_000,
 }) {
   if (typeof fetchImpl !== "function" || typeof accountId !== "string" || !accountId ||
-      typeof graphVersion !== "string" || !/^v\\d+\\.\\d+$/.test(graphVersion)) {
+      typeof graphVersion !== "string" || !/^v\d+\.\d+$/.test(graphVersion)) {
     throw new Error("invalid_provider_request");
   }
   const metrics = metricsForPlatform(platform).join(",");
