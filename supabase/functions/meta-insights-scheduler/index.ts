@@ -112,8 +112,6 @@ Deno.serve(async (request: Request) => {
     cursor_after_id: resolveReleaseCursor(persistedCursor, cursor, lastError !== "scheduler_progress_write_failed"),
     lease_expires_at: null,
     last_error_code: lastError ?? (failedAccounts ? "partial_account_failures" : null),
-    last_accounts_processed: accounts,
-    last_failed_accounts: failedAccounts,
     updated_at: finishedAt,
   }).eq("singleton", true);
   if (releaseError) return json({ error: "scheduler_release_failed", pages, accounts, observations }, 503);
