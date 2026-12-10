@@ -92,7 +92,7 @@ The branch also contains `supabase/functions/meta-insights-scheduler/` and migra
 
 - The migration creates one private cursor/lease row and a service-role-only atomic lease-claim RPC. It does **not** enable `pg_cron`/`pg_net`, create a Cron job, or invoke any Edge Function.
 - The scheduler accepts POST only, verifies both the service-role bearer and `x-meta-insights-scheduler-secret` in constant time, and refuses to run until all required environment secrets exist.
-- It claims a 3-minute lease to prevent overlapping scheduled runs. Each invocation processes at most four pages of 25 accounts (100 accounts maximum), then stores the keyset cursor so the next scheduled invocation resumes after the last account ID. This avoids offset pagination skipping accounts when earlier accounts change status.
+- It claims a 3-minute lease to prevent overlapping scheduled runs. Each invocation processes one bounded page of 10 accounts, then stores the keyset cursor so the next scheduled invocation resumes after the last account ID. This deliberately limits each Edge Function invocation's work; the next Cron tick continues the remaining accounts. This avoids offset pagination skipping accounts when earlier accounts change status.
 - Progress is saved after every page. If the scheduler crashes or times out, the lease expires and the next run resumes from the last persisted cursor. A failed worker request does not advance the cursor. Per-account provider failures are counted and surfaced while allowing the remaining accounts to progress.
 - The worker supports `after_account_id` and a bounded `page_size`; cursor values must be UUIDs and batch sizes are restricted to 1–100.
 - The scheduler uses the existing `META_INSIGHTS_SYNC_SECRET` internally when calling the sync worker and a separate `META_INSIGHTS_SCHEDULER_SECRET` for the Cron-to-scheduler boundary. Both remain server-side only.
@@ -113,12 +113,12 @@ select vault.create_secret('<service-role-key>', 'promora_service_role_key');
 select vault.create_secret('<scheduler-secret>', 'promora_meta_insights_scheduler_secret');
 ```
 
-Only after explicit operator approval, create the recurring job (example: every 15 minutes):
+Only after explicit operator approval, create the recurring job (example: every 5 minutes):
 
 ```sql
 select cron.schedule(
   'promora-meta-insights-sync',
-  '*/15 * * * *',
+  '*/5 * * * *',
   $job$
   select net.http_post(
     url := (select decrypted_secret from vault.decrypted_secrets where name = 'promora_project_url')
