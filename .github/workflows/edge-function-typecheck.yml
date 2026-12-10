@@ -1,6 +1,9 @@
 name: Supabase Edge Function Typecheck
 
 on:
+  push:
+    branches:
+      - recovery/staging-edge-function-source
   pull_request:
     branches:
       - arena/05371413-promora
