@@ -4,9 +4,8 @@ import { useAuth } from './lib/auth';
 import { resolveGuard } from './lib/pure';
 import { Loader2 } from 'lucide-react';
 import { PublicLayout, AppLayout, AdminLayout, AdminGate } from './components/layouts';
-import { Logo, GoldLink } from './components/ui';
+import { Logo, GoldLink, Skeleton } from './components/ui';
 import Home from './pages/Home';
-import { Skeleton } from './components/ui';
 
 // Keep the landing page eager, but defer secondary public pages and all
 // account/workspace screens until their route is visited.
