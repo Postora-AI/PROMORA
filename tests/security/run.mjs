@@ -618,6 +618,38 @@ async function main() {
       && t49state.rows[0]?.status === 'revoked' && t49state.rows[0]?.vault_rows === 0,
     `first=${t49disconnect.rows[0]?.disconnected} replay=${t49again.rows[0]?.disconnected} status=${t49state.rows[0]?.status} vaultRows=${t49state.rows[0]?.vault_rows}`);
 
+
+  // ---- 008: idempotent provider metric upsert API ------------------------
+  const t50a = await attempt(() => db.query(
+    `SELECT public.upsert_social_metric_snapshot(
+      $1, $2, 'facebook', 'account', 'fb-page-1', 'reach', 1200,
+      '2026-12-04T00:00:00Z', null, '2026-12-03T00:00:00Z',
+      '2026-12-04T00:00:00Z', 'meta_graph'
+    ) AS id`,
+    [WS_A, 'cccccccc-cccc-cccc-cccc-cccccccccccc']));
+  const t50b = await attempt(() => db.query(
+    `SELECT public.upsert_social_metric_snapshot(
+      $1, $2, 'facebook', 'account', 'fb-page-1', 'reach', 1350,
+      '2026-12-04T00:00:00Z', null, '2026-12-03T00:00:00Z',
+      '2026-12-04T00:00:00Z', 'meta_graph'
+    ) AS id`,
+    [WS_A, 'cccccccc-cccc-cccc-cccc-cccccccccccc']));
+  const t50row = await attempt(() => db.query(
+    `SELECT metric_value FROM public.social_metric_snapshots WHERE id = $1`, [t50a.rows[0]?.id]));
+  record('50. provider metric upsert updates an existing observation on replay',
+    t50a.ok && t50b.ok && t50a.rows[0]?.id === t50b.rows[0]?.id
+      && Number(t50row.rows[0]?.metric_value) === 1350,
+    `first=${t50a.rows[0]?.id || t50a.error} replay=${t50b.rows[0]?.id || t50b.error} value=${t50row.rows[0]?.metric_value}`);
+
+  await asUser(MEMBER_A);
+  const t51rpc = await attempt(() => db.query(
+    `SELECT public.upsert_social_metric_snapshot(
+      $1, $2, 'facebook', 'account', 'fb-page-1', 'reach', 999,
+      now(), null, null, null, 'meta_graph'
+    )`, [WS_A, 'cccccccc-cccc-cccc-cccc-cccccccccccc']));
+  record('51. authenticated members cannot execute provider metric upsert RPC',
+    !t51rpc.ok, `rpcAllowed=${t51rpc.ok} error=${t51rpc.error || '-'}`);
+
   const failed = results.filter(r => !r.pass);
   console.log(`\n=== ${results.length - failed.length}/${results.length} security tests passed ===`);
   if (failed.length) { console.log('FAILED:', failed.map(f => f.name).join(' | ')); process.exit(1); }
