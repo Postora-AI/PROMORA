@@ -13,7 +13,7 @@
     "test:workspace": "node --experimental-strip-types --test tests/workspace/workspace.test.mjs tests/workspace/workspace-data.test.mjs tests/workspace/workspace-integration.test.mjs tests/workspace/content-workflow.test.mjs tests/workspace/workspace-content-mapping.test.mjs tests/workspace/workspace-operations.test.mjs",
     "test": "node --experimental-strip-types --test tests/auth/auth.test.mjs tests/media/media.test.mjs tests/workspace/workspace.test.mjs tests/workspace/workspace-data.test.mjs tests/workspace/workspace-integration.test.mjs tests/workspace/content-workflow.test.mjs tests/workspace/workspace-content-mapping.test.mjs tests/workspace/workspace-operations.test.mjs && npm run test:security",
     "test:media": "node --experimental-strip-types --test tests/media/media.test.mjs",
-    "test:functions": "node --test tests/functions/functions.test.mjs tests/functions/render-input.test.mjs tests/functions/meta-oauth.test.mjs tests/functions/meta-insights.test.mjs",
+    "test:functions": "node --test tests/functions/functions.test.mjs tests/functions/render-input.test.mjs tests/functions/meta-oauth.test.mjs tests/functions/meta-insights.test.mjs tests/functions/meta-insights-scheduler.test.mjs",
     "test:render": "node --test tests/render/render.test.mjs tests/render/input-safety.test.mjs"
   },
   "dependencies": {
