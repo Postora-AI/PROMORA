@@ -148,3 +148,50 @@ Secret values were not queried. Presence/absence of any listed secret remains un
 ## Verification boundary
 
 This report records read-only observations available through the connected GitHub and Supabase integrations. It does not claim that live Gemini generation, STT, image editing, Meta OAuth, or social publishing has passed. Secret values were not read or disclosed.
+
+
+## Follow-up addendum — 2026-12-10
+
+This addendum updates the 2026-12-08 read-only inventory after the notification-isolation work.
+
+### Updated Staging migration ledger
+
+Staging now reports **47 applied migration records**. Three records were added after the original 44-record snapshot:
+
+45. `ai_agent_failed_task_state`
+46. `notifications_recipient_isolation`
+47. `notifications_private_membership_helper`
+
+The two notification migrations are now present in the dedicated draft PR branch `fix/notification-recipient-guard` and were applied to Staging. The current `feature/workspace-context-foundation` branch still has six migration files; the notification PR branch has seven.
+
+### Historical source-branch search
+
+A name-level search across five relevant historical/source branches found **45 of the 47 Staging migration names** in at least one branch directory:
+
+- `feature/admin-unlimited-entitlements` — 36 migration files
+- `feature/ai-agent-video-completion-v2` — 40 migration files
+- `feature/analytics-data-foundation` — 9 migration files
+- `feature/preview-auth-browser-smoke` — 24 migration files
+- `fix/notification-recipient-guard` — 7 migration files
+
+The two Staging migration names not found in those inspected branch directories are:
+
+- `publishing_scheduler_extensions`
+- `publishing_worker_vault_and_inactive_cron`
+
+This is **filename/name-level coverage only**. It does not prove that a matching file is byte-for-byte or semantically identical to the SQL that was applied. Several branches contain different generations of the migration chain, so they must not be concatenated or replayed without dependency and schema review.
+
+### Notification isolation verification
+
+The two notification migrations were applied to Staging and the resulting catalog state was rechecked:
+
+- Notifications RLS remains enabled.
+- SELECT, UPDATE, and DELETE policies restrict access to the recipient's own inbox and current workspace membership.
+- The recipient-validation trigger is installed.
+- The private recipient-membership helper is not executable by the `authenticated` role.
+
+A transaction-scoped integration check created temporary owner/member/outsider fixtures, then asserted that the owner sees only their own inbox, can notify a same-workspace member, cannot target a foreign recipient or update/delete the member's inbox, a member can read/update their own notifications but cannot forge one, and an outsider sees none. The transaction was rolled back; a follow-up query confirmed **zero fixture users, workspaces, or notifications remain**.
+
+### Updated reconciliation decision
+
+Do not replay the 47 applied migrations. Recover the two missing SQL sources, inspect the exact content and dependencies for the 45 name-matched migrations, and establish one canonical clean-database bootstrap chain before any new environment is provisioned. Keep this report documentation-only until that work is complete. Production, `main`, live publishing, and payment configuration remain unchanged.
