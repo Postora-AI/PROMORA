@@ -1,0 +1,70 @@
+const DAY_MS = 86_400_000;
+const ALLOWED_METRICS = Object.freeze({
+  facebook: Object.freeze({ page_post_engagements: "engagement" }),
+  instagram: Object.freeze({
+    reach: "reach",
+    profile_views: "profile_visits",
+    website_clicks: "website_clicks",
+    accounts_engaged: "engagement",
+  }),
+});
+
+export function normalizeDateRange(input, now = new Date()) {
+  const end = input?.until ? new Date(input.until + "T00:00:00.000Z") : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const start = input?.since ? new Date(input.since + "T00:00:00.000Z") : new Date(end.getTime() - 6 * DAY_MS);
+  if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(input?.since ?? start.toISOString().slice(0,10)) ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(input?.until ?? end.toISOString().slice(0,10)) ||
+      start >= end || end.getTime() - start.getTime() > 90 * DAY_MS) {
+    throw new Error("invalid_date_range");
+  }
+  return { since: start.toISOString().slice(0,10), until: end.toISOString().slice(0,10), sinceUnix: Math.floor(start.getTime()/1000), untilUnix: Math.floor(end.getTime()/1000) };
+}
+
+export function metricsForPlatform(platform) {
+  const map = ALLOWED_METRICS[platform];
+  if (!map) throw new Error("unsupported_platform");
+  return Object.keys(map);
+}
+
+export function normalizeInsightsPayload(payload, platform, observedAtFallback = new Date().toISOString()) {
+  const map = ALLOWED_METRICS[platform];
+  if (!map || !payload || !Array.isArray(payload.data)) throw new Error("invalid_provider_payload");
+  const out = [];
+  for (const metric of payload.data) {
+    const metricKey = map[metric?.name];
+    if (!metricKey || !Array.isArray(metric.values)) continue;
+    for (const point of metric.values) {
+      const raw = point?.value;
+      const value = typeof raw === "number" ? raw : (typeof raw === "string" && raw.trim() ? Number(raw) : NaN);
+      if (!Number.isFinite(value) || value < 0) continue;
+      const observed = typeof point.end_time === "string" && Number.isFinite(Date.parse(point.end_time))
+        ? new Date(point.end_time).toISOString()
+        : observedAtFallback;
+      const end = new Date(observed);
+      out.push({
+        metric_key: metricKey,
+        metric_value: value,
+        observed_at: observed,
+        period_start: new Date(end.getTime() - DAY_MS).toISOString(),
+        period_end: observed,
+      });
+    }
+  }
+  return out;
+}
+
+export function safeNextPage(value, graphVersion) {
+  if (typeof value !== "string" || value.length > 8192) return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.hostname !== "graph.facebook.com" ||
+        url.username || url.password || !url.pathname.startsWith("/" + graphVersion + "/")) return null;
+    return url.toString();
+  } catch { return null; }
+}
+
+export function graphErrorCode(payload) {
+  const code = Number(payload?.error?.code);
+  return Number.isInteger(code) ? code : null;
+}
