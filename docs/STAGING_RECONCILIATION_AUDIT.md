@@ -253,3 +253,8 @@ This supersedes the older historical statements in this report that the worker w
 The live catalog now supplies enough evidence to document the behavior and dependency surface of both missing migrations, but **not enough to claim exact source recovery**. In particular, the exact extension creation/schema/grant sequence and the exact original Vault/cron DDL are still not available as source files. Do not fabricate replacement files under the original migration names or replay any SQL against Staging.
 
 The next safe engineering step is to prepare a separately named, explicitly marked **reconstructed baseline candidate** from reviewed catalog state, compare every object against the full current source chain, and validate it on a disposable clean database. Preserve the original missing migration names as unresolved provenance gaps until exact SQL is recovered or a formally reviewed baseline supersedes them. No Staging DDL, cron activation, Edge Function deployment, Production deployment, PR merge, or payment change was performed in this follow-up.
+
+
+#### Extension relocation and execution-history confirmation
+
+A follow-up catalog check confirmed `pg_net.extrelocatable = false` (and `pg_cron.extrelocatable = false`). Therefore, moving `pg_net` with `ALTER EXTENSION ... SET SCHEMA` is not supported by this installed extension build; do not attempt a relocation workaround. The `cron.job_run_details` query for job id 1 returned no execution records. Together with `active = false`, this confirms that the Staging publishing schedule has not recorded a Cron execution in the available job history. This does not rule out manual invocation of the Edge Function, which was not tested.
