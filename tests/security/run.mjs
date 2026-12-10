@@ -27,6 +27,7 @@ const sql004 = readFileSync(new URL('../../supabase/migrations/004_generation_jo
 const sql005 = readFileSync(new URL('../../supabase/migrations/005_media_storage_tenant_isolation.sql', import.meta.url), 'utf8');
 const sql006 = readFileSync(new URL('../../supabase/migrations/006_notifications_recipient_isolation.sql', import.meta.url), 'utf8');
 const sql007 = readFileSync(new URL('../../supabase/migrations/007_notifications_private_membership_helper.sql', import.meta.url), 'utf8');
+const sql008 = readFileSync(new URL('../../supabase/migrations/008_notifications_rls_initplan_optimization.sql', import.meta.url), 'utf8');
 
 const db = new PGlite();
 const OWNER_A = '11111111-1111-1111-1111-111111111111';
@@ -105,6 +106,7 @@ async function main() {
   await db.exec(sql005);
   await db.exec(sql006);
   await db.exec(sql007);
+  await db.exec(sql008);
   await db.exec(`GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;`); // harness only
   await db.exec(`GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;`); // (003 tables) harness only
 
@@ -487,6 +489,24 @@ async function main() {
   record('39. workspace member cannot forge notifications through client insert',
     !t39selfInsert.ok && t39selfInsert.rows.length === 0,
     `insertOk=${t39selfInsert.ok} rows=${t39selfInsert.rows.length}`);
+
+  // 40. Notification RLS policies use scalar subqueries for auth.uid(), allowing
+  // PostgreSQL to evaluate the stable auth context once per statement.
+  await asSuper();
+  const t40policies = await db.query(`
+    SELECT policyname, qual, with_check
+    FROM pg_policies
+    WHERE schemaname = 'public'
+      AND tablename = 'notifications'
+      AND policyname IN ('notifications_select', 'notifications_update', 'notifications_delete')
+    ORDER BY policyname
+  `);
+  const usesInitPlan = (value) => /select auth\\.uid\\(\\)/i.test(value ?? '');
+  record('40. notification RLS policies cache auth.uid() per statement',
+    t40policies.rows.length === 3
+      && t40policies.rows.every((p) => usesInitPlan(p.qual))
+      && usesInitPlan(t40policies.rows.find((p) => p.policyname === 'notifications_update')?.with_check),
+    t40policies.rows.map((p) => p.policyname + ':' + usesInitPlan(p.qual) + '/' + usesInitPlan(p.with_check)).join(', '));
 
   const failed = results.filter(r => !r.pass);
   console.log(`\n=== ${results.length - failed.length}/${results.length} security tests passed ===`);
