@@ -5,9 +5,8 @@
 
 create schema if not exists private;
 
--- Keep the current-user membership predicate available to RLS policies even
--- when older deployed migrations moved the implementation into private.
-create or replace function public.is_workspace_member(ws uuid)
+-- RLS uses the non-exposed private helper, matching the deployed schema.
+create or replace function private.is_workspace_member(ws uuid)
 returns boolean
 language sql stable security definer
 set search_path = ''
@@ -20,9 +19,9 @@ as $$
     where id = ws and owner_id = auth.uid()
   );
 $$;
-revoke all on function public.is_workspace_member(uuid) from public;
-grant execute on function public.is_workspace_member(uuid) to authenticated;
-grant execute on function public.is_workspace_member(uuid) to service_role;
+grant usage on schema private to authenticated, service_role;
+revoke all on function private.is_workspace_member(uuid) from public, anon;
+grant execute on function private.is_workspace_member(uuid) to authenticated, service_role;
 create or replace function private.is_workspace_user(ws uuid, target_user uuid)
 returns boolean
 language sql
@@ -62,7 +61,7 @@ create policy notifications_select on public.notifications
   for select
   using (
     user_id = auth.uid()
-    and public.is_workspace_member(workspace_id)
+    and private.is_workspace_member(workspace_id)
   );
 
 -- The trigger below enforces sender and recipient checks for authenticated inserts.
@@ -120,18 +119,18 @@ create policy notifications_update on public.notifications
   for update
   using (
     user_id = auth.uid()
-    and public.is_workspace_member(workspace_id)
+    and private.is_workspace_member(workspace_id)
   )
   with check (
     user_id = auth.uid()
-    and public.is_workspace_member(workspace_id)
+    and private.is_workspace_member(workspace_id)
   );
 
 create policy notifications_delete on public.notifications
   for delete
   using (
     user_id = auth.uid()
-    and public.is_workspace_member(workspace_id)
+    and private.is_workspace_member(workspace_id)
   );
 
 create index if not exists idx_notifications_recipient_workspace_created
