@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { fetchMetaInsightsPages, generateAppSecretProof, metricsForPlatform, normalizeDateRange, normalizeInsightsPayload, safeNextPage, graphErrorCode, parseAccountOffset, paginateAccountRows, parseAccountPageSize } from "../../supabase/functions/meta-insights-sync/meta-insights-core.mjs";
+import { emptySyncPageResult, fetchMetaInsightsPages, generateAppSecretProof, metricsForPlatform, normalizeDateRange, normalizeInsightsPayload, safeNextPage, graphErrorCode, parseAccountOffset, paginateAccountRows, parseAccountPageSize } from "../../supabase/functions/meta-insights-sync/meta-insights-core.mjs";
 
 test("date ranges default to seven days and reject ranges over 90 days", () => {
   const range = normalizeDateRange({}, new Date("2026-12-10T13:00:00.000Z"));
@@ -152,3 +152,18 @@ test("keyset pagination exposes the last returned account ID as its cursor", () 
   assert.equal(last.nextCursor, null);
   assert.equal(last.nextOffset, null);
 });
+
+test("empty sync pages return the complete terminal cursor contract", () => {
+  const payload = emptySyncPageResult({ since: "2026-12-04", until: "2026-12-10" });
+  assert.deepEqual(payload, {
+    ok: true,
+    range: { since: "2026-12-04", until: "2026-12-10" },
+    accounts: 0,
+    observations: 0,
+    failed_accounts: 0,
+    failures: [],
+    next_account_offset: null,
+    next_account_cursor: null,
+  });
+});
+
