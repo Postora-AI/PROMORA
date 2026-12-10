@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import type { Database } from "../../../src/lib/database.types.ts";
 import { decryptMetaToken, encryptMetaToken, extractMetaCandidates, generateOAuthState, hashOAuthState, isSafeMetaCallbackUri, isSafeMetaRedirectUri, isValidCandidateSelection, isValidMetaDisconnectPayload, isValidMetaGraphVersion, resolveMetaReturnUrl, validateMetaStartPayload } from "./meta-security.mjs";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
@@ -16,8 +17,8 @@ const redirect = (status: string, session?: string) => {
   if (session) u.searchParams.set("meta_session",session);
   return new Response(null,{status:303,headers:{Location:u.toString(),"Cache-Control":"no-store","Referrer-Policy":"no-referrer"}});
 };
-const admin = () => createClient(env("SUPABASE_URL"),env("SUPABASE_SERVICE_ROLE_KEY"),{auth:{persistSession:false,autoRefreshToken:false}});
-const user = (token:string) => createClient(env("SUPABASE_URL"),env("SUPABASE_ANON_KEY"),{global:{headers:{Authorization:"Bearer "+token}},auth:{persistSession:false,autoRefreshToken:false}});
+const admin = () => createClient<Database>(env("SUPABASE_URL"),env("SUPABASE_SERVICE_ROLE_KEY"),{auth:{persistSession:false,autoRefreshToken:false}});
+const user = (token:string) => createClient<Database>(env("SUPABASE_URL"),env("SUPABASE_ANON_KEY"),{global:{headers:{Authorization:"Bearer "+token}},auth:{persistSession:false,autoRefreshToken:false}});
 const bearer = (r:Request) => r.headers.get("Authorization")?.match(/^Bearer\s+([^\s]+)$/i)?.[1] ?? null;
 const supabaseConfigured = () => ["SUPABASE_URL","SUPABASE_ANON_KEY","SUPABASE_SERVICE_ROLE_KEY"].every(k=>!!env(k));
 const tokenCryptoConfigured = () => supabaseConfigured() && !!env("META_TOKEN_ENCRYPTION_KEY");
