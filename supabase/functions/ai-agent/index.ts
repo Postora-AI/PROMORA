@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import type { Database } from "../../../src/lib/database.types.ts";
 import { isAllowedAgentOrigin, resolveAgentOrigins, validateAgentItems, validateAgentPayload } from "./ai-agent-security.mjs";
 
 const allowed=resolveAgentOrigins(Deno.env.get("PROMORA_ALLOWED_ORIGINS"),["https://promora-preview.pages.dev","http://localhost:5173"]);
@@ -7,7 +8,7 @@ const headers=(origin:string|null)=>{const h:Record<string,string>={"Access-Cont
 const json=(body:Record<string,unknown>,status:number,origin:string|null)=>new Response(JSON.stringify(body),{status,headers:headers(origin)});
 const hash=async(v:string)=>{const d=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(v));return Array.from(new Uint8Array(d),b=>b.toString(16).padStart(2,"0")).join("");};
 const extract=(data:Record<string,unknown>)=>{const steps=Array.isArray(data.steps)?data.steps as Record<string,unknown>[]:[];return steps.filter(s=>s.type==="model_output"&&Array.isArray(s.content)).flatMap(s=>(s.content as Record<string,unknown>[]).filter(c=>c.type==="text"&&typeof c.text==="string").map(c=>c.text as string)).join("\n").trim();};
-const refund=async(admin:ReturnType<typeof createClient>,id:string)=>admin.rpc("refund_workspace_ai_credits",{p_debit_transaction_id:id,p_reason:"ai_agent_plan_failure"});
+const refund=async(admin:ReturnType<typeof createClient<Database>>,id:string)=>admin.rpc("refund_workspace_ai_credits",{p_debit_transaction_id:id,p_reason:"ai_agent_plan_failure"});
 const localTimeToIso=(date:string,time:string,timeZone:string)=>{
  const [year,month,day]=date.split("-").map(Number);const [hour,minute]=time.split(":").map(Number);
  const target=Date.UTC(year,month-1,day,hour,minute,0);let candidate=target;
@@ -27,13 +28,13 @@ Deno.serve(async(req:Request)=>{
  const valid=validateAgentPayload(body);if(!valid.ok||!valid.value)return json({error:valid.reason??"invalid_payload"},400,origin);
  const url=Deno.env.get("SUPABASE_URL"),anon=Deno.env.get("SUPABASE_ANON_KEY"),service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"),key=Deno.env.get("GEMINI_API_KEY");
  if(!url||!anon||!service||!key)return json({error:"agent_provider_not_configured"},503,origin);
- const user=createClient(url,anon,{global:{headers:{Authorization:"Bearer "+token}},auth:{persistSession:false,autoRefreshToken:false}});
+ const user=createClient<Database>(url,anon,{global:{headers:{Authorization:"Bearer "+token}},auth:{persistSession:false,autoRefreshToken:false}});
  const {data:auth,error:authError}=await user.auth.getUser(token);if(authError||!auth.user)return json({error:"unauthorized"},401,origin);
  const v=valid.value;
  const {data:member,error:memberError}=await user.from("workspace_members").select("role").eq("workspace_id",v.workspace_id).eq("user_id",auth.user.id).maybeSingle();
  if(memberError||!member)return json({error:"workspace_access_denied"},403,origin);
  if(!["workspace_owner","workspace_admin","workspace_member"].includes(member.role))return json({error:"workspace_ai_permission_denied"},403,origin);
- const admin=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
+ const admin=createClient<Database>(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
  const [{data:ue,error:ueError},{data:we,error:weError}]=await Promise.all([
   admin.from("user_entitlements").select("feature_overrides").eq("user_id",auth.user.id).maybeSingle(),
   admin.from("workspace_entitlements").select("feature_overrides").eq("workspace_id",v.workspace_id).maybeSingle()
