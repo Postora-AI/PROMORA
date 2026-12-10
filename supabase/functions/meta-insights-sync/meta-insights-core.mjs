@@ -95,3 +95,69 @@ export async function generateAppSecretProof(token, appSecret, cryptoApi = globa
   const signature = await cryptoApi.subtle.sign("HMAC", key, new TextEncoder().encode(token));
   return Array.from(new Uint8Array(signature), byte => byte.toString(16).padStart(2, "0")).join("");
 }
+
+
+export function parseAccountOffset(value) {
+  if (value === undefined || value === null) return 0;
+  if (!Number.isSafeInteger(value) || value < 0 || value > 100000) {
+    throw new Error("invalid_account_offset");
+  }
+  return value;
+}
+
+export async function fetchMetaInsightsPages({
+  accountId, platform, token, range, graphVersion, appSecret,
+  fetchImpl = globalThis.fetch,
+  cryptoApi = globalThis.crypto,
+  sleep = ms => new Promise(resolve => setTimeout(resolve, ms)),
+  timeoutMs = 15_000,
+}) {
+  if (typeof fetchImpl !== "function" || typeof accountId !== "string" || !accountId ||
+      typeof graphVersion !== "string" || !/^v\\d+\\.\\d+$/.test(graphVersion)) {
+    throw new Error("invalid_provider_request");
+  }
+  const metrics = metricsForPlatform(platform).join(",");
+  let next = new URL("https://graph.facebook.com/" + graphVersion + "/" + encodeURIComponent(accountId) + "/insights");
+  next.searchParams.set("metric", metrics);
+  next.searchParams.set("period", "day");
+  next.searchParams.set("since", String(range.sinceUnix));
+  next.searchParams.set("until", String(range.untilUnix));
+  const observations = [];
+  let pages = 0;
+  while (next && pages < 12) {
+    next.searchParams.set("access_token", token);
+    next.searchParams.set("appsecret_proof", await generateAppSecretProof(token, appSecret, cryptoApi));
+    let body = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const response = await fetchImpl(next, { signal: AbortSignal.timeout(timeoutMs) });
+      body = await response.json().catch(() => null);
+      if (response.ok && body && !body.error) break;
+      const code = graphErrorCode(body);
+      const retryable = response.status === 429 || response.status >= 500 ||
+        code === 4 || code === 17 || code === 80001 || code === 80002;
+      if (retryable && attempt < 2) {
+        const retryAfter = Number(response.headers?.get?.("retry-after") ?? "");
+        const delay = Number.isFinite(retryAfter) && retryAfter > 0
+          ? Math.min(5_000, retryAfter * 1_000)
+          : 500 * (2 ** attempt);
+        await sleep(delay);
+        continue;
+      }
+      throw new Error(code === 190 ? "provider_token_invalid" :
+        code === 200 ? "provider_permission_denied" :
+        code === 4 || code === 17 || code === 80001 || code === 80002
+          ? "provider_rate_limited" : "provider_request_failed");
+    }
+    if (!body || body.error) throw new Error("provider_request_failed");
+    observations.push(...normalizeInsightsPayload(body, platform));
+    const paging = body.paging;
+    const nextValue = typeof paging?.next === "string" ? paging.next : null;
+    if (nextValue && !safeNextPage(nextValue, graphVersion)) {
+      throw new Error("provider_pagination_url_invalid");
+    }
+    next = nextValue ? new URL(nextValue) : null;
+    pages++;
+  }
+  if (next) throw new Error("provider_pagination_limit");
+  return observations;
+}
