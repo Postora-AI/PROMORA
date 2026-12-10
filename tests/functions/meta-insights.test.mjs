@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { generateAppSecretProof, metricsForPlatform, normalizeDateRange, normalizeInsightsPayload, safeNextPage, graphErrorCode } from "../../supabase/functions/meta-insights-sync/meta-insights-core.mjs";
+import { fetchMetaInsightsPages, generateAppSecretProof, metricsForPlatform, normalizeDateRange, normalizeInsightsPayload, safeNextPage, graphErrorCode, parseAccountOffset } from "../../supabase/functions/meta-insights-sync/meta-insights-core.mjs";
 
 test("date ranges default to seven days and reject ranges over 90 days", () => {
   const range = normalizeDateRange({}, new Date("2026-12-10T13:00:00.000Z"));
@@ -49,4 +49,70 @@ test("Meta appsecret_proof matches HMAC-SHA256 over the access token", async () 
   const expected = createHmac("sha256", "test-app-secret").update("test-access-token").digest("hex");
   assert.equal(await generateAppSecretProof("test-access-token", "test-app-secret"), expected);
   await assert.rejects(() => generateAppSecretProof("", "test-app-secret"), /invalid_app_secret_proof_input/);
+});
+
+
+test("account pagination offsets are bounded safe integers", () => {
+  assert.equal(parseAccountOffset(undefined), 0);
+  assert.equal(parseAccountOffset(0), 0);
+  assert.equal(parseAccountOffset(100), 100);
+  for (const invalid of [-1, 1.5, "100", Number.NaN, 100001, Number.MAX_SAFE_INTEGER]) {
+    assert.throws(() => parseAccountOffset(invalid), /invalid_account_offset/);
+  }
+});
+
+test("mock Graph integration follows safe pages and persists normalized observations in order", async () => {
+  const calls = [];
+  const fakeFetch = async (url) => {
+    const parsed = new URL(url);
+    calls.push(parsed);
+    assert.equal(parsed.hostname, "graph.facebook.com");
+    assert.equal(parsed.searchParams.get("access_token"), "mock-token");
+    assert.equal(parsed.searchParams.get("appsecret_proof"),
+      createHmac("sha256", "mock-app-secret").update("mock-token").digest("hex"));
+    const page = parsed.searchParams.get("after");
+    return {
+      ok: true,
+      status: 200,
+      headers: new Headers(),
+      json: async () => page === "second"
+        ? { data: [{ name: "reach", values: [{ value: 7, end_time: "2026-12-10T00:00:00+0000" }] }] }
+        : { data: [{ name: "reach", values: [{ value: 12, end_time: "2026-12-09T00:00:00+0000" }] }],
+            paging: { next: "https://graph.facebook.com/v27.0/123/insights?after=second" } },
+    };
+  };
+  const rows = await fetchMetaInsightsPages({
+    accountId: "123", platform: "instagram", token: "mock-token",
+    range: normalizeDateRange({ since: "2026-12-09", until: "2026-12-10" }),
+    graphVersion: "v27.0", appSecret: "mock-app-secret",
+    fetchImpl: fakeFetch, sleep: async () => {},
+  });
+  assert.equal(calls.length, 2);
+  assert.deepEqual(rows.map(row => row.metric_value), [12, 7]);
+  assert.deepEqual(rows.map(row => row.metric_key), ["reach", "reach"]);
+});
+
+test("mock Graph integration retries bounded 429 responses and sanitizes provider errors", async () => {
+  let calls = 0;
+  const delays = [];
+  const rows = await fetchMetaInsightsPages({
+    accountId: "123", platform: "facebook", token: "mock-token",
+    range: normalizeDateRange({ since: "2026-12-09", until: "2026-12-10" }),
+    graphVersion: "v27.0", appSecret: "mock-app-secret",
+    fetchImpl: async () => {
+      calls++;
+      if (calls === 1) return { ok: false, status: 429, headers: new Headers({ "retry-after": "20" }), json: async () => ({ error: { code: 80002, message: "private detail" } }) };
+      return { ok: true, status: 200, headers: new Headers(), json: async () => ({ data: [] }) };
+    },
+    sleep: async ms => delays.push(ms),
+  });
+  assert.equal(calls, 2);
+  assert.deepEqual(delays, [5000]);
+  assert.deepEqual(rows, []);
+  await assert.rejects(() => fetchMetaInsightsPages({
+    accountId: "123", platform: "facebook", token: "mock-token",
+    range: normalizeDateRange({}), graphVersion: "v27.0", appSecret: "mock-app-secret",
+    fetchImpl: async () => ({ ok: false, status: 400, headers: new Headers(), json: async () => ({ error: { code: 190, message: "secret detail" } }) }),
+    sleep: async () => {},
+  }), /provider_token_invalid/);
 });
