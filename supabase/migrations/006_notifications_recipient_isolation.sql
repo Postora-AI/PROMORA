@@ -9,7 +9,7 @@ language sql
 stable
 security definer
 set search_path = ''
-as $
+as $$
   select target_user is not null and (
     exists (
       select 1
