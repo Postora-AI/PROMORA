@@ -1,4 +1,4 @@
-// PROMORA security test suite — runs migrations 001 through 006 against a disposable
+// PROMORA security test suite — runs migrations 001 through 008 against a disposable
 // embedded Postgres (PGlite/WASM) with a stubbed Supabase `auth` schema.
 // This executes REAL PostgreSQL RLS/trigger/grant enforcement. It does NOT touch
 // any hosted Supabase project. Exit code 0 = all tests passed, 1 = failures.
