@@ -28,7 +28,7 @@ function admin() {
 Deno.serve(async (request: Request) => {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   if (!configured()) return json({ error: "scheduler_not_configured" }, 503);
-  const bearer = request.headers.get("authorization")?.replace(/^Bearer\\s+/i, "") ?? "";
+  const bearer = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
   const suppliedSecret = request.headers.get("x-meta-insights-scheduler-secret") ?? "";
   if (!constantTimeEqual(bearer, env("SUPABASE_SERVICE_ROLE_KEY")) ||
       !constantTimeEqual(suppliedSecret, env("META_INSIGHTS_SCHEDULER_SECRET"))) {
@@ -60,7 +60,7 @@ Deno.serve(async (request: Request) => {
   let observations = 0;
   let failedAccounts = 0;
   let lastError: string | null = null;
-  const endpoint = env("SUPABASE_URL").replace(/\\/$/, "") + "/functions/v1/meta-insights-sync";
+  const endpoint = env("SUPABASE_URL").replace(/\/$/, "") + "/functions/v1/meta-insights-sync";
 
   try {
     while (pages < 1) {
