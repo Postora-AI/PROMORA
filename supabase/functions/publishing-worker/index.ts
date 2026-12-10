@@ -9,6 +9,7 @@ const MAX_JOBS = 5;
 const LEASE_SECONDS = 180;
 const ALLOWED_ORIGINS = new Set((env("PROMORA_ALLOWED_ORIGINS") || "https://promora-preview.pages.dev").split(",").map(v => v.trim()).filter(Boolean));
 
+function requiredString(record: Record<string, unknown>, key: string): string { const value = record[key]; if (typeof value !== "string" || !value) throw new Error("invalid_job_payload"); return value; }
 function secretMatches(actual: string | null, expected: string) {
   if (!actual || !expected) return false;
   const a = new TextEncoder().encode(actual), b = new TextEncoder().encode(expected);
@@ -63,16 +64,17 @@ async function graphGet(path: string, params: Record<string, string>) {
   return data as Record<string, unknown>;
 }
 async function loadToken(db: ReturnType<typeof createClient<Database>>, account: Record<string, unknown>) {
-  if (typeof account.token_ref !== "string" || !account.token_ref) throw new Error("token_missing");
-  const { data, error } = await db.from("social_token_vault").select("encrypted_token").eq("id", account.token_ref).eq("social_account_id", account.id).eq("workspace_id", account.workspace_id).maybeSingle();
+  const tokenRef = requiredString(account, "token_ref"), accountId = requiredString(account, "id"), workspaceId = requiredString(account, "workspace_id");
+  const { data, error } = await db.from("social_token_vault").select("encrypted_token").eq("id", tokenRef).eq("social_account_id", accountId).eq("workspace_id", workspaceId).maybeSingle();
   if (error || typeof data?.encrypted_token !== "string") throw new Error("token_missing");
   return await decryptMetaToken(data.encrypted_token, env("META_TOKEN_ENCRYPTION_KEY"));
 }
 async function mediaUrl(db: ReturnType<typeof createClient<Database>>, content: Record<string, unknown>) {
-  if (!content.media_asset_id) return null;
-  const { data: media, error } = await db.from("media_assets").select("id,workspace_id,kind,storage_key").eq("id", content.media_asset_id).eq("workspace_id", content.workspace_id).maybeSingle();
+  if (content.media_asset_id == null) return null;
+  const mediaAssetId = requiredString(content, "media_asset_id"), workspaceId = requiredString(content, "workspace_id");
+  const { data: media, error } = await db.from("media_assets").select("id,workspace_id,kind,storage_key").eq("id", mediaAssetId).eq("workspace_id", workspaceId).maybeSingle();
   if (error || !media || typeof media.storage_key !== "string") throw new Error("media_missing");
-  const { data: inspection } = await db.from("media_asset_inspections").select("validation_status,detected_content_type").eq("media_id", media.id).eq("workspace_id", content.workspace_id).maybeSingle();
+  const { data: inspection } = await db.from("media_asset_inspections").select("validation_status,detected_content_type").eq("media_id", media.id).eq("workspace_id", workspaceId).maybeSingle();
   if (inspection?.validation_status !== "validated") throw new Error("media_not_validated");
   const { data: signed, error: signError } = await db.storage.from("workspace-media").createSignedUrl(media.storage_key, 300);
   if (signError || !signed?.signedUrl) throw new Error("media_url_unavailable");
@@ -128,11 +130,12 @@ async function publishFacebook(account: Record<string, unknown>, token: string, 
   return { id: String(result.id), permalink: null };
 }
 async function processJob(db: ReturnType<typeof createClient<Database>>, job: Record<string, unknown>) {
-  const workspaceId = String(job.workspace_id), jobId = String(job.id), leaseToken = String(job.lease_token);
+  const workspaceId = requiredString(job, "workspace_id"), jobId = requiredString(job, "id"), leaseToken = requiredString(job, "lease_token");
+  const contentId = requiredString(job, "content_id"), socialAccountId = requiredString(job, "social_account_id");
   try {
-    const { data: content, error: contentError } = await db.from("content_items").select("id,workspace_id,title,caption,hashtags,platform,content_type,status,media_asset_id,publishing_mode").eq("id", job.content_id).eq("workspace_id", workspaceId).maybeSingle();
+    const { data: content, error: contentError } = await db.from("content_items").select("id,workspace_id,title,caption,hashtags,platform,content_type,status,media_asset_id,publishing_mode").eq("id", contentId).eq("workspace_id", workspaceId).maybeSingle();
     if (contentError || !content || content.status !== "scheduled") throw new Error("content_unavailable");
-    const { data: account, error: accountError } = await db.from("social_accounts").select("id,workspace_id,platform,external_account_id,token_ref,publishing_mode,status").eq("id", job.social_account_id).eq("workspace_id", workspaceId).maybeSingle();
+    const { data: account, error: accountError } = await db.from("social_accounts").select("id,workspace_id,platform,external_account_id,token_ref,publishing_mode,status").eq("id", socialAccountId).eq("workspace_id", workspaceId).maybeSingle();
     if (accountError || !account || account.status !== "connected") throw new Error("account_unavailable");
     if (content.platform !== account.platform) throw new Error("platform_mismatch");
     if (content.publishing_mode === "approval_required" || account.publishing_mode === "approval_required") {
@@ -148,7 +151,7 @@ async function processJob(db: ReturnType<typeof createClient<Database>>, job: Re
         : (() => { throw new Error("platform_unsupported"); })();
     const { data: completed, error: completeError } = await db.rpc("complete_publishing_job", {
       p_job_id: jobId, p_workspace_id: workspaceId, p_lease_token: leaseToken,
-      p_provider_post_id: result.id, p_provider_permalink: result.permalink,
+      p_provider_post_id: result.id, p_provider_permalink: result.permalink ?? undefined,
     });
     if (completeError || completed !== true) throw new Error("provider_timeout_ambiguous");
     return "published";
@@ -158,7 +161,7 @@ async function processJob(db: ReturnType<typeof createClient<Database>>, job: Re
     const retry = safeCode === "provider_rate_limited" ? 120 : safeCode === "provider_temporary" ? 60 : null;
     await db.rpc("fail_publishing_job", {
       p_job_id: jobId, p_workspace_id: workspaceId, p_lease_token: leaseToken,
-      p_error_code: safeCode, p_retry_after_seconds: retry,
+      p_error_code: safeCode, p_retry_after_seconds: retry ?? undefined,
     });
     return safeCode;
   }
