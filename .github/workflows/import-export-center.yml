@@ -1,0 +1,43 @@
+name: Import Export Center CI
+
+on:
+  push:
+    branches:
+      - feature/import-export-center
+  pull_request:
+    branches:
+      - arena/global-cinematic-public-pages
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.json'
+      - '.github/workflows/import-export-center.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: import-export-center-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: TypeScript
+        run: npm run typecheck
+      - name: Auth, media, file-center and security tests
+        run: npm test
+      - name: Production build (no deploy)
+        run: npm run build
