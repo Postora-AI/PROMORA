@@ -296,6 +296,12 @@ test('first authenticated visit displays PROMORA welcome before workspace', () =
   const welcome = readFileSync(new URL('../../src/pages/Welcome.tsx', import.meta.url), 'utf8');
   assert.ok(app.includes('path="/welcome" element={<Welcome />}'));
   assert.ok(app.includes("session.user.user_metadata?.promora_welcome_completed === false"));
+  assert.ok(app.includes("new URLSearchParams(loc.search).get('new') === '1'"));
+  assert.ok(app.includes('Math.abs(lastSignInAt - createdAt) <= 120_000'));
+  const authPage = readFileSync(new URL('../../src/pages/Auth.tsx', import.meta.url), 'utf8');
+  const signup = authPage.slice(authPage.indexOf('export function Signup()'), authPage.indexOf('export function ForgotPassword()'));
+  assert.match(signup, /signInWithGoogle\('\/welcome\?new=1'\)/);
+  assert.match(signup, /signInWithApple\('\/welcome\?new=1'\)/);
   assert.ok(app.includes('!hasSeenWelcome(session.user.id)'));
   const authContext = readFileSync(new URL('../../src/lib/auth.tsx', import.meta.url), 'utf8');
   assert.match(authContext, /promora_welcome_completed: false/);
