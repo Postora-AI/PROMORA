@@ -95,7 +95,7 @@ export function Login() {
   const auth = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const next = sanitizeNextPath(params.get('next'), '/welcome');
+  const next = sanitizeNextPath(params.get('next'), '/app');
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!emailOk(email)) return f.setError('Please enter a valid email address.');
@@ -104,7 +104,7 @@ export function Login() {
     const { error } = await auth.signIn(email, pw);
     f.setBusy(false);
     if (error) return f.setError(error);
-    navigate('/welcome', { replace: true });
+    navigate(next, { replace: true });
   };
   const google = async () => { const { error } = await auth.signInWithGoogle(next); if (error) f.setError(error); };
   const apple = async () => { const { error } = await auth.signInWithApple(next); if (error) f.setError(error); };
@@ -168,7 +168,7 @@ export function Signup() {
   const auth = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const next = sanitizeNextPath(params.get('next'), '/welcome');
+  const next = sanitizeNextPath(params.get('next'), '/app');
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (name.trim().length < 2) return f.setError('Please enter your full name.');
