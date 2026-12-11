@@ -104,9 +104,9 @@ export function Login() {
     const { error } = await auth.signIn(email, pw);
     f.setBusy(false);
     if (error) return f.setError(error);
-    navigate(next, { replace: true });
+    navigate(`/welcome?next=${encodeURIComponent(next)}`, { replace: true });
   };
-  const google = async () => { const { error } = await auth.signInWithGoogle(next); if (error) f.setError(error); };
+  const google = async () => { const welcomePath = `/welcome?next=${encodeURIComponent(next)}`; const { error } = await auth.signInWithGoogle(welcomePath); if (error) f.setError(error); };
   return (
     <AuthShell title="Welcome back" sub="Log in to your workspace and let your AI agent get back to work." foot={<>New to PROMORA? <Link to="/signup" className="text-brand font-bold">Create an account</Link></>}>
       <ErrBox error={f.error} />
@@ -177,9 +177,9 @@ export function Signup() {
     f.setBusy(false);
     if (error) return f.setError(authErrorMessage(error));
     if (needsEmailConfirm) { navigate(`/verify-email?sentAt=${Date.now()}`, { replace: true, state: { email } }); return; }
-    navigate('/welcome', { replace: true });
+    navigate(`/welcome?next=${encodeURIComponent(next)}`, { replace: true });
   };
-  const google = async () => { const { error } = await auth.signInWithGoogle(next); if (error) f.setError(error); };
+  const google = async () => { const welcomePath = `/welcome?next=${encodeURIComponent(next)}`; const { error } = await auth.signInWithGoogle(welcomePath); if (error) f.setError(error); };
   return (
     <AuthShell title="Create your workspace" sub="Start free — basic AI content workspace, calendar and scheduling included. No card required." foot={<>Already have an account? <Link to="/login" className="text-brand font-bold">Log in</Link></>}>
       <ErrBox error={f.error} /><NoticeBox notice={f.notice} />
