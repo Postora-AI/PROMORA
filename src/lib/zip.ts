@@ -60,5 +60,11 @@ export async function createZipArchive(entries: ZipEntry[]): Promise<Blob> {
   write32(endView, 0, 0x06054b50); write16(endView, 4, 0); write16(endView, 6, 0);
   write16(endView, 8, files.length); write16(endView, 10, files.length);
   write32(endView, 12, centralSize); write32(endView, 16, offset); write16(endView, 20, 0);
-  return new Blob([...localParts, ...centralParts, end], { type: 'application/zip' });
+  const parts = [...localParts, ...centralParts, end];
+  const buffers = parts.map(part => {
+    const buffer = new ArrayBuffer(part.byteLength);
+    new Uint8Array(buffer).set(part);
+    return buffer;
+  });
+  return new Blob(buffers, { type: 'application/zip' });
 }
