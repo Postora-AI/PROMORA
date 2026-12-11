@@ -94,7 +94,7 @@ export const supabase: SupabaseClient | null = supabaseConfigured
   : null;
 
 export const config = {
-  siteUrl: typeof window !== 'undefined' ? window.location.origin : (import.meta.env.VITE_SITE_URL || ''),
+  siteUrl: import.meta.env.VITE_SITE_URL || (typeof window !== 'undefined' ? window.location.origin : ''),
   prices: {
     starter: { monthly: import.meta.env.VITE_PRICE_STARTER_MONTHLY || 'TBD', yearly: import.meta.env.VITE_PRICE_STARTER_YEARLY || 'TBD' },
     pro: { monthly: import.meta.env.VITE_PRICE_PRO_MONTHLY || 'TBD', yearly: import.meta.env.VITE_PRICE_PRO_YEARLY || 'TBD' },
