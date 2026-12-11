@@ -75,3 +75,11 @@ from auth.users u
 where not exists (
   select 1 from public.workspaces w where w.owner_id = u.id
 );
+
+-- Repair any pre-existing owned workspace whose owner membership row is absent
+-- or has drifted. This is safe because workspaces.owner_id is the authority.
+insert into public.workspace_members (workspace_id, user_id, role)
+select w.id, w.owner_id, 'workspace_owner'
+from public.workspaces w
+on conflict (workspace_id, user_id)
+do update set role = 'workspace_owner';
