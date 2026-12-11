@@ -23,7 +23,7 @@ export function getDropboxRedirectUri(): string {
 function base64Url(bytes: Uint8Array): string {
   let binary = '';
   bytes.forEach(byte => { binary += String.fromCharCode(byte); });
-  return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/g, '');
+  return btoa(binary).split('+').join('-').split('/').join('_').replace(/=+$/g, '');
 }
 function cleanOAuthQuery(): void {
   window.history.replaceState({}, document.title, window.location.pathname + window.location.hash);
@@ -111,8 +111,9 @@ export async function uploadDropboxFile(token: string, name: string, blob: Blob)
   } catch (error) {
     if (!(error instanceof Error) || !error.message.includes('conflict')) throw error;
   }
-  const normalizedName = name.replaceAll('/', '_').replaceAll(String.fromCharCode(92), '_').replaceAll(String.fromCharCode(0), '_');
-  const safeName = normalizedName.split('').every(character => character === '.') ? 'file' : normalizedName.slice(0, 180) || 'export.bin';
+  const normalizedName = name.split('/').join('_').split(String.fromCharCode(92)).join('_').split(String.fromCharCode(0)).join('_');
+  const allDots = normalizedName.length > 0 && normalizedName.split('').every((character: string) => character === '.');
+  const safeName = allDots ? 'file' : normalizedName.slice(0, 180) || 'export.bin';
   const response = await fetch('https://content.dropboxapi.com/2/files/upload', {
     method: 'POST',
     headers: {
