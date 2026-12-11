@@ -9,12 +9,20 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sanitizeNextPath, resolveGuard, isAdminRole, timingSafeEqual, isDemoEnabled, shouldApplyRoleResponse, shouldApplyRestoredSession, signOutSafely } from '../../src/lib/pure.ts';
+import { sanitizeNextPath, resolveAuthSiteUrl, resolveGuard, isAdminRole, timingSafeEqual, isDemoEnabled, shouldApplyRoleResponse, shouldApplyRestoredSession, signOutSafely } from '../../src/lib/pure.ts';
 import { readFileSync } from 'node:fs';
 import {
   generateOAuthState, isStateFresh, buildMetaAuthUrl,
   parseMetaCallback, validateMetaCallback, META_STATE_TTL_MS,
 } from '../../src/lib/metaOAuth.ts';
+
+// ---------- Auth redirect origin (never let stale build env send users to localhost) ----------
+test('resolveAuthSiteUrl prefers the active app origin over stale VITE_SITE_URL', () => {
+  assert.equal(resolveAuthSiteUrl('https://preview.promora.example/', 'http://localhost:3000'), 'https://preview.promora.example');
+  assert.equal(resolveAuthSiteUrl('http://localhost:5173/', 'https://production.example'), 'http://localhost:5173');
+  assert.equal(resolveAuthSiteUrl(undefined, 'https://configured.example/'), 'https://configured.example');
+  assert.equal(resolveAuthSiteUrl(undefined, undefined), '');
+});
 
 // ---------- sanitizeNextPath (intended-destination retention, open-redirect defence) ----------
 test('sanitizeNextPath accepts same-origin paths', () => {
