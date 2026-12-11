@@ -9,6 +9,7 @@ import { useWorkspace } from '../lib/WorkspaceProvider';
 import { assignContentToClient, createWorkspaceContent, updateWorkspaceDraft, listClientContentAssignments, listContentItems, listContentReviews, listMediaAssets, submitContentReview, type ClientContentAssignmentRow, type ContentReviewRow } from '../lib/workspaceData';
 import { ASPECT_RATIOS, validateMediaFile } from '../lib/media';
 import { serverMediaReady, editImageRemote, recordMediaAsset, signedMediaUrl, uploadMediaObject } from '../lib/mediaEngine';
+import { uploadWorkspaceImage, signedWorkspaceMediaUrl } from '../lib/aiImageMedia';
 import { canEditWorkspaceDraft, canUseImageStudio } from '../lib/workspaceDataPolicy';
 
 const PLATFORM_CHIPS: Platform[] = ['Facebook', 'Instagram', 'Both'];
@@ -337,16 +338,7 @@ const IMAGE_STYLES = [
   { name: 'Seasonal campaigns', grad: 'linear-gradient(150deg,#521D2A,#FF1738)', hint: 'seasonal props, festive warmth, premium styling' },
 ];
 
-interface SessionImage { name: string; url?: string; storageKey?: string }
-
-function blobToDataUrl(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(String(r.result));
-    r.onerror = () => reject(new Error('Could not read the source image.'));
-    r.readAsDataURL(blob);
-  });
-}
+interface SessionImage { name: string; url?: string; storageKey?: string; mediaId?: string }
 
 export function ImageStudio() {
   const { configured, user } = useAuth();
@@ -379,8 +371,9 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
     void listMediaAssets(workspaceId, workspaceRole).then(async rows => {
       const assets = await Promise.all(rows.filter(row => row.kind === 'image').map(async row => ({
         name: row.prompt || `Workspace image ${row.id.slice(0, 8)}`,
-        url: row.storage_key ? (await signedMediaUrl(row.storage_key)) ?? undefined : undefined,
+        url: row.storage_key ? (await signedWorkspaceMediaUrl(row.storage_key)) ?? undefined : undefined,
         storageKey: row.storage_key ?? undefined,
+        mediaId: row.id,
       })));
       if (!cancelled) {
         setImages(current => {
@@ -418,24 +411,28 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
   };
 
   const onUpload = async (f: File) => {
-    if (configured && !workspaceId) { toast('A verified workspace is required to upload media.', 'err'); return; }
+    if (configured && (!workspaceId || !workspaceRole)) { toast('A verified workspace is required to upload media.', 'err'); return; }
     const v = validateMediaFile(f, 'image');
     if (!v.ok) { toast(v.error as string, 'err'); return; }
+    if (configured && (!supabase || !workspaceId)) { toast('Workspace media storage is not available.', 'err'); return; }
     const url = URL.createObjectURL(f);
-    let storageKey: string | undefined;
-    if (supabase && workspaceId) {
-      try {
-        storageKey = (await uploadMediaObject(f, workspaceId, 'images', f.name, f.type)) ?? undefined;
-        await recordMediaAsset(workspaceId, 'image', storageKey ?? null, `Uploaded image: ${f.name}`);
-      } catch (e) {
-        toast(`Image kept on this device only — private storage upload failed: ${e instanceof Error ? e.message : 'unknown error'}`, 'err');
-      }
+    if (!configured) {
+      setImages(prev => [{ name: f.name, url }, ...prev]);
+      setMedia(m => [f.name, ...m]);
+      setSelected(f.name);
+      toast(`“${f.name}” added to this browser only; no workspace upload was performed.`, 'info');
+      return;
     }
-    setImages(prev => [{ name: f.name, url, storageKey }, ...prev]);
-    if (!storageKey) setMedia(m => [f.name, ...m]);
-    setSelected(f.name);
-    toast(storageKey ? `“${f.name}” saved to the selected workspace’s private media storage.` : `“${f.name}” is available in this browser only; private workspace storage was not saved.`, storageKey ? 'ok' : 'info');
-    log(`Uploaded image: ${f.name}`);
+    try {
+      const saved = await uploadWorkspaceImage(f, workspaceId!);
+      setImages(prev => [{ name: f.name, url, storageKey: saved.storageKey, mediaId: saved.mediaId }, ...prev]);
+      setSelected(f.name);
+      toast(`“${f.name}” uploaded, validated and saved to private workspace storage.`);
+      log(`Uploaded image: ${f.name}`);
+    } catch (e) {
+      URL.revokeObjectURL(url);
+      toast(`Private image upload failed: ${e instanceof Error ? e.message : 'unknown error'}`, 'err');
+    }
   };
 
   const saveBrief = () => {
@@ -445,46 +442,65 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
     log('Image brief saved to library');
   };
 
-  const aiEdit = async () => {
-    if (!workspaceId) { toast('Image editing requires a verified workspace. Use local briefs or uploads in demo mode.', 'info'); return; }
-    const src = selectedImage;
-    if (!src?.url) { toast('Pick an uploaded image as the edit source first — text briefs have no pixels to edit.', 'err'); return; }
-    if (editInstruction.trim().length < 3) { toast('Describe the edit first — e.g. “warmer light, darker background”.', 'err'); return; }
-    if (!serverMediaReady) { setShowSetup(true); return; }
+  const generateImage = async (sourceMediaId?: string) => {
+    if (!configured || !supabase) { setShowSetup(true); return; }
+    if (!workspaceId || !workspaceRole) {
+      toast('Workspace context is unavailable. Select an active workspace with image-generation access, then try again.', 'err');
+      return;
+    }
+    const requestPrompt = sourceMediaId ? editInstruction.trim() : enhanced;
+    if (requestPrompt.length < 8) { toast(sourceMediaId ? 'Describe the image edit in at least 8 characters.' : 'Describe the image in at least 8 characters.', 'err'); return; }
     setEditing(true);
     try {
-      const dataUrl = src.url.startsWith('data:') ? src.url : await blobToDataUrl(await (await fetch(src.url)).blob());
-      const out = await editImageRemote(dataUrl, editInstruction.trim(), ratio, undefined, { workspaceId });
-      const name = `Edit of ${src.name} — ${editInstruction.trim().slice(0, 40)}`;
-      let storageKey: string | undefined;
-      if (supabase && out.startsWith('data:')) {
-        try {
-          const blob = await (await fetch(out)).blob();
-          storageKey = (await uploadMediaObject(blob, workspaceId, 'images', `edit-${Date.now()}.png`, 'image/png')) ?? undefined;
-          await recordMediaAsset(workspaceId, 'image', storageKey ?? null, `AI edit: ${editInstruction.trim()}`);
-        } catch { /* edit remains available in this session if private storage fails */ }
+      const { data, error } = await supabase.functions.invoke('ai-image-generate', {
+        body: {
+          workspace_id: workspaceId,
+          request_id: crypto.randomUUID(),
+          prompt: requestPrompt,
+          aspect_ratio: ratio,
+          ...(sourceMediaId ? { source_media_id: sourceMediaId } : {}),
+        },
+      });
+      if (error || typeof data?.image_data !== 'string' || typeof data?.mime_type !== 'string'
+        || typeof data?.media_id !== 'string' || typeof data?.signed_url !== 'string'
+        || data?.persistence !== 'supabase_storage') {
+        throw new Error(typeof data?.error === 'string' ? data.error : error?.message || 'IMAGE_GENERATION_OR_STORAGE_FAILED');
       }
-      setImages(prev => [{ name, url: out, storageKey }, ...prev]);
-      if (!storageKey) setMedia(m => [name, ...m]);
+      const name = sourceMediaId
+        ? `Edited image · ${data.media_id.slice(0, 8)}`
+        : `Generated image · ${data.media_id.slice(0, 8)}`;
+      const url = `data:${data.mime_type};base64,${data.image_data}`;
+      setImages(prev => [{ name, url, storageKey: data.storage_key, mediaId: data.media_id }, ...prev]);
+      setMedia(prev => [name, ...prev]);
       setSelected(name);
-      toast(storageKey ? 'AI edit saved as a new private workspace asset; your source image is unchanged.' : 'AI edit created in this browser only; private workspace storage was not saved.');
-      log('AI image edit created');
+      toast(sourceMediaId ? 'AI edit saved as a new private workspace asset; the source image is unchanged.' : 'AI image generated with Gemini and saved to private workspace storage.');
+      log(sourceMediaId ? 'AI image edit created with Gemini' : 'AI image generated with Gemini');
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'AI edit failed. Your source image was not changed.', 'err');
+      const reason = e instanceof Error ? e.message : 'IMAGE_GENERATION_FAILED';
+      if (reason.includes('image_provider_not_configured')) toast('Gemini image provider is not configured in Supabase Edge Function secrets. Add GEMINI_API_KEY to Staging.', 'err');
+      else if (reason.includes('insufficient_credits')) toast('Not enough workspace AI credits to generate this image.', 'err');
+      else toast(`AI image generation failed: ${reason}`, 'err');
     } finally {
       setEditing(false);
     }
   };
 
+  const aiEdit = async () => {
+    const src = selectedImage;
+    if (!src?.mediaId) { toast('Select a validated workspace image first. Local briefs cannot be edited.', 'err'); return; }
+    if (editInstruction.trim().length < 8) { toast('Describe the edit in at least 8 characters.', 'err'); return; }
+    await generateImage(src.mediaId);
+  };
+
   return (
     <div>
-      <PageHead eyebrow="AI Image Studio" title="Visuals worthy of your brand." sub="Prompt, style and format your marketing imagery in all ten production ratios. Uploaded assets are stored in private workspace storage when connected; saved text briefs remain browser-local. AI editing runs through your configured server endpoint." />
+      <PageHead eyebrow="AI Image Studio" title="Visuals worthy of your brand." sub="Generate original marketing images with Gemini 3.1 Flash Image, edit validated workspace images, and keep every result in private Workspace Storage across sessions." />
       <div className="grid xl:grid-cols-[1fr_1.1fr] gap-5 items-start">
         <div className="panel-gold p-6 space-y-4">
           <h3 className="font-display text-2xl font-bold flex items-center gap-2"><ImageIcon size={19} className="text-brand" /> Text-to-image</h3>
           <div className="rounded-xl border border-brand/30 bg-brand/10 px-4 py-3.5 text-sm flex gap-3" role="note">
             <AlertTriangle size={18} className="text-brand shrink-0 mt-0.5" />
-            <p className="leading-relaxed">Image provider not connected. <button className="text-brand font-bold underline underline-offset-2" onClick={() => setShowSetup(true)}>View setup steps</button> — prompts, all 10 aspect ratios, uploads, editing sources and your library work now; rendered images arrive with the API.</p>
+            <p className="leading-relaxed">Gemini image generation is connected through a server-side Edge Function. Each generation uses 20 workspace AI credits; output is validated and saved to private Workspace Storage.</p>
           </div>
           <Field label="Prompt"><textarea className="input min-h-[96px]" value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="Describe the image you want…" /></Field>
           <Field label="Enhanced prompt (sent to provider)"><div className="input !cursor-default text-[.82rem] leading-relaxed muted min-h-[64px]">{enhanced}</div></Field>
@@ -495,7 +511,7 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
             <div className="flex gap-2 flex-wrap">{ASPECT_RATIOS.map(r => <button type="button" key={r.label} onClick={() => setRatio(r.label)} className={`chip ${ratio === r.label ? 'active' : ''}`}>{r.label}</button>)}</div>
           </Field>
           <div className="flex flex-wrap gap-2">
-            <button className="btn-gold px-5 py-3 text-sm inline-flex items-center gap-2" onClick={() => { setShowSetup(true); }}><Wand2 size={16} /> Generate Image</button>
+            <button className="btn-gold px-5 py-3 text-sm inline-flex items-center gap-2 disabled:opacity-60" disabled={editing} onClick={() => void generateImage()}><Wand2 size={16} /> {editing ? "Generating…" : "Generate Image"}</button>
             <button className="btn-ghost px-4 py-3 text-sm inline-flex items-center gap-2" onClick={() => { setSeed(s => s + 1); toast('Prompt variation created — same brief, fresh composition seed.'); }}><RefreshCw size={15} /> Regenerate Brief</button>
             <button className="btn-ghost px-4 py-3 text-sm inline-flex items-center gap-2" disabled={configured && (!workspaceId || !workspaceRole)} onClick={() => void attachToPost()}><Check size={15} /> {configured ? 'Create Workspace Post Draft' : 'Add to Demo Post Draft'}</button>
           </div>
@@ -562,15 +578,15 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
           </div>
         </div>
       </div>
-      <Modal open={showSetup} onClose={() => setShowSetup(false)} title="Connect an image provider">
+      <Modal open={showSetup} onClose={() => setShowSetup(false)} title="Gemini image generation setup">
         <div className="space-y-3 text-sm muted leading-relaxed">
-          <p>To render and edit real images, PROMORA needs a server-side image API (keys never in browser code):</p>
+          <p>Real image generation and image-to-image editing run only on the server. Provider keys are never sent to the browser.</p>
           <ol className="list-decimal pl-5 space-y-2">
-            <li>Deploy the <code className="text-brand">ai-image-edit</code> Edge Function (<code className="text-brand">supabase functions deploy ai-image-edit</code>) — it validates the source asset against your workspace, charges credits server-side, and stores results as new private assets. Sources are never overwritten and external image URLs are rejected.</li>
-            <li>Store provider credentials only as Edge Function secrets (<code className="text-brand">IMAGE_PROVIDER_BASE_URL / IMAGE_PROVIDER_API_KEY / IMAGE_PROVIDER_MODEL</code>) — never with a <code className="text-brand">VITE_</code> prefix.</li>
-            <li>Apply migrations 001–004 so job tracking, credits and the private <code className="text-brand">media</code> bucket policies are in place. See <code className="text-brand">docs/MEDIA_INFRASTRUCTURE.md</code>.</li>
+            <li>Configure <code className="text-brand">GEMINI_API_KEY</code> in Supabase Staging Edge Function secrets.</li>
+            <li>The Staging <code className="text-brand">ai-image-generate</code> function uses <code className="text-brand">gemini-3.1-flash-image</code> by default and can be overridden with <code className="text-brand">GEMINI_IMAGE_MODEL</code>.</li>
+            <li>Each generation uses 20 workspace AI credits. Results are validated and stored in the private <code className="text-brand">workspace-media</code> bucket; editing creates a new asset and never overwrites the source.</li>
           </ol>
-          <p>Until then, text briefs are saved in this browser. Workspace post drafts can be created, but media-to-content attachment is not yet implemented.</p>
+          <p>If the provider secret is missing, the function returns a clear configuration error rather than a simulated image.</p>
           <button className="btn-gold w-full py-3 text-sm mt-2" onClick={() => setShowSetup(false)}>Got it</button>
         </div>
       </Modal>
