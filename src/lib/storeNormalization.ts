@@ -7,16 +7,16 @@ const stringOr = (value: unknown, fallback: string) =>
 const finiteOr = (value: unknown, fallback: number, min = 0, max = Number.MAX_SAFE_INTEGER) =>
   typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
 
-export function normalizeBrand<T extends Record<string, string>>(value: unknown, fallback: T): T {
+export function normalizeBrand<T extends object>(value: unknown, fallback: T): T {
   const source = isRecord(value) ? value : {};
   return Object.fromEntries(
     Object.entries(fallback).map(([key, defaultValue]) => [key, stringOr(source[key], defaultValue)]),
   ) as T;
 }
 
-export function normalizeAgentTasks<T extends RecordValue>(value: unknown, fallback: T[]): T[] {
+export function normalizeAgentTasks<T extends object>(value: unknown, fallback: T[]): T[] {
   if (!Array.isArray(value)) return fallback;
-  const template = fallback[0] ?? ({} as T);
+  const template = (fallback[0] ?? {}) as T & RecordValue;
   const statuses = new Set(['Planning', 'Running', 'Paused', 'Completed', 'Needs attention']);
   const platforms = new Set(['Facebook', 'Instagram', 'Both']);
   const modes = new Set(['Automatic', 'Approval required']);
@@ -38,7 +38,7 @@ export function normalizeAgentTasks<T extends RecordValue>(value: unknown, fallb
   })) as T[];
 }
 
-export function normalizeNotifications<T extends RecordValue>(value: unknown, fallback: T[]): T[] {
+export function normalizeNotifications<T extends object>(value: unknown, fallback: T[]): T[] {
   if (!Array.isArray(value)) return fallback;
   return value.filter(isRecord).map((raw, index) => ({
     ...raw,
