@@ -318,9 +318,10 @@ test('first authenticated visit displays PROMORA welcome before workspace', () =
 });
 test('every successful email login and signup opens the robot welcome before the requested workspace', () => {
   const authPage = readFileSync(new URL('../../src/pages/Auth.tsx', import.meta.url), 'utf8');
+  const welcome = readFileSync(new URL('../../src/pages/Welcome.tsx', import.meta.url), 'utf8');
   assert.ok(authPage.includes('navigate(`/welcome?next=${encodeURIComponent(next)}`, { replace: true })'));
   assert.ok(authPage.includes('auth.signInWithGoogle(welcomePath)'));
-  assert.ok(authPage.includes('Continue to PROMORA'));
+  assert.ok(welcome.includes('Continue to PROMORA'));
 });
 test('welcome acknowledgement falls back from localStorage to sessionStorage and memory', () => {
   const welcome = readFileSync(new URL('../../src/pages/Welcome.tsx', import.meta.url), 'utf8');
