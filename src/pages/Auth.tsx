@@ -143,7 +143,7 @@ export function AdminLogin() {
     navigate('/admin', { replace: true });
   };
   return (
-    <AuthShell title="Administrator access" sub="Sign in with your authorised PROMORA platform administrator account." foot={<>Client account? <Link to="/login" className="text-brand font-bold">Client login</Link></>}>
+    <AuthShell title="Administrator access" sub="Sign in with your authorised PROMORA platform administrator account." foot={<>This portal is reserved for authorised PROMORA platform administrators.</>}>
       <ErrBox error={f.error} />
       <div className="grid gap-3">
         <button type="button" onClick={google} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2"><Chrome size={17} /> Continue with Google</button>
