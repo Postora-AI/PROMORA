@@ -200,7 +200,7 @@ function Shell({ nav, base, title, admin = false }: { nav: NavItem[]; base: stri
   const sidebar = (
     <div className="flex flex-col h-full">
       <div className="px-5 pt-6 pb-5 border-b" style={{ borderColor: 'var(--line2)' }}>
-        <Link to="/" onClick={() => setOpen(false)}><Logo size={38} variant="red" /></Link>
+        <Link to={admin ? "/admin" : "/app"} onClick={() => setOpen(false)} aria-label={admin ? "PROMORA Admin home" : "PROMORA workspace home"}><Logo size={38} variant="red" /></Link>
         <p className="text-[.65rem] tracking-[.25em] uppercase muted mt-4 font-bold">{admin ? 'Administration' : 'Workspace'}</p>
         <p className="font-semibold text-sm mt-1 truncate">{admin ? 'PROMORA Admin' : brand.name}</p>
         <span className="inline-flex mt-2 text-[.62rem] font-bold tracking-widest uppercase px-2 py-1 rounded-full border border-brand/40 text-brand bg-brand/10">Demo workspace</span>
