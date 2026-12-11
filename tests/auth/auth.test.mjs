@@ -308,9 +308,11 @@ test('returning password login defaults to dashboard while first-time guard hand
   assert.ok(authPage.includes('navigate(next, { replace: true })'));
   assert.ok(app.includes('!hasSeenWelcome(session.user.id)'));
 });
-test('welcome acknowledgement avoids redirect loops when localStorage is unavailable', () => {
+test('welcome acknowledgement falls back from localStorage to sessionStorage and memory', () => {
   const welcome = readFileSync(new URL('../../src/pages/Welcome.tsx', import.meta.url), 'utf8');
   assert.ok(welcome.includes('const welcomeSeenInMemory = new Set<string>()'));
   assert.ok(welcome.includes('welcomeSeenInMemory.has(userId)'));
   assert.ok(welcome.includes('welcomeSeenInMemory.add(userId)'));
+  assert.ok(welcome.includes('window.localStorage, window.sessionStorage'));
+  assert.ok(welcome.includes('Try the next storage mechanism.'));
 });
