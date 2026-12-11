@@ -92,3 +92,12 @@ Hosted end-to-end verification requires a legitimate Staging test account with a
 - **Open Staging RLS finding:** the current `notifications_select` and `notifications_update` user-owned branches check `user_id = auth.uid()` but do not independently require current workspace membership. The browser adapter adds an explicit workspace filter, but direct-API tenant isolation still needs a restrictive membership predicate in a reviewed migration. No Staging policy was changed.
 - Workspace name updates are restricted to the `workspace_owner` membership role and update only the selected `workspaces.id`. Publishing defaults and timezone remain preview-only because the reviewed schema has no workspace settings table.
 - Team directory/invitations and MFA enrollment are not represented as completed settings workflows in the UI; no sample team members or local toggles are presented as live database state.
+
+## Existing-account workspace migration
+
+- Migration `007_existing_account_workspace_backfill.sql` repairs missing owner-membership rows for legacy workspaces and creates one free starter workspace for each existing authenticated account that has no workspace membership and does not already own a workspace.
+- Missing profile rows are restored from `auth.users`; existing profile roles are never rewritten, and newly restored profiles receive only the safe platform default `user`.
+- Workspace authority remains derived from `workspace_members`; `profiles.role` and user-editable metadata are never used as workspace authorization.
+- Existing memberships, workspace plans, content, credits, subscriptions, social connections, and payment configuration are not modified.
+- The migration is re-runnable and explicitly inserts owner membership even where the workspace-owner trigger is absent; installations with the trigger tolerate the duplicate through the membership primary key.
+- Hosted application is gated on migration-history reconciliation. Staging currently has a timestamp-based migration ledger that does not match this repository's numbered source history, so this PR remains source-only and performs no hosted migration.

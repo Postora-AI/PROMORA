@@ -26,6 +26,7 @@ const sql003 = readFileSync(new URL('../../supabase/migrations/003_admin_credits
 const sql004 = readFileSync(new URL('../../supabase/migrations/004_generation_jobs.sql', import.meta.url), 'utf8');
 const sql005 = readFileSync(new URL('../../supabase/migrations/005_media_storage_tenant_isolation.sql', import.meta.url), 'utf8');
 const sql006 = readFileSync(new URL('../../supabase/migrations/006_notifications_recipient_isolation.sql', import.meta.url), 'utf8');
+const sql007 = readFileSync(new URL('../../supabase/migrations/007_existing_account_workspace_backfill.sql', import.meta.url), 'utf8');
 
 const db = new PGlite();
 const OWNER_A = '11111111-1111-1111-1111-111111111111';
@@ -69,13 +70,16 @@ async function main() {
       ('${MEMBER_A}', 'member@a.example', '{"full_name":"Member A"}'),
       ('${OWNER_B}', 'owner@b.example', '{"full_name":"Owner B"}'),
       ('${ADMIN}', 'admin@promora.example', '{"full_name":"Platform Admin"}'),
-      ('${OUTSIDER}', 'outsider@example.com', '{"full_name":"Outsider"}');
+      ('${OUTSIDER}', 'outsider@example.com', '{"full_name":"Outsider"}'),
+      ('${NEWUSER}', 'newuser@example.com', '{"full_name":"Legacy New User"}'),
+      ('99999999-9999-9999-9999-999999999999', 'profileless@example.com', '{"full_name":"Profileless Account"}');
     INSERT INTO public.profiles (id, email, full_name, role) VALUES
       ('${OWNER_A}', 'owner@a.example', 'Owner A', 'user'),
       ('${MEMBER_A}', 'member@a.example', 'Member A', 'user'),
       ('${OWNER_B}', 'owner@b.example', 'Owner B', 'user'),
       ('${ADMIN}', 'admin@promora.example', 'Platform Admin', 'admin'),
-      ('${OUTSIDER}', 'outsider@example.com', 'Outsider', 'user');
+      ('${OUTSIDER}', 'outsider@example.com', 'Outsider', 'user'),
+      ('${NEWUSER}', 'newuser@example.com', 'Legacy New User', 'user');
     INSERT INTO public.workspaces (id, name, owner_id, plan) VALUES
       ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Workspace A', '${OWNER_A}', 'free'),
       ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'Workspace B', '${OWNER_B}', 'free');
@@ -477,6 +481,34 @@ async function main() {
   record('39. workspace member cannot forge notifications through client insert',
     !t39selfInsert.ok && t39selfInsert.rows.length === 0,
     `insertOk=${t39selfInsert.ok} rows=${t39selfInsert.rows.length}`);
+
+  // ---- 007: migrate existing auth accounts into workspace context --------
+  await asSuper();
+  const LEGACY_OWNER_WS = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaab';
+  await db.query("INSERT INTO public.workspaces (id, name, owner_id, plan) VALUES ($1, 'Legacy owner workspace', $2, 'free')", [LEGACY_OWNER_WS, OUTSIDER]);
+  // Simulate a pre-trigger workspace whose owner membership was never materialized.
+  await db.query('DELETE FROM public.workspace_members WHERE workspace_id = $1 AND user_id = $2', [LEGACY_OWNER_WS, OUTSIDER]);
+  await db.exec(sql007);
+
+  const newUserWorkspace = await db.query("SELECT w.id, w.name, w.plan, m.role FROM public.workspaces w JOIN public.workspace_members m ON m.workspace_id = w.id AND m.user_id = w.owner_id WHERE w.owner_id = $1", [NEWUSER]);
+  record('40. existing account without a workspace receives one free owner workspace',
+    newUserWorkspace.rows.length === 1 && newUserWorkspace.rows[0].name === 'Legacy New User Workspace' && newUserWorkspace.rows[0].plan === 'free' && newUserWorkspace.rows[0].role === 'workspace_owner',
+    `rows=${newUserWorkspace.rows.length} name=${newUserWorkspace.rows[0]?.name} role=${newUserWorkspace.rows[0]?.role}`);
+
+  const profileless = await db.query("SELECT p.role, w.id AS workspace_id, m.role AS workspace_role FROM public.profiles p JOIN public.workspaces w ON w.owner_id = p.id JOIN public.workspace_members m ON m.workspace_id = w.id AND m.user_id = p.id WHERE p.id = $1", ['99999999-9999-9999-9999-999999999999']);
+  record('41. auth account missing a profile is repaired and receives workspace owner access',
+    profileless.rows.length === 1 && profileless.rows[0].role === 'user' && profileless.rows[0].workspace_role === 'workspace_owner',
+    `rows=${profileless.rows.length} profileRole=${profileless.rows[0]?.role} memberRole=${profileless.rows[0]?.workspace_role}`);
+
+  const repairedOwner = await db.query('SELECT role FROM public.workspace_members WHERE workspace_id = $1 AND user_id = $2', [LEGACY_OWNER_WS, OUTSIDER]);
+  record('42. missing owner membership is restored for a legacy workspace', repairedOwner.rows.length === 1 && repairedOwner.rows[0].role === 'workspace_owner', `rows=${repairedOwner.rows.length} role=${repairedOwner.rows[0]?.role}`);
+
+  const preserved = await db.query("SELECT (SELECT count(*)::int FROM public.workspace_members WHERE workspace_id = $1 AND user_id = $2 AND role = 'workspace_owner') AS owner_memberships, (SELECT count(*)::int FROM public.workspace_members WHERE workspace_id = $1 AND user_id = $3 AND role = 'workspace_member') AS member_memberships, (SELECT role FROM public.profiles WHERE id = $4) AS platform_role", [WS_A, OWNER_A, MEMBER_A, ADMIN]);
+  record('43. existing workspace roles and platform admin role remain unchanged', preserved.rows[0].owner_memberships === 1 && preserved.rows[0].member_memberships === 1 && preserved.rows[0].platform_role === 'admin', `owner=${preserved.rows[0].owner_memberships} member=${preserved.rows[0].member_memberships} platformRole=${preserved.rows[0].platform_role}`);
+
+  await db.exec(sql007);
+  const rerunCount = await db.query('SELECT count(*)::int AS c FROM public.workspaces WHERE owner_id = $1', [NEWUSER]);
+  record('44. migration is idempotent and does not duplicate starter workspaces', rerunCount.rows[0].c === 1, `newUserWorkspaces=${rerunCount.rows[0].c}`);
 
   const failed = results.filter(r => !r.pass);
   console.log(`\n=== ${results.length - failed.length}/${results.length} security tests passed ===`);
