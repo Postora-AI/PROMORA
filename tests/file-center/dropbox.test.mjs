@@ -42,6 +42,6 @@ test('Dropbox listing follows pagination and includes nested app-folder files wi
 });
 
 test('Dropbox imports retain editable text for supported text-based file types', () => {
-  assert.match(page, /const readable = \['csv', 'tsv', 'txt', 'md', 'json'\]\.includes\(ext\)/);
+  assert.match(page, /const readable = \['csv',\s*'tsv',\s*'txt',\s*'md',\s*'json'\]\.includes\(ext\)/);
   assert.match(page, /saveCenterFile\(ownerKey, file, normalized\)/);
 });
