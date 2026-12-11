@@ -16,6 +16,11 @@ test('Supabase session storage follows Remember me without storing passwords', (
   assert.doesNotMatch(client, /password\s*:/i, 'password values must never be configured or persisted by the client');
 });
 
+test('Auth callbacks use the actual Preview origin instead of a shared fixed Worker URL', () => {
+  const client = read('../../src/lib/supabase.ts');
+  assert.match(client, /siteUrl: typeof window !== 'undefined' \? window\.location\.origin/);
+});
+
 test('Login and signup both expose Remember me and apply it before authentication', () => {
   const auth = read('../../src/pages/Auth.tsx');
   assert.equal((auth.match(/Remember me on this device/g) ?? []).length, 2);
