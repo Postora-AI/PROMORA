@@ -6,6 +6,7 @@ import {
 import { useAuth } from '../lib/auth';
 import { useStore } from '../lib/store';
 import { createZipArchive } from '../lib/zip';
+import { createDocxDocument, createXlsxWorkbook } from '../lib/office';
 import {
   type CenterFile, deleteCenterFile, getCenterBlob, listCenterFiles,
   saveCenterFile, updateCenterFile,
@@ -129,17 +130,33 @@ export default function ImportExportCenter() {
     if (selectedId === file.id) setSelectedId(''); toast('File removed from this browser.');
   };
   const exportCsv = () => {
-    if (!selected?.textContent) return;
-    const rows = parseCsv(selected.textContent);
+    if (!selected || selected.textContent === null) return;
+    const rows = parseCsv(draftText);
     const output = rows.map(row => row.map(csvCell).join(',')).join('\r\n');
     download(new Blob(['\ufeff' + output], { type: 'text/csv;charset=utf-8' }), selected.name.replace(/\.[^.]+$/, '') + '-edited.csv');
     toast('Excel-compatible CSV exported.');
   };
   const exportJson = () => {
-    if (!selected?.textContent) return;
-    let output = selected.textContent;
+    if (!selected || selected.textContent === null) return;
+    let output = draftText;
     try { output = JSON.stringify(JSON.parse(output), null, 2); } catch { /* preserve editable text */ }
     download(new Blob([output], { type: 'application/json' }), selected.name.replace(/\.[^.]+$/, '') + '.json');
+  };
+  const exportXlsx = async () => {
+    if (!selected || !['csv','tsv'].includes(selected.name.split('.').pop()?.toLowerCase() ?? '')) return;
+    try {
+      const workbook = await createXlsxWorkbook(parseCsv(draftText));
+      download(workbook, selected.name.replace(/\.[^.]+$/, '') + '.xlsx');
+      toast('Native Excel workbook exported.');
+    } catch (e) { toast(e instanceof Error ? e.message : 'Excel export failed.', 'err'); }
+  };
+  const exportDocx = async () => {
+    if (!selected) return;
+    try {
+      const document = await createDocxDocument(draftText || draftNotes || selected.name, selected.name);
+      download(document, selected.name.replace(/\.[^.]+$/, '') + '.docx');
+      toast('Native Word document exported.');
+    } catch (e) { toast(e instanceof Error ? e.message : 'Word export failed.', 'err'); }
   };
   const exportWord = () => {
     if (!selected?.textContent) return;
@@ -150,7 +167,7 @@ export default function ImportExportCenter() {
   };
   const exportPdf = () => {
     if (!selected) return;
-    const content = selected.textContent ?? selected.notes ?? selected.name;
+    const content = selected.textContent !== null ? draftText : (draftNotes || selected.name);
     const escaped = content.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>');
     const win = window.open('', '_blank');
     if (!win) { toast('Allow pop-ups to print or save as PDF.', 'err'); return; }
@@ -284,7 +301,7 @@ export default function ImportExportCenter() {
                 <div className="space-y-2"><label className="label">Working notes</label><textarea className="input min-h-20 text-sm" value={draftNotes} onChange={e=>setDraftNotes(e.target.value)} placeholder="Add review notes, instructions or analysis context…"/><button className="btn-ghost px-4 py-2 text-xs" onClick={()=>void saveEdits()}>Save notes</button></div>
                 <div className="flex flex-wrap gap-2">
                   <button className="btn-ghost px-3 py-2 text-xs inline-flex items-center gap-2" onClick={analyze}><Sparkles size={14}/>Analyze file</button>
-                  {selected.textContent!==null&&<><button className="btn-ghost px-3 py-2 text-xs" onClick={exportCsv}>Export CSV / Excel</button><button className="btn-ghost px-3 py-2 text-xs" onClick={exportJson}>Export JSON</button><button className="btn-ghost px-3 py-2 text-xs" onClick={exportWord}>Export Word (.doc)</button></>}
+                  {selected.textContent!==null&&<><button className="btn-ghost px-3 py-2 text-xs" onClick={exportCsv}>Export CSV</button>{['csv','tsv'].includes(selected.name.split('.').pop()?.toLowerCase() ?? '')&&<button className="btn-ghost px-3 py-2 text-xs" onClick={()=>void exportXlsx()}>Export Excel (.xlsx)</button>}<button className="btn-ghost px-3 py-2 text-xs" onClick={exportJson}>Export JSON</button><button className="btn-ghost px-3 py-2 text-xs" onClick={()=>void exportDocx()}>Export Word (.docx)</button><button className="btn-ghost px-3 py-2 text-xs" onClick={exportWord}>Legacy DOC</button></>}
                   <button className="btn-ghost px-3 py-2 text-xs" onClick={exportPdf}>Print / Save PDF</button>
                 </div>
                 {analysis&&<div className="rounded-xl border p-4" style={{borderColor:'rgba(255,23,56,.25)',background:'rgba(255,23,56,.05)'}}><div className="flex justify-between items-center"><p className="text-sm font-semibold flex items-center gap-2"><BarChart3 size={16} className="text-brand"/>Analysis result</p><button onClick={()=>setAnalysis('')} aria-label="Close analysis"><X size={15}/></button></div><pre className="text-xs whitespace-pre-wrap muted mt-3 font-sans">{analysis}</pre></div>}
