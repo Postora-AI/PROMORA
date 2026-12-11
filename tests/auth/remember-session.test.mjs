@@ -40,3 +40,23 @@ test('Welcome screen uses the PROMORA robot and an explicit Continue to Dashboar
   assert.match(welcome, /Continue to Dashboard/);
   assert.match(welcome, /navigate\(next, \{ replace: true \}\)/);
 });
+
+test('auth storage recovers a Supabase token from the alternate browser store', () => {
+  const client = read('../../src/lib/supabase.ts');
+  assert.match(client, /const fallback = persistent \? window\.sessionStorage : window\.localStorage/);
+  assert.match(client, /const legacy = fallback\.getItem\(key\)/);
+  assert.match(client, /preferred\.setItem\(key, legacy\)/);
+  assert.match(client, /fallback\.removeItem\(key\)/);
+});
+
+test('auth callback origin follows the active Preview hostname, not a build-time URL', () => {
+  const client = read('../../src/lib/supabase.ts');
+  assert.match(client, /siteUrl: typeof window !== 'undefined' \? window\.location\.origin/);
+});
+
+test('password login and immediate-session signup publish the returned session before navigation', () => {
+  const provider = read('../../src/lib/auth.tsx');
+  assert.match(provider, /const \{ data, error \} = await supabase\.auth\.signInWithPassword/);
+  assert.match(provider, /if \(!error && data\.session\) \{\s*setSession\(data\.session\);\s*setLoading\(false\);/);
+  assert.match(provider, /if \(data\.session\) \{\s*setSession\(data\.session\);\s*setLoading\(false\);/);
+});
