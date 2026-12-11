@@ -89,7 +89,14 @@ function RequireAuth() {
     );
   }
   if (decision === 'allow' && session?.user) {
-    const welcomePending = session.user.user_metadata?.promora_welcome_completed === false && !hasSeenWelcome(session.user.id);
+    const createdAt = Date.parse(session.user.created_at);
+    const lastSignInAt = Date.parse(session.user.last_sign_in_at ?? '');
+    const freshOAuthSignup = loc.pathname === '/welcome'
+      && new URLSearchParams(loc.search).get('new') === '1'
+      && Number.isFinite(createdAt) && Number.isFinite(lastSignInAt)
+      && Math.abs(lastSignInAt - createdAt) <= 120_000;
+    const welcomePending = (session.user.user_metadata?.promora_welcome_completed === false || freshOAuthSignup)
+      && !hasSeenWelcome(session.user.id);
     if (welcomePending && loc.pathname !== '/welcome') return <Navigate to="/welcome" replace />;
     if (!welcomePending && loc.pathname === '/welcome') return <Navigate to="/app" replace />;
   }
