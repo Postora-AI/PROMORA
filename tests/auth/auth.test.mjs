@@ -313,6 +313,8 @@ test('welcome acknowledgement falls back from localStorage to sessionStorage and
   assert.ok(welcome.includes('const welcomeSeenInMemory = new Set<string>()'));
   assert.ok(welcome.includes('welcomeSeenInMemory.has(userId)'));
   assert.ok(welcome.includes('welcomeSeenInMemory.add(userId)'));
-  assert.ok(welcome.includes('window.localStorage, window.sessionStorage'));
-  assert.ok(welcome.includes('Try the next storage mechanism.'));
+  assert.ok(welcome.includes("['localStorage', 'sessionStorage'] as const"));
+  assert.ok(welcome.includes('window[storageName].getItem'));
+  assert.ok(welcome.includes('window[storageName].setItem'));
+  assert.ok(welcome.includes('Access to this storage may be blocked'));
 });
