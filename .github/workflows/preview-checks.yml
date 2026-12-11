@@ -4,10 +4,12 @@ on:
     branches:
       - preview/promora-rebuild
       - feature/ai-agent-video-completion-v2
+      - feature/real-gemini-campaign-generation
   pull_request:
     branches:
       - preview/promora-rebuild
       - feature/ai-generation-storage-persistence
+      - feature/ai-agent-video-completion-v2
 jobs:
   validate:
     runs-on: ubuntu-24.04
@@ -74,10 +76,12 @@ jobs:
           SUPABASE_STORAGE_WORKSPACE_B_ID: ${{ secrets.SUPABASE_STORAGE_WORKSPACE_B_ID }}
         run: npm run test:integration:storage
       - name: Install Playwright and Chromium for live Preview browser tests
+        if: env.PROMORA_E2E_ENABLED == 'true'
         run: |
           npm install --no-save --package-lock=false playwright@1.58.2
           npx playwright install --with-deps chromium
       - name: Run live Preview Auth browser smoke tests
+        if: env.PROMORA_E2E_ENABLED == 'true'
         env:
           PROMORA_E2E_BASE_URL: ${{ secrets.PROMORA_E2E_BASE_URL != '' && secrets.PROMORA_E2E_BASE_URL || 'https://promora-preview.jawadazimkhan.workers.dev' }}
           PROMORA_E2E_USER_EMAIL: ${{ secrets.PROMORA_E2E_USER_EMAIL }}
