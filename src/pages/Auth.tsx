@@ -104,7 +104,7 @@ export function Login() {
     const { error } = await auth.signIn(email, pw);
     f.setBusy(false);
     if (error) return f.setError(error);
-    navigate(next, { replace: true });
+    navigate('/welcome', { replace: true });
   };
   const google = async () => { const { error } = await auth.signInWithGoogle(next); if (error) f.setError(error); };
   const apple = async () => { const { error } = await auth.signInWithApple(next); if (error) f.setError(error); };
@@ -180,7 +180,7 @@ export function Signup() {
     f.setBusy(false);
     if (error) return f.setError(authErrorMessage(error));
     if (needsEmailConfirm) { navigate(`/verify-email?sentAt=${Date.now()}`, { replace: true, state: { email } }); return; }
-    navigate(next, { replace: true });
+    navigate('/welcome', { replace: true });
   };
   const google = async () => { const { error } = await auth.signInWithGoogle(next); if (error) f.setError(error); };
   const apple = async () => { const { error } = await auth.signInWithApple(next); if (error) f.setError(error); };
