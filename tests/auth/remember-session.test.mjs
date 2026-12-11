@@ -23,12 +23,14 @@ test('Login and signup both expose Remember me and apply it before authenticatio
   assert.match(auth, /setRememberSession\(remember\);\s*const \{ error, needsEmailConfirm \} = await auth\.signUp/);
 });
 
-test('new account confirmation resumes at the welcome screen; returning login keeps its destination', () => {
+test('email confirmation carries first-signup intent across devices; returning login goes straight to its destination', () => {
   const auth = read('../../src/pages/Auth.tsx');
+  const provider = read('../../src/lib/auth.tsx');
   const app = read('../../src/App.tsx');
-  assert.match(auth, /promora:pending-welcome/);
-  assert.match(auth, /navigate\(firstWelcome \? `\/welcome\?next=/);
-  assert.match(auth, /navigate\(`\/welcome\?next=/);
+  assert.match(provider, /emailRedirectTo: `\$\{config\.siteUrl\}\/login\?firstSignup=1`/);
+  assert.match(provider, /options: \{ emailRedirectTo: `\$\{config\.siteUrl\}\/login\?firstSignup=1` \}/);
+  assert.match(auth, /const firstSignup = params\.get\('firstSignup'\) === '1'/);
+  assert.ok(auth.includes('navigate(firstSignup ? `/welcome?next=${encodeURIComponent(next)}` : next, { replace: true });'));
   assert.match(app, /path="\/welcome" element=\{<Welcome \/>\}/);
 });
 
