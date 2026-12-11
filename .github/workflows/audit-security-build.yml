@@ -4,6 +4,7 @@ on:
     branches:
       - audit/fix-media-tenant-isolation-rebased
       - feature/workspace-context-foundation
+      - feature/existing-account-workspace-migration
   workflow_dispatch:
   pull_request:
     branches:
