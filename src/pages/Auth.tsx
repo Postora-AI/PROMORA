@@ -130,8 +130,6 @@ export function AdminLogin() {
   const f = useFormState();
   const auth = useAuth();
   const navigate = useNavigate();
-  const google = async () => { const { error } = await auth.signInWithGoogle('/admin'); if (error) f.setError(error); };
-  const apple = async () => { const { error } = await auth.signInWithApple('/admin'); if (error) f.setError(error); };
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!emailOk(email)) return f.setError('Please enter a valid email address.');
@@ -143,13 +141,8 @@ export function AdminLogin() {
     navigate('/admin', { replace: true });
   };
   return (
-    <AuthShell title="Administrator access" sub="Sign in with your authorised PROMORA platform administrator account." foot={<>Client account? <Link to="/login" className="text-brand font-bold">Client login</Link></>}>
+    <AuthShell title="Administrator access" sub="Sign in with your authorised PROMORA platform administrator account." foot={<>Need an Admin account? <Link to="/admin/create-account" className="text-brand font-bold">Create Account</Link><br />Client account? <Link to="/login" className="text-brand font-bold">Client login</Link></>}>
       <ErrBox error={f.error} />
-      <div className="grid gap-3">
-        <button type="button" onClick={google} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2"><Chrome size={17} /> Continue with Google</button>
-        <button type="button" onClick={apple} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2"><Apple size={17} /> Continue with Apple</button>
-      </div>
-      <Divider />
       <form onSubmit={submit} noValidate className="space-y-4">
         <label className="block"><span className="label">Administrator email</span>
           <span className="relative block"><Mail size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 muted" /><input type="email" className="input !pl-10" value={email} onChange={e => setEmail(e.target.value)} placeholder="admin@yourcompany.com" autoComplete="username" /></span></label>
@@ -197,6 +190,37 @@ export function Signup() {
         <label className="block"><span className="label">Password</span><PasswordField value={pw} onChange={setPw} autoComplete="new-password" /><span className="block text-xs muted mt-1.5">At least 8 characters. Use a unique password.</span></label>
         <label className="flex gap-3 text-sm muted leading-relaxed cursor-pointer"><input type="checkbox" checked={agree} onChange={e => setAgree(e.target.checked)} className="mt-0.5 accent-[#FF1738] w-4 h-4 shrink-0" />I agree to the <Link to="/terms" className="text-brand font-semibold">Terms of Service</Link> and <Link to="/privacy" className="text-brand font-semibold">Privacy Policy</Link>.</label>
         <button disabled={f.busy} className="btn-gold w-full py-3.5 text-sm flex items-center justify-center gap-2 disabled:opacity-60">{f.busy && <Loader2 size={17} className="animate-spin" />} Create Free Account</button>
+      </form>
+    </AuthShell>
+  );
+}
+
+export function AdminSignup() {
+  const [name, setName] = useState(''); const [email, setEmail] = useState(''); const [pw, setPw] = useState(''); const [invite, setInvite] = useState('');
+  const f = useFormState(); const auth = useAuth(); const navigate = useNavigate();
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (name.trim().length < 2) return f.setError('Please enter your full name.');
+    if (!emailOk(email)) return f.setError('Please enter a valid email address.');
+    if (pw.length < 8) return f.setError('Password must be at least 8 characters.');
+    if (!/^[a-f0-9]{64}$/i.test(invite.trim())) return f.setError('Enter a valid one-time invitation from a PROMORA platform administrator.');
+    f.setError(''); f.setBusy(true);
+    const { error, needsEmailConfirm } = await auth.signUp(name.trim(), email, pw, invite.trim());
+    f.setBusy(false);
+    if (error) return f.setError(authErrorMessage(error));
+    if (needsEmailConfirm) navigate(`/verify-email?admin=1&sentAt=${Date.now()}`, { replace: true, state: { email } });
+    else navigate('/admin/login?invited=1', { replace: true });
+  };
+  return (
+    <AuthShell title="Create an Admin account" sub="Create an account using the email-bound, one-time invitation issued by an existing platform administrator." foot={<>Already invited? <Link to="/admin/login" className="text-brand font-bold">Log in to Admin</Link></>}>
+      <ErrBox error={f.error} />
+      <div className="panel p-4 mb-5 text-sm muted">Admin access is never granted by public registration. Your invite is validated server-side and only applied after email verification.</div>
+      <form onSubmit={submit} noValidate className="space-y-4">
+        <label className="block"><span className="label">Name</span><input className="input" value={name} onChange={e => setName(e.target.value)} autoComplete="name" /></label>
+        <label className="block"><span className="label">Email</span><input type="email" className="input" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" /></label>
+        <label className="block"><span className="label">Password</span><PasswordField value={pw} onChange={setPw} autoComplete="new-password" /><span className="block text-xs muted mt-1.5">At least 8 characters.</span></label>
+        <label className="block"><span className="label">One-time Admin invitation</span><input className="input font-mono" value={invite} onChange={e => setInvite(e.target.value)} autoComplete="off" /></label>
+        <button disabled={f.busy} className="btn-gold w-full py-3.5 text-sm flex items-center justify-center gap-2 disabled:opacity-60">{f.busy && <Loader2 size={17} className="animate-spin" />} Create Admin Account</button>
       </form>
     </AuthShell>
   );
@@ -268,6 +292,13 @@ export function VerifyEmail() {
   const [cooldown, setCooldown] = useState(() => Number.isFinite(sentAt) && sentAt > 0 ? Math.max(0, Math.ceil((sentAt + 60_000 - Date.now()) / 1000)) : 0);
   const f = useFormState();
   const auth = useAuth();
+  const navigate = useNavigate();
+  const adminVerification = params.get('admin') === '1';
+  useEffect(() => {
+    if (adminVerification && auth.session && !auth.loading && !auth.roleLoading && auth.role === 'admin') {
+      navigate('/admin', { replace: true });
+    }
+  }, [adminVerification, auth.session, auth.loading, auth.roleLoading, auth.role, navigate]);
   useEffect(() => {
     if (cooldown <= 0) return;
     const timer = window.setTimeout(() => setCooldown(value => Math.max(0, value - 1)), 1000);
@@ -286,11 +317,11 @@ export function VerifyEmail() {
     f.setNotice('A new verification email has been requested. Check your inbox (and spam folder).');
   };
   return (
-    <AuthShell title="Verify your email" sub="We sent a confirmation link to your inbox. Verify to activate your workspace — the link expires for your security." foot={<Link to="/login" className="text-brand font-bold">Go to log in</Link>}>
+    <AuthShell title="Verify your email" sub={adminVerification ? 'Verify the address that received your one-time Admin invitation. The server validates and consumes the invitation only after verification.' : 'We sent a confirmation link to your inbox. Verify to activate your workspace — the link expires for your security.'} foot={<Link to={adminVerification ? '/admin/login' : '/login'} className="text-brand font-bold">Go to {adminVerification ? 'Admin ' : ''}log in</Link>}>
       <ErrBox error={f.error} /><NoticeBox notice={f.notice} />
       <div className="panel p-6 text-center mb-5">
         <span className="mx-auto w-12 h-12 rounded-xl border border-brand/30 bg-brand/10 text-brand flex items-center justify-center mb-4"><Mail size={24} /></span>
-        <p className="muted text-sm leading-relaxed">Check your inbox for the PROMORA verification email, then return here to log in.</p>
+        <p className="muted text-sm leading-relaxed">Check your inbox for the PROMORA verification email. {adminVerification ? 'Your invitation is email-bound, single-use, expires in 24 hours, and only grants the Admin role after the database verifies your address.' : 'After verification, return here to log in.'}</p>
       </div>
       <label className="block mb-4"><span className="label">Email to re-verify</span>
         <span className="relative block"><Mail size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 muted" /><input type="email" className="input !pl-10" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@business.com" /></span></label>

@@ -6,6 +6,7 @@ import { PLANS } from '../lib/plans';
 import { config, supabase, supabaseConfigured } from '../lib/supabase';
 import { applyCreditDelta, idempotencyKey, validateAdminAdjustment } from '../lib/media';
 import { useStore } from '../lib/store';
+import { useAuth } from '../lib/auth';
 
 function Table({ head, rows }: { head: string[]; rows: string[][] }) {
   return (
@@ -77,6 +78,21 @@ export function AdminOverview() {
 
 export function AdminUsers() {
   const { toast } = useStore();
+  const { role } = useAuth();
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteToken, setInviteToken] = useState('');
+  const [inviteError, setInviteError] = useState('');
+  const [inviteBusy, setInviteBusy] = useState(false);
+  const issueInvite = async (event: FormEvent) => {
+    event.preventDefault(); setInviteError(''); setInviteToken('');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inviteEmail)) { setInviteError('Enter a valid email address.'); return; }
+    if (!supabase) { setInviteError('Supabase is not configured.'); return; }
+    setInviteBusy(true);
+    const { data, error } = await supabase.rpc('create_platform_admin_invite', { p_email: inviteEmail.trim() });
+    setInviteBusy(false);
+    if (error) { setInviteError(error.message); return; }
+    setInviteToken(String(data));
+  };
   const [rows, setRows] = useState([
     ['demo@promora.example', 'Demo User', 'Workspace Owner', 'Free (demo)', 'Active'],
     ['owner@bistro.example', 'Bistro Owner', 'Workspace Owner', 'Professional', 'Active'],
@@ -87,6 +103,16 @@ export function AdminUsers() {
   return (
     <div>
       <PageHead eyebrow="Administration" title="User management" sub="Accounts, roles and access — demo records. Real management runs against Supabase Auth with server-side role checks." />
+      {role === 'super_admin' && <section className="panel p-5 mb-5" aria-labelledby="invite-admin-heading">
+        <h2 id="invite-admin-heading" className="font-display text-xl font-bold mb-1">Invite an Admin</h2>
+        <p className="muted text-sm mb-4">Only Super Admin can create a 24-hour, single-use invitation. It is bound to the invited email and grants Admin only after email verification.</p>
+        <form onSubmit={issueInvite} className="flex flex-col sm:flex-row gap-3">
+          <input type="email" required className="input flex-1" placeholder="new-admin@example.com" value={inviteEmail} onChange={event => setInviteEmail(event.target.value)} aria-label="Invite email" />
+          <button disabled={inviteBusy} className="btn-gold px-5 py-3 text-sm disabled:opacity-60">{inviteBusy ? 'Creating…' : 'Create one-time invite'}</button>
+        </form>
+        {inviteError && <p role="alert" className="text-sm text-red-200 mt-3">{inviteError}</p>}
+        {inviteToken && <div className="mt-4 rounded-xl border border-brand/30 bg-brand/5 p-4"><p className="text-sm font-semibold mb-2">Copy this invitation now — it is shown only once.</p><code className="block break-all text-xs select-all">{inviteToken}</code><button type="button" className="btn-ghost px-3 py-2 text-xs mt-3" onClick={async () => { try { await navigator.clipboard.writeText(inviteToken); toast('Invitation copied.'); } catch { setInviteError('Clipboard unavailable; select and copy the token above.'); } }}>Copy invite</button><p className="muted text-xs mt-2">Send the token securely to the intended recipient. Visit /admin/create-account to redeem it.</p></div>}
+      </section>}
       <div className="panel overflow-hidden mb-5">
         <div className="overflow-x-auto"><table className="w-full text-sm min-w-[720px]">
           <thead><tr className="border-b" style={{ borderColor: 'var(--line2)' }}>{['Email', 'Name', 'Role', 'Plan', 'Status', 'Action'].map(h => <th key={h} className="px-5 py-3.5">{h}</th>)}</tr></thead>

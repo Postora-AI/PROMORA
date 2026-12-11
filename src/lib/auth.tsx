@@ -21,7 +21,7 @@ interface AuthCtx {
   isAdmin: boolean;
   isRecovery: boolean;
   signIn: (email: string, password: string) => Promise<{ error: string | null }>;
-  signUp: (name: string, email: string, password: string) => Promise<{ error: string | null; needsEmailConfirm: boolean }>;
+  signUp: (name: string, email: string, password: string, adminInviteToken?: string) => Promise<{ error: string | null; needsEmailConfirm: boolean }>;
   signOut: () => Promise<{ error: string | null }>;
   sendPasswordReset: (email: string) => Promise<{ error: string | null }>;
   updatePassword: (password: string) => Promise<{ error: string | null }>;
@@ -130,11 +130,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { error: error ? error.message : null };
   }, []);
 
-  const signUp = useCallback(async (name: string, email: string, password: string) => {
+  const signUp = useCallback(async (name: string, email: string, password: string, adminInviteToken?: string) => {
     if (!supabase) return { error: 'BACKEND_NOT_CONFIGURED', needsEmailConfirm: false };
+    if (adminInviteToken) {
+      const { data: validInvite, error: inviteError } = await supabase.rpc('validate_platform_admin_invite', { p_email: email.trim(), p_token: adminInviteToken });
+      if (inviteError) return { error: inviteError.message, needsEmailConfirm: false };
+      if (!validInvite) return { error: 'This Admin invitation is invalid, expired, already used, or issued to a different email.', needsEmailConfirm: false };
+    }
+    const metadata: Record<string, string> = { full_name: name };
+    if (adminInviteToken) metadata.promora_admin_invite = adminInviteToken;
+    const verifyPath = adminInviteToken ? '/verify-email?admin=1' : '/verify-email';
     const { data, error } = await supabase.auth.signUp({
       email, password,
-      options: { data: { full_name: name }, emailRedirectTo: `${config.siteUrl}/verify-email` },
+      options: { data: metadata, emailRedirectTo: `${config.siteUrl}${verifyPath}` },
     });
     if (error) return { error: error.message, needsEmailConfirm: false };
     // No session returned => email confirmation required before first login.
