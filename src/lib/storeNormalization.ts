@@ -9,8 +9,9 @@ const finiteOr = (value: unknown, fallback: number, min = 0, max = Number.MAX_SA
 
 export function normalizeBrand<T extends object>(value: unknown, fallback: T): T {
   const source = isRecord(value) ? value : {};
+  const defaults = fallback as Record<string, string>;
   return Object.fromEntries(
-    Object.entries(fallback).map(([key, defaultValue]) => [key, stringOr(source[key], defaultValue)]),
+    Object.entries(defaults).map(([key, defaultValue]) => [key, stringOr(source[key], defaultValue)]),
   ) as T;
 }
 
