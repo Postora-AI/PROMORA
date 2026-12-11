@@ -9,7 +9,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sanitizeNextPath, resolveGuard, isAdminRole, timingSafeEqual, isDemoEnabled, shouldApplyRoleResponse, shouldApplyRestoredSession, signOutSafely } from '../../src/lib/pure.ts';
+import { sanitizeNextPath, resolveGuard, isAdminRole, timingSafeEqual, isDemoEnabled, shouldApplyRoleResponse, shouldApplyRestoredSession, signOutSafely, isDefinitelyInvalidRestoredUser } from '../../src/lib/pure.ts';
 import { readFileSync } from 'node:fs';
 import {
   generateOAuthState, isStateFresh, buildMetaAuthUrl,
@@ -260,4 +260,19 @@ test('restoration without intervening events applies the snapshot', async () => 
   const snapshot = await Promise.resolve('restored-session');
   if (shouldApplyRestoredSession(restoreSeq, latestSeq)) applied = snapshot;
   assert.equal(applied, 'restored-session');
+});
+
+
+test('deleted or invalid restored users are rejected, but transient Auth errors preserve the session', () => {
+  const base = { errorStatus: null, errorCode: null, returnedUserId: null, expectedUserId: 'user-a' };
+  assert.equal(isDefinitelyInvalidRestoredUser({ ...base, returnedUserId: null }), true);
+  assert.equal(isDefinitelyInvalidRestoredUser({ ...base, returnedUserId: 'user-b' }), true);
+  assert.equal(isDefinitelyInvalidRestoredUser({ ...base, returnedUserId: 'user-a' }), false);
+  assert.equal(isDefinitelyInvalidRestoredUser({ ...base, errorStatus: 401 }), true);
+  assert.equal(isDefinitelyInvalidRestoredUser({ ...base, errorStatus: 404 }), true);
+  assert.equal(isDefinitelyInvalidRestoredUser({ ...base, errorCode: 'user_not_found' }), true);
+  assert.equal(isDefinitelyInvalidRestoredUser({ ...base, errorCode: 'session_not_found' }), true);
+  assert.equal(isDefinitelyInvalidRestoredUser({ ...base, errorCode: 'invalid_token' }), true);
+  assert.equal(isDefinitelyInvalidRestoredUser({ ...base, errorStatus: 500, errorCode: 'server_error' }), false);
+  assert.equal(isDefinitelyInvalidRestoredUser({ ...base, errorStatus: 0, errorCode: 'network_error' }), false);
 });

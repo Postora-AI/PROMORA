@@ -1,0 +1,36 @@
+name: Auth Regression and Build
+
+on:
+  pull_request:
+    branches:
+      - arena/global-cinematic-public-pages
+  push:
+    branches:
+      - fix/reject-deleted-user-restored-session
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Auth regression tests
+        run: npm run test:auth
+      - name: Media tests
+        run: npm run test:media
+      - name: Security tests
+        run: npm run test:security
+      - name: TypeScript check
+        run: npm run typecheck
+      - name: Production build (Preview branch only)
+        run: npm run build
