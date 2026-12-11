@@ -40,7 +40,7 @@ export function parseBackup(input: unknown): BackupData {
 export function postsToCsv(posts: unknown): string {
   if (!Array.isArray(posts)) throw new Error('Post data is not available.');
   const columns = ['id', 'title', 'caption', 'hashtags', 'platform', 'date', 'time', 'status', 'type', 'mode'];
-  const cell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+  const cell = (value: unknown) => { const raw = String(value ?? ''); const safe = /^[\s\u0000-\u001f]*[=+@-]/.test(raw) ? "'" + raw : raw; return `"${safe.replace(/"/g, '""')}"`; };
   return [columns.map(cell).join(','), ...posts.map(post => {
     const row = isRecord(post) ? post : {};
     return columns.map(column => cell(row[column])).join(',');
