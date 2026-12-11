@@ -1,3 +1,4 @@
+import FileLibrary from '../components/FileLibrary';
 import { useRef, useState } from 'react';
 import { Download, FileUp, FileDown, ShieldCheck, AlertTriangle } from 'lucide-react';
 import { PageHead } from '../components/ui';
@@ -68,6 +69,7 @@ export default function ImportExportCenter() {
       <ShieldCheck size={19} className="text-brand shrink-0 mt-0.5" />
       <div><h3 className="font-semibold text-sm">Privacy and workspace scope</h3><p className="muted text-xs mt-1 leading-relaxed">This build stores demo workspace state in this browser. Backups are generated locally and are never uploaded. A hosted Supabase workspace export/import is not available in this build; this page does not claim to transfer account data from the server.</p></div>
     </aside>
+    <FileLibrary />
     <aside className="mt-3 flex gap-2 items-start px-1 text-xs muted"><AlertTriangle size={14} className="shrink-0 mt-0.5" /> Import replaces only categories present in the selected backup. Exported media entries are references; binary files are not included.</aside>
   </div>;
 }

@@ -14,7 +14,8 @@
     "test:media": "node --experimental-strip-types --test tests/media/media.test.mjs",
     "test:functions": "node --test tests/functions/functions.test.mjs tests/functions/render-input.test.mjs tests/functions/image-workflow.test.mjs",
     "test:render": "node --test tests/render/render.test.mjs tests/render/input-safety.test.mjs",
-    "test:navigation": "node --experimental-strip-types --test tests/navigation/import-export.test.mjs"
+    "test:navigation": "node --experimental-strip-types --test tests/navigation/import-export.test.mjs",
+    "test:file-center": "node --experimental-strip-types --test tests/file-center/*.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
@@ -30,7 +31,9 @@
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
     "autoprefixer": "^10.4.20",
+    "fake-indexeddb": "^6.2.9",
     "postcss": "^8.4.49",
+    "react-test-renderer": "^18.3.1",
     "tailwindcss": "^3.4.17",
     "typescript": "^5.7.2",
     "vite": "^6.4.6"
