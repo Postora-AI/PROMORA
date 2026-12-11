@@ -7,19 +7,19 @@ const WELCOME_KEY = 'promora:welcome-seen:';
 const welcomeSeenInMemory = new Set<string>();
 export function hasSeenWelcome(userId: string): boolean {
   if (welcomeSeenInMemory.has(userId)) return true;
-  for (const storage of [window.localStorage, window.sessionStorage]) {
+  for (const storageName of ['localStorage', 'sessionStorage'] as const) {
     try {
-      const seen = storage.getItem(WELCOME_KEY + userId) === 'true';
+      const seen = window[storageName].getItem(WELCOME_KEY + userId) === 'true';
       if (seen) welcomeSeenInMemory.add(userId);
       if (seen) return true;
-    } catch { /* Try the next storage mechanism. */ }
+    } catch { /* Access to this storage may be blocked; try the next one. */ }
   }
   return false;
 }
 export function markWelcomeSeen(userId: string): void {
   welcomeSeenInMemory.add(userId);
-  for (const storage of [window.localStorage, window.sessionStorage]) {
-    try { storage.setItem(WELCOME_KEY + userId, 'true'); return; } catch { /* Try the next storage mechanism. */ }
+  for (const storageName of ['localStorage', 'sessionStorage'] as const) {
+    try { window[storageName].setItem(WELCOME_KEY + userId, 'true'); return; } catch { /* Access to this storage may be blocked; try the next one. */ }
   }
 }
 export default function Welcome() {
