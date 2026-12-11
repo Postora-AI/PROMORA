@@ -12,6 +12,7 @@ interface DropboxTokenResponse { access_token: string; token_type: string; expir
 
 const OAUTH_STORAGE_KEY = 'promora.dropbox.oauth.pending';
 const EXPORT_FOLDER = '/PROMORA Exports';
+const MAX_LISTED_FILES = 10000;
 
 export function getDropboxAppKey(): string {
   return (import.meta.env.VITE_DROPBOX_APP_KEY as string | undefined)?.trim() ?? '';
@@ -22,7 +23,7 @@ export function getDropboxRedirectUri(): string {
 function base64Url(bytes: Uint8Array): string {
   let binary = '';
   bytes.forEach(byte => { binary += String.fromCharCode(byte); });
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+  return btoa(binary).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/g, '');
 }
 function cleanOAuthQuery(): void {
   window.history.replaceState({}, document.title, window.location.pathname + window.location.hash);
@@ -79,10 +80,22 @@ async function dropboxJson<T>(token: string, endpoint: string, args: Record<stri
   return payload;
 }
 export async function listDropboxFiles(token: string): Promise<DropboxFileEntry[]> {
-  const result = await dropboxJson<DropboxListResponse>(token, 'files/list_folder', {}, {
-    path: '', recursive: false, include_deleted: false, include_non_downloadable_files: false, limit: 200,
+  const first = await dropboxJson<DropboxListResponse>(token, 'files/list_folder', {}, {
+    path: '', recursive: true, include_deleted: false, include_non_downloadable_files: false, limit: 200,
   });
-  return (result.entries ?? []).filter(entry => entry['.tag'] === 'file');
+  const entries = [...(first.entries ?? [])];
+  let cursor = first.cursor;
+  let hasMore = first.has_more;
+  while (hasMore) {
+    const next = await dropboxJson<DropboxListResponse>(token, 'files/list_folder/continue', {}, { cursor });
+    entries.push(...(next.entries ?? []));
+    cursor = next.cursor;
+    hasMore = next.has_more;
+    if (entries.length > MAX_LISTED_FILES) {
+      throw new Error('Dropbox folder contains more than 10,000 entries. Narrow the folder and try again.');
+    }
+  }
+  return entries.filter(entry => entry['.tag'] === 'file');
 }
 export async function downloadDropboxFile(token: string, path: string): Promise<Blob> {
   const response = await fetch('https://content.dropboxapi.com/2/files/download', {
@@ -98,7 +111,7 @@ export async function uploadDropboxFile(token: string, name: string, blob: Blob)
   } catch (error) {
     if (!(error instanceof Error) || !error.message.includes('conflict')) throw error;
   }
-  const safeName = name.replace(/[\\/\0]/g, '_').replace(/^\.+$/, 'file').slice(0, 180) || 'export.bin';
+  const safeName = name.replace(/[\\\\/\\0]/g, '_').replace(/^\\.+$/, 'file').slice(0, 180) || 'export.bin';
   const response = await fetch('https://content.dropboxapi.com/2/files/upload', {
     method: 'POST',
     headers: {
