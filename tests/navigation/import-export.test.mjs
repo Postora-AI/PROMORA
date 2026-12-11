@@ -17,6 +17,9 @@ test('workspace sidebar puts exactly one Import & Export directly below Overview
   assert.ok(overview >= 0 && item > overview && next > item);
   assert.equal(layout.slice(overview, next).match(/label: 'Import & Export'/g)?.length, 1);
   assert.match(layout.slice(overview, next), /ArrowDownUp/);
+  for (const label of ['AI Agent', 'Social Accounts', 'Content Studio', 'AI Image Studio', 'Video Studio', 'Content Calendar', 'Analytics', 'Settings']) {
+    assert.match(layout, new RegExp(`label: '${label.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&')}'`));
+  }
   assert.match(layout, /<nav className="flex-1 overflow-y-auto p-3 space-y-1"/);
   assert.match(layout, /function AppLayout\(\) \{ return <Shell nav=\{APP_NAV\}/);
 });
