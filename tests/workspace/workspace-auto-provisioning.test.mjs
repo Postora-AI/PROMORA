@@ -15,6 +15,7 @@ async function createDatabase() {
     create schema private;
     create role anon nologin;
     create role authenticated nologin;
+    create role supabase_auth_admin nologin;
     create table auth.users (
       id uuid primary key,
       email text,
