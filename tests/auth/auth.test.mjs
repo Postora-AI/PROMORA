@@ -295,9 +295,15 @@ test('first authenticated visit displays PROMORA welcome before workspace', () =
   const app = readFileSync(new URL('../../src/App.tsx', import.meta.url), 'utf8');
   const welcome = readFileSync(new URL('../../src/pages/Welcome.tsx', import.meta.url), 'utf8');
   assert.ok(app.includes('path="/welcome" element={<Welcome />}'));
+  assert.ok(app.includes("session.user.user_metadata?.promora_welcome_completed === false"));
   assert.ok(app.includes('!hasSeenWelcome(session.user.id)'));
+  const authContext = readFileSync(new URL('../../src/lib/auth.tsx', import.meta.url), 'utf8');
+  assert.match(authContext, /promora_welcome_completed: false/);
+  assert.match(authContext, /promora_welcome_completed: true/);
   assert.ok(welcome.includes('promora:welcome-seen:'));
   assert.ok(welcome.includes('Continue to Dashboard'));
+  assert.match(welcome, /await completeWelcome\(\)/);
+  assert.match(welcome, /Saving…/);
   assert.ok(welcome.includes('user_metadata'));
   assert.ok(welcome.includes("navigate('/app'"));
 });
