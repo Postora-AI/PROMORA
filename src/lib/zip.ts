@@ -29,6 +29,8 @@ function dosDate(date: Date) {
 export interface ZipEntry { name: string; blob: Blob; }
 export async function createZipArchive(entries: ZipEntry[]): Promise<Blob> {
   if (!entries.length) throw new Error('There are no files to export.');
+  const declaredBytes = entries.reduce((sum, entry) => sum + entry.blob.size, 0);
+  if (declaredBytes > 500 * 1024 * 1024) throw new Error('Bulk ZIP export is limited to 500 MB per batch.');
   const files = await Promise.all(entries.map(async (entry, index) => {
     const name = encoder.encode(archiveName(entry.name, index));
     const data = new Uint8Array(await entry.blob.arrayBuffer());
