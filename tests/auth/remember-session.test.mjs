@@ -54,6 +54,15 @@ test('auth callback origin follows the active Preview hostname, not a build-time
   assert.match(client, /siteUrl: typeof window !== 'undefined' \? window\.location\.origin/);
 });
 
+test('Supabase auth subscription stays mounted across React Router navigation', () => {
+  const provider = read('../../src/lib/auth.tsx');
+  assert.match(provider, /const navigateRef = useRef\\(navigate\\);[\\s\\S]*navigateRef\\.current = navigate;/);
+  assert.match(provider, /navigateRef\\.current\\('\\/reset-password'/);
+  const subscriptionEffect = provider.match(/useEffect\\(\\(\\) => \\{[\\s\\S]*?onAuthStateChange[\\s\\S]*?\\n  \\}, \\[loadRole\\]\\);/);
+  assert.ok(subscriptionEffect, 'auth subscription effect must depend only on stable role loader');
+  assert.doesNotMatch(subscriptionEffect[0], /\\bnavigate\\b(?!Ref)/, 'navigation identity must not restart the Supabase listener');
+});
+
 test('password login and immediate-session signup publish the returned session before navigation', () => {
   const provider = read('../../src/lib/auth.tsx');
   assert.match(provider, /const \{ data, error \} = await supabase\.auth\.signInWithPassword/);
