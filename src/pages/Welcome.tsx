@@ -23,7 +23,7 @@ export function markWelcomeSeen(userId: string): void {
   }
 }
 export default function Welcome() {
-  const { user } = useAuth();
+  const { user, completeWelcome } = useAuth();
   const navigate = useNavigate();
   const name = useMemo(() => {
     const meta = user?.user_metadata ?? {};
@@ -32,8 +32,14 @@ export default function Welcome() {
     return full || display || user?.email?.split('@')[0] || 'there';
   }, [user]);
   const [leaving, setLeaving] = useState(false);
-  const proceed = () => {
-    if (leaving) return;
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const proceed = async () => {
+    if (leaving || saving) return;
+    setSaving(true);
+    const result = await completeWelcome();
+    setSaving(false);
+    if (result.error) { setError('Could not save your welcome status. Please try again.'); return; }
     if (user?.id) markWelcomeSeen(user.id);
     setLeaving(true);
     const delay = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 420;
@@ -51,7 +57,8 @@ export default function Welcome() {
         <h1 className="mt-3 font-display text-4xl font-bold sm:text-6xl">Hello, <span className="lp-grad-text">{name}!</span></h1>
         <h2 className="mt-3 font-display text-2xl font-semibold sm:text-3xl">Welcome to PROMORA AI</h2>
         <p className="mx-auto mt-4 max-w-xl text-sm leading-7 text-white/65 sm:text-base">I’m PROMORA, your personal AI assistant. I’m excited to have you here. Let’s create amazing content, simplify your workflow, and grow together.</p>
-        <button type="button" onClick={proceed} disabled={leaving} aria-busy={leaving} className="lp-btn-red mx-auto mt-8 inline-flex min-h-14 w-full max-w-sm items-center justify-center gap-3 px-8 py-4 text-sm tracking-wide disabled:cursor-wait disabled:opacity-80">{leaving ? 'Opening dashboard…' : 'Continue to Dashboard'} <ArrowRight size={18} /></button>
+        {error && <p role="alert" className="mt-4 text-sm text-red-300">{error}</p>}
+        <button type="button" onClick={proceed} disabled={leaving || saving} aria-busy={leaving || saving} className="lp-btn-red mx-auto mt-8 inline-flex min-h-14 w-full max-w-sm items-center justify-center gap-3 px-8 py-4 text-sm tracking-wide disabled:cursor-wait disabled:opacity-80">{saving ? 'Saving…' : leaving ? 'Opening dashboard…' : 'Continue to Dashboard'} <ArrowRight size={18} /></button>
         <p className="mt-5 text-xs tracking-wider text-white/35">YOUR IDEAS. OUR INTELLIGENCE. LIMITLESS GROWTH.</p>
       </section>
       <style>{'@keyframes promoraWelcomeFloat { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-9px) } } @media (prefers-reduced-motion: reduce) { img[alt*=PROMORA] { animation: none !important } }'}</style>
