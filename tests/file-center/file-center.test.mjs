@@ -16,6 +16,9 @@ test('Import & Export Center is protected by the existing authenticated workspac
 test('imported files are isolated by the signed-in account key in IndexedDB', () => {
   assert.match(storage, /createIndex\('ownerKey', 'ownerKey'/);
   assert.match(storage, /getAll\(ownerKey\)/);
+  assert.match(storage, /getCenterBlob\(ownerKey: string, id: string\)/);
+  assert.match(storage, /deleteCenterFile\(ownerKey: string, id: string\)/);
+  assert.match(storage, /request.result\?\.ownerKey === ownerKey/);
   assert.match(page, /const ownerKey = user\?\.id \?\? 'local-demo'/);
 });
 
