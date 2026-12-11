@@ -36,6 +36,11 @@ const errMsg = (e: unknown) => (e instanceof Error ? e.message : 'Something went
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
+  // BrowserRouter's navigate function can change identity on every location change.
+  // Keep the latest function without making the Supabase auth subscription restart
+  // on every internal navigation (which re-runs INITIAL_SESSION verification).
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(supabaseConfigured);
   const [role, setRole] = useState<string | null>(null);
@@ -146,7 +151,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false);
       if (event === 'PASSWORD_RECOVERY') {
         setIsRecovery(true);
-        navigate('/reset-password', { replace: true });
+        navigateRef.current('/reset-password', { replace: true });
       }
       if (sess?.user) void loadRole(sess.user.id);
       else {
@@ -156,24 +161,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     });
     return () => { active = false; sub.subscription.unsubscribe(); };
-  }, [loadRole, navigate]);
+  }, [loadRole]);
 
   const signIn = useCallback(async (email: string, password: string) => {
     if (!supabase) return { error: 'BACKEND_NOT_CONFIGURED' };
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    // Apply the returned session immediately. Do not wait for the auth event:
+    // React route guards may otherwise redirect back to Login before the
+    // asynchronous onAuthStateChange notification updates context.
+    if (!error && data.session) {
+      setSession(data.session);
+      setLoading(false);
+      void loadRole(data.session.user.id);
+    }
     return { error: error ? error.message : null };
-  }, []);
+  }, [loadRole]);
 
   const signUp = useCallback(async (name: string, email: string, password: string) => {
     if (!supabase) return { error: 'BACKEND_NOT_CONFIGURED', needsEmailConfirm: false };
     const { data, error } = await supabase.auth.signUp({
       email, password,
-      options: { data: { full_name: name }, emailRedirectTo: `${config.siteUrl}/login` },
+      options: { data: { full_name: name }, emailRedirectTo: `${config.siteUrl}/login?firstSignup=1` },
     });
     if (error) return { error: error.message, needsEmailConfirm: false };
+    // A signup with confirmation disabled may return a live session. Publish it
+    // synchronously to the auth context before the caller opens /welcome.
+    if (data.session) {
+      setSession(data.session);
+      setLoading(false);
+      void loadRole(data.session.user.id);
+    }
     // No session returned => email confirmation required before first login.
     return { error: null, needsEmailConfirm: !data.session };
-  }, []);
+  }, [loadRole]);
 
   const signOut = useCallback(async (): Promise<{ error: string | null }> => {
     // Local state is ALWAYS cleared (finally), even if the remote revocation
@@ -209,7 +229,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const resendVerification = useCallback(async (email: string) => {
     if (!supabase) return { error: 'BACKEND_NOT_CONFIGURED' };
-    const { error } = await supabase.auth.resend({ type: 'signup', email, options: { emailRedirectTo: `${config.siteUrl}/login` } });
+    const { error } = await supabase.auth.resend({ type: 'signup', email, options: { emailRedirectTo: `${config.siteUrl}/login?firstSignup=1` } });
     return { error: error ? error.message : null };
   }, []);
 

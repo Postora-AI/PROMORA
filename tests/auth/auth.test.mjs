@@ -263,9 +263,9 @@ test('restoration without intervening events applies the snapshot', async () => 
 });
 
 
-test('deleted or invalid restored users are rejected, but transient Auth errors preserve the session', () => {
+test('only explicit invalid restored credentials are rejected; incomplete and transient responses preserve the session', () => {
   const base = { errorStatus: null, errorCode: null, returnedUserId: null, expectedUserId: 'user-a' };
-  assert.equal(isDefinitelyInvalidRestoredUser({ ...base, returnedUserId: null }), true);
+  assert.equal(isDefinitelyInvalidRestoredUser({ ...base, returnedUserId: null }), false);
   assert.equal(isDefinitelyInvalidRestoredUser({ ...base, returnedUserId: 'user-b' }), true);
   assert.equal(isDefinitelyInvalidRestoredUser({ ...base, returnedUserId: 'user-a' }), false);
   assert.equal(isDefinitelyInvalidRestoredUser({ ...base, errorStatus: 401 }), true);
@@ -273,6 +273,8 @@ test('deleted or invalid restored users are rejected, but transient Auth errors 
   assert.equal(isDefinitelyInvalidRestoredUser({ ...base, errorCode: 'user_not_found' }), true);
   assert.equal(isDefinitelyInvalidRestoredUser({ ...base, errorCode: 'session_not_found' }), true);
   assert.equal(isDefinitelyInvalidRestoredUser({ ...base, errorCode: 'invalid_token' }), true);
+  assert.equal(isDefinitelyInvalidRestoredUser({ ...base, errorStatus: 403, errorCode: 'bad_jwt' }), true);
+  assert.equal(isDefinitelyInvalidRestoredUser({ ...base, errorStatus: 400, errorCode: 'refresh_token_not_found' }), true);
   assert.equal(isDefinitelyInvalidRestoredUser({ ...base, errorStatus: 500, errorCode: 'server_error' }), false);
   assert.equal(isDefinitelyInvalidRestoredUser({ ...base, errorStatus: 0, errorCode: 'network_error' }), false);
 });

@@ -38,6 +38,11 @@ export function ThemeBtn() {
 export function PublicLayout() {
   const [open, setOpen] = useState(false);
   const loc = useLocation();
+  const auth = useAuth();
+  // Keep authenticated visitors inside their workspace when they use a public
+  // brand/home link. While session restoration is pending, let the route guard
+  // finish verification at /app instead of sending the visitor to the public home.
+  const workspaceHome = auth.session || auth.loading ? '/app' : '/';
   const isLanding = loc.pathname === '/';
   const [email, setEmail] = useState('');
   const [subscribed, setSubscribed] = useState(false);
@@ -51,7 +56,7 @@ export function PublicLayout() {
     <div className="min-h-screen flex flex-col" style={{ background: 'var(--bg)' }}>
       <header className={`sticky top-0 z-50 border-b ${isLanding ? 'lp-chrome-header' : ''}`} style={isLanding ? { color: '#FFFFFF' } : { borderColor: 'var(--line2)', background: 'color-mix(in srgb, var(--bg) 86%, transparent)', backdropFilter: 'blur(16px)' }}>
         <div className="max-w-[1360px] mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-4">
-          <Link to="/" aria-label="PROMORA home"><Logo variant={isLanding ? 'red' : 'gold'} /></Link>
+          <Link to={workspaceHome} aria-label={workspaceHome === '/app' ? 'Open PROMORA workspace' : 'PROMORA home'}><Logo variant={isLanding ? 'red' : 'gold'} /></Link>
           <nav className="hidden lg:flex items-center gap-7 text-sm font-medium" aria-label="Primary">
             {DESKTOP_NAV.map(item => item.children ? (
               <div key={item.label} className="relative group">
@@ -68,24 +73,37 @@ export function PublicLayout() {
                 </div>
               </div>
             ) : (
-              <NavLink key={item.label} to={item.to as string} className={({ isActive }) => `navlink ${isActive ? (isLanding ? 'lp-navlink-active' : 'text-brand') : ''}`} style={{ color: 'inherit' }}>{item.label}</NavLink>
+              <NavLink key={item.label} to={item.to === '/' ? workspaceHome : item.to as string} className={({ isActive }) => `navlink ${isActive ? (isLanding ? 'lp-navlink-active' : 'text-brand') : ''}`} style={{ color: 'inherit' }}>{item.label}</NavLink>
             ))}
           </nav>
           <div className="flex items-center gap-2.5">
             <ThemeBtn />
-            <span className="hidden sm:block"><Link to="/login" className={`inline-flex px-5 py-2.5 text-sm ${isLanding ? 'lp-btn-outline' : 'btn-ghost'}`}>Log in</Link></span>
-            <span className="hidden sm:block"><Link to="/signup" className={`inline-flex px-5 py-2.5 text-sm ${isLanding ? 'lp-btn-red' : 'btn-gold'}`}>Start Free</Link></span>
+            {(auth.session || auth.loading) ? (
+              <span className="hidden sm:block"><Link to="/app" className={`inline-flex px-5 py-2.5 text-sm ${isLanding ? 'lp-btn-red' : 'btn-gold'}`}>Open Workspace</Link></span>
+            ) : (
+              <>
+                <span className="hidden sm:block"><Link to="/login" className={`inline-flex px-5 py-2.5 text-sm ${isLanding ? 'lp-btn-outline' : 'btn-ghost'}`}>Log in</Link></span>
+                <span className="hidden sm:block"><Link to="/signup" className={`inline-flex px-5 py-2.5 text-sm ${isLanding ? 'lp-btn-red' : 'btn-gold'}`}>Start Free</Link></span>
+              </>
+            )}
             <button className="lg:hidden btn-ghost p-2.5" aria-label="Open menu" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? <X size={19} /> : <Menu size={19} />}</button>
           </div>
         </div>
         {open && (
           <nav className="lg:hidden border-t px-4 py-4 flex flex-col gap-1 fade-up" style={isLanding ? { borderColor: 'rgba(255,255,255,.09)', background: '#0B080A' } : { borderColor: 'var(--line2)', background: 'var(--bg2)' }} aria-label="Mobile">
-            {PUBLIC_NAV.map(([label, to]) => (
-              <Link key={to} to={to} onClick={() => setOpen(false)} className={`flex justify-between items-center px-3 py-3 rounded-xl text-[.95rem] font-medium ${loc.pathname === to ? (isLanding ? 'lp-red bg-[#FF1738]/10' : 'text-brand bg-brand/10') : ''}`}>{label}<ChevronRight size={16} className="muted" /></Link>
-            ))}
+            {PUBLIC_NAV.map(([label, to]) => {
+              const target = to === '/' ? workspaceHome : to;
+              return <Link key={to} to={target} onClick={() => setOpen(false)} className={`flex justify-between items-center px-3 py-3 rounded-xl text-[.95rem] font-medium ${loc.pathname === target ? (isLanding ? 'lp-red bg-[#FF1738]/10' : 'text-brand bg-brand/10') : ''}`}>{label}<ChevronRight size={16} className="muted" /></Link>;
+            })}
             <div className="flex gap-2 mt-3">
-              <Link to="/login" onClick={() => setOpen(false)} className={`flex-1 py-3 text-sm text-center ${isLanding ? 'lp-btn-outline' : 'btn-ghost'}`}>Log in</Link>
-              <Link to="/signup" onClick={() => setOpen(false)} className={`flex-1 py-3 text-sm text-center ${isLanding ? 'lp-btn-red' : 'btn-gold'}`}>Start Free</Link>
+              {(auth.session || auth.loading) ? (
+                <Link to="/app" onClick={() => setOpen(false)} className="flex-1 py-3 text-sm text-center btn-gold">Open Workspace</Link>
+              ) : (
+                <>
+                  <Link to="/login" onClick={() => setOpen(false)} className={`flex-1 py-3 text-sm text-center ${isLanding ? 'lp-btn-outline' : 'btn-ghost'}`}>Log in</Link>
+                  <Link to="/signup" onClick={() => setOpen(false)} className={`flex-1 py-3 text-sm text-center ${isLanding ? 'lp-btn-red' : 'btn-gold'}`}>Start Free</Link>
+                </>
+              )}
             </div>
           </nav>
         )}
@@ -200,7 +218,7 @@ function Shell({ nav, base, title, admin = false }: { nav: NavItem[]; base: stri
   const sidebar = (
     <div className="flex flex-col h-full">
       <div className="px-5 pt-6 pb-5 border-b" style={{ borderColor: 'var(--line2)' }}>
-        <Link to="/" onClick={() => setOpen(false)}><Logo size={38} variant="red" /></Link>
+        <Link to={admin ? "/admin" : "/app"} onClick={() => setOpen(false)} aria-label={admin ? "PROMORA Admin home" : "PROMORA workspace home"}><Logo size={38} variant="red" /></Link>
         <p className="text-[.65rem] tracking-[.25em] uppercase muted mt-4 font-bold">{admin ? 'Administration' : 'Workspace'}</p>
         <p className="font-semibold text-sm mt-1 truncate">{admin ? 'PROMORA Admin' : brand.name}</p>
         <span className="inline-flex mt-2 text-[.62rem] font-bold tracking-widest uppercase px-2 py-1 rounded-full border border-brand/40 text-brand bg-brand/10">Demo workspace</span>

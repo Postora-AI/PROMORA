@@ -110,9 +110,13 @@ export function isDefinitelyInvalidRestoredUser(args: {
   returnedUserId: string | null;
   expectedUserId: string;
 }): boolean {
+  // A missing user payload without an Auth error is not proof of revocation;
+  // preserve the cached session rather than logging out on an incomplete response.
   if (args.errorStatus === null && args.errorCode === null) {
-    return args.returnedUserId === null || args.returnedUserId !== args.expectedUserId;
+    return args.returnedUserId !== null && args.returnedUserId !== args.expectedUserId;
   }
+  // These explicit Auth responses mean this browser's cached credentials
+  // cannot be used. Clear only the local session; never revoke other devices.
   return [401, 404].includes(args.errorStatus ?? 0)
-    || ['user_not_found', 'session_not_found', 'invalid_token'].includes(args.errorCode ?? '');
+    || ['user_not_found', 'session_not_found', 'invalid_token', 'bad_jwt', 'refresh_token_not_found'].includes(args.errorCode ?? '');
 }
