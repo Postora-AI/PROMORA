@@ -330,7 +330,7 @@ test('signup welcome uses cinematic entry, one-click exit, dashboard fade, and r
   const layouts = readFileSync(new URL('../../src/components/layouts.tsx', import.meta.url), 'utf8');
   const css = readFileSync(new URL('../../src/index.css', import.meta.url), 'utf8');
   assert.match(welcome, /Continue to Dashboard/);
-  assert.match(welcome, /disabled=\{leaving\}/);
+  assert.match(welcome, /disabled=\{leaving \|\| saving\}/);
   assert.match(welcome, /prefers-reduced-motion: reduce/);
   assert.match(layouts, /workspace-route-enter/);
   assert.match(css, /@keyframes promora-welcome-enter/);
