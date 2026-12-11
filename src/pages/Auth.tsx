@@ -182,8 +182,8 @@ export function Signup() {
     if (needsEmailConfirm) { navigate(`/verify-email?sentAt=${Date.now()}`, { replace: true, state: { email } }); return; }
     navigate('/welcome', { replace: true });
   };
-  const google = async () => { const { error } = await auth.signInWithGoogle(next); if (error) f.setError(error); };
-  const apple = async () => { const { error } = await auth.signInWithApple(next); if (error) f.setError(error); };
+  const google = async () => { const { error } = await auth.signInWithGoogle('/welcome?new=1'); if (error) f.setError(error); };
+  const apple = async () => { const { error } = await auth.signInWithApple('/welcome?new=1'); if (error) f.setError(error); };
   return (
     <AuthShell title="Create your workspace" sub="Start free — basic AI content workspace, calendar and scheduling included. No card required." foot={<>Already have an account? <Link to="/login" className="text-brand font-bold">Log in</Link></>}>
       <ErrBox error={f.error} /><NoticeBox notice={f.notice} />

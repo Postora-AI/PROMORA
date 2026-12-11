@@ -295,9 +295,21 @@ test('first authenticated visit displays PROMORA welcome before workspace', () =
   const app = readFileSync(new URL('../../src/App.tsx', import.meta.url), 'utf8');
   const welcome = readFileSync(new URL('../../src/pages/Welcome.tsx', import.meta.url), 'utf8');
   assert.ok(app.includes('path="/welcome" element={<Welcome />}'));
+  assert.ok(app.includes("session.user.user_metadata?.promora_welcome_completed === false"));
+  assert.ok(app.includes("new URLSearchParams(loc.search).get('new') === '1'"));
+  assert.ok(app.includes('Math.abs(lastSignInAt - createdAt) <= 120_000'));
+  const authPage = readFileSync(new URL('../../src/pages/Auth.tsx', import.meta.url), 'utf8');
+  const signup = authPage.slice(authPage.indexOf('export function Signup()'), authPage.indexOf('export function ForgotPassword()'));
+  assert.match(signup, /signInWithGoogle\('\/welcome\?new=1'\)/);
+  assert.match(signup, /signInWithApple\('\/welcome\?new=1'\)/);
   assert.ok(app.includes('!hasSeenWelcome(session.user.id)'));
+  const authContext = readFileSync(new URL('../../src/lib/auth.tsx', import.meta.url), 'utf8');
+  assert.match(authContext, /promora_welcome_completed: false/);
+  assert.match(authContext, /promora_welcome_completed: true/);
   assert.ok(welcome.includes('promora:welcome-seen:'));
-  assert.ok(welcome.includes('Continue to PROMORA'));
+  assert.ok(welcome.includes('Continue to Dashboard'));
+  assert.match(welcome, /await completeWelcome\(\)/);
+  assert.match(welcome, /Saving…/);
   assert.ok(welcome.includes('user_metadata'));
   assert.ok(welcome.includes("navigate('/app'"));
 });
@@ -317,4 +329,18 @@ test('welcome acknowledgement falls back from localStorage to sessionStorage and
   assert.ok(welcome.includes('window[storageName].getItem'));
   assert.ok(welcome.includes('window[storageName].setItem'));
   assert.ok(welcome.includes('Access to this storage may be blocked'));
+});
+
+test('signup welcome uses cinematic entry, one-click exit, dashboard fade, and reduced-motion support', () => {
+  const welcome = readFileSync(new URL('../../src/pages/Welcome.tsx', import.meta.url), 'utf8');
+  const layouts = readFileSync(new URL('../../src/components/layouts.tsx', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../../src/index.css', import.meta.url), 'utf8');
+  assert.match(welcome, /Continue to Dashboard/);
+  assert.match(welcome, /disabled=\{leaving \|\| saving\}/);
+  assert.match(welcome, /prefers-reduced-motion: reduce/);
+  assert.match(layouts, /workspace-route-enter/);
+  assert.match(css, /@keyframes promora-welcome-enter/);
+  assert.match(css, /@keyframes promora-welcome-exit/);
+  assert.match(css, /@keyframes promora-workspace-enter/);
+  assert.match(css, /prefers-reduced-motion:reduce/);
 });

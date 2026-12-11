@@ -88,7 +88,18 @@ function RequireAuth() {
       </div>
     );
   }
-  if (decision === 'allow' && session?.user && loc.pathname !== '/welcome' && !hasSeenWelcome(session.user.id)) return <Navigate to="/welcome" replace />;
+  if (decision === 'allow' && session?.user) {
+    const createdAt = Date.parse(session.user.created_at);
+    const lastSignInAt = Date.parse(session.user.last_sign_in_at ?? '');
+    const freshOAuthSignup = loc.pathname === '/welcome'
+      && new URLSearchParams(loc.search).get('new') === '1'
+      && Number.isFinite(createdAt) && Number.isFinite(lastSignInAt)
+      && Math.abs(lastSignInAt - createdAt) <= 120_000;
+    const welcomePending = (session.user.user_metadata?.promora_welcome_completed === false || freshOAuthSignup)
+      && !hasSeenWelcome(session.user.id);
+    if (welcomePending && loc.pathname !== '/welcome') return <Navigate to="/welcome" replace />;
+    if (!welcomePending && loc.pathname === '/welcome') return <Navigate to="/app" replace />;
+  }
   if (decision === 'redirect-login') {
     const next = encodeURIComponent(loc.pathname + loc.search);
     return <Navigate to={`/login?next=${next}`} replace />;

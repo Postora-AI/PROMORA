@@ -253,7 +253,7 @@ function Shell({ nav, base, title, admin = false }: { nav: NavItem[]; base: stri
     </div>
   );
   return (
-    <div className="min-h-screen lg:flex" style={{ background: 'var(--bg)' }}>
+    <div className="workspace-route-enter min-h-screen lg:flex" style={{ background: 'var(--bg)' }}>
       <aside className="hidden lg:block w-[272px] shrink-0 sticky top-0 h-screen border-r backdrop-blur-xl" style={{ borderColor: 'var(--line2)', background: 'rgba(9,9,12,.78)' }}>{sidebar}</aside>
       {open && (
         <div className="fixed inset-0 z-[80] lg:hidden">
