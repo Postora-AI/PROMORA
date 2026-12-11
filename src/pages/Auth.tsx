@@ -95,7 +95,7 @@ export function Login() {
   const auth = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const next = sanitizeNextPath(params.get('next'));
+  const next = sanitizeNextPath(params.get('next'), '/app');
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!emailOk(email)) return f.setError('Please enter a valid email address.');
@@ -168,7 +168,7 @@ export function Signup() {
   const auth = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const next = sanitizeNextPath(params.get('next'));
+  const next = sanitizeNextPath(params.get('next'), '/app');
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (name.trim().length < 2) return f.setError('Please enter your full name.');
@@ -180,7 +180,7 @@ export function Signup() {
     f.setBusy(false);
     if (error) return f.setError(authErrorMessage(error));
     if (needsEmailConfirm) { navigate(`/verify-email?sentAt=${Date.now()}`, { replace: true, state: { email } }); return; }
-    navigate(next, { replace: true });
+    navigate('/welcome', { replace: true });
   };
   const google = async () => { const { error } = await auth.signInWithGoogle(next); if (error) f.setError(error); };
   const apple = async () => { const { error } = await auth.signInWithApple(next); if (error) f.setError(error); };

@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { normalizeAgentTasks, normalizeBrand, normalizeNotifications } from './storeNormalization';
 
 export type Platform = 'Facebook' | 'Instagram' | 'Both';
 export type PostStatus = 'draft' | 'scheduled' | 'pending-approval' | 'published' | 'failed';
@@ -75,9 +76,9 @@ export const useStore = () => useContext(StoreCtx);
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [posts, setPostsState] = useState<Post[]>(() => load('posts', seedPosts));
-  const [tasks, setTasksState] = useState<AgentTask[]>(() => load('tasks', seedTasks));
-  const [notifs, setNotifsState] = useState<Notif[]>(() => load('notifs', seedNotifs));
-  const [brand, setBrandState] = useState<Brand>(() => load('brand', defaultBrand));
+  const [tasks, setTasksState] = useState<AgentTask[]>(() => normalizeAgentTasks(load<unknown>('tasks', seedTasks), seedTasks));
+  const [notifs, setNotifsState] = useState<Notif[]>(() => normalizeNotifications(load<unknown>('notifs', seedNotifs), seedNotifs));
+  const [brand, setBrandState] = useState<Brand>(() => normalizeBrand(load<unknown>('brand', defaultBrand), defaultBrand));
   const [media, setMediaState] = useState<string[]>(() => load('media', []));
   const [activity, setActivity] = useState<string[]>(() => load('activity', ['AI Agent planned December campaign (demo)', 'Post “Morning ritual” published (demo)', 'Approval requested for reel (demo)']));
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -98,8 +99,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const log = (s: string) => setActivity(a => [s, ...a].slice(0, 30));
   const value: Ctx = useMemo(() => ({
     posts, tasks, notifs, brand, media, activity, toasts, theme,
-    setPosts: f => setPostsState(f), setTasks: f => setTasksState(f), setNotifs: f => setNotifsState(f),
-    setBrand: b => { setBrandState(b); save('brand', b); }, setMedia: f => setMediaState(f),
+    setPosts: f => setPostsState(f),
+    setTasks: f => setTasksState(prev => normalizeAgentTasks(f(prev), seedTasks)),
+    setNotifs: f => setNotifsState(prev => normalizeNotifications(f(prev), seedNotifs)),
+    setBrand: b => { const safeBrand = normalizeBrand(b, defaultBrand); setBrandState(safeBrand); save('brand', safeBrand); },
+    setMedia: f => setMediaState(f),
     toast, log, toggleTheme: () => setTheme(t => t === 'dark' ? 'light' : 'dark'),
     creditsUsed: 140 + tasks.reduce((a, t) => a + t.creditsUsed, 0), creditsTotal: 1000,
     resetDemo: () => { localStorage.removeItem('promora:posts'); localStorage.removeItem('promora:tasks'); localStorage.removeItem('promora:notifs'); window.location.reload(); },
