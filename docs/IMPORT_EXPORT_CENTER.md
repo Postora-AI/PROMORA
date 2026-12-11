@@ -10,7 +10,7 @@ The authenticated workspace now includes a dedicated `/app/import-export` page a
 - Search, category filtering, daily/weekly/monthly/custom date filtering, preview images/videos, download originals, delete files, and keep working notes.
 - Edit text-based CSV/TSV/JSON/TXT/Markdown/RTF content and save edits locally.
 - Lightweight CSV structure/numeric summaries and JSON/text metadata summaries.
-- Export edited spreadsheet data as Excel-compatible CSV, JSON as JSON, Word-compatible DOC, print/save-to-PDF, a JSON inventory, and a ZIP archive of all files matching the active filters.
+- Export edited spreadsheet data as Excel-compatible CSV and native XLSX, JSON as JSON, native DOCX plus legacy DOC, print/save-to-PDF, a JSON inventory, and a ZIP archive of all files matching the active filters.
 - ZIP export uses a dependency-free archive writer, sanitizes archive filenames, validates ZIP limits and caps each batch at 500 MB.
 - CSV export neutralizes common spreadsheet formula-injection prefixes in text cells.
 
