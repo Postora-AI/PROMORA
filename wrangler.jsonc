@@ -1,11 +1,9 @@
 {
-  // Cloudflare Workers Builds (promora-preview) static-assets config.
-  // The service is a Worker, not a Pages project: `wrangler deploy`
-  // publishes the Vite build output below as static assets, and
-  // not_found_handling serves index.html for client-side routes
-  // (SPA fallback) so refreshes on /app/* do not 404.
+  // Workers Builds is connected to the canonical PROMORA Worker.
+  // The branch Preview deploy command explicitly targets the isolated
+  // promora-preview Worker; do not remove its --name override.
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "promora-preview",
+  "name": "promora",
   "compatibility_date": "2025-09-01",
   "previews": {},
   "assets": {
