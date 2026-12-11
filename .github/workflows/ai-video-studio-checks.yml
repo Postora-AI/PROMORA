@@ -1,0 +1,31 @@
+name: AI Video Studio checks
+
+on:
+  pull_request:
+    branches:
+      - feature/ai-image-studio-live
+    paths:
+      - "src/pages/VideoEditor.tsx"
+      - "src/lib/media.ts"
+      - "src/lib/mediaEngine.ts"
+      - "supabase/functions/ai-video-generate/**"
+      - "tests/security/ai-video-generate-security.test.mjs"
+      - "tests/video-editor-contract.test.mjs"
+      - ".github/workflows/ai-video-studio-checks.yml"
+  push:
+    branches:
+      - feature/ai-video-studio-live
+
+jobs:
+  video-studio:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node --test tests/security/ai-video-generate-security.test.mjs tests/video-editor-contract.test.mjs
+      - run: npm run typecheck
+      - run: npm run build
