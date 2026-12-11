@@ -242,7 +242,7 @@ export default function ImportExportCenter() {
     setDropboxBusy(true); setDropboxMessage('');
     try {
       const blob = await downloadDropboxFile(dropboxToken, entry.path_lower || entry.path_display);
-      const file = new File([blob], entry.name, { type: blob.type || 'application/octet-stream', lastModified: entry.client_modified ? Date.parse(entry.client_modified) : Date.now() });
+      const file = new window.File([blob], entry.name, { type: blob.type || 'application/octet-stream', lastModified: entry.client_modified ? Date.parse(entry.client_modified) : Date.now() });
       const saved = await saveCenterFile(ownerKey, file, null);
       setSelectedId(saved.id); await reload(); toast('Imported ' + entry.name + ' from Dropbox.');
     } catch (error) { setDropboxMessage(error instanceof Error ? error.message : 'Could not import this Dropbox file.'); }
