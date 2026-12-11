@@ -2,6 +2,13 @@
 // Kept free of React, DOM and supabase-js imports so Node's test runner
 // can execute it directly (type-stripping only, erasable TS syntax).
 
+/** Prefer the actual browser origin so stale build-time localhost URLs cannot hijack Auth redirects. */
+export function resolveAuthSiteUrl(runtimeOrigin: string | undefined, configuredSiteUrl: string | undefined): string {
+  const runtime = runtimeOrigin?.trim().replace(/\/+$/, '');
+  if (runtime) return runtime;
+  return configuredSiteUrl?.trim().replace(/\/+$/, '') ?? '';
+}
+
 /** Only same-origin absolute paths are acceptable post-login destinations. */
 export function sanitizeNextPath(input: string | null | undefined, fallback = '/app'): string {
   if (!input || typeof input !== 'string') return fallback;
