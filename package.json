@@ -10,9 +10,9 @@
     "typecheck": "tsc -b --noEmit",
     "test:security": "node tests/security/run.mjs",
     "test:auth": "node --test tests/auth/auth.test.mjs tests/auth/deleted-session-guard.test.mjs",
-    "test": "node --test tests/auth/auth.test.mjs tests/auth/deleted-session-guard.test.mjs tests/media/media.test.mjs tests/file-center/file-center.test.mjs tests/file-center/zip.test.mjs tests/file-center/office.test.mjs && npm run test:security",
+    "test": "node --test tests/auth/auth.test.mjs tests/auth/deleted-session-guard.test.mjs tests/media/media.test.mjs tests/file-center/file-center.test.mjs tests/file-center/zip.test.mjs tests/file-center/office.test.mjs tests/file-center/dropbox.test.mjs && npm run test:security",
     "test:media": "node --test tests/media/media.test.mjs",
-    "test:file-center": "node --test tests/file-center/file-center.test.mjs tests/file-center/zip.test.mjs tests/file-center/office.test.mjs"
+    "test:file-center": "node --test tests/file-center/file-center.test.mjs tests/file-center/zip.test.mjs tests/file-center/office.test.mjs tests/file-center/dropbox.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
