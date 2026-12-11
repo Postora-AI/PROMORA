@@ -484,6 +484,8 @@ async function main() {
 
   // ---- 007: migrate existing auth accounts into workspace context --------
   await asSuper();
+  // Simulate an auth account whose profile row was lost after the initial signup backfill.
+  await db.query("DELETE FROM public.profiles WHERE id = '99999999-9999-9999-9999-999999999999'");
   const LEGACY_OWNER_WS = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaab';
   await db.query("INSERT INTO public.workspaces (id, name, owner_id, plan) VALUES ($1, 'Legacy owner workspace', $2, 'free')", [LEGACY_OWNER_WS, OUTSIDER]);
   // Simulate a pre-trigger workspace whose owner membership was never materialized.

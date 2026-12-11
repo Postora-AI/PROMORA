@@ -101,3 +101,4 @@ Hosted end-to-end verification requires a legitimate Staging test account with a
 - Existing memberships, workspace plans, content, credits, subscriptions, social connections, and payment configuration are not modified.
 - The migration is re-runnable and explicitly inserts owner membership even where the workspace-owner trigger is absent; installations with the trigger tolerate the duplicate through the membership primary key.
 - Hosted application is gated on migration-history reconciliation. Staging currently has a timestamp-based migration ledger that does not match this repository's numbered source history, so this PR remains source-only and performs no hosted migration.
+- Automated regression command: `npm run test:security` (PGlite executes the SQL against a disposable embedded PostgreSQL instance; it does not connect to hosted Supabase).
