@@ -9,7 +9,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sanitizeNextPath, resolveAuthSiteUrl, resolveGuard, isAdminRole, timingSafeEqual, isDemoEnabled, shouldApplyRoleResponse, shouldApplyRestoredSession, signOutSafely } from '../../src/lib/pure.ts';
+import { normalizeEmail, sanitizeNextPath, resolveAuthSiteUrl, resolveGuard, isAdminRole, timingSafeEqual, isDemoEnabled, shouldApplyRoleResponse, shouldApplyRestoredSession, signOutSafely } from '../../src/lib/pure.ts';
 import { readFileSync } from 'node:fs';
 import {
   generateOAuthState, isStateFresh, buildMetaAuthUrl,
@@ -155,6 +155,12 @@ test('signup and resend confirmation links open the authenticated personalized w
   assert.equal((authContext.match(/emailRedirectTo: `\$\{config\.siteUrl\}\/welcome`/g) ?? []).length, 2);
   assert.doesNotMatch(authContext, /emailRedirectTo: `\$\{config\.siteUrl\}\/verify-email`/);
 });
+test('normalizeEmail trims whitespace and lowercases email addresses', () => {
+  assert.equal(normalizeEmail('  PROMORA.User+Test@GMAIL.COM  '), 'promora.user+test@gmail.com');
+  assert.equal(normalizeEmail('user@example.com'), 'user@example.com');
+  assert.equal(normalizeEmail('  '), '');
+});
+
 test('email authentication normalizes whitespace and letter case for sign-in, signup, reset, and resend', () => {
   const authContext = readFileSync(new URL('../../src/lib/auth.tsx', import.meta.url), 'utf8');
   assert.match(authContext, /const normalizeEmail = \(email: string\) => email\.trim\(\)\.toLowerCase\(\)/);
