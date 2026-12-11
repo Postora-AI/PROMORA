@@ -57,30 +57,33 @@ export async function saveCenterFile(ownerKey: string, file: File, textContent: 
   });
   return record;
 }
-export async function getCenterBlob(id: string): Promise<Blob | null> {
+export async function getCenterBlob(ownerKey: string, id: string): Promise<Blob | null> {
   const db = await openDb();
   return new Promise((resolve, reject) => {
     const request = db.transaction(STORE, 'readonly').objectStore(STORE).get(id);
-    request.onsuccess = () => resolve(request.result?.blob ?? null);
+    request.onsuccess = () => resolve(request.result?.ownerKey === ownerKey ? request.result.blob ?? null : null);
     request.onerror = () => reject(request.error);
   });
 }
-export async function updateCenterFile(id: string, patch: Partial<Pick<CenterFile, 'name' | 'textContent' | 'notes'>>): Promise<void> {
+export async function updateCenterFile(ownerKey: string, id: string, patch: Partial<Pick<CenterFile, 'name' | 'textContent' | 'notes'>>): Promise<void> {
   const db = await openDb();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(STORE, 'readwrite');
     const store = tx.objectStore(STORE);
     const get = store.get(id);
-    get.onsuccess = () => { if (get.result) store.put({ ...get.result, ...patch }); };
+    get.onsuccess = () => { if (get.result?.ownerKey === ownerKey) store.put({ ...get.result, ...patch }); };
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
 }
-export async function deleteCenterFile(id: string): Promise<void> {
+export async function deleteCenterFile(ownerKey: string, id: string): Promise<void> {
   const db = await openDb();
   await new Promise<void>((resolve, reject) => {
-    const request = db.transaction(STORE, 'readwrite').objectStore(STORE).delete(id);
-    request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error);
+    const tx = db.transaction(STORE, 'readwrite');
+    const store = tx.objectStore(STORE);
+    const get = store.get(id);
+    get.onsuccess = () => { if (get.result?.ownerKey === ownerKey) store.delete(id); };
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
   });
 }
