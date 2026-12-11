@@ -101,3 +101,18 @@ export function timingSafeEqual(a: string, b: string): boolean {
   for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return diff === 0;
 }
+
+
+/** Distinguishes a deleted/invalid restored account from a temporary Auth API failure. */
+export function isDefinitelyInvalidRestoredUser(args: {
+  errorStatus: number | null;
+  errorCode: string | null;
+  returnedUserId: string | null;
+  expectedUserId: string;
+}): boolean {
+  if (args.errorStatus === null && args.errorCode === null) {
+    return args.returnedUserId === null || args.returnedUserId !== args.expectedUserId;
+  }
+  return [401, 404].includes(args.errorStatus ?? 0)
+    || ['user_not_found', 'session_not_found', 'invalid_token'].includes(args.errorCode ?? '');
+}
