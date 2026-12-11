@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Eye, EyeOff, Lock, Mail, User, Loader2, AlertTriangle, ArrowRight, ShieldCheck, CheckCircle2, Chrome } from 'lucide-react';
 import { Logo } from '../components/ui';
@@ -88,6 +88,11 @@ export function Login() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const next = sanitizeNextPath(params.get('next'));
+  // Email confirmation returns to /login with a verified Supabase session.
+  // Wait for server-side session restoration before sending the user onward.
+  useEffect(() => {
+    if (!auth.loading && auth.session?.user) navigate(next, { replace: true });
+  }, [auth.loading, auth.session, navigate, next]);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!emailOk(email)) return f.setError('Please enter a valid email address.');
