@@ -41,7 +41,7 @@ function parseCsv(source: string): string[][] {
   if (row.some(value => value.length)) rows.push(row);
   return rows;
 }
-function csvCell(value: unknown) { const text = String(value ?? ''); return /[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text; }
+function csvCell(value: unknown) { const raw = String(value ?? ''); const safe = /^\s*[=+@]/.test(raw) || /^\s*-(?![0-9.])/.test(raw) ? "'" + raw : raw; return /[",\r\n]/.test(safe) ? '"' + safe.replace(/"/g, '""') + '"' : safe; }
 function iconFor(kind: CenterFile['kind']) {
   if (kind === 'spreadsheet') return <FileSpreadsheet size={19} />;
   if (kind === 'image') return <FileImage size={19} />;
