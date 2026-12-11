@@ -136,14 +136,13 @@ test('session persistence across reload (live Supabase)', { skip: 'BLOCKED: requ
 test('expired session auto-refresh (live Supabase)', { skip: 'BLOCKED: requires live Supabase project + credentials' }, () => {});
 test('logout revokes refresh token (live Supabase)', { skip: 'BLOCKED: requires live Supabase project + credentials' }, () => {});
 test('unauthorized route access redirects with intended destination (live Supabase)', { skip: 'BLOCKED: requires live Supabase project; guard logic unit-tested above' }, () => {});
-test('client auth UI offers Google and Apple providers and email login', () => {
+test('client auth UI offers configured Google and email providers without an inactive Apple button', () => {
   const authPage = readFileSync(new URL('../../src/pages/Auth.tsx', import.meta.url), 'utf8');
   const authContext = readFileSync(new URL('../../src/lib/auth.tsx', import.meta.url), 'utf8');
-  assert.match(authPage, /Continue with Google|> Google</);
-  assert.match(authPage, /Apple/);
+  assert.match(authPage, /Continue with Google/);
+  assert.doesNotMatch(authPage, /Continue with Apple/);
   assert.match(authPage, /type="email"/);
   assert.match(authContext, /provider: 'google'/);
-  assert.match(authContext, /provider: 'apple'/);
 });
 test('client login does not expose the separate admin portal entry point', () => {
   const authPage = readFileSync(new URL('../../src/pages/Auth.tsx', import.meta.url), 'utf8');
@@ -317,4 +316,29 @@ test('welcome acknowledgement falls back from localStorage to sessionStorage and
   assert.ok(welcome.includes('window[storageName].getItem'));
   assert.ok(welcome.includes('window[storageName].setItem'));
   assert.ok(welcome.includes('Access to this storage may be blocked'));
+});
+
+
+test('Google OAuth uses the current app origin and a sanitized dashboard destination', () => {
+  const authContext = readFileSync(new URL('../../src/lib/auth.tsx', import.meta.url), 'utf8');
+  assert.match(authContext, /provider: 'google'/);
+  assert.match(authContext, /const dest = sanitizeNextPath\(next, '\/app'\)/);
+  assert.match(authContext, /redirectTo: `\$\{config\.siteUrl\}\$\{dest\}`/);
+});
+
+test('first-visit welcome preserves the originally requested protected route', () => {
+  const app = readFileSync(new URL('../../src/App.tsx', import.meta.url), 'utf8');
+  const welcome = readFileSync(new URL('../../src/pages/Welcome.tsx', import.meta.url), 'utf8');
+  assert.match(app, /\/welcome\?next=\$\{encodeURIComponent\(loc\.pathname \+ loc\.search\)\}/);
+  assert.match(welcome, /sanitizeNextPath\(params\.get\('next'\), '\/app'\)/);
+  assert.match(welcome, /navigate\(next, \{ replace: true \}\)/);
+});
+
+test('password recovery uses the active origin and requires a valid recovery session', () => {
+  const authContext = readFileSync(new URL('../../src/lib/auth.tsx', import.meta.url), 'utf8');
+  const authPage = readFileSync(new URL('../../src/pages/Auth.tsx', import.meta.url), 'utf8');
+  assert.match(authContext, /resetPasswordForEmail\(email, \{\s*redirectTo: `\$\{config\.siteUrl\}\/reset-password`/);
+  assert.match(authContext, /event === 'PASSWORD_RECOVERY'/);
+  assert.match(authContext, /updateUser\(\{ password \}\)/);
+  assert.match(authPage, /auth\.configured && !auth\.loading && !auth\.session/);
 });
