@@ -56,10 +56,10 @@ export function ContentStudio() {
             'Return exactly two sections: CAPTION: followed by the caption, then HASHTAGS: followed by 5-10 relevant hashtags.',
             'Do not invent prices, discounts, addresses, opening hours, testimonials, awards, or business facts.',
             'Write naturally in the brand language and tone.',
-            \`Brand: \${brand.name}. Industry: \${brand.industry}. Brand voice: \${brand.tone}.\`,
-            \`Audience: \${brand.audience}. Products/services: \${brand.products}. Location: \${brand.location}.\`,
-            \`Business description: \${brand.description}. Language: \${brand.language}. Objectives: \${brand.objectives}.\`,
-            \`Platform: \${platform}. Topic: \${topic.trim()}.\`,
+            'Brand: ' + brand.name + '. Industry: ' + brand.industry + '. Brand voice: ' + brand.tone + '.',
+            'Audience: ' + brand.audience + '. Products/services: ' + brand.products + '. Location: ' + brand.location + '.',
+            'Business description: ' + brand.description + '. Language: ' + brand.language + '. Objectives: ' + brand.objectives + '.',
+            'Platform: ' + platform + '. Topic: ' + topic.trim() + '.',
           ].join('\n'),
         },
       });
@@ -76,9 +76,9 @@ export function ContentStudio() {
       setCaption(captionPart);
       setTags(hashtagPart);
       toast('Live Gemini caption and hashtags generated successfully.');
-      log(\`Gemini content generated for \${platform}\`);
+      log('Gemini content generated for ' + platform);
     } catch (error) {
-      toast(\`Gemini generation failed: \${error instanceof Error ? error.message : 'unknown error'}. No local template was substituted.\`, 'err');
+      toast('Gemini generation failed: ' + (error instanceof Error ? error.message : 'unknown error') + '. No local template was substituted.', 'err');
     } finally {
       setBusy(false);
     }
