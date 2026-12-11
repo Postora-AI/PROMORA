@@ -114,6 +114,7 @@ test('migration backfills existing users, preserves owned workspaces and is retr
   await db.exec(migration);
   const preserved = await db.query('select name from public.workspaces where owner_id=$1', [existing]);
   const provisioned = await db.query('select id,name from public.workspaces where owner_id=$1', [missing]);
+  const preservedMembership = await db.query('select role from public.workspace_members where user_id=$1', [existing]);
   const membership = await db.query(
     'select role from public.workspace_members where user_id=$1 and workspace_id=$2',
     [missing,provisioned.rows[0]?.id],
@@ -121,6 +122,7 @@ test('migration backfills existing users, preserves owned workspaces and is retr
   const profiles = await db.query('select count(*)::int as count from public.profiles');
   assert.equal(preserved.rows.length, 1);
   assert.equal(preserved.rows[0].name, 'Keep My Workspace');
+  assert.equal(preservedMembership.rows[0]?.role, 'workspace_owner', 'existing workspace owner membership is repaired');
   assert.equal(provisioned.rows.length, 1);
   assert.equal(provisioned.rows[0].name, 'Missing Workspace');
   assert.equal(membership.rows[0]?.role, 'workspace_owner');
