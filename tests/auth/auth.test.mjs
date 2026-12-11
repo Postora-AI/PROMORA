@@ -297,7 +297,7 @@ test('first authenticated visit displays PROMORA welcome before workspace', () =
   assert.ok(app.includes('path="/welcome" element={<Welcome />}'));
   assert.ok(app.includes('!hasSeenWelcome(session.user.id)'));
   assert.ok(welcome.includes('promora:welcome-seen:'));
-  assert.ok(welcome.includes('Continue to PROMORA'));
+  assert.ok(welcome.includes('Continue to Dashboard'));
   assert.ok(welcome.includes('user_metadata'));
   assert.ok(welcome.includes("navigate('/app'"));
 });
@@ -317,4 +317,18 @@ test('welcome acknowledgement falls back from localStorage to sessionStorage and
   assert.ok(welcome.includes('window[storageName].getItem'));
   assert.ok(welcome.includes('window[storageName].setItem'));
   assert.ok(welcome.includes('Access to this storage may be blocked'));
+});
+
+test('signup welcome uses cinematic entry, one-click exit, dashboard fade, and reduced-motion support', () => {
+  const welcome = readFileSync(new URL('../../src/pages/Welcome.tsx', import.meta.url), 'utf8');
+  const layouts = readFileSync(new URL('../../src/components/layouts.tsx', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../../src/index.css', import.meta.url), 'utf8');
+  assert.match(welcome, /Continue to Dashboard/);
+  assert.match(welcome, /disabled=\{leaving\}/);
+  assert.match(welcome, /prefers-reduced-motion: reduce/);
+  assert.match(layouts, /workspace-route-enter/);
+  assert.match(css, /@keyframes promora-welcome-enter/);
+  assert.match(css, /@keyframes promora-welcome-exit/);
+  assert.match(css, /@keyframes promora-workspace-enter/);
+  assert.match(css, /prefers-reduced-motion:reduce/);
 });
