@@ -4,7 +4,6 @@ import { PenSquare, Image as ImageIcon, Sparkles, Save, CalendarDays, Check, Upl
 import { PageHead, StatusBadge, DemoBadge, Field, Modal, EmptyState } from '../components/ui';
 import { useStore, uid, addDays, hashtagsFor, cap, type Platform, type Post } from '../lib/store';
 import { useAuth } from '../lib/auth';
-import { useAuth } from '../lib/auth';
 import { supabase, config } from '../lib/supabase';
 import { ASPECT_RATIOS, validateMediaFile } from '../lib/media';
 import { serverMediaReady, editImageRemote, recordMediaAsset, uploadMediaObject } from '../lib/mediaEngine';
@@ -61,7 +60,7 @@ export function ContentStudio() {
             `Audience: ${brand.audience}. Products/services: ${brand.products}. Location: ${brand.location}.`,
             `Business description: ${brand.description}. Language: ${brand.language}. Objectives: ${brand.objectives}.`,
             `Platform: ${platform}. Topic: ${topic.trim()}.`,
-          ].join('\\n'),
+          ].join('[\\s\\S]n'),
         },
       });
       if (error || !data || typeof data.text !== 'string') {
@@ -69,9 +68,9 @@ export function ContentStudio() {
         throw new Error(message);
       }
       const generated = data.text as string;
-      const captionPart = generated.match(/CAPTION:\\s*([\\s\\S]*?)(?=HASHTAGS:|$)/i)?.[1]?.trim();
-      const hashtagPart = generated.match(/HASHTAGS:\\s*([\\s\\S]*)$/i)?.[1]?.trim();
-      if (!captionPart || !hashtagPart || !/#\\w+/.test(hashtagPart)) {
+      const captionPart = generated.match(/CAPTION:[\\s\\S]s*([[\\s\\S]s[\\s\\S]S]*?)(?=HASHTAGS:|$)/i)?.[1]?.trim();
+      const hashtagPart = generated.match(/HASHTAGS:[\\s\\S]s*([[\\s\\S]s[\\s\\S]S]*)$/i)?.[1]?.trim();
+      if (!captionPart || !hashtagPart || !/#[\\s\\S]w+/.test(hashtagPart)) {
         throw new Error('Gemini returned an invalid caption/hashtag format. Please generate again.');
       }
       setCaption(captionPart);
@@ -153,9 +152,9 @@ export function ContentStudio() {
               )}
               {previewFor('Instagram') && (
                 <div className="rounded-xl overflow-hidden border" style={{ borderColor: 'var(--line2)', background: 'var(--bg2)' }}>
-                  <div className="px-4 py-3 flex items-center gap-2.5"><span className="w-9 h-9 rounded-full gold-grad text-white font-display font-bold flex items-center justify-center">{brand.name.charAt(0)}</span><div><p className="text-sm font-semibold leading-none">{brand.name.toLowerCase().replace(/\s/g, '')}</p><p className="text-[.68rem] muted mt-1">Original audio · {time}</p></div><Instagram size={16} className="ml-auto text-pink-300" /></div>
+                  <div className="px-4 py-3 flex items-center gap-2.5"><span className="w-9 h-9 rounded-full gold-grad text-white font-display font-bold flex items-center justify-center">{brand.name.charAt(0)}</span><div><p className="text-sm font-semibold leading-none">{brand.name.toLowerCase().replace(/[\\s\\S]/g, '')}</p><p className="text-[.68rem] muted mt-1">Original audio · {time}</p></div><Instagram size={16} className="ml-auto text-pink-300" /></div>
                   <div className="mx-4 mb-3 rounded-xl aspect-square gold-grad flex items-center justify-center text-white/70 font-display text-lg px-4 text-center" style={{ background: 'linear-gradient(150deg,#521D2A,#141416 60%,#08090C)' }}><span className="text-brand">{attach || 'Your media preview'}</span></div>
-                  <p className="px-4 text-sm leading-relaxed whitespace-pre-line"><b>{brand.name.toLowerCase().replace(/\s/g, '')}</b> {caption}</p>
+                  <p className="px-4 text-sm leading-relaxed whitespace-pre-line"><b>{brand.name.toLowerCase().replace(/[\\s\\S]/g, '')}</b> {caption}</p>
                   <p className="px-4 pb-4 pt-2 text-sm text-[#FF8FA3]">{tags}</p>
                 </div>
               )}
