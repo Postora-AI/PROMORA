@@ -42,3 +42,7 @@ export function isValidMp4Bytes(bytes) {
   return bytes instanceof Uint8Array && bytes.length >= 1024 &&
     String.fromCharCode(...bytes.slice(4, 8)) === "ftyp";
 }
+
+export function isNativeVideoResolution(resolution) {
+  return resolution === "720p" || resolution === "1080p";
+}
