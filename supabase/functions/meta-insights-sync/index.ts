@@ -1,0 +1,153 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "npm:@supabase/supabase-js@2";
+import { decryptMetaToken, isValidMetaGraphVersion } from "../meta-oauth/meta-security.mjs";
+import { emptySyncPageResult, fetchMetaInsightsPages, normalizeDateRange, paginateAccountRows, parseAccountOffset, parseAccountPageSize } from "./meta-insights-core.mjs";
+
+const env = (name: string) => Deno.env.get(name) ?? "";
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
+  status, headers: { "content-type": "application/json", "cache-control": "no-store", "referrer-policy": "no-referrer" },
+});
+function constantTimeEqual(a: string, b: string): boolean {
+  if (!a || !b || a.length !== b.length) return false;
+  let mismatch = 0;
+  for (let i = 0; i < a.length; i++) mismatch |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return mismatch === 0;
+}
+function configured() {
+  return !!env("SUPABASE_URL") && !!env("SUPABASE_SERVICE_ROLE_KEY") &&
+    !!env("META_TOKEN_ENCRYPTION_KEY") && !!env("META_APP_SECRET") && !!env("META_INSIGHTS_SYNC_SECRET") &&
+    isValidMetaGraphVersion(env("META_GRAPH_API_VERSION"));
+}
+function admin() {
+  return createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
+Deno.serve(async (request: Request) => {
+  if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
+  if (!configured()) return json({ error: "sync_not_configured" }, 503);
+  const serviceBearer = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
+  const sharedSecret = request.headers.get("x-meta-insights-secret") ?? "";
+  if (!constantTimeEqual(serviceBearer, env("SUPABASE_SERVICE_ROLE_KEY")) ||
+      !constantTimeEqual(sharedSecret, env("META_INSIGHTS_SYNC_SECRET"))) {
+    return json({ error: "unauthorized" }, 401);
+  }
+  const length = Number(request.headers.get("content-length") ?? "0");
+  if (Number.isFinite(length) && length > 2048) return json({ error: "payload_too_large" }, 413);
+  let input: Record<string, unknown> = {};
+  try {
+    const rawBody = await request.text();
+    if (new TextEncoder().encode(rawBody).length > 2048) return json({ error: "payload_too_large" }, 413);
+    const value = JSON.parse(rawBody);
+    if (!value || typeof value !== "object" || Array.isArray(value) ||
+        Object.keys(value).some(key => !["since", "until", "social_account_id", "account_offset", "after_account_id", "page_size"].includes(key))) {
+      return json({ error: "invalid_payload" }, 400);
+    }
+    input = value as Record<string, unknown>;
+  } catch { return json({ error: "invalid_json" }, 400); }
+  let range: ReturnType<typeof normalizeDateRange>;
+  let pageSize = 100;
+  try {
+    input.account_offset = parseAccountOffset(input.account_offset);
+    pageSize = parseAccountPageSize(input.page_size);
+    if (input.after_account_id !== undefined &&
+        (typeof input.after_account_id !== "string" ||
+         !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.after_account_id))) {
+      throw new Error("invalid_account_cursor");
+    }
+    if (input.after_account_id && input.account_offset !== 0) throw new Error("invalid_account_cursor");
+    if (input.social_account_id && (input.account_offset !== 0 || input.after_account_id)) throw new Error("invalid_account_cursor");
+  } catch (error) {
+    return json({ error: error instanceof Error && error.message === "invalid_account_cursor" ? "invalid_account_cursor" : "invalid_account_offset" }, 400);
+  }
+  try {
+    if ((input.since !== undefined && typeof input.since !== "string") ||
+        (input.until !== undefined && typeof input.until !== "string") ||
+        (input.social_account_id !== undefined && (typeof input.social_account_id !== "string" ||
+          !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.social_account_id)))) throw new Error("invalid_date_range");
+    range = normalizeDateRange({ since: input.since as string | undefined, until: input.until as string | undefined });
+  } catch { return json({ error: "invalid_date_range" }, 400); }
+
+  const db = admin();
+  let accountQuery = db.from("social_accounts")
+    .select("id,workspace_id,platform,external_account_id,status")
+    .eq("status", "connected").in("platform", ["facebook", "instagram"]);
+  if (input.social_account_id) accountQuery = accountQuery.eq("id", input.social_account_id);
+  if (input.after_account_id) accountQuery = accountQuery.gt("id", input.after_account_id);
+  const accountOffset = input.account_offset as number;
+  const rangeStart = input.after_account_id ? 0 : accountOffset;
+  const { data: accountRows, error: accountError } = await accountQuery
+    .order("id", { ascending: true }).range(rangeStart, rangeStart + pageSize);
+  if (accountError) return json({ error: "account_lookup_failed" }, 503);
+  let accounts: typeof accountRows = [];
+  let nextAccountOffset: number | null = null;
+  let nextAccountCursor: string | null = null;
+  try {
+    const page = paginateAccountRows(accountRows ?? [], rangeStart, pageSize);
+    accounts = page.accounts;
+    nextAccountOffset = input.after_account_id ? null : page.nextOffset;
+    nextAccountCursor = page.nextCursor;
+  } catch (error) {
+    return json({ error: error instanceof Error && error.message === "account_pagination_limit" ? "account_pagination_limit" : "account_lookup_failed" }, 422);
+  }
+  if (!accounts.length) return json(emptySyncPageResult(range));
+
+  const ids = accounts.map(account => account.id);
+  const { data: vaultRows, error: vaultError } = await db.from("social_token_vault")
+    .select("social_account_id,workspace_id,encrypted_token").in("social_account_id", ids);
+  if (vaultError) return json({ error: "token_vault_lookup_failed" }, 503);
+  const vault = new Map((vaultRows ?? []).map(row => [row.social_account_id, row]));
+  let observationCount = 0;
+  const failures: Array<{ account_id: string; code: string }> = [];
+
+  for (const account of accounts) {
+    try {
+      const tokenRow = vault.get(account.id);
+      if (!tokenRow || tokenRow.workspace_id !== account.workspace_id) throw new Error("token_unavailable");
+      const accessToken = await decryptMetaToken(tokenRow.encrypted_token, env("META_TOKEN_ENCRYPTION_KEY"));
+      const observations = await fetchMetaInsightsPages({
+        accountId: account.external_account_id,
+        platform: account.platform,
+        token: accessToken,
+        range,
+        graphVersion: env("META_GRAPH_API_VERSION"),
+        appSecret: env("META_APP_SECRET"),
+      });
+      for (const item of observations) {
+        const { error } = await db.rpc("upsert_social_metric_snapshot", {
+          p_workspace_id: account.workspace_id,
+          p_social_account_id: account.id,
+          p_provider: account.platform,
+          p_provider_object_type: "account",
+          p_provider_object_id: account.external_account_id,
+          p_metric_key: item.metric_key,
+          p_metric_value: item.metric_value,
+          p_observed_at: item.observed_at,
+          p_period_start: item.period_start,
+          p_period_end: item.period_end,
+          p_source_api: "meta_graph",
+        });
+        if (error) throw new Error("metric_persist_failed");
+        observationCount++;
+      }
+    } catch (error) {
+      const code = error instanceof Error && /^[a-z_]{3,64}$/.test(error.message)
+        ? error.message : "account_sync_failed";
+      if (code === "provider_token_invalid") {
+        await db.from("social_accounts").update({ status: "expired" })
+          .eq("id", account.id).eq("workspace_id", account.workspace_id).eq("status", "connected");
+      }
+      failures.push({ account_id: account.id, code });
+    }
+  }
+  return json({
+    ok: failures.length === 0,
+    range: { since: range.since, until: range.until },
+    accounts: accounts.length,
+    observations: observationCount,
+    failed_accounts: failures.length,
+    failures,
+    next_account_offset: nextAccountOffset,
+    next_account_cursor: nextAccountCursor ?? null,
+  }, failures.length ? 207 : 200);
+});

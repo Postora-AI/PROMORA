@@ -1,4 +1,4 @@
-// PROMORA security test suite — runs migrations 001 through 006 against a disposable
+// PROMORA security test suite — runs migrations 001 through 009 against a disposable
 // embedded Postgres (PGlite/WASM) with a stubbed Supabase `auth` schema.
 // This executes REAL PostgreSQL RLS/trigger/grant enforcement. It does NOT touch
 // any hosted Supabase project. Exit code 0 = all tests passed, 1 = failures.
@@ -26,6 +26,9 @@ const sql003 = readFileSync(new URL('../../supabase/migrations/003_admin_credits
 const sql004 = readFileSync(new URL('../../supabase/migrations/004_generation_jobs.sql', import.meta.url), 'utf8');
 const sql005 = readFileSync(new URL('../../supabase/migrations/005_media_storage_tenant_isolation.sql', import.meta.url), 'utf8');
 const sql006 = readFileSync(new URL('../../supabase/migrations/006_notifications_recipient_isolation.sql', import.meta.url), 'utf8');
+const sql007 = readFileSync(new URL('../../supabase/migrations/007_social_metric_snapshots.sql', import.meta.url), 'utf8');
+const sql008 = readFileSync(new URL('../../supabase/migrations/008_meta_oauth_sessions_and_account_rpcs.sql', import.meta.url), 'utf8');
+const sql009 = readFileSync(new URL('../../supabase/migrations/009_meta_insights_sync_scheduler.sql', import.meta.url), 'utf8');
 
 const db = new PGlite();
 const OWNER_A = '11111111-1111-1111-1111-111111111111';
@@ -84,7 +87,8 @@ async function main() {
       ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '${MEMBER_A}', 'workspace_member'),
       ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', '${OWNER_B}', 'workspace_owner');
     INSERT INTO public.social_accounts (id, workspace_id, platform, external_account_id, display_name, token_ref) VALUES
-      ('cccccccc-cccc-cccc-cccc-cccccccccccc', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'facebook', 'fb-page-1', 'Demo Page', 'ENCRYPTED-TOKEN-SECRET');
+      ('cccccccc-cccc-cccc-cccc-cccccccccccc', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'facebook', 'fb-page-1', 'Demo Page', 'ENCRYPTED-TOKEN-SECRET'),
+      ('99999999-9999-9999-9999-999999999999', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'facebook', 'fb-page-2', 'Workspace B Page', null);
     INSERT INTO public.content_items (id, workspace_id, title, caption, status) VALUES
       ('dddddddd-dddd-dddd-dddd-dddddddddddd', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'A post', 'hello', 'draft'),
       ('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'B post', 'secret b', 'draft');
@@ -103,6 +107,9 @@ async function main() {
   await db.exec(sql004);
   await db.exec(sql005);
   await db.exec(sql006);
+  await db.exec(sql007);
+  await db.exec(sql008);
+  await db.exec(sql009);
   await db.exec(`GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;`); // harness only
   await db.exec(`GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;`); // (003 tables) harness only
 
@@ -477,6 +484,194 @@ async function main() {
   record('39. workspace member cannot forge notifications through client insert',
     !t39selfInsert.ok && t39selfInsert.rows.length === 0,
     `insertOk=${t39selfInsert.ok} rows=${t39selfInsert.rows.length}`);
+
+
+  // ---- 007: provider analytics snapshots are tenant-scoped and server-written
+  await asService();
+  const t40a = await attempt(() => db.query(
+    `INSERT INTO public.social_metric_snapshots
+      (workspace_id, social_account_id, content_item_id, provider, provider_object_type, provider_object_id, metric_key, metric_value, observed_at)
+     VALUES ($1, $2, $3, 'facebook', 'post', 'fb-post-a', 'reach', 1234, '2026-12-01T12:00:00Z') RETURNING id`,
+    [WS_A, 'cccccccc-cccc-cccc-cccc-cccccccccccc', 'dddddddd-dddd-dddd-dddd-dddddddddddd']));
+  const t40b = await attempt(() => db.query(
+    `INSERT INTO public.social_metric_snapshots
+      (workspace_id, social_account_id, content_item_id, provider, provider_object_type, provider_object_id, metric_key, metric_value, observed_at)
+     VALUES ($1, $2, $3, 'facebook', 'post', 'fb-post-b', 'reach', 987, '2026-12-01T12:00:00Z') RETURNING id`,
+    [WS_B, '99999999-9999-9999-9999-999999999999', 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee']));
+  record('40. service role ingests provider metrics for matching workspace accounts',
+    t40a.ok && t40b.ok, `workspaceA=${t40a.ok} workspaceB=${t40b.ok} errors=${t40a.error || '-'} / ${t40b.error || '-'}`);
+
+  await asUser(MEMBER_A);
+  const t41own = await attempt(() => db.query(
+    `SELECT metric_value FROM public.social_metric_snapshots WHERE workspace_id = $1`, [WS_A]));
+  const t41foreign = await attempt(() => db.query(
+    `SELECT metric_value FROM public.social_metric_snapshots WHERE workspace_id = $1`, [WS_B]));
+  record('41. workspace member reads own analytics but not another workspace',
+    t41own.rows.length === 1 && Number(t41own.rows[0].metric_value) === 1234 && t41foreign.rows.length === 0,
+    `own=${t41own.rows.length} foreign=${t41foreign.rows.length}`);
+
+  await asUser(OWNER_B);
+  const t42ownerB = await attempt(() => db.query(
+    `SELECT metric_value FROM public.social_metric_snapshots WHERE workspace_id = $1`, [WS_B]));
+  await asUser(NEWUSER);
+  const t42outsider = await attempt(() => db.query(
+    `SELECT id FROM public.social_metric_snapshots`));
+  record('42. workspace B owner sees B metrics; unrelated user sees none',
+    t42ownerB.rows.length === 1 && t42outsider.rows.length === 0,
+    `ownerB=${t42ownerB.rows.length} outsider=${t42outsider.rows.length}`);
+
+  await asUser(MEMBER_A);
+  const t43insert = await attempt(() => db.query(
+    `INSERT INTO public.social_metric_snapshots
+      (workspace_id, social_account_id, provider, provider_object_type, provider_object_id, metric_key, metric_value, observed_at)
+     VALUES ($1, $2, 'facebook', 'account', 'fb-page-1', 'follower_count', 10, '2026-12-02T12:00:00Z') RETURNING id`,
+    [WS_A, 'cccccccc-cccc-cccc-cccc-cccccccccccc']));
+  const t43update = await attempt(() => db.query(
+    `UPDATE public.social_metric_snapshots SET metric_value = 1 WHERE workspace_id = $1 RETURNING id`, [WS_A]));
+  record('43. authenticated workspace members cannot forge or alter provider metrics',
+    !t43insert.ok && !t43update.ok,
+    `insertOk=${t43insert.ok} updateOk=${t43update.ok}`);
+
+  await asService();
+  const t44accountMismatch = await attempt(() => db.query(
+    `INSERT INTO public.social_metric_snapshots
+      (workspace_id, social_account_id, provider, provider_object_type, provider_object_id, metric_key, metric_value, observed_at)
+     VALUES ($1, $2, 'facebook', 'account', 'fb-page-1', 'follower_count', 10, '2026-12-03T12:00:00Z') RETURNING id`,
+    [WS_B, 'cccccccc-cccc-cccc-cccc-cccccccccccc']));
+  const t44contentMismatch = await attempt(() => db.query(
+    `INSERT INTO public.social_metric_snapshots
+      (workspace_id, social_account_id, content_item_id, provider, provider_object_type, provider_object_id, metric_key, metric_value, observed_at)
+     VALUES ($1, $2, $3, 'facebook', 'post', 'fb-post-cross', 'reach', 10, '2026-12-03T12:00:00Z') RETURNING id`,
+    [WS_A, 'cccccccc-cccc-cccc-cccc-cccccccccccc', 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee']));
+  const t44duplicate = await attempt(() => db.query(
+    `INSERT INTO public.social_metric_snapshots
+      (workspace_id, social_account_id, content_item_id, provider, provider_object_type, provider_object_id, metric_key, metric_value, observed_at)
+     VALUES ($1, $2, $3, 'facebook', 'post', 'fb-post-a', 'reach', 9999, '2026-12-01T12:00:00Z')`,
+    [WS_A, 'cccccccc-cccc-cccc-cccc-cccccccccccc', 'dddddddd-dddd-dddd-dddd-dddddddddddd']));
+  record('44. ingestion rejects cross-workspace links and duplicate observations',
+    !t44accountMismatch.ok && !t44contentMismatch.ok && !t44duplicate.ok,
+    `accountMismatch=${t44accountMismatch.ok} contentMismatch=${t44contentMismatch.ok} duplicate=${t44duplicate.ok}`);
+
+
+  // ---- 008: Meta OAuth sessions and account-token RPCs --------------------
+  const HASH_A = 'a'.repeat(64);
+  await asService();
+  const t45session = await attempt(() => db.query(
+    `INSERT INTO public.meta_oauth_sessions (state_hash, actor_id, workspace_id, platform, expires_at)
+     VALUES ($1, $2, $3, 'facebook', now() + interval '10 minutes') RETURNING id`,
+    [HASH_A, OWNER_A, WS_A]));
+  const SESSION_ID = t45session.rows[0]?.id;
+  await asUser(MEMBER_A);
+  const t45read = await attempt(() => db.query(
+    `SELECT id FROM public.meta_oauth_sessions WHERE id = $1`, [SESSION_ID]));
+  const t45insert = await attempt(() => db.query(
+    `INSERT INTO public.meta_oauth_sessions (state_hash, actor_id, workspace_id, platform, expires_at)
+     VALUES ($1, $2, $3, 'facebook', now() + interval '10 minutes')`,
+    ['b'.repeat(64), MEMBER_A, WS_A]));
+  record('45. OAuth session records are service-role-only',
+    t45session.ok && t45read.rows.length === 0 && !t45insert.ok,
+    `serviceInsert=${t45session.ok} memberRead=${t45read.rows.length} memberInsert=${t45insert.ok}`);
+
+  await asService();
+  const t46claim = await attempt(() => db.query(
+    `UPDATE public.meta_oauth_sessions SET consumed_at = now(), expires_at = now() + interval '10 minutes'
+     WHERE id = $1 AND consumed_at IS NULL AND expires_at > now() RETURNING id`, [SESSION_ID]));
+  const t46cipher = await attempt(() => db.query(
+    `UPDATE public.meta_oauth_sessions SET candidates_ciphertext = 'v1.encrypted.payload'
+     WHERE id = $1 RETURNING id`, [SESSION_ID]));
+  const t46replay = await attempt(() => db.query(
+    `UPDATE public.meta_oauth_sessions SET consumed_at = now()
+     WHERE id = $1 AND consumed_at IS NULL RETURNING id`, [SESSION_ID]));
+  record('46. OAuth session claim is one-time and encrypted candidates require consumption',
+    t46claim.rows.length === 1 && t46cipher.rows.length === 1 && t46replay.rows.length === 0,
+    `claim=${t46claim.rows.length} candidateStore=${t46cipher.rows.length} replay=${t46replay.rows.length}`);
+
+  const t47a = await attempt(() => db.query(
+    `SELECT public.save_meta_social_account($1, 'facebook', 'fb-page-new', 'New Page', 'v1.cipher.one') AS id`, [WS_A]));
+  const ACCOUNT_NEW = t47a.rows[0]?.id;
+  const t47b = await attempt(() => db.query(
+    `SELECT public.save_meta_social_account($1, 'facebook', 'fb-page-new', 'Renamed Page', 'v1.cipher.two') AS id`, [WS_A]));
+  const t47vault = await attempt(() => db.query(
+    `SELECT encrypted_token FROM public.social_token_vault WHERE social_account_id = $1`, [ACCOUNT_NEW]));
+  const t47count = await attempt(() => db.query(
+    `SELECT count(*)::int AS n FROM public.social_accounts WHERE workspace_id = $1 AND platform = 'facebook' AND external_account_id = 'fb-page-new'`, [WS_A]));
+  record('47. Meta account save is atomic and idempotent with token rotation',
+    t47a.ok && t47b.ok && t47a.rows[0]?.id === t47b.rows[0]?.id
+      && t47vault.rows[0]?.encrypted_token === 'v1.cipher.two' && t47count.rows[0]?.n === 1,
+    `first=${t47a.rows[0]?.id || t47a.error} replay=${t47b.rows[0]?.id || t47b.error} tokenUpdated=${t47vault.rows[0]?.encrypted_token === 'v1.cipher.two'} rows=${t47count.rows[0]?.n}`);
+
+  await asUser(MEMBER_A);
+  const t48rpc = await attempt(() => db.query(
+    `SELECT public.save_meta_social_account($1, 'facebook', 'fb-forged', 'Forged', 'v1.fake')`, [WS_A]));
+  record('48. authenticated members cannot execute Meta token persistence RPC',
+    !t48rpc.ok, `rpcAllowed=${t48rpc.ok} error=${t48rpc.error || '-'}`);
+
+  await asService();
+  const t49disconnect = await attempt(() => db.query(
+    `SELECT public.disconnect_meta_social_account($1, $2) AS disconnected`, [WS_A, ACCOUNT_NEW]));
+  const t49again = await attempt(() => db.query(
+    `SELECT public.disconnect_meta_social_account($1, $2) AS disconnected`, [WS_A, ACCOUNT_NEW]));
+  const t49state = await attempt(() => db.query(
+    `SELECT a.status, count(v.id)::int AS vault_rows FROM public.social_accounts a
+     LEFT JOIN public.social_token_vault v ON v.social_account_id = a.id
+     WHERE a.id = $1 GROUP BY a.id, a.status`, [ACCOUNT_NEW]));
+  record('49. Meta disconnect revokes account and deletes encrypted token',
+    t49disconnect.rows[0]?.disconnected === true && t49again.rows[0]?.disconnected === false
+      && t49state.rows[0]?.status === 'revoked' && t49state.rows[0]?.vault_rows === 0,
+    `first=${t49disconnect.rows[0]?.disconnected} replay=${t49again.rows[0]?.disconnected} status=${t49state.rows[0]?.status} vaultRows=${t49state.rows[0]?.vault_rows}`);
+
+
+  // ---- 008: idempotent provider metric upsert API ------------------------
+  const t50a = await attempt(() => db.query(
+    `SELECT public.upsert_social_metric_snapshot(
+      $1, $2, 'facebook', 'account', 'fb-page-1', 'reach', 1200,
+      '2026-12-04T00:00:00Z', null, '2026-12-03T00:00:00Z',
+      '2026-12-04T00:00:00Z', 'meta_graph'
+    ) AS id`,
+    [WS_A, 'cccccccc-cccc-cccc-cccc-cccccccccccc']));
+  const t50b = await attempt(() => db.query(
+    `SELECT public.upsert_social_metric_snapshot(
+      $1, $2, 'facebook', 'account', 'fb-page-1', 'reach', 1350,
+      '2026-12-04T00:00:00Z', null, '2026-12-03T00:00:00Z',
+      '2026-12-04T00:00:00Z', 'meta_graph'
+    ) AS id`,
+    [WS_A, 'cccccccc-cccc-cccc-cccc-cccccccccccc']));
+  const t50row = await attempt(() => db.query(
+    `SELECT metric_value FROM public.social_metric_snapshots WHERE id = $1`, [t50a.rows[0]?.id]));
+  record('50. provider metric upsert updates an existing observation on replay',
+    t50a.ok && t50b.ok && t50a.rows[0]?.id === t50b.rows[0]?.id
+      && Number(t50row.rows[0]?.metric_value) === 1350,
+    `first=${t50a.rows[0]?.id || t50a.error} replay=${t50b.rows[0]?.id || t50b.error} value=${t50row.rows[0]?.metric_value}`);
+
+  await asUser(MEMBER_A);
+  const t51rpc = await attempt(() => db.query(
+    `SELECT public.upsert_social_metric_snapshot(
+      $1, $2, 'facebook', 'account', 'fb-page-1', 'reach', 999,
+      now(), null, null, null, 'meta_graph'
+    )`, [WS_A, 'cccccccc-cccc-cccc-cccc-cccccccccccc']));
+  record('51. authenticated members cannot execute provider metric upsert RPC',
+    !t51rpc.ok, `rpcAllowed=${t51rpc.ok} error=${t51rpc.error || '-'}`);
+
+  // ---- 009: private scheduler state and exclusive lease ------------------
+  await asUser(MEMBER_A);
+  const t52read = await attempt(() => db.query(
+    `SELECT singleton FROM public.meta_insights_sync_state`));
+  const t52write = await attempt(() => db.query(
+    `UPDATE public.meta_insights_sync_state SET last_error_code = 'forged' WHERE singleton = true`));
+  await asService();
+  const t52claim1 = await attempt(() => db.query(
+    `SELECT * FROM public.claim_meta_insights_sync_lease(60)`));
+  const t52claim2 = await attempt(() => db.query(
+    `SELECT * FROM public.claim_meta_insights_sync_lease(60)`));
+  const t52invalid = await attempt(() => db.query(
+    `SELECT * FROM public.claim_meta_insights_sync_lease(5)`));
+  await db.query(`UPDATE public.meta_insights_sync_state SET lease_expires_at = now() - interval '1 second' WHERE singleton = true`);
+  const t52reclaim = await attempt(() => db.query(
+    `SELECT * FROM public.claim_meta_insights_sync_lease(60)`));
+  record('52. scheduled sync state is private and lease claim is exclusive/recoverable',
+    !t52read.ok && !t52write.ok && t52claim1.rows.length === 1 &&
+      t52claim2.rows.length === 0 && !t52invalid.ok && t52reclaim.rows.length === 1,
+    `memberRead=${t52read.ok} memberWrite=${t52write.ok} firstClaim=${t52claim1.rows.length} concurrentClaim=${t52claim2.rows.length} invalidLease=${t52invalid.ok} reclaimed=${t52reclaim.rows.length}`);
 
   const failed = results.filter(r => !r.pass);
   console.log(`\n=== ${results.length - failed.length}/${results.length} security tests passed ===`);
