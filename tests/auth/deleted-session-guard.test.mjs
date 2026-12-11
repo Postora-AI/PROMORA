@@ -16,5 +16,5 @@ test('cached auth sessions are checked against the Auth server before protected 
 test('verified email sessions on the login callback route continue into the workspace', () => {
   const authPage = readFileSync(new URL('../../src/pages/Auth.tsx', import.meta.url), 'utf8');
   assert.match(authPage, /if \(auth\.loading \|\| !auth\.session\?\.user\) return;/);
-  assert.match(authPage, /navigate\(firstWelcome \? `\\/welcome\\?next=\$\{encodeURIComponent\(next\)\}` : next, \{ replace: true \}\)/);
+  assert.ok(authPage.includes('navigate(firstWelcome ? `/welcome?next=${encodeURIComponent(next)}` : next, { replace: true });'));
 });
