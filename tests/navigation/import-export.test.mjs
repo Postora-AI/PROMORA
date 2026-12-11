@@ -48,3 +48,10 @@ test('posts CSV quotes cells, escapes embedded quotes, and retains spreadsheet c
   assert.match(csv, /"A, ""great"" post"/);
   assert.match(csv, /"line\none"/);
 });
+
+
+test('Import & Export clearly discloses browser-local backup and hosted-data limitations', () => {
+  assert.match(page, /Backups are generated locally and are never uploaded/);
+  assert.match(page, /hosted Supabase workspace export\/import is not available/);
+  assert.match(page, /binary files are not included/);
+});
