@@ -54,9 +54,14 @@ Deno.serve(async (request:Request) => {
     if(claimError.code==="23505"){
       const {error:recoveryError}=await admin.rpc("recover_stale_ai_generation_request",{p_workspace_id:workspaceId,p_request_id:requestId});
       if(recoveryError)return json({error:"request_recovery_unavailable"},503,origin);
-      const {data:previous,error}=await admin.from("ai_generation_requests").select("actor_id,prompt_hash,status").eq("workspace_id",workspaceId).eq("request_id",requestId).maybeSingle();
+      const {data:previous,error}=await admin.from("ai_generation_requests").select("actor_id,prompt_hash,status,result").eq("workspace_id",workspaceId).eq("request_id",requestId).maybeSingle();
       if(error||!previous||previous.actor_id!==authData.user.id||previous.prompt_hash!==promptHash)return json({error:"idempotency_key_conflict"},409,origin);
-      return json({error:previous.status==="succeeded"?"video_already_generated_use_new_request_id":previous.status==="pending"?"request_in_progress":"request_failed_use_new_id"},409,origin);
+      if(previous.status==="succeeded"&&previous.result&&typeof previous.result.storage_key==="string"){
+        const {data:signed,error:signedError}=await admin.storage.from("workspace-media").createSignedUrl(previous.result.storage_key,3600);
+        if(signedError||!signed?.signedUrl)return json({error:"video_result_replay_unavailable"},503,origin);
+        return json({...previous.result,request_id:requestId,signed_url:signed.signedUrl,persistence:"supabase_storage"},200,origin);
+      }
+      return json({error:previous.status==="pending"?"request_in_progress":"request_failed_use_new_id"},409,origin);
     }
     return json({error:"request_claim_failed"},503,origin);
   }
