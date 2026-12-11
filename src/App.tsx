@@ -18,6 +18,7 @@ const { Features, HowItWorks, Solutions, Pricing, About, Contact, Faq, Legal } =
   Faq: lazy(() => import('./pages/Public').then(m => ({ default: m.Faq }))),
   Legal: lazy(() => import('./pages/Public').then(m => ({ default: m.Legal }))),
 };
+const Welcome = lazy(() => import('./pages/Welcome'));
 const { Login, Signup, ForgotPassword, ResetPassword, VerifyEmail } = {
   Login: lazy(() => import('./pages/Auth').then(m => ({ default: m.Login }))),
   Signup: lazy(() => import('./pages/Auth').then(m => ({ default: m.Signup }))),
@@ -165,6 +166,7 @@ export default function App() {
 
         {/* User workspace — protected when Supabase is configured */}
         <Route element={<RequireAuth />}>
+        <Route path="/welcome" element={<Welcome />} />
         <Route element={<AppLayout />}>
           <Route path="/app" element={<Overview />} />
           <Route path="/app/agent" element={<Agent />} />
