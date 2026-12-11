@@ -483,24 +483,56 @@ function blobToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
-export async function editImageRemote(
-  imageDataUrl: string, instruction: string, ratio: string, signal?: AbortSignal,
-  opts: { workspaceId?: string | null; sourceAssetId?: string | null } = {},
-): Promise<string> {
-  if (!supabase || !opts.workspaceId) throw new ProviderNotConfiguredError('AI image editing');
-  const data = await invokeMediaFunction('ai-image-edit', {
-    workspace_id: opts.workspaceId,
-    client_request_id: idempotencyKey('imgedit'),
-    prompt: instruction,
-    aspect_ratio: ratio,
-    ...(opts.sourceAssetId ? { source_asset_id: opts.sourceAssetId } : { image_data_url: imageDataUrl }),
-  }, signal);
-  if (data.status === 'failed') throw failedJobError('AI image editing', data);
-  if (!data.storage_key) throw new Error('Image editing returned no stored result. The source image was not changed.');
+export interface ImageAssetResult { assetId: string; storageKey: string; url: string; prompt?: string | null; sourceAssetId?: string | null; createdAt?: string }
+
+async function imageResult(data: MediaFunctionResult): Promise<ImageAssetResult> {
+  if (data.status === 'failed') throw failedJobError('AI image operation', data);
+  if (data.status !== 'succeeded' || !data.storage_key || !data.result_asset_id) {
+    throw new Error('Image provider returned no saved workspace asset. No image was presented as successful.');
+  }
   const url = await signedMediaUrl(data.storage_key);
-  if (!url) throw new Error('Edited image was stored but its download URL could not be created.');
-  const blob = await (await fetch(url)).blob();
-  return blobToDataUrl(blob);
+  if (!url) throw new Error('The image was saved but its private preview URL could not be created.');
+  return { assetId: String(data.result_asset_id), storageKey: data.storage_key, url, sourceAssetId: (data.source_asset_id as string) || null };
+}
+
+export async function generateImageRemote(
+  prompt: string, style: string, aspectRatio: string, workspaceId: string | null,
+): Promise<ImageAssetResult> {
+  if (!supabase || !workspaceId) throw new ProviderNotConfiguredError('AI image generation');
+  const data = await invokeMediaFunction('ai-image-generate', {
+    workspace_id: workspaceId, client_request_id: idempotencyKey('imggen'),
+    prompt, style, aspect_ratio: aspectRatio,
+  });
+  return imageResult(data);
+}
+
+export async function editImageRemote(
+  instruction: string, aspectRatio: string, workspaceId: string | null,
+  source: { assetId?: string | null; imageDataUrl?: string | null },
+): Promise<ImageAssetResult> {
+  if (!supabase || !workspaceId) throw new ProviderNotConfiguredError('AI image editing');
+  if (!source.assetId && !source.imageDataUrl) throw new Error('Select a stored image or upload an image to edit.');
+  const data = await invokeMediaFunction('ai-image-edit', {
+    workspace_id: workspaceId, client_request_id: idempotencyKey('imgedit'),
+    prompt: instruction, aspect_ratio: aspectRatio,
+    ...(source.assetId ? { source_asset_id: source.assetId } : { image_data_url: source.imageDataUrl }),
+  });
+  return imageResult(data);
+}
+
+export async function listWorkspaceImageAssets(workspaceId: string): Promise<ImageAssetResult[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase.from('media_assets')
+    .select('id,storage_key,prompt,source_asset_id,created_at')
+    .eq('workspace_id', workspaceId).eq('kind', 'image').not('storage_key', 'is', null)
+    .order('created_at', { ascending: false }).limit(100);
+  if (error) throw new Error(`Could not load workspace image history: ${error.message}`);
+  return Promise.all((data || []).map(async row => ({
+    assetId: row.id as string, storageKey: row.storage_key as string,
+    url: await signedMediaUrl(row.storage_key as string) || '',
+    prompt: row.prompt as string | null, sourceAssetId: row.source_asset_id as string | null,
+    createdAt: row.created_at as string,
+  })));
 }
 
 // ------------------------------------------------- server-side rendering --
@@ -565,11 +597,14 @@ export async function uploadMediaObject(
 
 export async function recordMediaAsset(
   workspaceId: string, kind: 'image' | 'video' | 'brief', storageKey: string | null, prompt?: string,
+  options: { provider?: string; sourceAssetId?: string | null; meta?: Record<string, unknown> } = {},
 ): Promise<string | null> {
   if (!supabase) return null;
-  const { data } = await supabase.from('media_assets')
-    .insert({ workspace_id: workspaceId, kind, storage_key: storageKey, prompt: prompt ?? null })
+  const { data, error } = await supabase.from('media_assets')
+    .insert({ workspace_id: workspaceId, kind, storage_key: storageKey, prompt: prompt ?? null,
+      provider: options.provider ?? null, source_asset_id: options.sourceAssetId ?? null, meta: options.meta ?? {} })
     .select('id').single();
+  if (error) throw new Error(`Could not save workspace media record: ${error.message}`);
   return (data?.id as string) || null;
 }
 

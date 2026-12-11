@@ -8,28 +8,39 @@ import {
   CONTAINER_EXT, CONTAINER_TYPE, MAX_IMAGE_BYTES, aspectToPixels, validateImageBody,
   isSafeProviderUrl, isUuid, parseImageProviderResponse, sniffMedia,
 } from '../_shared/validate.mjs';
-
-const PROVIDER = 'image_edit';
+import { geminiImageRequest, parseGeminiImageResponse, providerErrorMessage } from '../_shared/image-provider.mjs';
 
 function providerConfig() {
+  const geminiKey = core.env('GEMINI_API_KEY');
+  const geminiModel = core.env('GEMINI_IMAGE_MODEL');
+  if (geminiKey || geminiModel) {
+    core.requireEnv(['GEMINI_API_KEY', 'GEMINI_IMAGE_MODEL'], 'Gemini image editing');
+    if (!/^[a-zA-Z0-9._-]{1,100}$/.test(geminiModel!)) throw new core.HttpError(503, 'provider_not_configured', 'GEMINI_IMAGE_MODEL is invalid.');
+    return { provider: 'gemini', key: geminiKey!, model: geminiModel! };
+  }
   core.requireEnv(['IMAGE_PROVIDER_BASE_URL', 'IMAGE_PROVIDER_API_KEY', 'IMAGE_PROVIDER_MODEL'], 'Image editing provider');
-  return {
-    base: core.env('IMAGE_PROVIDER_BASE_URL')!.replace(/\/$/, ''),
-    key: core.env('IMAGE_PROVIDER_API_KEY')!,
-    model: core.env('IMAGE_PROVIDER_MODEL')!,
-  };
+  return { provider: 'image_edit', base: core.env('IMAGE_PROVIDER_BASE_URL')!.replace(/\/$/, ''), key: core.env('IMAGE_PROVIDER_API_KEY')!, model: core.env('IMAGE_PROVIDER_MODEL')! };
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  return btoa(binary);
 }
 
 function decodeDataUrl(dataUrl: string): Uint8Array {
-  const m = dataUrl.match(/^data:(image\/(?:png|jpeg));base64,(.+)$/s);
-  if (!m) throw new core.HttpError(400, 'bad_request', 'image_data_url must be a base64 PNG or JPEG data URL.');
-  const bytes = Uint8Array.from(atob(m[2].replace(/\s/g, '')), (c) => c.charCodeAt(0));
+  const m = dataUrl.match(/^data:(image\/(?:png|jpeg|webp));base64,(.+)$/s);
+  if (!m) throw new core.HttpError(400, 'bad_request', 'image_data_url must be a base64 PNG, JPEG, or WebP data URL.');
+  let bytes: Uint8Array;
+  try { bytes = Uint8Array.from(atob(m[2].replace(/\s/g, '')), (c) => c.charCodeAt(0)); }
+  catch { throw new core.HttpError(400, 'bad_request', 'image_data_url has invalid base64 encoding.'); }
   if (bytes.length === 0 || bytes.length > MAX_IMAGE_BYTES) {
     throw new core.HttpError(400, 'bad_request', `Source image size is invalid (${bytes.length} bytes; max ${MAX_IMAGE_BYTES}).`);
   }
   const sniffed = sniffMedia(bytes);
-  if (sniffed !== 'png' && sniffed !== 'jpeg') {
-    throw new core.HttpError(400, 'bad_request', `Source image is not a valid PNG/JPEG (sniffed: ${sniffed}).`);
+  if (!['png', 'jpeg', 'webp'].includes(sniffed)) {
+    throw new core.HttpError(400, 'bad_request', `Source image is not a valid PNG/JPEG/WebP (sniffed: ${sniffed}).`);
   }
   return bytes;
 }
@@ -46,8 +57,8 @@ Deno.serve(async (req: Request) => {
     }
     const { workspace_id: workspaceId, client_request_id: clientRequestId } = body;
     if (!isUuid(workspaceId)) throw new core.HttpError(400, 'bad_request', 'workspace_id (uuid) is required.');
-    if (typeof clientRequestId !== 'string' || clientRequestId.trim() === '') {
-      throw new core.HttpError(400, 'bad_request', 'client_request_id is required for idempotent generation.');
+    if (typeof clientRequestId !== 'string' || clientRequestId.trim().length < 8 || clientRequestId.length > 120) {
+      throw new core.HttpError(400, 'bad_request', 'client_request_id must contain 8–120 characters.');
     }
     const validated = validateImageBody(body);
     if (!validated.ok) throw new core.HttpError(400, 'bad_request', validated.error);
@@ -78,11 +89,12 @@ Deno.serve(async (req: Request) => {
     if (!job) {
       job = await core.createJob(service, {
         workspace_id: workspaceId, user_id: user.id, kind: 'image_edit',
-        client_request_id: clientRequestId, status: 'queued', provider: PROVIDER,
+        client_request_id: clientRequestId, status: 'queued', provider: cfg.provider,
         credits_charged: 0, result_meta: { aspect_ratio: aspectRatio },
       });
     }
 
+    let creditSpendSucceeded = false;
     try {
       // Resolve + validate the source image inside this workspace.
       let sourceBytes: Uint8Array;
@@ -105,49 +117,58 @@ Deno.serve(async (req: Request) => {
         resolvedSourceId = storedSource.id;
       }
       const sourceSniff = sniffMedia(sourceBytes);
-      if (sourceSniff !== 'png' && sourceSniff !== 'jpeg') {
+      if (!['png', 'jpeg', 'webp'].includes(sourceSniff)) {
         throw new core.HttpError(400, 'invalid_source', `Source image is not a valid PNG/JPEG (sniffed: ${sourceSniff}).`);
       }
 
       if (creditCost > 0 && job.credits_charged === 0) {
         await core.spendCredits(service, workspaceId, creditCost, clientRequestId, `AI image edit (${aspectRatio})`);
+        creditSpendSucceeded = true;
         job = await core.updateJob(service, job.id, { credits_charged: creditCost, status: 'running', attempts: (job.attempts || 0) + 1 });
       } else if (job.status === 'queued') {
         job = await core.updateJob(service, job.id, { status: 'running', attempts: (job.attempts || 0) + 1 });
       }
 
       const size = aspectToPixels(aspectRatio, 1024)!;
-      const form = new FormData();
-      form.append('model', cfg.model);
-      form.append('prompt', instruction);
-      form.append('size', `${size.width}x${size.height}`);
-      form.append('image', new Blob([sourceBytes], { type: CONTAINER_TYPE[sourceSniff] }), `source.${CONTAINER_EXT[sourceSniff]}`);
-      const res = await fetch(`${cfg.base}/images/edits`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${cfg.key}` },
-        body: form,
-      });
-      const text = await res.text();
-      if (!res.ok) throw new core.HttpError(502, 'provider_error', `Image provider request failed (${res.status}): ${text.slice(0, 300)}`);
-      let json: any = null;
-      try { json = JSON.parse(text); } catch { throw new core.HttpError(502, 'provider_output_invalid', 'Image provider returned non-JSON output.'); }
-      const parsed = parseImageProviderResponse(json);
-      if (!parsed) throw new core.HttpError(502, 'provider_output_invalid', 'Image provider returned no image data.');
-
       let outBytes: Uint8Array;
-      if ('b64' in parsed) {
-        outBytes = Uint8Array.from(atob(parsed.b64), (c) => c.charCodeAt(0));
+      if (cfg.provider === 'gemini') {
+        const sourceData = bytesToBase64(sourceBytes);
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.key },
+          body: JSON.stringify(geminiImageRequest({ prompt: instruction, aspectRatio, source: { mimeType: CONTAINER_TYPE[sourceSniff], data: sourceData } })),
+        });
+        const json: any = await res.json().catch(() => null);
+        if (!res.ok) throw new core.HttpError(502, 'provider_error', `Gemini image edit failed (${res.status}): ${providerErrorMessage(json)}`);
+        const output = parseGeminiImageResponse(json);
+        if (!output) throw new core.HttpError(502, 'provider_output_invalid', `Gemini returned no edited image: ${providerErrorMessage(json)}`);
+        outBytes = Uint8Array.from(atob(output.data), (c) => c.charCodeAt(0));
       } else {
-        if (!isSafeProviderUrl(parsed.url)) throw new core.HttpError(502, 'provider_output_invalid', 'Image provider returned an unsafe result URL.');
-        const dl = await fetch(parsed.url);
-        if (!dl.ok) throw new core.HttpError(502, 'provider_download_failed', `Could not download edited image (${dl.status}).`);
-        outBytes = new Uint8Array(await dl.arrayBuffer());
+        if (sourceSniff === 'webp') throw new core.HttpError(400, 'unsupported_source', 'The configured image edit provider accepts PNG/JPEG only. Configure Gemini to edit WebP uploads.');
+        const form = new FormData();
+        form.append('model', cfg.model);
+        form.append('prompt', instruction);
+        form.append('size', `${size.width}x${size.height}`);
+        form.append('image', new Blob([sourceBytes], { type: CONTAINER_TYPE[sourceSniff] }), `source.${CONTAINER_EXT[sourceSniff]}`);
+        const res = await fetch(`${cfg.base}/images/edits`, { method: 'POST', headers: { Authorization: `Bearer ${cfg.key}` }, body: form });
+        const text = await res.text();
+        if (!res.ok) throw new core.HttpError(502, 'provider_error', `Image provider request failed (${res.status}): ${text.slice(0, 300)}`);
+        let json: any = null;
+        try { json = JSON.parse(text); } catch { throw new core.HttpError(502, 'provider_output_invalid', 'Image provider returned non-JSON output.'); }
+        const parsed = parseImageProviderResponse(json);
+        if (!parsed) throw new core.HttpError(502, 'provider_output_invalid', 'Image provider returned no image data.');
+        if ('b64' in parsed) outBytes = Uint8Array.from(atob(parsed.b64), (c) => c.charCodeAt(0));
+        else {
+          if (!isSafeProviderUrl(parsed.url)) throw new core.HttpError(502, 'provider_output_invalid', 'Image provider returned an unsafe result URL.');
+          const dl = await fetch(parsed.url);
+          if (!dl.ok) throw new core.HttpError(502, 'provider_download_failed', `Could not download edited image (${dl.status}).`);
+          outBytes = new Uint8Array(await dl.arrayBuffer());
+        }
       }
       if (outBytes.length === 0 || outBytes.length > MAX_IMAGE_BYTES) {
         throw new core.HttpError(502, 'provider_output_invalid', `Edited image size is invalid (${outBytes.length} bytes).`);
       }
       const outSniff = sniffMedia(outBytes);
-      if (outSniff !== 'png' && outSniff !== 'jpeg') {
+      if (!['png', 'jpeg', 'webp'].includes(outSniff)) {
         // Never pass the source back as if it were an edited result.
         throw new core.HttpError(502, 'provider_output_invalid', `Edited output is not a valid PNG/JPEG (sniffed: ${outSniff}).`);
       }
@@ -155,7 +176,7 @@ Deno.serve(async (req: Request) => {
       const stored = await core.storeAsset(service, {
         workspaceId, kind: 'image', bytes: outBytes,
         ext: CONTAINER_EXT[outSniff], contentType: CONTAINER_TYPE[outSniff],
-        prompt: instruction, provider: PROVIDER, sourceAssetId: resolvedSourceId,
+        prompt: instruction, provider: cfg.provider, sourceAssetId: resolvedSourceId,
         meta: { aspect_ratio: aspectRatio, width: size.width, height: size.height, bytes: outBytes.length },
       });
       job = await core.updateJob(service, job.id, {
@@ -166,7 +187,11 @@ Deno.serve(async (req: Request) => {
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       const failed = await core.updateJob(service, job.id, { status: 'failed', error_detail: message.slice(0, 1000) }).catch(() => job);
-      await core.refundJobOnce(service, failed, 'AI image edit failed').catch(() => undefined);
+      if (failed.credits_charged > 0) await core.refundJobOnce(service, failed, 'AI image edit failed').catch(() => undefined);
+      else if (creditSpendSucceeded && creditCost > 0) {
+        await core.refundCredits(service, workspaceId, creditCost, clientRequestId, 'AI image edit failed').catch(() => undefined);
+        await core.updateJob(service, job.id, { credits_refunded: true }).catch(() => undefined);
+      }
       if (err instanceof core.HttpError) throw err;
       throw new core.HttpError(502, 'generation_failed', message);
     }

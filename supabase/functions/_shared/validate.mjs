@@ -56,6 +56,9 @@ export function sniffMedia(bytes) {
   if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return 'png';
   // JPEG
   if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'jpeg';
+  // WebP: RIFF....WEBP
+  if (bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46
+    && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) return 'webp';
   // WAV
   if (bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46
     && bytes[8] === 0x57 && bytes[9] === 0x41 && bytes[10] === 0x56 && bytes[11] === 0x45) return 'wav';
@@ -67,9 +70,9 @@ export function sniffMedia(bytes) {
   return 'unknown';
 }
 
-export const CONTAINER_EXT = { mp4: 'mp4', webm: 'webm', png: 'png', jpeg: 'jpg' };
+export const CONTAINER_EXT = { mp4: 'mp4', webm: 'webm', png: 'png', jpeg: 'jpg', webp: 'webp' };
 export const CONTAINER_TYPE = {
-  mp4: 'video/mp4', webm: 'video/webm', png: 'image/png', jpeg: 'image/jpeg',
+  mp4: 'video/mp4', webm: 'video/webm', png: 'image/png', jpeg: 'image/jpeg', webp: 'image/webp',
   mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg',
 };
 
@@ -156,6 +159,16 @@ export function validateVideoBody(body) {
   const aspectRatio = String(body?.aspect_ratio || body?.aspectRatio || '9:16');
   if (!isAllowedAspect(aspectRatio)) return { ok: false, error: `Unsupported aspect ratio "${aspectRatio}".` };
   return { ok: true, value: { prompt: prompt.value, duration, aspectRatio } };
+}
+
+export function validateImageGenerationBody(body) {
+  const prompt = sanitizeText(body?.prompt, MAX_PROMPT_CHARS, 'prompt');
+  if (!prompt.ok) return prompt;
+  const aspectRatio = String(body?.aspect_ratio || body?.aspectRatio || '1:1');
+  if (!isAllowedAspect(aspectRatio)) return { ok: false, error: `Unsupported aspect ratio "${aspectRatio}".` };
+  const style = body?.style == null ? '' : String(body.style).trim();
+  if (style.length > 80) return { ok: false, error: 'style exceeds 80 characters.' };
+  return { ok: true, value: { prompt: prompt.value, aspectRatio, style } };
 }
 
 export function validateImageBody(body) {

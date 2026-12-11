@@ -1,4 +1,4 @@
-// PROMORA security test suite — runs migrations 001 through 005 against a disposable
+// PROMORA security test suite — runs migrations 001 through 006 against a disposable
 // embedded Postgres (PGlite/WASM) with a stubbed Supabase `auth` schema.
 // This executes REAL PostgreSQL RLS/trigger/grant enforcement. It does NOT touch
 // any hosted Supabase project. Exit code 0 = all tests passed, 1 = failures.
@@ -25,6 +25,7 @@ const sql002 = readFileSync(new URL('../../supabase/migrations/002_security_hard
 const sql003 = readFileSync(new URL('../../supabase/migrations/003_admin_credits_media.sql', import.meta.url), 'utf8');
 const sql004 = readFileSync(new URL('../../supabase/migrations/004_generation_jobs.sql', import.meta.url), 'utf8');
 const sql005 = readFileSync(new URL('../../supabase/migrations/005_media_storage_tenant_isolation.sql', import.meta.url), 'utf8');
+const sql006 = readFileSync(new URL('../../supabase/migrations/006_image_generation_jobs.sql', import.meta.url), 'utf8');
 
 const db = new PGlite();
 const OWNER_A = '11111111-1111-1111-1111-111111111111';
@@ -98,6 +99,7 @@ async function main() {
   await db.exec(sql003);
   await db.exec(sql004);
   await db.exec(sql005);
+  await db.exec(sql006);
   await db.exec(`GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;`); // harness only
   await db.exec(`GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;`); // (003 tables) harness only
 
@@ -421,6 +423,11 @@ async function main() {
   record('35. media Storage keys cannot cross workspace boundaries',
     !t35bad.ok && t35good.ok && !t35update.ok,
     `foreignInsert=${t35bad.ok} ownInsert=${t35good.ok} foreignUpdate=${t35update.ok}`);
+
+  // 36. New text-to-image workflow has a distinct server-only generation job kind.
+  const t36 = await attempt(() => db.query(
+    `INSERT INTO public.generation_jobs (workspace_id, kind, client_request_id) VALUES ($1, 'image_generate', 'image-generate-36') RETURNING kind`, [WS_A]));
+  record('36. image_generate job kind is accepted after migration 006', t36.rows[0]?.kind === 'image_generate', `kind=${t36.rows[0]?.kind || '-'} err=${t36.error || '-'}`);
 
   const failed = results.filter(r => !r.pass);
   console.log(`\n=== ${results.length - failed.length}/${results.length} security tests passed ===`);

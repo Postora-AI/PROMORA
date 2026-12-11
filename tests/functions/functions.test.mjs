@@ -4,9 +4,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   aspectToPixels, isAllowedAspect, isSafeProviderUrl, isUuid, isWorkspaceStorageKey, parseImageProviderResponse,
-  parseVideoProviderResponse, resolutionHeight, sniffMedia, validateDuration, validateResolution,
+  parseVideoProviderResponse, resolutionHeight, sniffMedia, validateDuration, validateResolution, validateImageGenerationBody, CONTAINER_EXT, CONTAINER_TYPE,
 } from '../../supabase/functions/_shared/validate.mjs';
 import { cuesToSRT, cuesToVTT, formatTimestamp, segmentsToCues } from '../../supabase/functions/_shared/subtitles.mjs';
+import { geminiImageRequest, parseGeminiImageResponse, providerErrorMessage } from '../../supabase/functions/_shared/image-provider.mjs';
 
 const bytes = (arr) => new Uint8Array(arr);
 
@@ -58,6 +59,33 @@ test('image provider responses: b64 preferred, url fallback', () => {
   assert.deepEqual(parseImageProviderResponse({ data: [{ url: 'https://x/y.png' }] }), { url: 'https://x/y.png' });
   assert.equal(parseImageProviderResponse({ data: [] }), null);
   assert.equal(parseImageProviderResponse(null), null);
+});
+
+test('image generation validates prompt and supports every allowed aspect ratio', () => {
+  for (const aspect_ratio of ['1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9']) {
+    assert.equal(validateImageGenerationBody({ prompt: 'A vivid campaign image', aspect_ratio }).ok, true);
+  }
+  assert.equal(validateImageGenerationBody({ prompt: 'x'.repeat(2001), aspect_ratio: '1:1' }).ok, false);
+  assert.equal(validateImageGenerationBody({ prompt: 'valid prompt', aspect_ratio: '7:5' }).ok, false);
+  assert.equal(validateImageGenerationBody({ prompt: 'valid prompt', style: 'x'.repeat(81) }).ok, false);
+});
+
+test('Gemini request encodes aspect ratio and optional edit source; parser accepts only real image bytes', () => {
+  assert.deepEqual(geminiImageRequest({ prompt: 'Create a red product image', aspectRatio: '4:5' }), {
+    contents: [{ role: 'user', parts: [{ text: 'Create a red product image' }] }],
+    generationConfig: { responseModalities: ['TEXT', 'IMAGE'], imageConfig: { aspectRatio: '4:5' } },
+  });
+  const edit = geminiImageRequest({ prompt: 'Change the background', aspectRatio: '1:1', source: { mimeType: 'image/webp', data: 'UklGRg==' } });
+  assert.deepEqual(edit.contents[0].parts[0], { inlineData: { mimeType: 'image/webp', data: 'UklGRg==' } });
+  assert.throws(() => geminiImageRequest({ prompt: 'x', aspectRatio: '1:1', source: { mimeType: 'image/svg+xml', data: 'abc' } }));
+  assert.deepEqual(parseGeminiImageResponse({ candidates: [{ content: { parts: [{ text: 'done' }, { inlineData: { mimeType: 'image/png', data: 'iVBOR' } }] } }] }), { mimeType: 'image/png', data: 'iVBOR' });
+  assert.equal(parseGeminiImageResponse({ candidates: [{ content: { parts: [{ text: 'only text' }] } }] }), null);
+  assert.equal(providerErrorMessage({ promptFeedback: { blockReason: 'SAFETY' } }), 'SAFETY');
+});
+
+test('WebP container is sniffed and stored with matching extension and MIME type', () => {
+  assert.equal(sniffMedia(bytes([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50])), 'webp');
+  assert.equal(CONTAINER_EXT.webp, 'webp'); assert.equal(CONTAINER_TYPE.webp, 'image/webp');
 });
 
 test('provider URL SSRF guard', () => {

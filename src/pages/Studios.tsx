@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { PenSquare, Image as ImageIcon, Sparkles, Save, CalendarDays, Check, Upload, RefreshCw, Download, Wand2, AlertTriangle, Facebook, Instagram } from 'lucide-react';
+import { PenSquare, Image as ImageIcon, Sparkles, Save, CalendarDays, Check, Upload, RefreshCw, Download, Wand2, AlertTriangle, Facebook, Instagram, Loader2, History } from 'lucide-react';
 import { PageHead, StatusBadge, DemoBadge, Field, Modal, EmptyState } from '../components/ui';
 import { useStore, uid, addDays, generateCaption, hashtagsFor, cap, type Platform, type Post } from '../lib/store';
 import { useAuth } from '../lib/auth';
 import { supabase } from '../lib/supabase';
 import { ASPECT_RATIOS, validateMediaFile } from '../lib/media';
-import { serverMediaReady, editImageRemote, recordMediaAsset, uploadMediaObject } from '../lib/mediaEngine';
+import { serverMediaReady, editImageRemote, generateImageRemote, listWorkspaceImageAssets, recordMediaAsset, uploadMediaObject, type ImageAssetResult } from '../lib/mediaEngine';
 
 const PLATFORM_CHIPS: Platform[] = ['Facebook', 'Instagram', 'Both'];
 
@@ -133,7 +133,7 @@ export function ContentStudio() {
 }
 
 const IMAGE_STYLES = [
-  { name: 'Luxury advertising', grad: 'linear-gradient(150deg,#FF1738,#521D2A)', hint: 'cinematic light, obsidian backdrop, gold rim lighting' },
+  { name: 'Luxury advertising', grad: 'linear-gradient(150deg,#FF1738,#521D2A)', hint: 'cinematic crimson edge lighting, obsidian backdrop' },
   { name: 'Food photography', grad: 'linear-gradient(150deg,#8A4B2A,#521D2A)', hint: 'overhead styling, steam, rich texture, natural light' },
   { name: 'Product photography', grad: 'linear-gradient(150deg,#141416,#08090C)', hint: 'studio product shot, soft shadows, premium reflections' },
   { name: 'Minimalist design', grad: 'linear-gradient(150deg,#F7F5F0,#FF1738)', hint: 'clean composition, generous negative space, ivory tones' },
@@ -142,7 +142,9 @@ const IMAGE_STYLES = [
   { name: 'Seasonal campaigns', grad: 'linear-gradient(150deg,#521D2A,#FF1738)', hint: 'seasonal props, festive warmth, premium styling' },
 ];
 
-interface SessionImage { name: string; url?: string; storageKey?: string }
+interface SessionImage extends Partial<ImageAssetResult> { name: string; url?: string; storageKey?: string; assetId?: string; localOnly?: boolean }
+interface WorkspaceChoice { id: string; name: string }
+const imageKey = (image: SessionImage) => image.assetId || image.storageKey || image.name;
 
 function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -153,6 +155,15 @@ function blobToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
+function dataUrlToBlob(dataUrl: string): Blob {
+  const [head, encoded] = dataUrl.split(',', 2);
+  const mime = head.match(/^data:(image\/(?:png|jpeg|webp));base64$/)?.[1];
+  if (!mime || !encoded) throw new Error('The source image format is not supported.');
+  const binary = atob(encoded);
+  const bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
+  return new Blob([bytes], { type: mime });
+}
+
 export function ImageStudio() {
   const { toast, log, media, setMedia, brand, setPosts } = useStore();
   const { user } = useAuth();
@@ -160,188 +171,196 @@ export function ImageStudio() {
   const [style, setStyle] = useState(IMAGE_STYLES[1].name);
   const [ratio, setRatio] = useState('4:5');
   const [showSetup, setShowSetup] = useState(false);
-  const [seed, setSeed] = useState(1);
-  const [images, setImages] = useState<SessionImage[]>(() => media.map(m => ({ name: m })));
+  const [images, setImages] = useState<SessionImage[]>(() => media.map(name => ({ name })));
   const [selected, setSelected] = useState('');
   const [editInstruction, setEditInstruction] = useState('');
+  const [generating, setGenerating] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [workspaceChoices, setWorkspaceChoices] = useState<WorkspaceChoice[]>([]);
   const [workspaceId, setWorkspaceId] = useState<string | null>(null);
+  const [historyError, setHistoryError] = useState('');
   const sel = IMAGE_STYLES.find(s => s.name === style) || IMAGE_STYLES[0];
-  const enhanced = useMemo(() => `${prompt.trim() || 'Premium marketing visual'} — ${sel.hint}, ${ratio} composition, ultra-detailed, brand palette of obsidian black and royal gold.`, [prompt, sel, ratio]);
-  const selectedImage = images.find(i => i.name === selected);
+  const enhanced = useMemo(() => `${prompt.trim()} — ${sel.hint}, ${ratio} composition, detailed professional marketing image, restrained obsidian and crimson brand accents.`, [prompt, sel, ratio]);
+  const selectedImage = images.find(i => imageKey(i) === selected) || null;
 
   useEffect(() => {
-    if (!supabase || !user) { setWorkspaceId(null); return; }
     let live = true;
-    supabase.from('workspace_members').select('workspace_id').eq('user_id', user.id).limit(1).maybeSingle()
-      .then(({ data, error }) => { if (live) setWorkspaceId(error ? null : (data?.workspace_id as string) || null); });
+    if (!supabase || !user) { setWorkspaceChoices([]); setWorkspaceId(null); return; }
+    void (async () => {
+      const { data: membership, error } = await supabase.from('workspace_members').select('workspace_id').eq('user_id', user.id);
+      if (!live) return;
+      if (error || !membership?.length) { setWorkspaceChoices([]); setWorkspaceId(null); return; }
+      const ids = [...new Set(membership.map(m => m.workspace_id as string))];
+      const { data: workspaces } = await supabase.from('workspaces').select('id,name').in('id', ids);
+      if (!live) return;
+      const choices = (workspaces || []).map(w => ({ id: w.id as string, name: (w.name as string) || 'Workspace' }));
+      setWorkspaceChoices(choices);
+      setWorkspaceId(current => choices.some(w => w.id === current) ? current : choices[0]?.id || null);
+    })();
     return () => { live = false; };
   }, [user]);
+
+  useEffect(() => {
+    let live = true;
+    if (!workspaceId) return;
+    setHistoryError('');
+    void listWorkspaceImageAssets(workspaceId).then(rows => {
+      if (!live) return;
+      const saved: SessionImage[] = rows.map(row => ({ ...row, name: row.prompt?.slice(0, 100) || 'Workspace image' }));
+      setImages(previous => {
+        const local = previous.filter(item => !item.assetId && !item.storageKey);
+        return [...saved, ...local];
+      });
+      if (!selected && saved[0]) setSelected(imageKey(saved[0]));
+    }).catch(error => { if (live) setHistoryError(error instanceof Error ? error.message : 'Could not load image history.'); });
+    return () => { live = false; };
+  }, [workspaceId]);
+
+  const insertAsset = (result: ImageAssetResult, name: string) => {
+    const item: SessionImage = { ...result, name };
+    setImages(prev => [item, ...prev.filter(i => imageKey(i) !== imageKey(item))]);
+    setSelected(imageKey(item));
+    setMedia(prev => [name, ...prev]);
+    return item;
+  };
 
   const attachToPost = () => {
     setPosts(prev => [{
       id: uid(), title: `Image post — ${prompt.slice(0, 36) || 'Untitled'}`, caption: generateCaption(prompt, brand, 'Both'), hashtags: hashtagsFor(prompt, brand),
       platform: 'Both', date: addDays(1), time: '18:00', status: 'draft', type: 'Post', mode: 'Automatic', media: selectedImage?.name || `${style} · ${ratio}`,
     }, ...prev]);
-    toast('Image brief attached to a new draft post. Find it in Content Studio drafts.');
-    log(`Image attached to post: ${style}`);
+    toast('Image brief attached to a new draft post.'); log(`Image attached to post: ${style}`);
   };
 
-  const onUpload = async (f: File) => {
-    const v = validateMediaFile(f, 'image');
-    if (!v.ok) { toast(v.error as string, 'err'); return; }
-    const url = URL.createObjectURL(f);
-    let storageKey: string | undefined;
-    if (supabase && workspaceId) {
-      try {
-        storageKey = (await uploadMediaObject(f, workspaceId, 'images', f.name, f.type)) ?? undefined;
-        await recordMediaAsset(workspaceId, 'image', storageKey ?? null, `Uploaded image: ${f.name}`);
-      } catch (e) {
-        toast(`Image kept on this device only — private storage upload failed: ${e instanceof Error ? e.message : 'unknown error'}`, 'err');
+  const generate = async () => {
+    if (prompt.trim().length < 3) { toast('Describe the image you want first.', 'err'); return; }
+    if (!workspaceId) { toast('Sign in to a workspace to generate and save images. Demo mode cannot run real AI.', 'err'); return; }
+    setGenerating(true);
+    try {
+      const result = await generateImageRemote(enhanced, style, ratio, workspaceId);
+      insertAsset(result, prompt.trim().slice(0, 100));
+      toast('Image generated by Gemini and saved to this workspace.'); log('Gemini image generated and saved');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Image generation failed. No image was created.';
+      toast(message, 'err');
+    } finally { setGenerating(false); }
+  };
+
+  const onUpload = async (file: File) => {
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) { toast('Upload a PNG, JPG/JPEG, or WebP image.', 'err'); return; }
+    const validation = validateMediaFile(file, 'image');
+    if (!validation.ok) { toast(validation.error || 'Image is not valid.', 'err'); return; }
+    const localUrl = URL.createObjectURL(file);
+    let uploadedStorageKey: string | null = null;
+    setUploading(true);
+    try {
+      let item: SessionImage = { name: file.name, url: localUrl, localOnly: true };
+      if (supabase && workspaceId) {
+        const storageKey = await uploadMediaObject(file, workspaceId, 'images', file.name, file.type);
+        if (!storageKey) throw new Error('Private storage is unavailable. The upload was not added as a workspace asset.');
+        uploadedStorageKey = storageKey;
+        const assetId = await recordMediaAsset(workspaceId, 'image', storageKey, `Uploaded image: ${file.name}`, { provider: 'upload', meta: { mime_type: file.type, bytes: file.size } });
+        if (!assetId) throw new Error('Could not record the uploaded image in the workspace library.');
+        item = { name: file.name, url: localUrl, storageKey, assetId, localOnly: false };
       }
-    }
-    setImages(prev => [{ name: f.name, url, storageKey }, ...prev]);
-    setMedia(m => [f.name, ...m]);
-    setSelected(f.name);
-    toast(`“${f.name}” added to your workspace library${storageKey ? ' (private storage)' : ''}.`);
-    log(`Uploaded image: ${f.name}`);
-  };
-
-  const saveBrief = () => {
-    setImages(prev => [{ name: enhanced }, ...prev]);
-    setMedia(m => [enhanced, ...m]);
-    toast('Brief saved to your media library.');
-    log('Image brief saved to library');
+      setImages(prev => [item, ...prev]); setSelected(imageKey(item));
+      if (workspaceId && !item.assetId) toast('Preview loaded locally, but workspace storage is unavailable; it cannot be edited until storage is connected.', 'err');
+      else toast(`“${file.name}” is ready to edit${item.assetId ? ' and saved privately to this workspace' : ' in this browser preview'}.`);
+      log(`Image uploaded: ${file.name}`);
+    } catch (error) {
+      URL.revokeObjectURL(localUrl);
+      if (uploadedStorageKey && supabase) await supabase.storage.from('media').remove([uploadedStorageKey]).catch(() => undefined);
+      toast(error instanceof Error ? error.message : 'Image upload failed.', 'err');
+    } finally { setUploading(false); }
   };
 
   const aiEdit = async () => {
-    const src = selectedImage;
-    if (!src?.url) { toast('Pick an uploaded image as the edit source first — text briefs have no pixels to edit.', 'err'); return; }
-    if (editInstruction.trim().length < 3) { toast('Describe the edit first — e.g. “warmer light, darker background”.', 'err'); return; }
-    if (!serverMediaReady) { setShowSetup(true); return; }
+    if (!selectedImage?.url) { toast('Choose or upload an image to edit.', 'err'); return; }
+    if (editInstruction.trim().length < 3) { toast('Describe the edit first — for example, “replace the background with a dark studio”.', 'err'); return; }
+    if (!workspaceId) { toast('Sign in to a workspace to use real image editing.', 'err'); return; }
     setEditing(true);
     try {
-      const dataUrl = src.url.startsWith('data:') ? src.url : await blobToDataUrl(await (await fetch(src.url)).blob());
-      const out = await editImageRemote(dataUrl, editInstruction.trim(), ratio, undefined, { workspaceId });
-      const name = `Edit of ${src.name} — ${editInstruction.trim().slice(0, 40)}`;
-      setImages(prev => [{ name, url: out }, ...prev]);
-      setMedia(m => [name, ...m]);
-      setSelected(name);
-      if (supabase && workspaceId && out.startsWith('data:')) {
-        try {
-          const blob = await (await fetch(out)).blob();
-          const key = await uploadMediaObject(blob, workspaceId, 'images', `edit-${Date.now()}.png`, 'image/png');
-          await recordMediaAsset(workspaceId, 'image', key, `AI edit: ${editInstruction.trim()}`);
-        } catch { /* edit still shown; storage copy is best-effort */ }
-      }
-      toast('AI edit created as a new image — your source image is unchanged.');
-      log('AI image edit created');
-    } catch (e) {
-      toast(e instanceof Error ? e.message : 'AI edit failed. Your source image was not changed.', 'err');
-    } finally {
-      setEditing(false);
-    }
+      const imageDataUrl = selectedImage.assetId ? null : await blobToDataUrl(await (await fetch(selectedImage.url)).blob());
+      const result = await editImageRemote(editInstruction.trim(), ratio, workspaceId, {
+        assetId: selectedImage.assetId || null, imageDataUrl,
+      });
+      insertAsset(result, `Edit: ${editInstruction.trim().slice(0, 80)}`);
+      toast('Edited image saved as a new private version. The source remains unchanged.');
+      log('Gemini image edit saved as a new version');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Image editing failed. The source was not changed.';
+      toast(message, 'err');
+    } finally { setEditing(false); }
   };
 
-  return (
-    <div>
-      <PageHead eyebrow="AI Image Studio" title="Visuals worthy of your brand." sub="Prompt, style and format your marketing imagery in all ten production ratios. Uploads are validated and stored privately per workspace; AI generation/editing runs through your configured server endpoint — until then, briefs and your library work fully." />
-      <div className="grid xl:grid-cols-[1fr_1.1fr] gap-5 items-start">
-        <div className="panel-gold p-6 space-y-4">
-          <h3 className="font-display text-2xl font-bold flex items-center gap-2"><ImageIcon size={19} className="text-brand" /> Text-to-image</h3>
-          <div className="rounded-xl border border-brand/30 bg-brand/10 px-4 py-3.5 text-sm flex gap-3" role="note">
-            <AlertTriangle size={18} className="text-brand shrink-0 mt-0.5" />
-            <p className="leading-relaxed">Image provider not connected. <button className="text-brand font-bold underline underline-offset-2" onClick={() => setShowSetup(true)}>View setup steps</button> — prompts, all 10 aspect ratios, uploads, editing sources and your library work now; rendered images arrive with the API.</p>
-          </div>
-          <Field label="Prompt"><textarea className="input min-h-[96px]" value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="Describe the image you want…" /></Field>
-          <Field label="Enhanced prompt (sent to provider)"><div className="input !cursor-default text-[.82rem] leading-relaxed muted min-h-[64px]">{enhanced}</div></Field>
-          <Field label="Style">
-            <div className="flex flex-wrap gap-2">{IMAGE_STYLES.map(s => <button type="button" key={s.name} onClick={() => setStyle(s.name)} className={`chip ${style === s.name ? 'active' : ''}`}>{s.name}</button>)}</div>
-          </Field>
-          <Field label="Aspect ratio">
-            <div className="flex gap-2 flex-wrap">{ASPECT_RATIOS.map(r => <button type="button" key={r.label} onClick={() => setRatio(r.label)} className={`chip ${ratio === r.label ? 'active' : ''}`}>{r.label}</button>)}</div>
-          </Field>
-          <div className="flex flex-wrap gap-2">
-            <button className="btn-gold px-5 py-3 text-sm inline-flex items-center gap-2" onClick={() => { setShowSetup(true); }}><Wand2 size={16} /> Generate Image</button>
-            <button className="btn-ghost px-4 py-3 text-sm inline-flex items-center gap-2" onClick={() => { setSeed(s => s + 1); toast('Prompt variation created — same brief, fresh composition seed.'); }}><RefreshCw size={15} /> Regenerate Brief</button>
-            <button className="btn-ghost px-4 py-3 text-sm inline-flex items-center gap-2" onClick={attachToPost}><Check size={15} /> Attach to Post Draft</button>
-          </div>
-          <button className="btn-ghost w-full py-3 text-sm inline-flex items-center justify-center gap-2" onClick={saveBrief}>
-            <Save size={15} /> Save Brief to Media Library
-          </button>
+  const downloadImage = async (image: SessionImage) => {
+    if (!image.url) return;
+    try {
+      const blob = await (await fetch(image.url)).blob();
+      const url = URL.createObjectURL(blob); const a = document.createElement('a');
+      const extension = blob.type === 'image/webp' ? 'webp' : blob.type === 'image/jpeg' ? 'jpg' : 'png';
+      a.href = url; a.download = `${image.name.replace(/[^a-zA-Z0-9._-]+/g, '-').slice(0, 70) || 'promora-image'}.${extension}`;
+      a.click(); setTimeout(() => URL.revokeObjectURL(url), 1500);
+    } catch { toast('Could not download this image. Refresh its signed workspace link and try again.', 'err'); }
+  };
+
+  const saveBrief = () => {
+    setImages(prev => [{ name: enhanced }, ...prev]); setMedia(prev => [enhanced, ...prev]);
+    toast('Brief saved to the local media list; it is not an image file.'); log('Image brief saved');
+  };
+
+  return <div>
+    <PageHead eyebrow="AI Image Studio" title="Visuals worthy of your brand." sub="Generate new images or edit any uploaded or generated version. Image processing and private asset storage run on the server." />
+    <div className="grid xl:grid-cols-[1fr_1.1fr] gap-5 items-start">
+      <div className="panel-gold p-6 space-y-4">
+        <h3 className="font-display text-2xl font-bold flex items-center gap-2"><ImageIcon size={19} className="text-brand" /> Generate a new image</h3>
+        {!serverMediaReady && <div className="rounded-xl border border-brand/30 bg-brand/10 px-4 py-3.5 text-sm" role="status"><AlertTriangle size={17} className="inline text-brand mr-2" /> Backend is not connected. Real generation stays disabled; no placeholder image will be shown.</div>}
+        {workspaceChoices.length > 1 && <Field label="Workspace"><select className="input" value={workspaceId || ''} onChange={event => { setWorkspaceId(event.target.value); setImages([]); setSelected(''); }}><option value="">Choose workspace</option>{workspaceChoices.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></Field>}
+        <Field label="Prompt"><textarea className="input min-h-[96px]" value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="Describe the image you want…" maxLength={2000} /></Field>
+        <Field label="Provider prompt preview"><div className="input !cursor-default text-[.82rem] leading-relaxed muted min-h-[64px]">{enhanced}</div></Field>
+        <Field label="Style"><div className="flex flex-wrap gap-2">{IMAGE_STYLES.map(s => <button type="button" key={s.name} onClick={() => setStyle(s.name)} className={`chip ${style === s.name ? 'active' : ''}`}>{s.name}</button>)}</div></Field>
+        <Field label="Aspect ratio"><div className="flex gap-2 flex-wrap">{ASPECT_RATIOS.map(r => <button type="button" key={r.label} onClick={() => setRatio(r.label)} className={`chip ${ratio === r.label ? 'active' : ''}`}>{r.label}</button>)}</div></Field>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" disabled={generating || editing || !serverMediaReady || !workspaceId} className="btn-gold px-5 py-3 text-sm inline-flex items-center gap-2 disabled:opacity-50" onClick={() => void generate()}>{generating ? <><Loader2 size={16} className="animate-spin" /> Generating…</> : <><Wand2 size={16} /> Generate Image</>}</button>
+          <button type="button" className="btn-ghost px-4 py-3 text-sm inline-flex items-center gap-2" onClick={attachToPost}><Check size={15} /> Attach to Post Draft</button>
         </div>
-
-        <div className="space-y-5">
-          <div className="panel p-6">
-            <div className="flex items-center justify-between mb-4"><h3 className="font-display text-2xl font-bold">Preview</h3><span className="text-xs muted">{selectedImage?.url ? selectedImage.name : `Style frame · ${style} · ${ratio} · v${seed}`}</span></div>
-            {selectedImage?.url ? (
-              <img src={selectedImage.url} alt={selectedImage.name} className="w-full rounded-xl object-cover" style={{ aspectRatio: ratio.replace(':', '/'), maxHeight: 520 }} />
-            ) : (
-              <div className="rounded-xl flex items-center justify-center text-center px-6 transition-all" style={{ background: sel.grad, aspectRatio: ratio.replace(':', '/'), maxHeight: 520 }}>
-                <div>
-                  <p className="font-display text-xl sm:text-2xl text-white/95 max-w-md leading-snug">“{prompt.trim() || 'Your image prompt'}”</p>
-                  <p className="text-white/60 text-xs mt-3 tracking-widest uppercase font-bold">{brand.name} · {style}</p>
-                  <p className="text-white/45 text-[.68rem] mt-2">Style preview — rendered image appears here once your image provider is connected.</p>
-                </div>
-              </div>
-            )}
-            <div className="flex gap-2 mt-4 flex-wrap">
-              <label className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2 cursor-pointer">
-                <Upload size={15} /> Upload to Library
-                <input type="file" accept="image/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) void onUpload(f); e.target.value = ''; }} />
-              </label>
-              {selectedImage?.url && (
-                <a href={selectedImage.url} download={selectedImage.name} className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2"><Download size={15} /> Download</a>
-              )}
-              <Link to="/app/content" className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2"><PenSquare size={15} /> Open in Content Studio</Link>
-            </div>
-          </div>
-
-          <div className="panel p-6 space-y-3">
-            <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Wand2 size={19} className="text-brand" /> AI edit</h3>
-            <p className="text-sm muted leading-relaxed">
-              Source: <b className="text-white">{selectedImage ? selectedImage.name : 'none selected'}</b>
-              {selectedImage && !selectedImage.url ? ' — this library entry is a text brief without an image file. Upload the image to edit it.' : ' — the original is preserved; the edit is saved as a new image.'}
-              {!serverMediaReady && ' AI editing Edge Function is not deployed/configured yet.'}
-            </p>
-            <Field label="Edit instruction">
-              <input className="input" value={editInstruction} onChange={e => setEditInstruction(e.target.value)} placeholder="e.g. Warmer golden light, darker background, more negative space" />
-            </Field>
-            <button className="btn-gold px-5 py-3 text-sm inline-flex items-center gap-2" disabled={editing} onClick={() => void aiEdit()}>
-              <Sparkles size={15} /> {editing ? 'Editing…' : 'AI Edit Selected Image'}
-            </button>
-          </div>
-
-          <div className="panel p-6">
-            <h3 className="font-display text-2xl font-bold mb-4">Workspace media library</h3>
-            {images.length === 0
-              ? <p className="muted text-sm">Nothing saved yet. Save a brief or upload an image above.</p>
-              : <ul className="space-y-2.5">{images.map((m, i) => (
-                <li key={`${m.name}-${i}`}>
-                  <button type="button" onClick={() => setSelected(m.name)} className={`w-full flex items-center gap-3 rounded-xl px-4 py-3 text-sm text-left border transition ${selected === m.name ? 'border-brand/50 bg-brand/10' : ''}`}
-                    style={selected === m.name ? undefined : { background: 'var(--bg2)', borderColor: 'var(--line2)' }}>
-                    <ImageIcon size={16} className="text-brand shrink-0" />
-                    <span className="flex-1 line-clamp-1">{m.name}</span>
-                    <span className="text-[.65rem] font-bold tracking-widest uppercase shrink-0" style={{ color: 'var(--muted)' }}>{m.url ? 'Image' : 'Brief'}</span>
-                  </button>
-                </li>))}</ul>}
-            <p className="text-xs muted mt-3">Click any item to preview it and use it as the AI-edit source. Uploads are size/MIME-validated and, with a backend connected, stored in your workspace’s private storage — external image URLs are never fetched.</p>
-          </div>
-        </div>
+        <button type="button" className="btn-ghost w-full py-3 text-sm inline-flex items-center justify-center gap-2" onClick={saveBrief}><Save size={15} /> Save Text Brief</button>
       </div>
-      <Modal open={showSetup} onClose={() => setShowSetup(false)} title="Connect an image provider">
-        <div className="space-y-3 text-sm muted leading-relaxed">
-          <p>To render and edit real images, PROMORA needs a server-side image API (keys never in browser code):</p>
-          <ol className="list-decimal pl-5 space-y-2">
-            <li>Deploy the <code className="text-brand">ai-image-edit</code> Edge Function (<code className="text-brand">supabase functions deploy ai-image-edit</code>) — it validates the source asset against your workspace, charges credits server-side, and stores results as new private assets. Sources are never overwritten and external image URLs are rejected.</li>
-            <li>Store provider credentials only as Edge Function secrets (<code className="text-brand">IMAGE_PROVIDER_BASE_URL / IMAGE_PROVIDER_API_KEY / IMAGE_PROVIDER_MODEL</code>) — never with a <code className="text-brand">VITE_</code> prefix.</li>
-            <li>Apply migrations 001–004 so job tracking, credits and the private <code className="text-brand">media</code> bucket policies are in place. See <code className="text-brand">docs/MEDIA_INFRASTRUCTURE.md</code>.</li>
-          </ol>
-          <p>Until then, briefs you save here are production-ready and attach to posts as image briefs.</p>
-          <button className="btn-gold w-full py-3 text-sm mt-2" onClick={() => setShowSetup(false)}>Got it</button>
-        </div>
-      </Modal>
-    </div>
-  );
-}
 
+      <div className="space-y-5">
+        <section className="panel p-5 sm:p-6" aria-labelledby="image-preview-heading">
+          <div className="flex items-center justify-between gap-3 mb-4"><h3 id="image-preview-heading" className="font-display text-2xl font-bold">Image preview</h3>{selectedImage && <span className="text-xs muted truncate">{selectedImage.name}</span>}</div>
+          {selectedImage?.url ? <img src={selectedImage.url} alt={selectedImage.name} className="w-full rounded-xl object-contain bg-black/30" style={{ aspectRatio: ratio.replace(':', '/'), maxHeight: 520 }} /> : <div className="rounded-xl border border-dashed min-h-64 flex flex-col items-center justify-center text-center p-6" style={{ borderColor: 'var(--line2)', background: 'var(--bg2)' }}><ImageIcon size={30} className="text-brand mb-3" /><p className="font-semibold">Your image will appear here</p><p className="muted text-sm mt-1">Generate an image or upload a PNG, JPG, or WebP to begin editing.</p></div>}
+          <div className="flex gap-2 mt-4 flex-wrap">
+            <label className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2 cursor-pointer"><Upload size={15} /> {uploading ? 'Uploading…' : 'Upload Image'}<input type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" className="sr-only" disabled={uploading} onChange={e => { const file = e.target.files?.[0]; if (file) void onUpload(file); e.target.value = ''; }} /></label>
+            {selectedImage?.url && <button type="button" onClick={() => void downloadImage(selectedImage)} className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2"><Download size={15} /> Download</button>}
+            <Link to="/app/content" className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2"><PenSquare size={15} /> Open in Content Studio</Link>
+          </div>
+        </section>
+
+        <section className="panel p-5 sm:p-6 space-y-3" aria-labelledby="edit-image-heading">
+          <h3 id="edit-image-heading" className="font-display text-2xl font-bold flex items-center gap-2"><Wand2 size={19} className="text-brand" /> Edit Image</h3>
+          <p className="text-sm muted leading-relaxed">Selected source: <b className="text-white">{selectedImage?.name || 'none'}</b>. Each successful edit is saved as a separate workspace image version.</p>
+          <Field label="Editing instruction"><textarea className="input min-h-[82px]" value={editInstruction} onChange={e => setEditInstruction(e.target.value)} placeholder="Change the background to a night garden, warm the lighting, remove the cup, or adjust the product color…" maxLength={1000} /></Field>
+          <button type="button" disabled={editing || generating || !serverMediaReady || !workspaceId || !selectedImage?.url} className="btn-gold px-5 py-3 text-sm inline-flex items-center gap-2 disabled:opacity-50" onClick={() => void aiEdit()}>{editing ? <><Loader2 size={16} className="animate-spin" /> Editing…</> : <><Sparkles size={15} /> Edit Image</>}</button>
+        </section>
+
+        <section className="panel p-5 sm:p-6" aria-labelledby="image-history-heading">
+          <h3 id="image-history-heading" className="font-display text-2xl font-bold mb-4 flex items-center gap-2"><History size={19} className="text-brand" /> Image versions & history</h3>
+          {historyError && <p role="alert" className="text-sm text-red-300 mb-3">{historyError}</p>}
+          {!images.length ? <p className="muted text-sm">No saved images yet. Generated images and successful edits are stored here.</p> : <ul className="space-y-2.5">{images.map((image, index) => <li key={`${imageKey(image)}-${index}`}><button type="button" onClick={() => setSelected(imageKey(image))} className={`w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-left border transition ${selected === imageKey(image) ? 'border-brand/50 bg-brand/10' : ''}`} style={selected === imageKey(image) ? undefined : { background: 'var(--bg2)', borderColor: 'var(--line2)' }}>
+            {image.url ? <img src={image.url} alt="" className="w-12 h-12 rounded-lg object-cover shrink-0" /> : <span className="w-12 h-12 rounded-lg border border-brand/20 flex items-center justify-center text-brand shrink-0"><ImageIcon size={18} /></span>}
+            <span className="flex-1 min-w-0"><span className="block line-clamp-1">{image.name}</span><span className="block text-xs muted mt-1">{image.sourceAssetId ? 'Edited version' : image.assetId ? 'Original / generated' : 'Text brief or local upload'}{image.createdAt ? ` · ${new Date(image.createdAt).toLocaleString()}` : ''}</span></span>
+          </button></li>)}</ul>}
+          <p className="text-xs muted mt-3">Select any version to preview it, download it, or use it as the source for another edit.</p>
+        </section>
+      </div>
+    </div>
+    <Modal open={showSetup} onClose={() => setShowSetup(false)} title="Gemini image provider setup"><div className="space-y-3 text-sm muted leading-relaxed">
+      <p>Image calls run in authenticated Supabase Edge Functions. The API key is never sent to the browser.</p>
+      <ol className="list-decimal pl-5 space-y-2"><li>Apply migrations <code className="text-brand">001–006</code> to staging and deploy <code className="text-brand">ai-image-generate</code> and <code className="text-brand">ai-image-edit</code>.</li><li>Set Edge Function secrets: <code className="text-brand">GEMINI_API_KEY</code>, <code className="text-brand">GEMINI_IMAGE_MODEL</code> (a Gemini model supporting image output), plus Supabase server secrets.</li><li>Configure private <code className="text-brand">media</code> Storage policies and set optional <code className="text-brand">IMAGE_GENERATION_CREDITS</code> / <code className="text-brand">IMAGE_EDIT_CREDITS</code>.</li></ol>
+      <p>No image is shown as generated unless Gemini returns valid image bytes and the server saves a workspace-owned asset. Failed provider calls are refunded idempotently.</p><button type="button" className="btn-gold w-full py-3 text-sm mt-2" onClick={() => setShowSetup(false)}>Understood</button>
+    </div></Modal>
+  </div>;
+}

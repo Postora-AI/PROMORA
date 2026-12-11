@@ -12,7 +12,7 @@
     "test:auth": "node --experimental-strip-types --test tests/auth/auth.test.mjs",
     "test": "node --experimental-strip-types --test tests/auth/auth.test.mjs tests/media/media.test.mjs && npm run test:security",
     "test:media": "node --experimental-strip-types --test tests/media/media.test.mjs",
-    "test:functions": "node --test tests/functions/functions.test.mjs tests/functions/render-input.test.mjs",
+    "test:functions": "node --test tests/functions/functions.test.mjs tests/functions/render-input.test.mjs tests/functions/image-workflow.test.mjs",
     "test:render": "node --test tests/render/render.test.mjs tests/render/input-safety.test.mjs",
     "test:navigation": "node --experimental-strip-types --test tests/navigation/import-export.test.mjs"
   },

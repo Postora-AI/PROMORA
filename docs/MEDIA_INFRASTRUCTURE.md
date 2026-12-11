@@ -14,7 +14,8 @@ returns `503 provider_not_configured`, never demo output.
 Browser (VideoEditor / Image Studio)
   └─ supabase.functions.invoke ──► Edge Functions (Deno, service role)
         ├─ ai-video-generate ──► video provider (REST, server env only)
-        ├─ ai-image-edit     ──► image provider (REST multipart)
+        ├─ ai-image-generate ──► Gemini image output (server-side API key)
+        ├─ ai-image-edit     ──► Gemini image input/output (REST), or legacy OpenAI-compatible edits
         ├─ ai-stt-transcribe ──► Whisper-compatible STT provider
         └─ ai-render         ──► FFmpeg render service (server/render-service)
   ◄─ signed URLs to private `media` bucket objects
@@ -74,20 +75,14 @@ Shared pieces:
   invented** (browser SpeechRecognition and manual cues remain the
   explicitly-labelled alternatives).
 
-## Batch 3 — AI image editing (`ai-image-edit`)
+## Batch 3 — Real text-to-image + iterative editing (`ai-image-generate`, `ai-image-edit`)
 
-- Source is an existing workspace asset (`source_asset_id`, DB-validated
-  against workspace + `media_assets` row) or a base64 PNG/JPEG upload
-  that is first stored as a new source asset. `image_url`/`source_url`
-  fields are rejected outright — arbitrary external URLs are never fetched.
-- All 10 production aspect ratios supported (1:1 … 21:9), mapped to
-  1024px-long-edge sizes. Credits charged before the provider call
-  (`IMAGE_EDIT_CREDITS`, default 10), refunded once on failure.
-- Provider: `POST {IMAGE_PROVIDER_BASE_URL}/images/edits` multipart
-  (`image`, `prompt`, `size`, `model`) → `b64_json` or `url` (SSRF-guarded
-  download). Output magic-sniffed (PNG/JPEG, ≤25MB); the result is a
-  **new** asset linked via `media_assets.source_asset_id`; the original
-  is never modified or returned as the edit.
+- `ai-image-generate` accepts `{workspace_id, client_request_id, prompt, style, aspect_ratio}`. It does not accept or require an upload. Authentication and workspace membership are checked before provider access. `GEMINI_API_KEY` + `GEMINI_IMAGE_MODEL` configure Gemini's image-output model; image bytes are required in the response before success is returned.
+- `ai-image-edit` accepts an owned `source_asset_id` or a validated PNG/JPEG/WebP data URL (the server first stores uploads as private source assets). DB ownership + workspace-prefixed Storage key are validated; arbitrary image URLs are rejected. Generated and uploaded source assets can be re-edited by ID without downloading/re-uploading.
+- Both Edge Functions support all 10 production aspect ratios, use `generation_jobs` idempotency, charge via server-side `spend_credits`, store every successful version as a fresh private `media_assets` row, and link edits with `source_asset_id`. No original object is overwritten. Provider failures/invalid bytes do not return a success asset and trigger idempotent refunds.
+- Gemini uses `POST https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_IMAGE_MODEL}:generateContent` with the `x-goog-api-key` header, `responseModalities: [TEXT, IMAGE]`, `imageConfig.aspectRatio`, and optional inline source image input. Output is sniffed and MIME-checked (PNG/JPEG/WebP, ≤25MB).
+- Legacy OpenAI-compatible multipart edit provider remains available for `ai-image-edit` only when Gemini secrets are absent (`IMAGE_PROVIDER_BASE_URL/API_KEY/MODEL`). It supports PNG/JPEG source edits. New image generation is Gemini-backed; an unconfigured Gemini provider returns 503 before a job/charge.
+- The UI loads workspace-owned images with expiring signed URLs, supports optional PNG/JPEG/WebP uploads, displays newly generated/edit results immediately, and lists prior versions for preview, download, and re-edit. In local demo mode no generated image is fabricated.
 
 ## Batch 4 — FFmpeg rendering (`ai-render` + `server/render-service`)
 
@@ -118,9 +113,9 @@ Shared pieces:
 ## Batch 5 — Hosted Supabase: what is verified where
 
 Verified **locally against real PostgreSQL semantics** (PGlite harness,
-`npm run test:security`, 34/34):
+`npm run test:security`, 36/36 after migration 006):
 
-- Migrations 001–004 apply cleanly; RLS on every workspace-scoped table
+- Migrations 001–006 apply cleanly; RLS on every workspace-scoped table
   including `generation_jobs`; cross-workspace reads denied both
   directions; member writes to jobs denied (service-role only).
 - Credit spend/refund idempotency (replays apply once), member
@@ -130,11 +125,11 @@ Verified **locally against real PostgreSQL semantics** (PGlite harness,
   provenance chain (`provider`, `source_asset_id`, `meta`).
 
 Verified **locally with real binaries** (`npm run test:render`, 5/5;
-`npm run test:functions`, 10/10): FFmpeg MP4/WebM output probe-validated,
-container sniffing, provider-response parsing, SRT/VTT generation.
+`npm run test:functions`): FFmpeg MP4/WebM output probe-validated,
+container sniffing, Gemini request/response parsing, aspect validation, and SRT/VTT generation.
 
 **Requires a staging Supabase project (not yet available — SKIPPED, not
-faked):** applying migrations 001–004 to a hosted project, Storage
+faked):** applying migrations 001–006 to a hosted project, Storage
 bucket/policy enforcement on the real `storage` schema (policies are
 defined in 003 and skipped on PGlite, which has no `storage` schema),
 Edge Function JWT/service-role behaviour, live provider calls, and
@@ -143,12 +138,12 @@ run against staging with real test accounts.
 
 ### Staging verification checklist (run when staging exists)
 
-1. Create isolated staging project; apply 001→004 in order.
+1. Create isolated staging project; apply 001→006 in order.
 2. Create two test users + workspaces A/B; confirm cross-workspace
    denial for tables, jobs, credits, and `media` bucket objects
    (direct URL + signed URL) in both directions.
 3. `supabase secrets set` the provider variables below (staging only).
-4. Deploy functions: `ai-video-generate ai-image-edit ai-stt-transcribe ai-render`.
+4. Deploy functions: `ai-video-generate ai-image-generate ai-image-edit ai-stt-transcribe ai-render`.
 5. Start render service (`docker build server/render-service`) with
    `RENDER_SHARED_SECRET`; set `RENDER_SERVICE_URL` accordingly.
 6. Live smoke: 15s clip generation (validate stored file with ffprobe),
@@ -167,8 +162,10 @@ run against staging with real test accounts.
 | `VIDEO_PROVIDER_BASE_URL/API_KEY/MODEL` | ai-video-generate | REST contract above |
 | `VIDEO_PROVIDER_RESOLUTIONS` | ai-video-generate | default `480p,720p,1080p` |
 | `VIDEO_CLIP_CREDITS` | ai-video-generate | default 25 |
-| `IMAGE_PROVIDER_BASE_URL/API_KEY/MODEL` | ai-image-edit | `/images/edits` multipart |
+| `GEMINI_API_KEY`, `GEMINI_IMAGE_MODEL` | ai-image-generate + ai-image-edit | model must support Gemini image output and image input for edits |
+| `IMAGE_GENERATION_CREDITS` | ai-image-generate | default 10 |
 | `IMAGE_EDIT_CREDITS` | ai-image-edit | default 10 |
+| `IMAGE_PROVIDER_BASE_URL/API_KEY/MODEL` | ai-image-edit | Optional legacy OpenAI-compatible edits fallback; PNG/JPEG only |
 | `STT_PROVIDER_BASE_URL/API_KEY/MODEL` | ai-stt-transcribe | Whisper-compatible |
 | `STT_CREDITS_PER_MINUTE` | ai-stt-transcribe | default 0 |
 | `RENDER_SERVICE_URL`, `RENDER_SHARED_SECRET` | ai-render | FFmpeg service |
@@ -186,8 +183,8 @@ longer used anywhere.
 - `npm run typecheck` · `npm run build`
 - `npm run test:media` — editor/credit pure logic (11 pass, 3 skipped-live)
 - `npm run test:auth` — 26 pass, 7 skipped-live (hosted Supabase absent)
-- `npm run test:security` — 34/34 on PGlite (migrations 001–004)
-- `npm run test:functions` — 10/10 pure validator/subtitle tests
+- `npm run test:security` — 36/36 on PGlite (migrations 001–006)
+- `npm run test:functions` — image prompt/aspect validation, Gemini request/response parsing, WebP sniffing, plus existing validator/subtitle tests
 - `npm run test:render` — 5/5 real FFmpeg renders (needs an ffmpeg
   binary: `FFMPEG_PATH`, `ffmpeg-static`, PATH, or `imageio-ffmpeg`)
 - Live provider tests: **SKIPPED — missing configuration** until staging
