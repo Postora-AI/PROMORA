@@ -23,7 +23,7 @@ export function getDropboxRedirectUri(): string {
 function base64Url(bytes: Uint8Array): string {
   let binary = '';
   bytes.forEach(byte => { binary += String.fromCharCode(byte); });
-  return btoa(binary).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/g, '');
+  return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/g, '');
 }
 function cleanOAuthQuery(): void {
   window.history.replaceState({}, document.title, window.location.pathname + window.location.hash);
