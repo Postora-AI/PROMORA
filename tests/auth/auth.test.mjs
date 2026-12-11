@@ -336,3 +336,12 @@ test('first authenticated visit displays PROMORA welcome before workspace', () =
   assert.ok(welcome.includes('user_metadata'));
   assert.ok(welcome.includes("navigate('/app'"));
 });
+
+
+test('returning password login defaults to dashboard while first-time guard handles welcome', () => {
+  const authPage = readFileSync(new URL('../../src/pages/Auth.tsx', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../../src/App.tsx', import.meta.url), 'utf8');
+  assert.ok(authPage.includes("sanitizeNextPath(params.get('next'), '/app')"));
+  assert.ok(authPage.includes('navigate(next, { replace: true })'));
+  assert.ok(app.includes('!hasSeenWelcome(session.user.id)'));
+});
