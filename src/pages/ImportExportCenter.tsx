@@ -87,7 +87,7 @@ export default function ImportExportCenter() {
     let active = true;
     setPreviewUrl('');
     if (selected && (selected.kind === 'image' || selected.kind === 'video')) {
-      void getCenterBlob(selected.id).then(blob => { if (active && blob) setPreviewUrl(URL.createObjectURL(blob)); });
+      void getCenterBlob(ownerKey, selected.id).then(blob => { if (active && blob) setPreviewUrl(URL.createObjectURL(blob)); });
     }
     return () => { active = false; };
   }, [selectedId]);
@@ -115,13 +115,13 @@ export default function ImportExportCenter() {
   };
   const saveEdits = async () => {
     if (!selected) return;
-    try { await updateCenterFile(selected.id, { textContent: draftText, notes: draftNotes }); await reload(); setEditing(false); toast('Changes saved.'); }
+    try { await updateCenterFile(ownerKey, selected.id, { textContent: draftText, notes: draftNotes }); await reload(); setEditing(false); toast('Changes saved.'); }
     catch (e) { toast(e instanceof Error ? e.message : 'Could not save edits.', 'err'); }
   };
-  const downloadOriginal = async (file: CenterFile) => { const blob = await getCenterBlob(file.id); if (blob) download(blob, file.name); };
+  const downloadOriginal = async (file: CenterFile) => { const blob = await getCenterBlob(ownerKey, file.id); if (blob) download(blob, file.name); };
   const removeFile = async (file: CenterFile) => {
     if (!window.confirm('Delete ' + file.name + ' from this browser workspace?')) return;
-    await deleteCenterFile(file.id); setFiles(current => current.filter(item => item.id !== file.id));
+    await deleteCenterFile(ownerKey, file.id); setFiles(current => current.filter(item => item.id !== file.id));
     if (selectedId === file.id) setSelectedId(''); toast('File removed from this browser.');
   };
   const exportCsv = () => {
@@ -159,7 +159,7 @@ export default function ImportExportCenter() {
     const text = selected.textContent;
     if (selected.name.toLowerCase().endsWith('.csv') || selected.name.toLowerCase().endsWith('.tsv')) {
       const rows = parseCsv(text), headers = rows[0] ?? [], data = rows.slice(1);
-      const numeric = headers.map((header, index) => ({ header, values: data.map(row => Number(String(row[index] ?? '').replace(/,/g,''))).filter(Number.isFinite).filter(value => String(value) !== '') })).filter(item => item.values.length);
+      const numeric = headers.map((header, index) => ({ header, values: data.map(row => String(row[index] ?? '').trim()).filter(value => value !== '').map(value => Number(value.replace(/,/g,''))).filter(Number.isFinite) })).filter(item => item.values.length);
       const summaries = numeric.map(item => item.header + ': ' + item.values.length + ' numeric values, total ' + item.values.reduce((a,b)=>a+b,0).toLocaleString() + ', average ' + (item.values.reduce((a,b)=>a+b,0)/item.values.length).toFixed(2));
       setAnalysis('Spreadsheet snapshot\n' + (rows.length - 1) + ' data rows · ' + headers.length + ' columns\nColumns: ' + headers.join(', ') + (summaries.length ? '\n\nNumeric insights\n' + summaries.join('\n') : '\nNo numeric columns detected.'));
       return;
