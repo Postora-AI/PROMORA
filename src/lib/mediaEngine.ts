@@ -452,26 +452,31 @@ function failedJobError(what: string, data: MediaFunctionResult): Error {
 export async function generateClipRemote(
   clip: VideoClip,
   workspaceId: string | null,
-  opts: { creditCost?: number; signal?: AbortSignal; aspectRatio?: string; resolution?: string } = {},
+  opts: { creditCost?: number; signal?: AbortSignal; aspectRatio?: string; resolution?: string; durationSeconds?: number } = {},
 ): Promise<{ url: string; storageKey?: string }> {
-  // Credits are charged/refunded server-side by ai-video-generate using
-  // the clip's idempotency key; opts.creditCost is accepted for call-site
-  // compatibility and displayed prices come from server env.
+  // The live Edge Function is synchronous and returns a validated MP4 plus
+  // a signed workspace-media URL. It does not use the older polling contract.
   if (!supabase || !workspaceId) throw new ProviderNotConfiguredError('Video generation');
-  const data = await pollMediaFunction('ai-video-generate', {
-    workspace_id: workspaceId,
-    client_request_id: clip.idempotencyKey,
-    prompt: clip.prompt,
-    duration_sec: 15,
-    aspect_ratio: opts.aspectRatio || '9:16',
-    resolution: opts.resolution || '720p',
-  }, opts.signal, 30);
-  if (data.status === 'failed') throw failedJobError('Video generation', data);
-  if (data.status !== 'succeeded' || !data.storage_key) {
-    throw new Error('Generation is still running at the provider — reopen this project to resume the same job. No fake clip was created.');
+  const durationSeconds = opts.durationSeconds ?? clip.sourceDuration ?? 15;
+  const resolution = opts.resolution || '720p';
+  const aspectRatio = opts.aspectRatio || '9:16';
+  const { data, error } = await supabase.functions.invoke('ai-video-generate', {
+    body: {
+      workspace_id: workspaceId,
+      request_id: clip.idempotencyKey,
+      prompt: clip.prompt,
+      aspect_ratio: aspectRatio,
+      duration_seconds: durationSeconds,
+      resolution,
+    },
+  });
+  if (error || data?.mime_type !== 'video/mp4' || typeof data?.media_id !== 'string'
+    || typeof data?.storage_key !== 'string' || typeof data?.signed_url !== 'string'
+    || data?.persistence !== 'supabase_storage') {
+    const reason = typeof data?.error === 'string' ? data.error : error?.message || 'video_generation_or_storage_failed';
+    throw new Error(reason);
   }
-  const url = await signedMediaUrl(data.storage_key);
-  return { url: url || '', storageKey: data.storage_key };
+  return { url: data.signed_url, storageKey: data.storage_key };
 }
 
 function blobToDataUrl(blob: Blob): Promise<string> {
@@ -575,7 +580,11 @@ export async function recordMediaAsset(
 
 export async function signedMediaUrl(storageKey: string, expiresInSec = 3600): Promise<string | null> {
   if (!supabase) return null;
-  const { data, error } = await supabase.storage.from('media').createSignedUrl(storageKey, expiresInSec);
-  if (error) return null;
-  return data.signedUrl;
+  // Generated AI assets use workspace-media; try the legacy media bucket second
+  // so previously uploaded user media remains available.
+  for (const bucket of ['workspace-media', 'media']) {
+    const { data, error } = await supabase.storage.from(bucket).createSignedUrl(storageKey, expiresInSec);
+    if (!error && data?.signedUrl) return data.signedUrl;
+  }
+  return null;
 }
