@@ -47,6 +47,6 @@ test('existing admin login uses shared Supabase Auth, with no client metadata au
   assert.match(pages, /export function AdminLogin\(\)/);
   assert.match(pages, /const \{ error \} = await auth\.signIn\(email, pw\)/);
   assert.match(auth, /signInWithPassword\(\{ email, password \}\)/);
-  assert.match(app, /<Route element=\{<AdminGate \/>}/);
+  assert.match(app, /<Route element=\{<AdminGate \/>}>/);
   assert.match(read('../../src/components/layouts.tsx'), /if \(!isAdminRole\(role\)\)/);
 });
