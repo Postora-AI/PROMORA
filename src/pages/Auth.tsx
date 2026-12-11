@@ -93,13 +93,9 @@ export function Login() {
   // Wait for server-side session restoration before sending the user onward.
   useEffect(() => {
     if (auth.loading || !auth.session?.user) return;
-    let firstWelcome = false;
-    try {
-      firstWelcome = window.localStorage.getItem('promora:pending-welcome') === 'true';
-      if (firstWelcome) window.localStorage.removeItem('promora:pending-welcome');
-    } catch { /* Storage may be blocked; continue to the requested destination. */ }
-    navigate(firstWelcome ? `/welcome?next=${encodeURIComponent(next)}` : next, { replace: true });
-  }, [auth.loading, auth.session, navigate, next]);
+    const firstSignup = params.get('firstSignup') === '1';
+    navigate(firstSignup ? `/welcome?next=${encodeURIComponent(next)}` : next, { replace: true });
+  }, [auth.loading, auth.session, navigate, next, params]);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!emailOk(email)) return f.setError('Please enter a valid email address.');
@@ -151,8 +147,7 @@ export function Signup() {
     f.setBusy(false);
     if (error) return f.setError(error);
     if (needsEmailConfirm) {
-      try { window.localStorage.setItem('promora:pending-welcome', 'true'); } catch { /* Best effort only. */ }
-      f.setNotice('Account created. Please verify your email. Your PROMORA welcome screen will appear after confirmation.');
+      f.setNotice('Account created. Please verify your email. Your PROMORA welcome screen will open automatically after confirmation.');
       return;
     }
     navigate(`/welcome?next=${encodeURIComponent(next)}`, { replace: true });
