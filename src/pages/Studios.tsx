@@ -56,11 +56,11 @@ export function ContentStudio() {
             'Return exactly two sections: CAPTION: followed by the caption, then HASHTAGS: followed by 5-10 relevant hashtags.',
             'Do not invent prices, discounts, addresses, opening hours, testimonials, awards, or business facts.',
             'Write naturally in the brand language and tone.',
-            `Brand: ${brand.name}. Industry: ${brand.industry}. Brand voice: ${brand.tone}.`,
-            `Audience: ${brand.audience}. Products/services: ${brand.products}. Location: ${brand.location}.`,
-            `Business description: ${brand.description}. Language: ${brand.language}. Objectives: ${brand.objectives}.`,
-            `Platform: ${platform}. Topic: ${topic.trim()}.`,
-          ].join('[\\s\\S]n'),
+            \`Brand: \${brand.name}. Industry: \${brand.industry}. Brand voice: \${brand.tone}.\`,
+            \`Audience: \${brand.audience}. Products/services: \${brand.products}. Location: \${brand.location}.\`,
+            \`Business description: \${brand.description}. Language: \${brand.language}. Objectives: \${brand.objectives}.\`,
+            \`Platform: \${platform}. Topic: \${topic.trim()}.\`,
+          ].join('\n'),
         },
       });
       if (error || !data || typeof data.text !== 'string') {
@@ -68,17 +68,17 @@ export function ContentStudio() {
         throw new Error(message);
       }
       const generated = data.text as string;
-      const captionPart = generated.match(/CAPTION:[\\s\\S]s*([[\\s\\S]s[\\s\\S]S]*?)(?=HASHTAGS:|$)/i)?.[1]?.trim();
-      const hashtagPart = generated.match(/HASHTAGS:[\\s\\S]s*([[\\s\\S]s[\\s\\S]S]*)$/i)?.[1]?.trim();
-      if (!captionPart || !hashtagPart || !/#[\\s\\S]w+/.test(hashtagPart)) {
+      const captionPart = generated.match(/CAPTION:\s*([\s\S]*?)(?=HASHTAGS:|$)/i)?.[1]?.trim();
+      const hashtagPart = generated.match(/HASHTAGS:\s*([\s\S]*)$/i)?.[1]?.trim();
+      if (!captionPart || !hashtagPart || !/#\w+/.test(hashtagPart)) {
         throw new Error('Gemini returned an invalid caption/hashtag format. Please generate again.');
       }
       setCaption(captionPart);
       setTags(hashtagPart);
       toast('Live Gemini caption and hashtags generated successfully.');
-      log(`Gemini content generated for ${platform}`);
+      log(\`Gemini content generated for \${platform}\`);
     } catch (error) {
-      toast(`Gemini generation failed: ${error instanceof Error ? error.message : 'unknown error'}. No local template was substituted.`, 'err');
+      toast(\`Gemini generation failed: \${error instanceof Error ? error.message : 'unknown error'}. No local template was substituted.\`, 'err');
     } finally {
       setBusy(false);
     }
