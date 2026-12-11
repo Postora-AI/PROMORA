@@ -119,7 +119,7 @@ export default function ImportExportCenter() {
         const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
         const readable = ['csv','tsv','txt','md','json'].includes(ext);
         const text = readable ? await file.text() : null;
-        const normalized = ext === 'tsv' && text ? text.replace(/\t/g, ',') : text;
+      const normalized = ext === 'tsv' && text ? text.replace(/\t/g, ',') : text;
         const saved = await saveCenterFile(ownerKey, file, normalized);
         setSelectedId(saved.id);
       }
@@ -247,7 +247,7 @@ export default function ImportExportCenter() {
       const ext = entry.name.split('.').pop()?.toLowerCase() ?? '';
       const readable = ['csv', 'tsv', 'txt', 'md', 'json'].includes(ext);
       const text = readable ? await blob.text() : null;
-      const normalized = ext === 'tsv' && text ? text.replace(/\\t/g, ',') : text;
+      const normalized = ext === 'tsv' && text ? text.replace(/\t/g, ',') : text;
       const saved = await saveCenterFile(ownerKey, file, normalized);
       setSelectedId(saved.id); await reload(); toast('Imported ' + entry.name + ' from Dropbox.');
     } catch (error) { setDropboxMessage(error instanceof Error ? error.message : 'Could not import this Dropbox file.'); }
