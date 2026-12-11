@@ -129,7 +129,7 @@ export function Login() {
 }
 
 export function Signup() {
-  const [name, setName] = useState(''); const [email, setEmail] = useState(''); const [pw, setPw] = useState(''); const [agree, setAgree] = useState(false); const [remember, setRemember] = useState(true);
+  const [name, setName] = useState(''); const [email, setEmail] = useState(''); const [pw, setPw] = useState(''); const [agree, setAgree] = useState(false); const [remember, setRemember] = useState(() => getRememberSessionPreference());
   const f = useFormState();
   const auth = useAuth();
   const navigate = useNavigate();
