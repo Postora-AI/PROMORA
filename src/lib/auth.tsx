@@ -73,29 +73,69 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!supabase) { setLoading(false); return; }
     let active = true;
-    // Session-restoration race guard: capture the auth-event sequence now.
-    // If any onAuthStateChange event arrives while getSession() is in flight,
-    // that event is newer and wins — the delayed snapshot must be discarded
-    // so it can never resurrect a signed-out or previous-account session.
+
+    // A cached browser session is only a local snapshot, not proof that the
+    // account still exists. Verify restored sessions against the Auth server
+    // before granting access to protected routes.
+    const verifyRestoredSession = async (candidate: Session, sequence: number) => {
+      try {
+        const { data, error } = await supabase.auth.getUser();
+        if (!active || !mounted.current || !shouldApplyRestoredSession(sequence, authSeqRef.current)) return;
+        const invalidCodes = ['user_not_found', 'session_not_found', 'invalid_token'];
+        const definitelyInvalid = (!error && (!data.user || data.user.id !== candidate.user.id))
+          || Boolean(error && ([401, 404].includes(error.status ?? 0) || invalidCodes.includes(error.code ?? '')));
+        if (definitelyInvalid) {
+          // Clear this browser's cached refresh/access tokens. Do not use
+          // global scope: other devices are not part of this browser restore.
+          await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
+          if (active && mounted.current && shouldApplyRestoredSession(sequence, authSeqRef.current)) {
+            setSession(null);
+            roleSeqRef.current++;
+            currentUserRef.current = null;
+            setRole(null);
+            setRoleLoading(false);
+          }
+          return;
+        }
+        // A transient network/server error must not silently destroy a valid
+        // user's persistent session; keep the snapshot and let Auth retry.
+        setSession(candidate);
+        void loadRole(candidate.user.id);
+      } catch {
+        if (active && mounted.current && shouldApplyRestoredSession(sequence, authSeqRef.current)) {
+          setSession(candidate);
+          void loadRole(candidate.user.id);
+        }
+      } finally {
+        if (active && mounted.current && shouldApplyRestoredSession(sequence, authSeqRef.current)) setLoading(false);
+      }
+    };
+
+    // Fallback restoration path. Auth's INITIAL_SESSION event normally wins;
+    // the sequence guard prevents this slower snapshot from overriding it.
     const restoreSeq = authSeqRef.current;
-    (async () => {
+    void (async () => {
       try {
         const { data } = await supabase.auth.getSession();
-        if (!active || !mounted.current) return;
-        if (!shouldApplyRestoredSession(restoreSeq, authSeqRef.current)) return; // stale — an event already won
-        setSession(data.session);
-        if (data.session?.user) void loadRole(data.session.user.id);
+        if (!active || !mounted.current || !shouldApplyRestoredSession(restoreSeq, authSeqRef.current)) return;
+        if (data.session?.user) await verifyRestoredSession(data.session, restoreSeq);
+        else setSession(null);
       } catch {
-        // getSession rejected (network/storage failure): treat as signed out,
-        // never leave the app stuck in a loading state.
         if (active && mounted.current && shouldApplyRestoredSession(restoreSeq, authSeqRef.current)) setSession(null);
       } finally {
         if (active && mounted.current && shouldApplyRestoredSession(restoreSeq, authSeqRef.current)) setLoading(false);
       }
     })();
+
     const { data: sub } = supabase.auth.onAuthStateChange((event, sess) => {
       if (!active || !mounted.current) return;
       authSeqRef.current++;
+      const eventSeq = authSeqRef.current;
+      if (event === 'INITIAL_SESSION' && sess?.user) {
+        setLoading(true);
+        void verifyRestoredSession(sess, eventSeq);
+        return;
+      }
       setSession(sess);
       setLoading(false);
       if (event === 'PASSWORD_RECOVERY') {
@@ -104,7 +144,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       if (sess?.user) void loadRole(sess.user.id);
       else {
-        roleSeqRef.current++; // invalidate any in-flight role request
+        roleSeqRef.current++;
         currentUserRef.current = null;
         setRole(null); setRoleLoading(false);
       }
