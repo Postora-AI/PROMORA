@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Archive, ArrowDownToLine, BarChart3, Check, Cloud, File, FileImage, FileSpreadsheet,
   FileText, FileVideo, FolderOpen, HardDrive, Info, Pencil, Search, Sparkles, Trash2, Upload, X, CloudDownload, CloudUpload, RefreshCw,
@@ -268,7 +269,7 @@ export default function ImportExportCenter() {
   const count = (kind: Category) => kind === 'all' ? files.length : files.filter(file => file.kind === kind).length;
 
   if (authLoading) return <div className="panel p-8 text-center muted">Loading your secure workspace…</div>;
-  if (!user) return <div className="panel p-8 text-center"><h1 className="font-display text-2xl font-bold">Sign in to access your files</h1><p className="muted mt-2 text-sm">Your Import & Export Center is private to your account.</p></div>;
+  if (!user) return <div className="panel p-8 text-center max-w-xl mx-auto"><h1 className="font-display text-2xl font-bold">Sign in to access your files</h1><p className="muted mt-2 text-sm">Your Import & Export Center is private to your account. Sign in on this Preview address to connect Dropbox and access your files.</p><Link className="btn-gold inline-flex px-5 py-3 mt-5 text-sm" to={'/login?next=' + encodeURIComponent('/app/import-export')}>Sign in and continue <span aria-hidden="true">→</span></Link></div>;
 
   return (
     <div className="space-y-6">
@@ -284,7 +285,7 @@ export default function ImportExportCenter() {
             </div>
           </div>
           <div className="flex flex-wrap gap-3">
-            <button className="px-5 py-3 text-sm inline-flex items-center gap-2 rounded-xl font-bold border-2 border-[#FF536F] text-white shadow-[0_0_24px_rgba(255,23,56,.28)] hover:shadow-[0_0_32px_rgba(255,23,56,.45)] transition" style={{background:'linear-gradient(135deg,#FF1738,#A90828)'}} onClick={() => document.getElementById('dropbox-connect')?.scrollIntoView({behavior:'smooth',block:'center'})}><CloudUpload size={17}/>Connect Dropbox</button>
+            <button className="px-5 py-3 text-sm inline-flex items-center gap-2 rounded-xl font-bold border-2 border-[#FF536F] text-white shadow-[0_0_24px_rgba(255,23,56,.28)] hover:shadow-[0_0_32px_rgba(255,23,56,.45)] transition" style={{background:'linear-gradient(135deg,#FF1738,#A90828)'}} onClick={()=>void connectDropbox()} disabled={!dropboxAppKey}><CloudUpload size={17}/>{dropboxAppKey ? (dropboxToken ? 'Dropbox connected' : 'Connect Dropbox') : 'Dropbox setup required'}</button>
             <button className="btn-gold px-5 py-3 text-sm inline-flex items-center gap-2" onClick={() => inputRef.current?.click()} disabled={busy}><Upload size={17}/>{busy ? 'Importing…' : 'Import files'}</button>
             <button className="btn-ghost px-5 py-3 text-sm inline-flex items-center gap-2" onClick={exportHistory}><Archive size={17}/>Export inventory</button>
             <button className="btn-ghost px-5 py-3 text-sm inline-flex items-center gap-2" onClick={()=>void exportVisibleZip()} disabled={busy || visible.length===0}><ArrowDownToLine size={17}/>Export filtered ZIP</button>
@@ -313,7 +314,7 @@ export default function ImportExportCenter() {
             </>}
           </div>
         </div>
-        {!dropboxAppKey&&<p className="text-xs muted rounded-lg p-3" style={{background:'rgba(255,23,56,.06)'}}>Setup required: add the public Dropbox App Key as <code>VITE_DROPBOX_APP_KEY</code> in the Cloudflare Preview build environment, then add the redirect URL above to your Dropbox app's OAuth settings.</p>}
+        {!dropboxAppKey&&<p className="text-xs text-rose-200 rounded-lg p-3 border border-rose-400/30" role="alert" style={{background:'rgba(255,23,56,.10)'}}>Dropbox is not configured in this build. Add the public App Key as <code>VITE_DROPBOX_APP_KEY</code> to this Preview deployment, rebuild, and allowlist the exact redirect URL shown above in the Dropbox app console.</p>}
         {dropboxMessage&&<p className="text-xs muted" role="status">{dropboxMessage}</p>}
         {dropboxToken&&dropboxFiles.length>0&&<div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-2">{dropboxFiles.map(entry=><div key={entry.id} className="glass rounded-xl p-3 flex items-center gap-3 min-w-0"><div className="min-w-0 flex-1"><p className="text-xs font-semibold truncate">{entry.name}</p><p className="muted text-[10px] mt-1">{bytes(entry.size)}</p></div><button className="btn-ghost px-2.5 py-1.5 text-[11px] inline-flex items-center gap-1" onClick={()=>void importFromDropbox(entry)} disabled={dropboxBusy}><CloudDownload size={13}/>Import</button></div>)}</div>}
         {dropboxToken&&dropboxFiles.length===0&&<p className="muted text-xs">Load Dropbox files to browse your Dropbox app folder. With App Folder access, place files inside the app's folder in Dropbox to import them here.</p>}
