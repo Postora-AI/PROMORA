@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { normalizeAgentTasks, normalizeBrand, normalizeNotifications } from './storeNormalization';
+import { normalizeAgentTasks, normalizeBrand, normalizeNotifications } from './storeNormalization';
 
 export type Platform = 'Facebook' | 'Instagram' | 'Both';
 export type PostStatus = 'draft' | 'scheduled' | 'pending-approval' | 'published' | 'failed';
