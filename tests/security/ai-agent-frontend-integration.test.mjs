@@ -31,3 +31,12 @@ test("AI functions accept the actual Staging workspace_members role enum", () =>
   assert.ok(!agentFunction.includes('"workspace_member"'));
   assert.ok(!generateFunction.includes('"workspace_member"'));
 });
+
+test("AI provider configuration is not disclosed before authentication and workspace membership", () => {
+  const agentFunction = readFileSync(new URL("../../supabase/functions/ai-agent/index.ts", import.meta.url), "utf8");
+  const generateFunction = readFileSync(new URL("../../supabase/functions/ai-generate/index.ts", import.meta.url), "utf8");
+  assert.ok(agentFunction.indexOf("user.auth.getUser(token)") < agentFunction.indexOf("if(!service||!key)"));
+  assert.ok(agentFunction.indexOf("if(memberError||!member)") < agentFunction.indexOf("if(!service||!key)"));
+  assert.ok(generateFunction.indexOf("userClient.auth.getUser") < generateFunction.indexOf("if (!serviceRoleKey || !geminiApiKey)"));
+  assert.ok(generateFunction.indexOf("if (membershipError || !membership)") < generateFunction.indexOf("if (!serviceRoleKey || !geminiApiKey)"));
+});

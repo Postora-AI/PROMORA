@@ -97,8 +97,8 @@ Deno.serve(async (request: Request) => {
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   const geminiApiKey = Deno.env.get("GEMINI_API_KEY");
-  if (!supabaseUrl || !anonKey || !serviceRoleKey || !geminiApiKey) {
-    return json({ error: "ai_provider_not_configured" }, 503, origin);
+  if (!supabaseUrl || !anonKey) {
+    return json({ error: "ai_backend_not_configured" }, 503, origin);
   }
 
   const userClient = createClient(supabaseUrl, anonKey, {
@@ -119,6 +119,9 @@ Deno.serve(async (request: Request) => {
   if (membershipError || !membership) return json({ error: "workspace_access_denied" }, 403, origin);
   if (!["workspace_owner", "workspace_admin", "member"].includes(membership.role)) {
     return json({ error: "workspace_ai_permission_denied" }, 403, origin);
+  }
+  if (!serviceRoleKey || !geminiApiKey) {
+    return json({ error: "ai_provider_not_configured" }, 503, origin);
   }
 
   const adminClient = createClient(supabaseUrl, serviceRoleKey, {

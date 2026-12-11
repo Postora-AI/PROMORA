@@ -26,13 +26,14 @@ Deno.serve(async(req:Request)=>{
  let body:unknown;try{body=JSON.parse(raw);}catch{return json({error:"invalid_json"},400,origin);}
  const valid=validateAgentPayload(body);if(!valid.ok)return json({error:valid.reason},400,origin);
  const url=Deno.env.get("SUPABASE_URL"),anon=Deno.env.get("SUPABASE_ANON_KEY"),service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"),key=Deno.env.get("GEMINI_API_KEY");
- if(!url||!anon||!service||!key)return json({error:"agent_provider_not_configured"},503,origin);
+ if(!url||!anon)return json({error:"agent_backend_not_configured"},503,origin);
  const user=createClient(url,anon,{global:{headers:{Authorization:"Bearer "+token}},auth:{persistSession:false,autoRefreshToken:false}});
  const {data:auth,error:authError}=await user.auth.getUser(token);if(authError||!auth.user)return json({error:"unauthorized"},401,origin);
  const v=valid.value;
  const {data:member,error:memberError}=await user.from("workspace_members").select("role").eq("workspace_id",v.workspace_id).eq("user_id",auth.user.id).maybeSingle();
  if(memberError||!member)return json({error:"workspace_access_denied"},403,origin);
  if(!["workspace_owner","workspace_admin","member"].includes(member.role))return json({error:"workspace_ai_permission_denied"},403,origin);
+ if(!service||!key)return json({error:"agent_provider_not_configured"},503,origin);
  const admin=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
  const [{data:ue,error:ueError},{data:we,error:weError}]=await Promise.all([
   admin.from("user_entitlements").select("feature_overrides").eq("user_id",auth.user.id).maybeSingle(),
