@@ -1,9 +1,8 @@
 {
-  // Workers Builds is connected to the canonical PROMORA Worker.
-  // The branch Preview deploy command explicitly targets the isolated
-  // promora-preview Worker; do not remove its --name override.
+  // This is the isolated Preview Worker. Branch builds use `wrangler preview`
+  // so changes remain in a branch Preview and never deploy to Production.
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "promora",
+  "name": "promora-preview",
   "compatibility_date": "2025-09-01",
   "previews": {},
   "assets": {
