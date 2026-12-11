@@ -74,6 +74,11 @@ Deno.serve(async (request: Request) => {
   if (sourceMediaId) {
     const { data: source, error: sourceError } = await admin.from("media_assets").select("id,workspace_id,kind,storage_key").eq("id", sourceMediaId).eq("workspace_id", workspaceId).eq("kind", "image").maybeSingle();
     if (sourceError || !source?.storage_key) return json({ error: "source_image_not_found" }, 404, origin);
+    const { data: sourceInspection, error: sourceInspectionError } = await admin.from("media_asset_inspections")
+      .select("validation_status").eq("media_id", sourceMediaId).eq("workspace_id", workspaceId).maybeSingle();
+    if (sourceInspectionError || sourceInspection?.validation_status !== "validated") {
+      return json({ error: "source_image_not_validated" }, 409, origin);
+    }
     const { data: sourceFile, error: sourceFileError } = await admin.storage.from("workspace-media").download(source.storage_key);
     if (sourceFileError || !sourceFile) return json({ error: "source_image_unavailable" }, 404, origin);
     const sourceBytes = new Uint8Array(await sourceFile.arrayBuffer());
@@ -123,7 +128,10 @@ Deno.serve(async (request: Request) => {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: `Create one polished, original marketing image for this brand brief. Do not add logos, watermarks, text, prices, discounts or factual claims unless explicitly present in the prompt.\n\n${prompt}` }] }],
+        contents: [{ role: "user", parts: [
+          ...(referencePart ? [referencePart] : []),
+          { text: `${referencePart ? "Edit the supplied source image according to this instruction. Preserve the core subject and identity unless the instruction explicitly requests a change. " : "Create one polished, original marketing image for this brand brief. "}Do not add logos, watermarks, text, prices, discounts or factual claims unless explicitly present in the prompt.\\n\\n${prompt}` },
+        ] }],
         generationConfig: { responseModalities: ["TEXT", "IMAGE"], imageConfig: { aspectRatio, imageSize: "1K" } },
       }),
       signal: AbortSignal.timeout(90000),
