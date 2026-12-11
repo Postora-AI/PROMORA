@@ -8,7 +8,9 @@ export interface DropboxFileEntry {
   server_modified?: string;
 }
 interface DropboxListResponse { entries: Array<DropboxFileEntry & { '.tag'?: string }>; has_more: boolean; cursor: string }
-interface DropboxTokenResponse { access_token: string; token_type: string; expires_in?: number; error_description?: string; error?: string }
+interface DropboxTokenResponse { access_token: string; refresh_token?: string; token_type: string; expires_in?: number; error_description?: string; error?: string }
+export interface DropboxOAuthTokens { accessToken: string; refreshToken: string }
+import { supabase } from './supabase';
 
 const OAUTH_STORAGE_KEY = 'promora.dropbox.oauth.pending';
 const EXPORT_FOLDER = '/PROMORA Exports';
@@ -37,12 +39,12 @@ export async function beginDropboxOAuth(appKey: string): Promise<void> {
   sessionStorage.setItem(OAUTH_STORAGE_KEY, JSON.stringify({ verifier, state }));
   const params = new URLSearchParams({
     client_id: appKey, response_type: 'code', code_challenge: challenge,
-    code_challenge_method: 'S256', token_access_type: 'online',
+    code_challenge_method: 'S256', token_access_type: 'offline',
     redirect_uri: getDropboxRedirectUri(), state,
   });
   window.location.assign('https://www.dropbox.com/oauth2/authorize?' + params.toString());
 }
-export async function completeDropboxOAuth(): Promise<string | null> {
+export async function completeDropboxOAuth(): Promise<DropboxOAuthTokens | null> {
   const params = new URLSearchParams(window.location.search);
   const code = params.get('code');
   const oauthError = params.get('error_description') || params.get('error');
@@ -66,8 +68,8 @@ export async function completeDropboxOAuth(): Promise<string | null> {
     method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body,
   });
   const payload = await response.json() as DropboxTokenResponse;
-  if (!response.ok || !payload.access_token) throw new Error(payload.error_description || payload.error || 'Dropbox token exchange failed.');
-  return payload.access_token;
+  if (!response.ok || !payload.access_token || !payload.refresh_token) throw new Error(payload.error_description || payload.error || 'Dropbox did not return a refresh token. Reconnect and approve offline access.');
+  return { accessToken: payload.access_token, refreshToken: payload.refresh_token };
 }
 async function dropboxJson<T>(token: string, endpoint: string, args: Record<string, unknown>, body?: Record<string, unknown>): Promise<T> {
   const response = await fetch('https://api.dropboxapi.com/2/' + endpoint, {
@@ -125,4 +127,35 @@ export async function uploadDropboxFile(token: string, name: string, blob: Blob)
   const payload = await response.json().catch(() => ({})) as { path_display?: string; error_summary?: string };
   if (!response.ok || !payload.path_display) throw new Error(payload.error_summary || 'Dropbox upload failed (' + response.status + ').');
   return payload.path_display;
+}
+
+export interface DropboxConnectionStatus {
+  connected: boolean;
+  accessToken?: string;
+  reconnectRequired?: boolean;
+}
+async function callDropboxConnection(action: 'save' | 'status' | 'disconnect', appKey: string, refreshToken?: string): Promise<Record<string, unknown>> {
+  if (!supabase) throw new Error('Supabase is not configured for this Preview.');
+  const { data, error } = await supabase.functions.invoke('dropbox-connection', {
+    body: { action, app_key: appKey, ...(refreshToken ? { refresh_token: refreshToken } : {}) },
+  });
+  if (error) throw new Error(error.message || 'Dropbox connection service is unavailable.');
+  if (!data || typeof data !== 'object') throw new Error('Invalid Dropbox connection response.');
+  return data as Record<string, unknown>;
+}
+export async function persistDropboxConnection(refreshToken: string, appKey: string): Promise<string> {
+  const data = await callDropboxConnection('save', appKey, refreshToken);
+  if (data.connected !== true || typeof data.access_token !== 'string') {
+    throw new Error(typeof data.error === 'string' ? data.error : 'Could not securely save the Dropbox connection.');
+  }
+  return data.access_token;
+}
+export async function restoreDropboxConnection(appKey: string): Promise<DropboxConnectionStatus> {
+  const data = await callDropboxConnection('status', appKey);
+  if (data.connected === true && typeof data.access_token === 'string') return { connected: true, accessToken: data.access_token };
+  return { connected: false, reconnectRequired: data.reconnect_required === true };
+}
+export async function disconnectDropboxConnection(appKey: string): Promise<void> {
+  const data = await callDropboxConnection('disconnect', appKey);
+  if (data.connected !== false) throw new Error('Dropbox could not be disconnected on the server.');
 }
