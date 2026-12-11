@@ -13,6 +13,7 @@ import Agent from './pages/Agent';
 import CalendarPage from './pages/Calendar';
 import { BrandProfile, Notifications, Subscription, Settings, Profile, HelpCenter } from './pages/Workspace';
 import { Skeleton } from './components/ui';
+import Welcome, { hasSeenWelcome } from './pages/Welcome';
 
 // Route-level code splitting: heavy modules (video engine, studios,
 // recharts-backed analytics/admin) load on demand instead of bloating
@@ -87,6 +88,7 @@ function RequireAuth() {
       </div>
     );
   }
+  if (decision === 'allow' && session?.user && loc.pathname !== '/welcome' && !hasSeenWelcome(session.user.id)) return <Navigate to="/welcome" replace />;
   if (decision === 'redirect-login') {
     const next = encodeURIComponent(loc.pathname + loc.search);
     return <Navigate to={`/login?next=${next}`} replace />;
@@ -144,6 +146,7 @@ export default function App() {
         {/* User workspace — protected when Supabase is configured */}
         <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>
+          <Route path="/welcome" element={<Welcome />} />
           <Route path="/app" element={<Overview />} />
           <Route path="/app/agent" element={<Agent />} />
           <Route path="/app/accounts" element={lazyEl(<SocialAccounts />)} />
