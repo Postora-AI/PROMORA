@@ -117,7 +117,7 @@ Deno.serve(async (request: Request) => {
     .maybeSingle();
 
   if (membershipError || !membership) return json({ error: "workspace_access_denied" }, 403, origin);
-  if (!["workspace_owner", "workspace_admin", "workspace_member"].includes(membership.role)) {
+  if (!["workspace_owner", "workspace_admin", "member"].includes(membership.role)) {
     return json({ error: "workspace_ai_permission_denied" }, 403, origin);
   }
 

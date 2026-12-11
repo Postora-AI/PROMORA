@@ -22,3 +22,12 @@ test("task model tracks the server actor and failed task state", () => {
   assert.ok(store.includes('actorId?: string'));
   assert.ok(store.includes("'Failed'"));
 });
+
+test("AI functions accept the actual Staging workspace_members role enum", () => {
+  const agentFunction = readFileSync(new URL("../../supabase/functions/ai-agent/index.ts", import.meta.url), "utf8");
+  const generateFunction = readFileSync(new URL("../../supabase/functions/ai-generate/index.ts", import.meta.url), "utf8");
+  assert.ok(agentFunction.includes('["workspace_owner","workspace_admin","member"]'));
+  assert.ok(generateFunction.includes('["workspace_owner", "workspace_admin", "member"]'));
+  assert.ok(!agentFunction.includes('"workspace_member"'));
+  assert.ok(!generateFunction.includes('"workspace_member"'));
+});
