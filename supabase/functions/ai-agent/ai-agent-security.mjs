@@ -7,7 +7,7 @@ export function resolveAgentOrigins(raw,defaults=[]){
  return origins;
 }
 export function isAllowedAgentOrigin(origin,allowed){
- if(!origin)return true;try{const u=new URL(origin);return u.origin===origin&&(allowed.has(origin)||(u.protocol==="https:"&&/^[a-z0-9-]+\.promora-preview\.pages\.dev$/i.test(u.hostname)));}catch{return false;}
+ if(!origin)return true;try{const u=new URL(origin);return u.origin===origin&&(allowed.has(origin)||origin==="https://promora-preview.jawadazimkhan.workers.dev"||(u.protocol==="https:"&&/^[a-z0-9-]+\.promora-preview\.pages\.dev$/i.test(u.hostname)));}catch{return false;}
 }
 export function validateAgentPayload(p){
  if(!p||typeof p!=="object"||Array.isArray(p)||Object.keys(p).some(k=>!["workspace_id","request_id","instruction","start_date","end_date","daily_posts","daily_videos","platforms","publishing_mode","brand","time_zone"].includes(k)))return{ok:false,reason:"invalid_payload"};
