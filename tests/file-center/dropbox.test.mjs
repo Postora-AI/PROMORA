@@ -34,3 +34,14 @@ test('Dropbox access tokens are held in component memory rather than persisted i
   assert.doesNotMatch(page, /localStorage\.(setItem|getItem).*dropbox/i);
   assert.doesNotMatch(dropbox, /localStorage\.(setItem|getItem)/i);
 });
+
+test('Dropbox listing follows pagination and includes nested app-folder files with a safety cap', () => {
+  assert.match(dropbox, /files\/list_folder\/continue/);
+  assert.match(dropbox, /recursive: true/);
+  assert.match(dropbox, /MAX_LISTED_FILES/);
+});
+
+test('Dropbox imports retain editable text for supported text-based file types', () => {
+  assert.match(page, /const readable = \['csv', 'tsv', 'txt', 'md', 'json'\]\.includes\(ext\)/);
+  assert.match(page, /saveCenterFile\(ownerKey, file, normalized\)/);
+});
