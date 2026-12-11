@@ -133,7 +133,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const eventSeq = authSeqRef.current;
       if (event === 'INITIAL_SESSION' && sess?.user) {
         setLoading(true);
-        void verifyRestoredSession(sess, eventSeq);
+        // Let onAuthStateChange return before making another Auth request;
+        // awaiting Auth APIs inside this callback can deadlock the auth lock.
+        queueMicrotask(() => { void verifyRestoredSession(sess, eventSeq); });
         return;
       }
       setSession(sess);
