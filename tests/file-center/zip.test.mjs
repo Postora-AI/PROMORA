@@ -17,10 +17,9 @@ test('creates a readable ZIP archive containing the requested file names and byt
   assert.ok(new TextDecoder().decode(bytes).includes('notes.txt'));
 });
 
-test('rejects empty exports and protects against archive path traversal', async () => {
+test('rejects empty exports and unsafe archive path traversal', async () => {
   await assert.rejects(() => createZipArchive([]), /no files/i);
-  const archive = await createZipArchive([{ name: '../private/report.csv', blob: new Blob(['x']) }]);
-  assert.ok(new TextDecoder().decode(new Uint8Array(await archive.arrayBuffer())).includes('.._private_report.csv'));
+  await assert.rejects(() => createZipArchive([{ name: '../private/report.csv', blob: new Blob(['x']) }]), /unsafe zip archive path/i);
 });
 
 test('rejects ZIP batches over the configured memory-safe export limit', async () => {
