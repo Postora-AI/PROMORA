@@ -33,8 +33,23 @@ const authStorage = {
   getItem(key: string): string | null {
     if (typeof window === 'undefined') return null;
     try {
-      const storage = getRememberSessionPreference() ? window.localStorage : window.sessionStorage;
-      return storage.getItem(key);
+      const persistent = getRememberSessionPreference();
+      const preferred = persistent ? window.localStorage : window.sessionStorage;
+      const fallback = persistent ? window.sessionStorage : window.localStorage;
+      const current = preferred.getItem(key);
+      if (current !== null) return current;
+
+      // Recover tokens left by an earlier build or a changed Remember me
+      // preference instead of presenting a false signed-out state on reload.
+      if (key.startsWith('sb-')) {
+        const legacy = fallback.getItem(key);
+        if (legacy !== null) {
+          preferred.setItem(key, legacy);
+          fallback.removeItem(key);
+          return legacy;
+        }
+      }
+      return null;
     } catch {
       return null;
     }
@@ -94,7 +109,10 @@ export const supabase: SupabaseClient | null = supabaseConfigured
   : null;
 
 export const config = {
-  siteUrl: import.meta.env.VITE_SITE_URL || (typeof window !== 'undefined' ? window.location.origin : ''),
+  // Auth callbacks must return to the exact origin where the flow started.
+  // A build-time VITE_SITE_URL can point at a different Preview/Worker hostname,
+  // which strands browser-stored PKCE/session data on the other origin.
+  siteUrl: typeof window !== 'undefined' ? window.location.origin : (import.meta.env.VITE_SITE_URL || ''),
   prices: {
     starter: { monthly: import.meta.env.VITE_PRICE_STARTER_MONTHLY || 'TBD', yearly: import.meta.env.VITE_PRICE_STARTER_YEARLY || 'TBD' },
     pro: { monthly: import.meta.env.VITE_PRICE_PRO_MONTHLY || 'TBD', yearly: import.meta.env.VITE_PRICE_PRO_YEARLY || 'TBD' },
