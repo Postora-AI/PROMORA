@@ -239,6 +239,7 @@ export default function ImportExportCenter() {
   };
   const importFromDropbox = async (entry: DropboxFileEntry) => {
     if (!dropboxToken || !ownerKey) return;
+    if (entry.size > 100 * 1024 * 1024) { setDropboxMessage(entry.name + ' is over the 100 MB per-file import limit.'); return; }
     setDropboxBusy(true); setDropboxMessage('');
     try {
       const blob = await downloadDropboxFile(dropboxToken, entry.path_lower || entry.path_display);
@@ -309,7 +310,7 @@ export default function ImportExportCenter() {
         {!dropboxAppKey&&<p className="text-xs muted rounded-lg p-3" style={{background:'rgba(255,23,56,.06)'}}>Setup required: add the public Dropbox App Key as <code>VITE_DROPBOX_APP_KEY</code> in the Cloudflare Preview build environment, then add the redirect URL above to your Dropbox app's OAuth settings.</p>}
         {dropboxMessage&&<p className="text-xs muted" role="status">{dropboxMessage}</p>}
         {dropboxToken&&dropboxFiles.length>0&&<div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-2">{dropboxFiles.map(entry=><div key={entry.id} className="glass rounded-xl p-3 flex items-center gap-3 min-w-0"><div className="min-w-0 flex-1"><p className="text-xs font-semibold truncate">{entry.name}</p><p className="muted text-[10px] mt-1">{bytes(entry.size)}</p></div><button className="btn-ghost px-2.5 py-1.5 text-[11px] inline-flex items-center gap-1" onClick={()=>void importFromDropbox(entry)} disabled={dropboxBusy}><CloudDownload size={13}/>Import</button></div>)}</div>}
-        {dropboxToken&&dropboxFiles.length===0&&<p className="muted text-xs">Load Dropbox files to browse your account's root folder.</p>}
+        {dropboxToken&&dropboxFiles.length===0&&<p className="muted text-xs">Load Dropbox files to browse your Dropbox app folder. With App Folder access, place files inside the app's folder in Dropbox to import them here.</p>}
       </section>
 
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
