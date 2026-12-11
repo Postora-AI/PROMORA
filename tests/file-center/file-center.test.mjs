@@ -19,7 +19,8 @@ test('imported files are isolated by the signed-in account key in IndexedDB', ()
   assert.match(storage, /getCenterBlob\(ownerKey: string, id: string\)/);
   assert.match(storage, /deleteCenterFile\(ownerKey: string, id: string\)/);
   assert.match(storage, /request.result\?\.ownerKey === ownerKey/);
-  assert.match(page, /const ownerKey = user\?\.id \?\? 'local-demo'/);
+  assert.match(page, /const ownerKey = user\?\.id \?\? ''/);
+  assert.match(page, /if \(!user\) return/);
 });
 
 test('the center exposes supported imports, date/type filters and safe file-size limits', () => {
@@ -35,6 +36,8 @@ test('supported text data can be edited, summarized and exported without claimin
   assert.match(page, /Export Word \(\.doc\)/);
   assert.match(page, /Print \/ Save PDF/);
   assert.match(page, /XLSX and DOCX are preserved as originals/);
+  assert.match(page, /Export filtered ZIP/);
+  assert.match(page, /createZipArchive/);
 });
 
 test('Google Drive and cloud sync are not falsely presented as connected', () => {
