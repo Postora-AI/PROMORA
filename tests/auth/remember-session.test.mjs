@@ -12,6 +12,7 @@ test('Supabase session storage follows Remember me without storing passwords', (
   assert.match(client, /sessionStorage/);
   assert.match(client, /localStorage/);
   assert.match(client, /export function setRememberSession\(remember: boolean\)/);
+  assert.match(client, /export function getRememberSessionPreference\(\)/);
   assert.doesNotMatch(client, /password\s*:/i, 'password values must never be configured or persisted by the client');
 });
 
