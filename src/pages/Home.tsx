@@ -466,12 +466,8 @@ export default function Home() {
                 <div className="lp-orbit-glow" style={{ width: '85%', height: '55%', bottom: '0%' }} />
                 <div className="lp-orbit" style={{ width: '92%', height: '42%', bottom: '4%', transform: 'rotate(-6deg)' }} />
                 <div className="lp-orbit" style={{ width: '68%', height: '30%', bottom: '10%', transform: 'rotate(-6deg)', opacity: .6 }} />
-                <div className="lp-float lp-cta-emblem relative w-40 h-40 sm:w-48 sm:h-48 rounded-[30px] border border-[#FF1738]/60 bg-black/70 flex items-center justify-center shadow-[0_0_55px_rgba(255,23,56,.45)]">
-                  <svg width="132" height="132" viewBox="0 0 64 64" style={{ filter: 'drop-shadow(0 0 14px rgba(255,23,56,.85))' }}>
-                    <path d="M22 50V14h13.5c7.7 0 13 4.6 13 11.4 0 6.7-5.3 11.1-13 11.1H29V50h-7zm7-19.6h6.2c3.6 0 6-1.9 6-5 0-3.2-2.4-5.2-6-5.2H29v10.2z" fill="#FF1738" />
-                    <path d="M48 14 42.5 23" stroke="#FF1738" strokeWidth="1.4" />
-                    <circle cx="48" cy="14" r="2.8" fill="#FF1738" /><circle cx="42.5" cy="23" r="1.8" fill="#FF1738" />
-                  </svg>
+                <div className="relative w-full h-full flex items-center justify-center">
+                  <img src="/robot-hero.png" alt="PROMORA AI mascot" className="lp-float relative z-10 h-full w-full object-contain drop-shadow-[0_18px_38px_rgba(255,23,56,.28)]" draggable={false} />
                 </div>
               </div>
             </div>
