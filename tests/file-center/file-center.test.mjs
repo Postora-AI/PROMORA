@@ -38,10 +38,10 @@ test('supported text data can be edited, summarized and exported without claimin
   assert.match(page, /XLSX and DOCX are preserved as originals/);
   assert.match(page, /Export filtered ZIP/);
   assert.match(page, /createZipArchive/);
-  assert.match(page, /Export Excel \\(\\.xlsx\\)/);
+  assert.ok(page.includes('Export Excel (.xlsx)'));
   assert.match(page, /createXlsxWorkbook/);
   assert.match(page, /createDocxDocument/);
-  assert.ok(page.includes('const safe = /^\\\\s*[=+@]/'));
+  assert.ok(page.includes('const safe = /^\\s*[=+@]/'));
 });
 
 test('Google Drive and cloud sync are not falsely presented as connected', () => {
