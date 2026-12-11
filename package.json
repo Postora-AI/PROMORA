@@ -10,7 +10,7 @@
     "typecheck": "tsc -b --noEmit",
     "test:security": "node tests/security/run.mjs",
     "test:auth": "node --test tests/auth/auth.test.mjs tests/auth/deleted-session-guard.test.mjs",
-    "test": "node --test tests/auth/auth.test.mjs tests/media/media.test.mjs && npm run test:security",
+    "test": "npm run test:auth && npm run test:media && npm run test:security",
     "test:media": "node --test tests/media/media.test.mjs"
   },
   "dependencies": {
