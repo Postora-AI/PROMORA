@@ -25,6 +25,7 @@ test('Dropbox file browsing, importing and exporting use the authenticated Dropb
   assert.match(page, /Connect Dropbox/);
   assert.match(page, /importFromDropbox/);
   assert.match(page, /saveSelectedToDropbox/);
+  assert.match(page, /entry\.size > 100 \* 1024 \* 1024/);
   assert.match(page, /getDropboxRedirectUri/);
 });
 
