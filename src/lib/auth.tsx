@@ -8,7 +8,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useNavigate } from 'react-router-dom';
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase, supabaseConfigured, config } from './supabase';
-import { isAdminRole, sanitizeNextPath, shouldApplyRoleResponse, shouldApplyRestoredSession, signOutSafely } from './pure';
+import { isAdminRole, sanitizeNextPath, shouldApplyRoleResponse, shouldApplyRestoredSession, signOutSafely, isDefinitelyInvalidRestoredUser } from './pure';
 
 interface AuthCtx {
   configured: boolean;
@@ -81,9 +81,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         const { data, error } = await supabase.auth.getUser();
         if (!active || !mounted.current || !shouldApplyRestoredSession(sequence, authSeqRef.current)) return;
-        const invalidCodes = ['user_not_found', 'session_not_found', 'invalid_token'];
-        const definitelyInvalid = (!error && (!data.user || data.user.id !== candidate.user.id))
-          || Boolean(error && ([401, 404].includes(error.status ?? 0) || invalidCodes.includes(error.code ?? '')));
+        const definitelyInvalid = isDefinitelyInvalidRestoredUser({
+          errorStatus: error?.status ?? null,
+          errorCode: error?.code ?? null,
+          returnedUserId: data.user?.id ?? null,
+          expectedUserId: candidate.user.id,
+        });
         if (definitelyInvalid) {
           // Clear this browser's cached refresh/access tokens. Do not use
           // global scope: other devices are not part of this browser restore.
