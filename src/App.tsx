@@ -23,6 +23,7 @@ const ImageStudio = lazy(() => import('./pages/Studios').then((m) => ({ default:
 const SocialAccounts = lazy(() => import('./pages/AccountsAnalytics').then((m) => ({ default: m.SocialAccounts })));
 const Analytics = lazy(() => import('./pages/AccountsAnalytics').then((m) => ({ default: m.Analytics })));
 const SeoHub = lazy(() => import('./pages/AccountsAnalytics').then((m) => ({ default: m.SeoHub })));
+const ImportExportCenter = lazy(() => import('./pages/ImportExportCenter'));
 const AdminOverview = lazy(() => import('./pages/Admin').then((m) => ({ default: m.AdminOverview })));
 const AdminUsers = lazy(() => import('./pages/Admin').then((m) => ({ default: m.AdminUsers })));
 const AdminWorkspaces = lazy(() => import('./pages/Admin').then((m) => ({ default: m.AdminWorkspaces })));
@@ -144,6 +145,7 @@ export default function App() {
         <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>
           <Route path="/app" element={<Overview />} />
+          <Route path="/app/import-export" element={lazyEl(<ImportExportCenter />)} />
           <Route path="/app/agent" element={<Agent />} />
           <Route path="/app/accounts" element={lazyEl(<SocialAccounts />)} />
           <Route path="/app/content" element={lazyEl(<ContentStudio />)} />
