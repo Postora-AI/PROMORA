@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { useStore } from '../lib/store';
+import { createZipArchive } from '../lib/zip';
 import {
   type CenterFile, deleteCenterFile, getCenterBlob, listCenterFiles,
   saveCenterFile, updateCenterFile,
@@ -57,9 +58,9 @@ function withinPeriod(date: string, period: Period, from: string, to: string) {
   return true;
 }
 export default function ImportExportCenter() {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const { toast } = useStore();
-  const ownerKey = user?.id ?? 'local-demo';
+  const ownerKey = user?.id ?? '';
   const inputRef = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<CenterFile[]>([]);
   const [selectedId, setSelectedId] = useState('');
@@ -81,7 +82,7 @@ export default function ImportExportCenter() {
     withinPeriod(file.createdAt, period, from, to) &&
     (!search || file.name.toLowerCase().includes(search.toLowerCase()))
   ), [files, category, period, from, to, search]);
-  const reload = async () => { try { const next = await listCenterFiles(ownerKey); setFiles(next); if (!selectedId && next[0]) setSelectedId(next[0].id); } catch (e) { toast(e instanceof Error ? e.message : 'Could not load your files.', 'err'); } };
+  const reload = async () => { if (!ownerKey) { setFiles([]); return; } try { const next = await listCenterFiles(ownerKey); setFiles(next); if (!selectedId && next[0]) setSelectedId(next[0].id); } catch (e) { toast(e instanceof Error ? e.message : 'Could not load your files.', 'err'); } };
   useEffect(() => { void reload(); }, [ownerKey]);
   useEffect(() => {
     let active = true;
@@ -94,6 +95,7 @@ export default function ImportExportCenter() {
   useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
   useEffect(() => { setDraftText(selected?.textContent ?? ''); setDraftNotes(selected?.notes ?? ''); setEditing(false); setAnalysis(''); }, [selectedId]);
   const importFiles = async (event: ChangeEvent<HTMLInputElement>) => {
+    if (!ownerKey) return;
     const incoming = Array.from(event.target.files ?? []);
     event.target.value = '';
     if (!incoming.length) return;
@@ -114,12 +116,14 @@ export default function ImportExportCenter() {
     finally { setBusy(false); }
   };
   const saveEdits = async () => {
+    if (!ownerKey) return;
     if (!selected) return;
     try { await updateCenterFile(ownerKey, selected.id, { textContent: draftText, notes: draftNotes }); await reload(); setEditing(false); toast('Changes saved.'); }
     catch (e) { toast(e instanceof Error ? e.message : 'Could not save edits.', 'err'); }
   };
-  const downloadOriginal = async (file: CenterFile) => { const blob = await getCenterBlob(ownerKey, file.id); if (blob) download(blob, file.name); };
+  const downloadOriginal = async (file: CenterFile) => { if (!ownerKey) return; const blob = await getCenterBlob(ownerKey, file.id); if (blob) download(blob, file.name); };
   const removeFile = async (file: CenterFile) => {
+    if (!ownerKey) return;
     if (!window.confirm('Delete ' + file.name + ' from this browser workspace?')) return;
     await deleteCenterFile(ownerKey, file.id); setFiles(current => current.filter(item => item.id !== file.id));
     if (selectedId === file.id) setSelectedId(''); toast('File removed from this browser.');
@@ -173,11 +177,29 @@ export default function ImportExportCenter() {
       setAnalysis('Text overview\n' + text.length.toLocaleString() + ' characters · ' + words.length.toLocaleString() + ' words · ' + text.split(/\n/).length + ' lines.');
     }
   };
+  const exportVisibleZip = async () => {
+    if (!ownerKey || !visible.length) { toast('No files match the current filters.', 'err'); return; }
+    setBusy(true);
+    try {
+      const entries = await Promise.all(visible.map(async file => {
+        const blob = await getCenterBlob(ownerKey, file.id);
+        if (!blob) throw new Error('Could not read ' + file.name + ' from this browser.');
+        return { name: file.name, blob };
+      }));
+      const archive = await createZipArchive(entries);
+      download(archive, 'promora-export-' + new Date().toISOString().slice(0, 10) + '.zip');
+      toast(visible.length + ' file(s) exported as ZIP.');
+    } catch (e) { toast(e instanceof Error ? e.message : 'Bulk export failed.', 'err'); }
+    finally { setBusy(false); }
+  };
   const exportHistory = () => {
     const rows = files.map(file => ({ file: file.name, type: file.kind, size: bytes(file.size), imported: file.createdAt }));
     download(new Blob([JSON.stringify(rows, null, 2)], { type: 'application/json' }), 'promora-file-inventory.json');
   };
   const count = (kind: Category) => kind === 'all' ? files.length : files.filter(file => file.kind === kind).length;
+
+  if (authLoading) return <div className="panel p-8 text-center muted">Loading your secure workspace…</div>;
+  if (!user) return <div className="panel p-8 text-center"><h1 className="font-display text-2xl font-bold">Sign in to access your files</h1><p className="muted mt-2 text-sm">Your Import & Export Center is private to your account.</p></div>;
 
   return (
     <div className="space-y-6">
@@ -195,6 +217,7 @@ export default function ImportExportCenter() {
           <div className="flex flex-wrap gap-3">
             <button className="btn-gold px-5 py-3 text-sm inline-flex items-center gap-2" onClick={() => inputRef.current?.click()} disabled={busy}><Upload size={17}/>{busy ? 'Importing…' : 'Import files'}</button>
             <button className="btn-ghost px-5 py-3 text-sm inline-flex items-center gap-2" onClick={exportHistory}><Archive size={17}/>Export inventory</button>
+            <button className="btn-ghost px-5 py-3 text-sm inline-flex items-center gap-2" onClick={()=>void exportVisibleZip()} disabled={busy || visible.length===0}><ArrowDownToLine size={17}/>Export filtered ZIP</button>
             <input ref={inputRef} type="file" multiple accept={ACCEPT} className="hidden" onChange={importFiles}/>
           </div>
         </div>
@@ -221,7 +244,7 @@ export default function ImportExportCenter() {
               ['03 · Export','Download the original, export edited CSV/JSON, create Word-compatible DOC, or print a report and save it as PDF.'],
             ].map(([title,body])=><div className="glass rounded-2xl p-5" key={title}><p className="text-brand font-bold text-sm">{title}</p><p className="muted text-sm mt-2 leading-relaxed">{body}</p></div>)}
           </div>
-          <div className="rounded-xl border p-4 flex gap-3" style={{borderColor:'rgba(255,23,56,.22)',background:'rgba(255,23,56,.05)'}}><Info size={19} className="text-brand shrink-0 mt-0.5"/><p className="text-sm muted">This Preview version keeps imported files in IndexedDB in this browser, scoped to the signed-in user. PDF, XLSX and DOCX are preserved as originals; parsing those binary formats, cloud sync, Google Drive and direct .xlsx/.docx generation require their dedicated integrations and are not simulated.</p></div>
+          <div className="rounded-xl border p-4 flex gap-3" style={{borderColor:'rgba(255,23,56,.22)',background:'rgba(255,23,56,.05)'}}><Info size={19} className="text-brand shrink-0 mt-0.5"/><p className="text-sm muted">This Preview version keeps imported files in IndexedDB in this browser, scoped to the signed-in user. Use Export filtered ZIP to download all files matching your current filters together. PDF, XLSX and DOCX are preserved as originals; parsing those binary formats, cloud sync, Google Drive and direct .xlsx/.docx generation require their dedicated integrations and are not simulated.</p></div>
         </section>
       ) : (
         <div className="grid xl:grid-cols-[minmax(300px,.85fr)_minmax(0,1.5fr)] gap-5">
@@ -271,7 +294,7 @@ export default function ImportExportCenter() {
           </section>
         </div>
       )}
-      <p className="text-xs muted flex items-start gap-2"><Info size={14} className="shrink-0 mt-0.5"/>Your imported files stay in this browser's IndexedDB and are scoped to the current account in this browser. This Preview does not yet sync files to cloud storage or another device.</p>
+      <p className="text-xs muted flex items-start gap-2"><Info size={14} className="shrink-0 mt-0.5"/>Your imported files stay in this browser's IndexedDB and are scoped to the current account in this browser. Bulk ZIP export downloads the currently filtered file set. This Preview does not yet sync files to cloud storage or another device.</p>
     </div>
   );
 }
