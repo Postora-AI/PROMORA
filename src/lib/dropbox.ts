@@ -17,26 +17,38 @@ export function getDropboxRedirectUri(): string { return window.location.origin 
 function base64Url(bytes: Uint8Array): string {
   return btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
 }
-async function callDropboxConnection(action: string, extra: Record<string, string> = {}): Promise<Record<string, unknown>> {
+type AccountGuard = () => boolean;
+const requireCurrent = (isCurrent: AccountGuard) => { if (!isCurrent()) throw new Error('Account changed.'); };
+async function callDropboxConnection(action: string, ownerKey: string, isCurrent: AccountGuard, extra: Record<string, string> = {}): Promise<Record<string, unknown>> {
   if (!supabase) throw new Error('Supabase is not configured.');
-  const { data, error } = await supabase.functions.invoke('dropbox-connection', { body: { action, ...extra } });
+  requireCurrent(isCurrent);
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  requireCurrent(isCurrent);
+  const session = sessionData.session;
+  if (sessionError || !session || session.user.id !== ownerKey) throw new Error('Account changed. Please reconnect.');
+  // Pin this request to the verified user's access token, not a later global session.
+  const { data, error } = await supabase.functions.invoke('dropbox-connection', { headers: { Authorization: `Bearer ${session.access_token}` }, body: { action, ...extra } });
+  requireCurrent(isCurrent);
   if (error) throw new Error('Dropbox service unavailable. Check configuration or reconnect.');
   if (!data || typeof data !== 'object') throw new Error('Invalid Dropbox service response.');
   if (data.error) throw new Error(String(data.error));
   return data as Record<string, unknown>;
 }
-export async function beginDropboxOAuth(appKey: string): Promise<void> {
+export async function beginDropboxOAuth(appKey: string, ownerKey: string, isCurrent: AccountGuard): Promise<void> {
   if (!appKey || !supabase) throw new Error('Dropbox or Supabase is not configured.');
   const { data } = await supabase.auth.getUser();
-  if (!data.user) throw new Error('Sign in before connecting Dropbox.');
+  requireCurrent(isCurrent);
+  if (!data.user || data.user.id !== ownerKey) throw new Error('Sign in before connecting Dropbox.');
   const verifier = base64Url(crypto.getRandomValues(new Uint8Array(64)));
   const state = base64Url(crypto.getRandomValues(new Uint8Array(32)));
   const challenge = base64Url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
+  requireCurrent(isCurrent);
   sessionStorage.setItem(OAUTH_STORAGE_KEY, JSON.stringify({ verifier, state, userId: data.user.id, createdAt: Date.now() }));
   const params = new URLSearchParams({ client_id: appKey, response_type: 'code', code_challenge: challenge, code_challenge_method: 'S256', token_access_type: 'offline', redirect_uri: getDropboxRedirectUri(), state });
   window.location.assign('https://www.dropbox.com/oauth2/authorize?' + params);
 }
-export async function completeDropboxOAuth(): Promise<string | null> {
+export async function completeDropboxOAuth(ownerKey: string, isCurrent: AccountGuard): Promise<string | null> {
+  requireCurrent(isCurrent);
   const params = new URLSearchParams(window.location.search);
   const code = params.get('code');
   const error = params.get('error');
@@ -48,8 +60,9 @@ export async function completeDropboxOAuth(): Promise<string | null> {
   let pending: { verifier?: string; state?: string; userId?: string; createdAt?: number } = {};
   try { pending = raw ? JSON.parse(raw) : {}; } catch { /* fail closed */ }
   const { data } = await supabase!.auth.getUser();
-  if (!pending.verifier || !pending.state || pending.state !== params.get('state') || pending.userId !== data.user?.id || !pending.createdAt || Date.now() - pending.createdAt > 600000) throw new Error('Dropbox sign-in could not be verified. Please reconnect.');
-  const result = await callDropboxConnection('exchange', { code: code!, verifier: pending.verifier });
+  requireCurrent(isCurrent);
+  if (data.user?.id !== ownerKey || !pending.verifier || !pending.state || pending.state !== params.get('state') || pending.userId !== data.user?.id || !pending.createdAt || Date.now() - pending.createdAt > 600000) throw new Error('Dropbox sign-in could not be verified. Please reconnect.');
+  const result = await callDropboxConnection('exchange', ownerKey, isCurrent, { code: code!, verifier: pending.verifier });
   if (typeof result.access_token !== 'string') throw new Error('Dropbox connection failed. Please reconnect.');
   return result.access_token;
 }
@@ -114,12 +127,12 @@ export async function uploadDropboxFile(token: string, name: string, blob: Blob)
 }
 
 export interface DropboxConnectionStatus { connected: boolean; accessToken?: string; reconnectRequired?: boolean }
-export async function restoreDropboxConnection(_appKey: string): Promise<DropboxConnectionStatus> {
-  const data = await callDropboxConnection('status');
+export async function restoreDropboxConnection(_appKey: string, ownerKey: string, isCurrent: AccountGuard): Promise<DropboxConnectionStatus> {
+  const data = await callDropboxConnection('status', ownerKey, isCurrent);
   if (data.connected === true && typeof data.access_token === 'string') return { connected: true, accessToken: data.access_token };
   return { connected: false, reconnectRequired: data.reconnect_required === true };
 }
-export async function disconnectDropboxConnection(_appKey: string): Promise<void> {
-  const data = await callDropboxConnection('disconnect');
+export async function disconnectDropboxConnection(_appKey: string, ownerKey: string, isCurrent: AccountGuard): Promise<void> {
+  const data = await callDropboxConnection('disconnect', ownerKey, isCurrent);
   if (data.connected !== false) throw new Error('Dropbox could not be disconnected.');
 }

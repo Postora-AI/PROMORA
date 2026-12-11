@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type MutableRefObject } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Archive, ArrowDownToLine, BarChart3, Check, Cloud, File, FileImage, FileSpreadsheet,
@@ -60,10 +60,24 @@ function withinPeriod(date: string, period: Period, from: string, to: string) {
   if (period === 'custom') return (!from || value >= new Date(from + 'T00:00:00')) && (!to || value <= new Date(to + 'T23:59:59'));
   return true;
 }
-export default function ImportExportCenter() {
-  const { user, loading: authLoading } = useAuth();
-  const { toast } = useStore();
+type AccountScope = { ownerKey: string };
+export default function FileLibrary() {
+  const { user, loading } = useAuth();
   const ownerKey = user?.id ?? '';
+  const currentScope = useRef<AccountScope>({ ownerKey });
+  // Invalidate the previous account immediately, even before effect cleanup.
+  if (currentScope.current.ownerKey !== ownerKey) currentScope.current = { ownerKey };
+  return <AccountFileLibrary key={ownerKey} scope={currentScope.current} currentScope={currentScope} authLoading={loading} />;
+}
+
+function AccountFileLibrary({ scope, currentScope, authLoading }: { scope: AccountScope; currentScope: MutableRefObject<AccountScope>; authLoading: boolean }) {
+  const { toast } = useStore();
+  const ownerKey = scope.ownerKey;
+  const mounted = useRef(false);
+  useLayoutEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const isCurrent = () => mounted.current && currentScope.current === scope && !!ownerKey;
+  const assertCurrent = () => { if (!isCurrent()) throw new Error('Account changed.'); };
+  const reloadSequence = useRef(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const dropboxInitRef = useRef<Promise<{ token?: string; message?: string }> | null>(null);
   const [files, setFiles] = useState<CenterFile[]>([]);
@@ -92,31 +106,43 @@ export default function ImportExportCenter() {
     withinPeriod(file.createdAt, period, from, to) &&
     (!search || file.name.toLowerCase().includes(search.toLowerCase()))
   ), [files, category, period, from, to, search]);
-  const reload = async () => { if (!ownerKey) { setFiles([]); return; } try { const next = await listCenterFiles(ownerKey); setFiles(next); if (!selectedId && next[0]) setSelectedId(next[0].id); } catch (e) { toast(e instanceof Error ? e.message : 'Could not load your files.', 'err'); } };
-  useEffect(() => { setFiles([]); setSelectedId(''); setDropboxToken(null); setDropboxFiles([]); void reload(); }, [ownerKey]);
+  const reload = async () => {
+    if (!isCurrent()) return;
+    const sequence = ++reloadSequence.current;
+    try {
+      const next = await listCenterFiles(ownerKey);
+      if (!isCurrent() || sequence !== reloadSequence.current) return;
+      setFiles(next);
+      setSelectedId(current => current || next[0]?.id || '');
+    } catch (e) {
+      if (isCurrent() && sequence === reloadSequence.current) toast(e instanceof Error ? e.message : 'Could not load your files.', 'err');
+    }
+  };
+  useEffect(() => { void reload(); }, [ownerKey]);
   useEffect(() => {
     if (authLoading || !ownerKey || !dropboxAppKey) return;
     let active = true;
     // Share the same one-time code exchange across StrictMode effect replays.
     if (!dropboxInitRef.current) dropboxInitRef.current = (async () => {
-      const oauth = await completeDropboxOAuth();
+      const oauth = await completeDropboxOAuth(ownerKey, isCurrent);
+      assertCurrent();
       if (oauth) return { token: oauth, message: 'Dropbox connection securely saved. It will remain connected after refresh.' };
-      const status = await restoreDropboxConnection(dropboxAppKey);
+      const status = await restoreDropboxConnection(dropboxAppKey, ownerKey, isCurrent);
       if (status.connected && status.accessToken) return { token: status.accessToken, message: 'Dropbox connection restored.' };
       return { message: status.reconnectRequired ? 'Dropbox authorization expired. Please connect Dropbox again.' : '' };
     })();
-    void dropboxInitRef.current.then(result => { if (active) { setDropboxToken(result.token ?? null); setDropboxMessage(result.message ?? ''); } })
-      .catch(error => { if (active) setDropboxMessage(error instanceof Error ? error.message : 'Dropbox connection could not be restored.'); });
+    void dropboxInitRef.current.then(result => { if (active && isCurrent()) { setDropboxToken(result.token ?? null); setDropboxMessage(result.message ?? ''); } })
+      .catch(error => { if (active && isCurrent()) setDropboxMessage(error instanceof Error ? error.message : 'Dropbox connection could not be restored.'); });
     return () => { active = false; };
   }, [authLoading, ownerKey, dropboxAppKey]);
   useEffect(() => {
     let active = true;
     setPreviewUrl('');
     if (selected && (selected.kind === 'image' || selected.kind === 'video')) {
-      void getCenterBlob(ownerKey, selected.id).then(blob => { if (active && blob) setPreviewUrl(URL.createObjectURL(blob)); });
+      void getCenterBlob(ownerKey, selected.id).then(blob => { if (active && isCurrent() && blob) setPreviewUrl(URL.createObjectURL(blob)); });
     }
     return () => { active = false; };
-  }, [selectedId]);
+  }, [selectedId, ownerKey]);
   useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
   useEffect(() => { setDraftText(selected?.textContent ?? ''); setDraftNotes(selected?.notes ?? ''); setEditing(false); setAnalysis(''); }, [selectedId]);
   const importFiles = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -132,26 +158,28 @@ export default function ImportExportCenter() {
         const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
         const readable = ['csv','tsv','txt','md','json'].includes(ext);
         const text = readable ? await file.text() : null;
-      const normalized = text;
-        const saved = await saveCenterFile(ownerKey, file, normalized);
+        assertCurrent();
+        const saved = await saveCenterFile(ownerKey, file, text);
+        assertCurrent();
         setSelectedId(saved.id);
       }
       await reload();
+      assertCurrent();
       toast(incoming.length + ' file(s) imported to this browser workspace.');
-    } catch (e) { await reload(); toast(e instanceof Error ? e.message : 'Import failed.', 'err'); }
-    finally { setBusy(false); }
+    } catch (e) { if (isCurrent()) { await reload(); if (isCurrent()) toast(e instanceof Error ? e.message : 'Import failed.', 'err'); } }
+    finally { if (isCurrent()) setBusy(false); }
   };
   const saveEdits = async () => {
     if (!ownerKey) return;
     if (!selected) return;
-    try { await updateCenterFile(ownerKey, selected.id, { textContent: draftText, notes: draftNotes }); await reload(); setEditing(false); toast('Changes saved.'); }
-    catch (e) { toast(e instanceof Error ? e.message : 'Could not save edits.', 'err'); }
+    try { await updateCenterFile(ownerKey, selected.id, { textContent: draftText, notes: draftNotes }); await reload(); assertCurrent(); setEditing(false); toast('Changes saved.'); }
+    catch (e) { if (isCurrent()) toast(e instanceof Error ? e.message : 'Could not save edits.', 'err'); }
   };
-  const downloadOriginal = async (file: CenterFile) => { if (!ownerKey) return; const blob = await getCenterBlob(ownerKey, file.id); if (blob) { download(blob, file.name); await recordDownload(ownerKey, file.id); await reload(); } };
+  const downloadOriginal = async (file: CenterFile) => { if (!ownerKey) return; const blob = await getCenterBlob(ownerKey, file.id); if (isCurrent() && blob) { download(blob, file.name); await recordDownload(ownerKey, file.id); if (isCurrent()) await reload(); } };
   const removeFile = async (file: CenterFile) => {
     if (!ownerKey) return;
     if (!window.confirm('Delete ' + file.name + ' from this browser workspace?')) return;
-    await deleteCenterFile(ownerKey, file.id); setFiles(current => current.filter(item => item.id !== file.id));
+    await deleteCenterFile(ownerKey, file.id); if (!isCurrent()) return; setFiles(current => current.filter(item => item.id !== file.id));
     if (selectedId === file.id) setSelectedId(''); toast('File removed from this browser.');
   };
   const exportCsv = () => {
@@ -171,17 +199,19 @@ export default function ImportExportCenter() {
     if (!selected || !['csv','tsv'].includes(selected.name.split('.').pop()?.toLowerCase() ?? '')) return;
     try {
       const workbook = await createXlsxWorkbook(parseCsv(draftText, selected.name.toLowerCase().endsWith('.tsv') ? '\t' : ','));
+      assertCurrent();
       download(workbook, selected.name.replace(/\.[^.]+$/, '') + '.xlsx');
       toast('Native Excel workbook exported.');
-    } catch (e) { toast(e instanceof Error ? e.message : 'Excel export failed.', 'err'); }
+    } catch (e) { if (isCurrent()) toast(e instanceof Error ? e.message : 'Excel export failed.', 'err'); }
   };
   const exportDocx = async () => {
     if (!selected) return;
     try {
       const document = await createDocxDocument(draftText || draftNotes || selected.name, selected.name);
+      assertCurrent();
       download(document, selected.name.replace(/\.[^.]+$/, '') + '.docx');
       toast('Native Word document exported.');
-    } catch (e) { toast(e instanceof Error ? e.message : 'Word export failed.', 'err'); }
+    } catch (e) { if (isCurrent()) toast(e instanceof Error ? e.message : 'Word export failed.', 'err'); }
   };
   const exportPdf = () => {
     if (!selected) return;
@@ -222,11 +252,13 @@ export default function ImportExportCenter() {
         if (!blob) throw new Error('Could not read ' + file.name + ' from this browser.');
         return { name: file.name, blob };
       }));
+      assertCurrent();
       const archive = await createZipArchive(entries);
+      assertCurrent();
       download(archive, 'promora-export-' + new Date().toISOString().slice(0, 10) + '.zip');
       toast(visible.length + ' file(s) exported as ZIP.');
-    } catch (e) { toast(e instanceof Error ? e.message : 'Bulk export failed.', 'err'); }
-    finally { setBusy(false); }
+    } catch (e) { if (isCurrent()) toast(e instanceof Error ? e.message : 'Bulk export failed.', 'err'); }
+    finally { if (isCurrent()) setBusy(false); }
   };
   const exportHistory = () => {
     const rows = files.map(file => ({ file: file.name, type: file.kind, size: bytes(file.size), imported: file.createdAt, downloads: file.downloads ?? [] }));
@@ -234,27 +266,28 @@ export default function ImportExportCenter() {
   };
   const connectDropbox = async () => {
     if (!dropboxAppKey) { setDropboxMessage('Dropbox App Key is not configured for this Preview.'); return; }
-    try { await beginDropboxOAuth(dropboxAppKey); }
-    catch (error) { setDropboxMessage(error instanceof Error ? error.message : 'Could not start Dropbox sign-in.'); }
+    try { await beginDropboxOAuth(dropboxAppKey, ownerKey, isCurrent); }
+    catch (error) { if (isCurrent()) setDropboxMessage(error instanceof Error ? error.message : 'Could not start Dropbox sign-in.'); }
   };
   const disconnectDropbox = async () => {
     if (!dropboxAppKey) return;
     setDropboxBusy(true);
     try {
-      await disconnectDropboxConnection(dropboxAppKey);
+      await disconnectDropboxConnection(dropboxAppKey, ownerKey, isCurrent);
+      assertCurrent();
       setDropboxToken(null); setDropboxFiles([]);
       setDropboxMessage('Dropbox disconnected. Its saved refresh token was removed securely.');
     } catch (error) {
-      setDropboxMessage(error instanceof Error ? error.message : 'Could not disconnect Dropbox.');
-    } finally { setDropboxBusy(false); }
+      if (isCurrent()) setDropboxMessage(error instanceof Error ? error.message : 'Could not disconnect Dropbox.');
+    } finally { if (isCurrent()) setDropboxBusy(false); }
   };
-  const freshDropboxToken = async () => { const status = await restoreDropboxConnection(dropboxAppKey); if (!status.connected || !status.accessToken) { setDropboxToken(null); throw new Error('Dropbox connection expired. Please reconnect.'); } setDropboxToken(status.accessToken); return status.accessToken; };
+  const freshDropboxToken = async () => { const status = await restoreDropboxConnection(dropboxAppKey, ownerKey, isCurrent); assertCurrent(); if (!status.connected || !status.accessToken) { setDropboxToken(null); throw new Error('Dropbox connection expired. Please reconnect.'); } setDropboxToken(status.accessToken); return status.accessToken; };
   const refreshDropboxFiles = async () => {
     if (!dropboxToken) return;
     setDropboxBusy(true); setDropboxMessage('');
-    try { setDropboxFiles(await listDropboxFiles(await freshDropboxToken())); setDropboxMessage('Dropbox files loaded.'); }
-    catch (error) { setDropboxMessage(error instanceof Error ? error.message : 'Could not load Dropbox files.'); }
-    finally { setDropboxBusy(false); }
+    try { const token = await freshDropboxToken(); assertCurrent(); const result = await listDropboxFiles(token); assertCurrent(); setDropboxFiles(result); setDropboxMessage('Dropbox files loaded.'); }
+    catch (error) { if (isCurrent()) setDropboxMessage(error instanceof Error ? error.message : 'Could not load Dropbox files.'); }
+    finally { if (isCurrent()) setDropboxBusy(false); }
   };
   const importFromDropbox = async (entry: DropboxFileEntry) => {
     if (!dropboxToken || !ownerKey) return;
@@ -262,34 +295,38 @@ export default function ImportExportCenter() {
     setDropboxBusy(true); setDropboxMessage('');
     try {
       validateCenterFile({ name: entry.name, size: entry.size });
-      const blob = await downloadDropboxFile(await freshDropboxToken(), entry.path_lower || entry.path_display);
+      const token = await freshDropboxToken(); assertCurrent();
+      const blob = await downloadDropboxFile(token, entry.path_lower || entry.path_display);
+      assertCurrent();
       const file = new window.File([blob], entry.name, { type: blob.type || 'application/octet-stream', lastModified: entry.client_modified ? Date.parse(entry.client_modified) : Date.now() });
       validateCenterFile({ name: entry.name, size: blob.size });
       const ext = entry.name.split('.').pop()?.toLowerCase() ?? '';
       const readable = ['csv', 'tsv', 'txt', 'md', 'json'].includes(ext);
       const text = readable ? await blob.text() : null;
-      const normalized = text;
-      const saved = await saveCenterFile(ownerKey, file, normalized);
-      setSelectedId(saved.id); await reload(); toast('Imported ' + entry.name + ' from Dropbox.');
-    } catch (error) { setDropboxMessage(error instanceof Error ? error.message : 'Could not import this Dropbox file.'); }
-    finally { setDropboxBusy(false); }
+      assertCurrent();
+      const saved = await saveCenterFile(ownerKey, file, text);
+      assertCurrent(); setSelectedId(saved.id); await reload(); assertCurrent(); toast('Imported ' + entry.name + ' from Dropbox.');
+    } catch (error) { if (isCurrent()) setDropboxMessage(error instanceof Error ? error.message : 'Could not import this Dropbox file.'); }
+    finally { if (isCurrent()) setDropboxBusy(false); }
   };
   const saveSelectedToDropbox = async () => {
     if (!dropboxToken || !selected || !ownerKey) return;
     setDropboxBusy(true); setDropboxMessage('');
     try {
       const original = await getCenterBlob(ownerKey, selected.id);
+      assertCurrent();
       const blob = selected.textContent !== null ? new Blob([draftText], { type: selected.mimeType || 'text/plain' }) : original;
       if (!blob) throw new Error('The selected file is not available in this browser.');
-      const path = await uploadDropboxFile(await freshDropboxToken(), selected.name, blob);
-      setDropboxMessage('Saved to Dropbox: ' + path); toast('File saved to Dropbox.');
-    } catch (error) { setDropboxMessage(error instanceof Error ? error.message : 'Dropbox upload failed.'); }
-    finally { setDropboxBusy(false); }
+      const token = await freshDropboxToken(); assertCurrent();
+      const path = await uploadDropboxFile(token, selected.name, blob);
+      assertCurrent(); setDropboxMessage('Saved to Dropbox: ' + path); toast('File saved to Dropbox.');
+    } catch (error) { if (isCurrent()) setDropboxMessage(error instanceof Error ? error.message : 'Dropbox upload failed.'); }
+    finally { if (isCurrent()) setDropboxBusy(false); }
   };
   const count = (kind: Category) => kind === 'all' ? files.length : files.filter(file => file.kind === kind).length;
 
   if (authLoading) return <div className="panel p-8 text-center muted">Loading your secure workspace…</div>;
-  if (!user) return <div className="panel p-8 text-center max-w-xl mx-auto"><h1 className="font-display text-2xl font-bold">Sign in to access your files</h1><p className="muted mt-2 text-sm">Your Import & Export Center is private to your account. Sign in on this Preview address to connect Dropbox and access your files.</p><Link className="btn-gold inline-flex px-5 py-3 mt-5 text-sm" to={'/login?next=' + encodeURIComponent('/app/import-export')}>Sign in and continue <span aria-hidden="true">→</span></Link></div>;
+  if (!ownerKey) return <div className="panel p-8 text-center max-w-xl mx-auto"><h1 className="font-display text-2xl font-bold">Sign in to access your files</h1><p className="muted mt-2 text-sm">Your Import & Export Center is private to your account. Sign in on this Preview address to connect Dropbox and access your files.</p><Link className="btn-gold inline-flex px-5 py-3 mt-5 text-sm" to={'/login?next=' + encodeURIComponent('/app/import-export')}>Sign in and continue <span aria-hidden="true">→</span></Link></div>;
 
   return (
     <div className="space-y-6">
