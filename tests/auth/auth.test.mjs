@@ -316,12 +316,12 @@ test('first authenticated visit displays PROMORA welcome before workspace', () =
   assert.ok(welcome.includes('user_metadata'));
   assert.ok(welcome.includes('navigate(next, { replace: true })'));
 });
-test('returning password login defaults to dashboard while first-time guard handles welcome', () => {
+test('every successful email login and signup opens the robot welcome before the requested workspace', () => {
   const authPage = readFileSync(new URL('../../src/pages/Auth.tsx', import.meta.url), 'utf8');
-  const app = readFileSync(new URL('../../src/App.tsx', import.meta.url), 'utf8');
-  assert.ok(authPage.includes("sanitizeNextPath(params.get('next'), '/app')"));
-  assert.ok(authPage.includes('navigate(next, { replace: true })'));
-  assert.ok(app.includes('!hasSeenWelcome(session.user.id)'));
+  const welcome = readFileSync(new URL('../../src/pages/Welcome.tsx', import.meta.url), 'utf8');
+  assert.ok(authPage.includes('navigate(`/welcome?next=${encodeURIComponent(next)}`, { replace: true })'));
+  assert.ok(authPage.includes('auth.signInWithGoogle(welcomePath)'));
+  assert.ok(welcome.includes('Continue to PROMORA'));
 });
 test('welcome acknowledgement falls back from localStorage to sessionStorage and memory', () => {
   const welcome = readFileSync(new URL('../../src/pages/Welcome.tsx', import.meta.url), 'utf8');
@@ -340,6 +340,19 @@ test('Google OAuth uses the current app origin and a sanitized dashboard destina
   assert.match(authContext, /provider: 'google'/);
   assert.match(authContext, /const dest = sanitizeNextPath\(next, '\/app'\)/);
   assert.match(authContext, /redirectTo: `\$\{config\.siteUrl\}\$\{dest\}`/);
+});
+
+test('welcome entrance and continue hand-off use cinematic fade transitions', () => {
+  const welcome = readFileSync(new URL('../../src/pages/Welcome.tsx', import.meta.url), 'utf8');
+  const layouts = readFileSync(new URL('../../src/components/layouts.tsx', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../../src/index.css', import.meta.url), 'utf8');
+  assert.match(welcome, /setTimeout\(\(\) => navigate\(next, \{ replace: true \}\), 420\)/);
+  assert.match(welcome, /welcome-screen--exit/);
+  assert.match(layouts, /workspace-route-enter/);
+  assert.match(css, /@keyframes promora-welcome-enter/);
+  assert.match(css, /@keyframes promora-welcome-exit/);
+  assert.match(css, /@keyframes promora-workspace-enter/);
+  assert.match(css, /prefers-reduced-motion:reduce/);
 });
 
 test('first-visit welcome preserves the originally requested protected route', () => {

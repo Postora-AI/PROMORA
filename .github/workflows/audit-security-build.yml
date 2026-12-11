@@ -8,12 +8,14 @@ on:
       - feature/personalized-welcome-experience
       - fix/auth-provider-and-welcome-routing
       - fix/auth-provider-and-welcome-routing-validated
+      - fix/welcome-cinematic-transitions
   pull_request:
     branches:
       - main
       - arena/05371413-promora
       - fix/email-confirmation-direct-dashboard
       - feature/personalized-welcome-experience
+      - fix/email-auth-step1-final
       - fix/persistent-session-dashboard-navigation
 permissions:
   contents: read
