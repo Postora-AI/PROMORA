@@ -18,3 +18,5 @@ test("AI task update RLS requires the initiating actor and blocks actor-null upd
 
 
 test("AI Agent failures retain a failed task and record refund outcome",()=>{const source=readFileSync(new URL("../../supabase/functions/ai-agent/index.ts",import.meta.url),"utf8");assert.match(source,/status:"failed",error_code:refunded\.error\?"agent_failure_refund_pending":"agent_failure_refunded"/);assert.doesNotMatch(source,/from\("ai_tasks"\)\.delete\(\)\.eq\("id",taskId\)/);});
+
+test("requires a strict local posting time for every generated campaign item",()=>{const item={day_offset:0,content_type:"post",title:"Launch post",caption:"A useful launch caption",hashtags:"#launch",time:"09:30"};assert.equal(validateAgentItems([item],1,1,1,0).ok,true);assert.equal(validateAgentItems([{...item,time:"9:30"}],1,1,1,0).reason,"invalid_generated_item");assert.equal(validateAgentItems([{...item,time:"25:00"}],1,1,1,0).reason,"invalid_generated_item");});
