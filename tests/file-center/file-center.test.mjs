@@ -41,6 +41,9 @@ test('supported text data can be edited, summarized and exported without claimin
   assert.ok(page.includes('Export Excel (.xlsx)'));
   assert.match(page, /createXlsxWorkbook/);
   assert.match(page, /createDocxDocument/);
+  assert.ok(page.includes('Export Excel (.xlsx)'));
+  assert.match(page, /createXlsxWorkbook/);
+  assert.match(page, /createDocxDocument/);
   assert.ok(page.includes('const safe = /^\\s*[=+@]/'));
 });
 
