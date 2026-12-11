@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Send, Clock3, PenSquare, Share2, Zap, ArrowRight, Sparkles, CalendarDays, AlertTriangle, RefreshCw, Check, X, Pencil, Trash2, Eye } from 'lucide-react';
+import { Send, Clock3, PenSquare, Share2, Zap, ArrowRight, Sparkles, CalendarDays, FolderInput, AlertTriangle, RefreshCw, Check, X, Pencil, Trash2, Eye } from 'lucide-react';
 import { useState } from 'react';
 import { PageHead, StatCard, StatusBadge, DemoBadge, EmptyState, Modal, Field } from '../components/ui';
 import { useStore, fmtDate, type Post } from '../lib/store';
@@ -30,6 +30,7 @@ export function Overview() {
       <PageHead eyebrow={`Workspace · ${brand.name}`} title="Good day. Your agent is on duty." sub="Everything below is clearly-labelled demo data until your accounts and backend services are connected.">
         <Link to="/app/agent" className="btn-gold px-5 py-3 text-sm inline-flex items-center gap-2"><Sparkles size={16} /> Brief AI Agent</Link>
         <Link to="/app/calendar" className="btn-ghost px-5 py-3 text-sm inline-flex items-center gap-2"><CalendarDays size={16} /> Calendar</Link>
+        <Link to="/app/import-export" className="btn-ghost px-5 py-3 text-sm inline-flex items-center gap-2"><FolderInput size={16} /> Import & Export</Link>
       </PageHead>
 
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
