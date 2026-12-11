@@ -72,3 +72,13 @@ test('password login and immediate-session signup publish the returned session b
   assert.match(provider, /if \(!error && data\.session\) \{\s*setSession\(data\.session\);\s*setLoading\(false\);/);
   assert.match(provider, /if \(data\.session\) \{\s*setSession\(data\.session\);\s*setLoading\(false\);/);
 });
+
+test('public brand and Home navigation keep an authenticated visitor in the workspace', () => {
+  const layouts = read('../../src/components/layouts.tsx');
+  assert.match(layouts, /const auth = useAuth\(\)/);
+  assert.match(layouts, /const workspaceHome = auth\.session \|\| auth\.loading \? '\/app' : '\/'/);
+  assert.match(layouts, /<Link to=\{workspaceHome\} aria-label=\{workspaceHome === '\/app' \? 'Open PROMORA workspace' : 'PROMORA home'\}>/);
+  assert.match(layouts, /item\.to === '\/' \? workspaceHome/);
+  assert.match(layouts, /const target = to === '\/' \? workspaceHome : to/);
+  assert.match(layouts, /Open Workspace/);
+});
