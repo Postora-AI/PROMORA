@@ -1,4 +1,4 @@
-// PROMORA security test suite — runs migrations 001 through 006 against a disposable
+// PROMORA security test suite — runs migrations 001 through 007 against a disposable
 // embedded Postgres (PGlite/WASM) with a stubbed Supabase `auth` schema.
 // This executes REAL PostgreSQL RLS/trigger/grant enforcement. It does NOT touch
 // any hosted Supabase project. Exit code 0 = all tests passed, 1 = failures.
@@ -26,6 +26,8 @@ const sql003 = readFileSync(new URL('../../supabase/migrations/003_admin_credits
 const sql004 = readFileSync(new URL('../../supabase/migrations/004_generation_jobs.sql', import.meta.url), 'utf8');
 const sql005 = readFileSync(new URL('../../supabase/migrations/005_media_storage_tenant_isolation.sql', import.meta.url), 'utf8');
 const sql006 = readFileSync(new URL('../../supabase/migrations/006_notifications_recipient_isolation.sql', import.meta.url), 'utf8');
+const sql007 = readFileSync(new URL('../../supabase/migrations/007_notifications_private_membership_helper.sql', import.meta.url), 'utf8');
+const sql008 = readFileSync(new URL('../../supabase/migrations/008_notifications_rls_initplan_optimization.sql', import.meta.url), 'utf8');
 
 const db = new PGlite();
 const OWNER_A = '11111111-1111-1111-1111-111111111111';
@@ -103,6 +105,8 @@ async function main() {
   await db.exec(sql004);
   await db.exec(sql005);
   await db.exec(sql006);
+  await db.exec(sql007);
+  await db.exec(sql008);
   await db.exec(`GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;`); // harness only
   await db.exec(`GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;`); // (003 tables) harness only
 
@@ -340,7 +344,7 @@ async function main() {
   await db.query(`INSERT INTO public.workspaces (id, name, owner_id, plan) VALUES ($1, 'Owner-only workspace', $2, 'free')`, [OWNER_ONLY_WS, NEWUSER]);
   await asUser(NEWUSER);
   const ownerFallback = await attempt(() => db.query(`SELECT id FROM public.workspaces WHERE id=$1`, [OWNER_ONLY_WS]));
-  const helperFallback = await attempt(() => db.query(`SELECT public.is_workspace_member($1::uuid) AS member`, [OWNER_ONLY_WS]));
+  const helperFallback = await attempt(() => db.query(`SELECT private.is_workspace_member($1::uuid) AS member`, [OWNER_ONLY_WS]));
   record('28. workspace owner_id fallback survives migration 003',
     ownerFallback.rows.length === 1 && helperFallback.ok && helperFallback.rows[0].member === true,
     `workspaceRows=${ownerFallback.rows.length} helper=${helperFallback.rows[0]?.member} err=${helperFallback.error || '-'}`);
@@ -453,10 +457,14 @@ async function main() {
       && t37foreignRead.rows.length === 0 && t37ownUpdate.rows.length === 1,
     `own=${t37memberRead.rows.length} foreign=${t37foreignRead.rows.length} ownUpdate=${t37ownUpdate.rows.length}`);
 
-  await asUser(OWNER_A);
+  await asSuper();
+  // Keep superuser privileges for inspecting the revoked helper while supplying
+  // the simulated owner identity expected by auth.uid()-based membership checks.
+  await db.exec(`SELECT set_config('app.user_id', '${OWNER_A}', false);`);
   const t38helpers = await attempt(() => db.query(
-    `SELECT public.is_workspace_owner($1::uuid) AS owner, public.is_workspace_member($1::uuid) AS current_member, public.is_workspace_user($1::uuid, $2::uuid) AS recipient_member`,
+    `SELECT public.is_workspace_owner($1::uuid) AS owner, private.is_workspace_member($1::uuid) AS current_member, private.is_workspace_user($1::uuid, $2::uuid) AS recipient_member, has_function_privilege('authenticated', 'private.is_workspace_user(uuid,uuid)', 'EXECUTE') AS recipient_helper_exposed`,
     [WS_A, MEMBER_A]));
+  await asUser(OWNER_A);
   const t38send = await attempt(() => db.query(
     `INSERT INTO public.notifications (workspace_id, user_id, title) VALUES ($1, $2, 'Owner announcement')`,
     [WS_A, MEMBER_A]));
@@ -467,7 +475,11 @@ async function main() {
   const t38memberSees = await attempt(() => db.query(
     `SELECT title FROM public.notifications WHERE workspace_id = $1 AND title = 'Owner announcement'`, [WS_A]));
   record('38. owner can notify a workspace member but cannot target a foreign user',
-    t38send.ok && !t38foreignSend.ok && t38memberSees.rows.length === 1,
+    t38helpers.ok && t38helpers.rows[0]?.owner === true
+      && t38helpers.rows[0]?.current_member === true
+      && t38helpers.rows[0]?.recipient_member === true
+      && t38helpers.rows[0]?.recipient_helper_exposed === false
+      && t38send.ok && !t38foreignSend.ok && t38memberSees.rows.length === 1,
     `helpers=${JSON.stringify(t38helpers.rows[0] || {})} helperErr=${t38helpers.error || '-'} send=${t38send.ok} sendErr=${t38send.error || '-'} foreignSend=${t38foreignSend.ok} foreignErr=${t38foreignSend.error || '-'} recipientSees=${t38memberSees.rows.length}`);
 
   await asUser(MEMBER_A);
@@ -477,6 +489,24 @@ async function main() {
   record('39. workspace member cannot forge notifications through client insert',
     !t39selfInsert.ok && t39selfInsert.rows.length === 0,
     `insertOk=${t39selfInsert.ok} rows=${t39selfInsert.rows.length}`);
+
+  // 40. Notification RLS policies use scalar subqueries for auth.uid(), allowing
+  // PostgreSQL to evaluate the stable auth context once per statement.
+  await asSuper();
+  const t40policies = await db.query(`
+    SELECT policyname, qual, with_check
+    FROM pg_policies
+    WHERE schemaname = 'public'
+      AND tablename = 'notifications'
+      AND policyname IN ('notifications_select', 'notifications_update', 'notifications_delete')
+    ORDER BY policyname
+  `);
+  const usesInitPlan = (value) => /select auth\.uid\(\)/i.test(value ?? '');
+  record('40. notification RLS policies cache auth.uid() per statement',
+    t40policies.rows.length === 3
+      && t40policies.rows.every((p) => usesInitPlan(p.qual))
+      && usesInitPlan(t40policies.rows.find((p) => p.policyname === 'notifications_update')?.with_check),
+    t40policies.rows.map((p) => p.policyname + ':' + usesInitPlan(p.qual) + '/' + usesInitPlan(p.with_check)).join(', '));
 
   const failed = results.filter(r => !r.pass);
   console.log(`\n=== ${results.length - failed.length}/${results.length} security tests passed ===`);

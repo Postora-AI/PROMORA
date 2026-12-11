@@ -3,12 +3,32 @@
 -- current workspace members, but must not read or mutate recipients' inboxes.
 -- Service-role generated notifications continue to bypass RLS as intended.
 
-create or replace function public.is_workspace_user(ws uuid, target_user uuid)
+create schema if not exists private;
+
+-- Keep the current-user membership predicate available to RLS policies even
+-- when older deployed migrations moved the implementation into private.
+create or replace function public.is_workspace_member(ws uuid)
+returns boolean
+language sql stable security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.workspace_members
+    where workspace_id = ws and user_id = auth.uid()
+  ) or exists (
+    select 1 from public.workspaces
+    where id = ws and owner_id = auth.uid()
+  );
+$$;
+revoke all on function public.is_workspace_member(uuid) from public;
+grant execute on function public.is_workspace_member(uuid) to authenticated;
+grant execute on function public.is_workspace_member(uuid) to service_role;
+create or replace function private.is_workspace_user(ws uuid, target_user uuid)
 returns boolean
 language sql
 stable
 security definer
-set search_path = public
+set search_path = ''
 as $$
   select target_user is not null and (
     exists (
@@ -26,8 +46,9 @@ as $$
   );
 $$;
 
-revoke all on function public.is_workspace_user(uuid, uuid) from public, anon;
-grant execute on function public.is_workspace_user(uuid, uuid) to authenticated;
+-- This helper is only called by the SECURITY DEFINER trigger below.
+-- Do not expose a membership-enumeration RPC to authenticated clients.
+revoke all on function private.is_workspace_user(uuid, uuid) from public, anon, authenticated;
 
 drop policy if exists notifications_workspace on public.notifications;
 drop policy if exists notifications_select on public.notifications;
@@ -57,17 +78,26 @@ create or replace function public.guard_notification_recipient()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $body$
 begin
   -- Authenticated browser writes require an owner sender and a real recipient.
   -- Trusted service-role writes have no auth.uid() and remain permitted.
   if auth.uid() is not null then
-    if not public.is_workspace_owner(new.workspace_id) then
+    -- Check the authoritative membership row directly. The owner helper has
+    -- moved between public/private schemas across deployed migration history;
+    -- keeping this guard self-contained avoids a runtime missing-function gap.
+    if not exists (
+      select 1
+      from public.workspace_members m
+      where m.workspace_id = new.workspace_id
+        and m.user_id = auth.uid()
+        and m.role = 'workspace_owner'
+    ) then
       raise exception 'notification creation requires workspace owner'
         using errcode = '42501';
     end if;
-    if not public.is_workspace_user(new.workspace_id, new.user_id) then
+    if not private.is_workspace_user(new.workspace_id, new.user_id) then
       raise exception 'notification recipient must belong to workspace'
         using errcode = '42501';
     end if;
