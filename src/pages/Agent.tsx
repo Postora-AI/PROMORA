@@ -52,6 +52,7 @@ export default function Agent() {
 
   useEffect(() => {
     if (!configured || !user || !workspaceId || !supabase) { if (configured) setTasks(() => []); setCanManageTasks(false); return; }
+    setTasks(() => []);
     let active = true;
     void supabase.from('workspace_members').select('role').eq('workspace_id', workspaceId).eq('user_id', user.id).maybeSingle()
       .then(({ data }) => { if (active) setCanManageTasks(data?.role === 'workspace_owner' || data?.role === 'workspace_admin'); });
@@ -68,7 +69,7 @@ export default function Agent() {
         })));
       });
     return () => { active = false; };
-  }, [configured, user?.id, workspaceId, setTasks]);
+  }, [configured, user?.id, workspaceId]);
 
   const createTask = async (instr: string) => {
     if (instr.trim().length < 12) { toast('Please describe your campaign in a little more detail.', 'err'); return; }
