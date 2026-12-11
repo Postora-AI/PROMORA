@@ -160,9 +160,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(async (email: string, password: string) => {
     if (!supabase) return { error: 'BACKEND_NOT_CONFIGURED' };
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    // Apply the returned session immediately. Do not wait for the auth event:
+    // React route guards may otherwise redirect back to Login before the
+    // asynchronous onAuthStateChange notification updates context.
+    if (!error && data.session) {
+      setSession(data.session);
+      setLoading(false);
+      void loadRole(data.session.user.id);
+    }
     return { error: error ? error.message : null };
-  }, []);
+  }, [loadRole]);
 
   const signUp = useCallback(async (name: string, email: string, password: string) => {
     if (!supabase) return { error: 'BACKEND_NOT_CONFIGURED', needsEmailConfirm: false };
@@ -171,9 +179,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       options: { data: { full_name: name }, emailRedirectTo: `${config.siteUrl}/login?firstSignup=1` },
     });
     if (error) return { error: error.message, needsEmailConfirm: false };
+    // A signup with confirmation disabled may return a live session. Publish it
+    // synchronously to the auth context before the caller opens /welcome.
+    if (data.session) {
+      setSession(data.session);
+      setLoading(false);
+      void loadRole(data.session.user.id);
+    }
     // No session returned => email confirmation required before first login.
     return { error: null, needsEmailConfirm: !data.session };
-  }, []);
+  }, [loadRole]);
 
   const signOut = useCallback(async (): Promise<{ error: string | null }> => {
     // Local state is ALWAYS cleared (finally), even if the remote revocation
