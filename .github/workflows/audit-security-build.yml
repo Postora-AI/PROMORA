@@ -8,6 +8,7 @@ on:
       - feature/personalized-welcome-experience
       - fix/auth-provider-and-welcome-routing
       - fix/auth-provider-and-welcome-routing-validated
+      - fix/welcome-cinematic-transitions
   pull_request:
     branches:
       - main
