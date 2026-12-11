@@ -126,38 +126,64 @@ export function Login() {
 }
 
 export function AdminLogin() {
-  const [email, setEmail] = useState(''); const [pw, setPw] = useState('');
+  const [mode, setMode] = useState<'login' | 'create'>('login');
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [pw, setPw] = useState('');
   const f = useFormState();
   const auth = useAuth();
   const navigate = useNavigate();
   const google = async () => { const { error } = await auth.signInWithGoogle('/admin'); if (error) f.setError(error); };
   const apple = async () => { const { error } = await auth.signInWithApple('/admin'); if (error) f.setError(error); };
-  const submit = async (e: FormEvent) => {
+  const submitLogin = async (e: FormEvent) => {
     e.preventDefault();
     if (!emailOk(email)) return f.setError('Please enter a valid email address.');
     if (pw.length < 6) return f.setError('Password must be at least 6 characters.');
-    f.setError(''); f.setBusy(true);
+    f.setError(''); f.setNotice(''); f.setBusy(true);
     const { error } = await auth.signIn(email, pw);
     f.setBusy(false);
     if (error) return f.setError(error);
     navigate('/admin', { replace: true });
   };
+  const submitCreate = async (e: FormEvent) => {
+    e.preventDefault();
+    if (name.trim().length < 2) return f.setError('Please enter your full name.');
+    if (!emailOk(email)) return f.setError('Please enter a valid email address.');
+    if (pw.length < 8) return f.setError('Password must be at least 8 characters.');
+    f.setError(''); f.setNotice(''); f.setBusy(true);
+    const { error } = await auth.signUp(name.trim(), email, pw);
+    f.setBusy(false);
+    if (error) return f.setError(authErrorMessage(error));
+    setPw('');
+    f.setNotice('Account registration submitted. Check your email to verify the address. For security, this account will receive administrator access only after the existing platform owner approves it.');
+  };
+  const switchMode = (next: 'login' | 'create') => { setMode(next); f.setError(''); f.setNotice(''); };
   return (
-    <AuthShell title="Administrator access" sub="Sign in with your authorised PROMORA platform administrator account." foot={<>This portal is reserved for authorised PROMORA platform administrators.</>}>
-      <ErrBox error={f.error} />
-      <div className="grid gap-3">
-        <button type="button" onClick={google} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2"><Chrome size={17} /> Continue with Google</button>
-        <button type="button" onClick={apple} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2"><Apple size={17} /> Continue with Apple</button>
+    <AuthShell title={mode === 'login' ? 'Administrator access' : 'Create administrator account'} sub={mode === 'login' ? 'Sign in with your authorised PROMORA platform administrator account.' : 'Register a new administrator identity. Platform access is activated only after secure owner approval.'} foot={<>This portal is reserved for authorised PROMORA platform administrators.</>}>
+      <div className="grid grid-cols-2 gap-2 rounded-xl border border-white/10 bg-white/[.03] p-1 mb-5" role="tablist" aria-label="Administrator account options">
+        <button type="button" role="tab" aria-selected={mode === 'login'} onClick={() => switchMode('login')} className={`rounded-lg py-2.5 text-sm font-bold transition-colors ${mode === 'login' ? 'bg-brand text-white shadow-lg' : 'muted hover:text-white'}`}>Log In</button>
+        <button type="button" role="tab" aria-selected={mode === 'create'} onClick={() => switchMode('create')} className={`rounded-lg py-2.5 text-sm font-bold transition-colors ${mode === 'create' ? 'bg-brand text-white shadow-lg' : 'muted hover:text-white'}`}>Create Account</button>
       </div>
-      <Divider />
-      <form onSubmit={submit} noValidate className="space-y-4">
-        <label className="block"><span className="label">Administrator email</span>
+      <ErrBox error={f.error} /><NoticeBox notice={f.notice} />
+      {mode === 'login' && <>
+        <div className="grid gap-3">
+          <button type="button" onClick={google} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2"><Chrome size={17} /> Continue with Google</button>
+          <button type="button" onClick={apple} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2"><Apple size={17} /> Continue with Apple</button>
+        </div>
+        <Divider />
+      </>}
+      <form onSubmit={mode === 'login' ? submitLogin : submitCreate} noValidate className="space-y-4">
+        {mode === 'create' && <label className="block"><span className="label">Full name</span>
+          <span className="relative block"><User size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 muted" /><input className="input !pl-10" value={name} onChange={e => setName(e.target.value)} placeholder="Your full name" autoComplete="name" /></span></label>}
+        <label className="block"><span className="label">{mode === 'login' ? 'Administrator email' : 'Email address'}</span>
           <span className="relative block"><Mail size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 muted" /><input type="email" className="input !pl-10" value={email} onChange={e => setEmail(e.target.value)} placeholder="admin@yourcompany.com" autoComplete="username" /></span></label>
-        <label className="block"><span className="label">Password</span><PasswordField value={pw} onChange={setPw} autoComplete="current-password" /></label>
-        <div className="flex justify-end"><Link to="/forgot-password" className="text-sm text-brand font-semibold">Forgot password?</Link></div>
-        <button disabled={f.busy} className="btn-gold w-full py-3.5 text-sm flex items-center justify-center gap-2 disabled:opacity-60">{f.busy && <Loader2 size={17} className="animate-spin" />} Verify &amp; Open Admin</button>
+        <label className="block"><span className="label">Password</span><PasswordField value={pw} onChange={setPw} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /></label>
+        {mode === 'create' && <p className="text-xs muted">Use at least 8 characters. Email verification may be required before approval.</p>}
+        {mode === 'login' && <div className="flex justify-end"><Link to="/forgot-password" className="text-sm text-brand font-semibold">Forgot password?</Link></div>}
+        <button disabled={f.busy} className="btn-gold w-full py-3.5 text-sm flex items-center justify-center gap-2 disabled:opacity-60">{f.busy && <Loader2 size={17} className="animate-spin" />} {mode === 'login' ? 'Verify & Open Admin' : 'Create Admin Account'}</button>
       </form>
-      <p className="flex items-center justify-center gap-2 text-xs muted mt-5"><ShieldCheck size={14} className="text-brand" /> Admin access is checked against the protected platform role.</p>
+      {mode === 'login' && <p className="flex items-center justify-center gap-2 text-xs muted mt-5"><ShieldCheck size={14} className="text-brand" /> Admin access is checked against the protected platform role.</p>}
+      {mode === 'create' && <p className="flex items-start gap-2 text-xs muted mt-5"><ShieldCheck size={14} className="text-brand shrink-0 mt-0.5" /> Creating an account never grants super-admin privileges automatically. This prevents unauthorised privilege escalation.</p>}
     </AuthShell>
   );
 }
