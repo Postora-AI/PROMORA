@@ -13,8 +13,8 @@ import { createWorkspaceContent } from '../lib/workspaceData';
 import { canUseVideoStudio } from '../lib/workspaceDataPolicy';
 import type { WorkspaceRole } from '../lib/workspaceContext';
 import {
-  ASPECT_RATIOS, CAPTION_FONTS, FILTER_PRESETS, OVERLAY_POSITIONS, PROJECT_DURATIONS, TRANSITIONS,
-  addClip, captionAtTime, clampTrim, createProject, deleteClip, effectiveClipDuration, idempotencyKey, plannedDuration, shiftCuesAfterDelete, shiftCuesForTrim,
+  CAPTION_FONTS, FILTER_PRESETS, OVERLAY_POSITIONS, PROJECT_DURATIONS, TRANSITIONS,
+  addClip, captionAtTime, clampTrim, createProject, deleteClip, effectiveClipDuration, mediaId, plannedDuration, shiftCuesAfterDelete, shiftCuesForTrim,
   reorderClips, runSequentialGeneration, validateMediaFile, captionsToSRT, captionsToVTT,
   buildFilter, type CaptionCue, type EditorSettings, type VideoClip, type VideoProject,
 } from '../lib/media';
@@ -39,9 +39,14 @@ function loadInitialProject(storageKey: string | null): VideoProject {
       const p = JSON.parse(raw) as VideoProject;
       if (p && Array.isArray(p.clips) && p.clips.length) {
         // Blob URLs never survive a reload — flag those clips honestly.
-        p.clips = p.clips.map(c => (c.srcUrl?.startsWith('blob:') && !c.storageKey)
-          ? { ...c, srcUrl: undefined, status: 'pending' as const, error: 'Local file was not restored after reload (browser security) — re-upload this clip.' }
-          : c);
+        // Migrate old prefixed keys to UUID request IDs required by the Edge Function.
+        p.clips = p.clips.map(c => {
+          const restored = c.srcUrl?.startsWith('blob:') && !c.storageKey
+            ? { ...c, srcUrl: undefined, status: 'pending' as const, error: 'Local file was not restored after reload (browser security) — re-upload this clip.' }
+            : c;
+          return { ...restored, idempotencyKey: REQUEST_ID_RE.test(restored.idempotencyKey) ? restored.idempotencyKey : mediaId() };
+        });
+        if (!['9:16', '16:9'].includes(p.aspectRatio)) p.aspectRatio = '9:16';
         return p;
       }
     }
@@ -50,6 +55,7 @@ function loadInitialProject(storageKey: string | null): VideoProject {
 }
 
 interface Scene { time: string; visual: string; vo: string; subtitle: string }
+const REQUEST_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export function VideoStudio() {
   const { user, configured, demoEnabled } = useAuth();
@@ -84,6 +90,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
   const [musicName, setMusicName] = useState('');
 
   const [generating, setGenerating] = useState(false);
+  const [generationResolution, setGenerationResolution] = useState<'240p' | '480p' | '720p' | '1080p'>('720p');
   const [showSetup, setShowSetup] = useState(false);
   const [confirm, setConfirm] = useState<{ title: string; body: string; action: () => void } | null>(null);
 
@@ -136,7 +143,8 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
     if (!supabase || !workspaceId) return;
     let live = true;
     (async () => {
-      const needs = project.clips.filter(c => c.storageKey && (!c.srcUrl || c.srcUrl.startsWith('blob:')));
+      // Signed URLs expire; refresh all stored clips when reopening a project.
+      const needs = project.clips.filter(c => c.storageKey);
       if (!needs.length) return;
       const updates = new Map<string, string>();
       for (const c of needs) {
@@ -249,8 +257,17 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
     if (!workspaceId) { setShowSetup(true); return; }
     if (!serverMediaReady) { setShowSetup(true); return; }
     setGenerating(true);
-    const res = await runSequentialGeneration(clips, async (clip) => {
-      const r = await generateClipRemote(clip, workspaceId, { creditCost: CLIP_COST, aspectRatio: project.aspectRatio });
+    // Failed requests need a fresh UUID; interrupted requests keep their UUID
+    // so the server can replay a generation that completed before a lost response.
+    const retryable = clips.map(c => c.status === 'failed' ? { ...c, idempotencyKey: mediaId() } : c);
+    if (retryable.some((c, i) => c.idempotencyKey !== clips[i].idempotencyKey)) {
+      setProject(p => ({ ...p, clips: retryable }));
+    }
+    const res = await runSequentialGeneration(retryable, async (clip) => {
+      const r = await generateClipRemote(clip, workspaceId, {
+        creditCost: CLIP_COST, aspectRatio: project.aspectRatio,
+        durationSeconds: clip.sourceDuration, resolution: generationResolution,
+      });
       return { ...clip, srcUrl: r.url, storageKey: r.storageKey ?? clip.storageKey };
     }, (next) => setProject(p => ({ ...p, clips: next })));
     setGenerating(false);
@@ -269,9 +286,9 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
     setGenerating(true);
     // Fresh idempotency key: regeneration must never resolve to the cached
     // previous generation (e.g. after the prompt was edited).
-    const target: VideoClip = { ...clip, status: 'pending', srcUrl: undefined, storageKey: undefined, error: undefined, idempotencyKey: idempotencyKey('clip') };
+    const target: VideoClip = { ...clip, status: 'pending', srcUrl: undefined, storageKey: undefined, error: undefined, idempotencyKey: mediaId() };
     const res = await runSequentialGeneration([target], async (c) => {
-      const r = await generateClipRemote(c, workspaceId, { creditCost: CLIP_COST, aspectRatio: project.aspectRatio });
+      const r = await generateClipRemote(c, workspaceId, { creditCost: CLIP_COST, aspectRatio: project.aspectRatio, durationSeconds: c.sourceDuration, resolution: generationResolution });
       return { ...c, srcUrl: r.url, storageKey: r.storageKey ?? c.storageKey };
     });
     setProject(p => ({ ...p, clips: p.clips.map(x => (x.id === clip.id ? (res.clips[0] as VideoClip) : x)) }));
@@ -463,10 +480,11 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
       const fresh = createProject(project.title, d, project.aspectRatio);
       fresh.settings = project.settings; fresh.captions = project.captions;
       setProject(fresh); setSelectedId(fresh.clips[0]?.id ?? ''); seek(0); setPlaying(false);
-      toast(`New ${d}s timeline created (${fresh.clips.length} × 15s clips). Captions and style were kept.`);
+      const clipSeconds = d <= 15 ? d : 15;
+      toast(`New ${d}s timeline created (${fresh.clips.length} × ${clipSeconds}s clip${fresh.clips.length === 1 ? '' : 's'}). Captions and style were kept.`);
     };
     if (hasContent) {
-      setConfirm({ title: 'Change project duration?', body: `This rebuilds the timeline as ${d} seconds (${d / 15} clips). Current clips and uploads will be discarded. Captions and editor style are kept.`, action: apply });
+      setConfirm({ title: 'Change project duration?', body: `This rebuilds the timeline as ${d} seconds (${d <= 15 ? 'one ' + d + '-second Short' : (d / 15) + ' clips of 15 seconds'}). Current clips and uploads will be discarded. Captions and editor style are kept.`, action: apply });
     } else apply();
   };
 
@@ -540,27 +558,36 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
   return (
     <div>
       <PageHead
-        eyebrow="Long Video Editor"
-        title="60–90 second videos, clip by clip."
-        sub={`Build ${project.totalDuration}s films from sequential 15-second clips. Upload your own footage or generate with your provider, then trim, caption, score and export WebM/MP4.${configured ? ' Project settings are saved in this browser, isolated to your signed-in user and selected workspace; uploaded media can be stored privately.' : ' Running in local demo mode — projects save on this device.'}`}
+        eyebrow="AI Video Studio"
+        title="Shorts and long videos, clip by clip."
+        sub={`Create 10/15-second Shorts or 60–90-second multi-clip videos. Generate real clips with Gemini, then trim, caption, edit and export WebM/MP4.${configured ? ' Project settings are saved in this browser, isolated to your signed-in user and selected workspace; generated clips are stored privately.' : ' Running in local demo mode — projects save on this device.'}`}
       >{!configured && demoEnabled ? <DemoBadge /> : undefined}</PageHead>
 
       {/* project bar */}
       <div className="panel-gold p-5 mb-5">
-        <div className="grid md:grid-cols-[1.4fr_repeat(3,1fr)] gap-4">
+        <div className="grid md:grid-cols-[1.4fr_repeat(4,1fr)] gap-4">
           <Field label="Project title">
             <input className="input" value={project.title} onChange={e => setProject(p => ({ ...p, title: e.target.value }))} />
           </Field>
           <Field label="Total duration">
             <div className="flex gap-2 flex-wrap">
               {PROJECT_DURATIONS.map(d => (
-                <button type="button" key={d} onClick={() => changeDuration(d)} className={`chip ${project.totalDuration === d ? 'active' : ''}`}>{d}s</button>
+                <button type="button" key={d} onClick={() => changeDuration(d)} className={`chip ${project.totalDuration === d ? 'active' : ''}`}>{d <= 15 ? d + 's · Short' : d + 's · ' + d / 15 + ' clips'}</button>
               ))}
             </div>
           </Field>
           <Field label="Aspect ratio">
             <select className="input" value={project.aspectRatio} onChange={e => setProject(p => ({ ...p, aspectRatio: e.target.value }))}>
-              {ASPECT_RATIOS.map(r => <option key={r.label} value={r.label}>{r.label}</option>)}
+              <option value="9:16">9:16 · Portrait / Shorts</option>
+              <option value="16:9">16:9 · Landscape</option>
+            </select>
+          </Field>
+          <Field label="AI generation quality">
+            <select className="input" value={generationResolution} onChange={e => setGenerationResolution(e.target.value as typeof generationResolution)}>
+              <option value="240p" disabled>240p · transcoding required</option>
+              <option value="480p" disabled>480p · transcoding required</option>
+              <option value="720p">720p</option>
+              <option value="1080p">1080p</option>
             </select>
           </Field>
           <Field label="Transition between clips">
@@ -642,11 +669,11 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
           <div className="panel p-6">
             <div className="flex items-center justify-between mb-4">
               <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Scissors size={19} className="text-brand" /> Timeline</h3>
-              <span className="text-xs muted">{clips.length} × 15s segments · {settings.transition} transitions</span>
+              <span className="text-xs muted">{clips.length} × {project.totalDuration <= 15 ? project.totalDuration : 15}s segments · {settings.transition} transitions</span>
               <button className="btn-ghost px-3 py-1.5 text-xs inline-flex items-center gap-1.5" onClick={() => {
-                setProject(p => ({ ...p, clips: addClip(p.clips) }));
-                toast('New 15-second segment added — generate it or upload footage.');
-              }}><Plus size={14} /> Add 15s segment</button>
+                setProject(p => ({ ...p, clips: addClip(p.clips, undefined, p.totalDuration <= 15 ? p.totalDuration : 15) }));
+                toast(`New ${project.totalDuration <= 15 ? project.totalDuration : 15}-second segment added — generate it or upload footage.`);
+              }}><Plus size={14} /> Add {project.totalDuration <= 15 ? project.totalDuration : 15}s segment</button>
             </div>
             <div className="flex gap-3 overflow-x-auto pb-2 max-w-full">
               {clips.map((c, i) => (

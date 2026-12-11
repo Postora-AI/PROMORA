@@ -59,7 +59,7 @@ export interface EditorSettings {
 export interface VideoProject {
   id: string;
   title: string;
-  totalDuration: number; // 60 | 75 | 90
+  totalDuration: number; // 10/15-second Shorts or 60/75/90-second multi-clip projects
   aspectRatio: string; // e.g. '9:16'
   clips: VideoClip[];
   captions: CaptionCue[];
@@ -68,7 +68,7 @@ export interface VideoProject {
 }
 
 export const CLIP_SECONDS = 15;
-export const PROJECT_DURATIONS = [60, 75, 90] as const;
+export const PROJECT_DURATIONS = [10, 15, 60, 75, 90] as const;
 export const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
 export const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
 export const MAX_AUDIO_BYTES = 50 * 1024 * 1024;
@@ -104,7 +104,7 @@ export function mediaId(): string {
     const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
     if (c?.randomUUID) return c.randomUUID();
   } catch { /* fall through */ }
-  return 'id-' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16); });
 }
 
 export function clipCountForDuration(totalSeconds: number): number {
@@ -131,15 +131,16 @@ export function defaultEditorSettings(): EditorSettings {
 
 export function createProject(title: string, totalDuration: number, aspectRatio: string): VideoProject {
   const count = clipCountForDuration(totalDuration);
+  const clipSeconds = totalDuration <= 15 ? totalDuration : CLIP_SECONDS;
   const clips: VideoClip[] = Array.from({ length: count }, (_, i) => ({
     id: mediaId(),
     label: `Clip ${i + 1}`,
     prompt: '',
-    sourceDuration: CLIP_SECONDS,
+    sourceDuration: clipSeconds,
     trimStart: 0,
-    trimEnd: CLIP_SECONDS,
+    trimEnd: clipSeconds,
     status: 'pending',
-    idempotencyKey: `clip-${mediaId()}`,
+    idempotencyKey: mediaId(),
   }));
   return {
     id: mediaId(),
@@ -225,11 +226,12 @@ export async function runSequentialGeneration(
  * and re-label clips positionally. The new clip gets a NEW idempotency key,
  * so generating it can never resolve to a previously generated clip.
  */
-export function addClip(clips: VideoClip[], afterIndex?: number): VideoClip[] {
+export function addClip(clips: VideoClip[], afterIndex?: number, clipSeconds = CLIP_SECONDS): VideoClip[] {
+  const duration = clipSeconds === 10 ? 10 : CLIP_SECONDS;
   const fresh: VideoClip = {
-    id: mediaId(), label: '', prompt: '', sourceDuration: CLIP_SECONDS,
-    trimStart: 0, trimEnd: CLIP_SECONDS, status: 'pending',
-    idempotencyKey: idempotencyKey('clip'),
+    id: mediaId(), label: '', prompt: '', sourceDuration: duration,
+    trimStart: 0, trimEnd: duration, status: 'pending',
+    idempotencyKey: mediaId(),
   };
   const at = afterIndex == null ? clips.length : Math.min(clips.length, Math.max(0, afterIndex + 1));
   const out = [...clips.slice(0, at), fresh, ...clips.slice(at)];
