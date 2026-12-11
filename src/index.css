@@ -466,3 +466,46 @@ html.light .side-item.active svg{color:#E0112F}
 .auth-cinematic .gold-text{color:#FF536F;background:linear-gradient(100deg,#FF7189,#FF1738 55%,#C8102E);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
 @media(max-width:639px){.auth-cinematic main>div{padding:1.35rem;border-radius:20px}}
 @media(prefers-reduced-motion:reduce){.auth-cinematic *{scroll-behavior:auto}}
+
+
+/* Cinematic authentication hand-off: welcome fades in, then dissolves into
+   the workspace; the dashboard itself softly fades up after navigation. */
+.welcome-screen{
+  animation:promora-welcome-enter 760ms cubic-bezier(.2,.75,.25,1) both;
+  will-change:opacity,filter,transform;
+}
+.welcome-screen::before{
+  content:"";position:absolute;inset:0;z-index:0;pointer-events:none;
+  background:radial-gradient(ellipse at 50% 42%,rgba(255,23,56,.105),transparent 54%);
+  animation:promora-welcome-glow 5.5s ease-in-out infinite alternate;
+}
+.welcome-content{animation:promora-welcome-content 900ms cubic-bezier(.18,.72,.22,1) 90ms both}
+.welcome-screen--exit{animation:promora-welcome-exit 420ms cubic-bezier(.55,0,.8,.35) both;pointer-events:none}
+.welcome-screen--exit .welcome-content{animation:promora-welcome-content-exit 360ms ease-in both}
+.workspace-route-enter{animation:promora-workspace-enter 620ms cubic-bezier(.2,.7,.25,1) both}
+@keyframes promora-welcome-enter{
+  from{opacity:0;filter:blur(12px);transform:scale(1.018)}
+  to{opacity:1;filter:blur(0);transform:scale(1)}
+}
+@keyframes promora-welcome-content{
+  from{opacity:0;transform:translateY(18px) scale(.99)}
+  to{opacity:1;transform:translateY(0) scale(1)}
+}
+@keyframes promora-welcome-glow{
+  from{opacity:.45;transform:scale(.96)}
+  to{opacity:1;transform:scale(1.04)}
+}
+@keyframes promora-welcome-exit{
+  to{opacity:0;filter:blur(14px);transform:scale(.985)}
+}
+@keyframes promora-welcome-content-exit{
+  to{opacity:0;transform:translateY(-8px) scale(.99)}
+}
+@keyframes promora-workspace-enter{
+  from{opacity:0;filter:blur(7px);transform:translateY(8px)}
+  to{opacity:1;filter:blur(0);transform:translateY(0)}
+}
+@media(prefers-reduced-motion:reduce){
+  .welcome-screen,.welcome-screen::before,.welcome-content,.welcome-screen--exit,
+  .welcome-screen--exit .welcome-content,.workspace-route-enter{animation:none!important;filter:none!important;transform:none!important}
+}
