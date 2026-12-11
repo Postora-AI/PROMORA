@@ -244,7 +244,11 @@ export default function ImportExportCenter() {
     try {
       const blob = await downloadDropboxFile(dropboxToken, entry.path_lower || entry.path_display);
       const file = new window.File([blob], entry.name, { type: blob.type || 'application/octet-stream', lastModified: entry.client_modified ? Date.parse(entry.client_modified) : Date.now() });
-      const saved = await saveCenterFile(ownerKey, file, null);
+      const ext = entry.name.split('.').pop()?.toLowerCase() ?? '';
+      const readable = ['csv', 'tsv', 'txt', 'md', 'json'].includes(ext);
+      const text = readable ? await blob.text() : null;
+      const normalized = ext === 'tsv' && text ? text.replace(/\\t/g, ',') : text;
+      const saved = await saveCenterFile(ownerKey, file, normalized);
       setSelectedId(saved.id); await reload(); toast('Imported ' + entry.name + ' from Dropbox.');
     } catch (error) { setDropboxMessage(error instanceof Error ? error.message : 'Could not import this Dropbox file.'); }
     finally { setDropboxBusy(false); }
