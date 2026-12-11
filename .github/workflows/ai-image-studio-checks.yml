@@ -1,0 +1,30 @@
+name: AI Image Studio checks
+
+on:
+  pull_request:
+    branches:
+      - feature/workspace-context-foundation
+    paths:
+      - "src/pages/Studios.tsx"
+      - "src/lib/aiImageMedia.ts"
+      - "supabase/functions/ai-image-generate/**"
+      - "supabase/functions/media-storage/**"
+      - "tests/security/ai-image-generate-security.test.mjs"
+      - ".github/workflows/ai-image-studio-checks.yml"
+  push:
+    branches:
+      - feature/ai-image-studio-live
+
+jobs:
+  image-studio:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node --test tests/security/ai-image-generate-security.test.mjs
+      - run: npm run typecheck
+      - run: npm run build
