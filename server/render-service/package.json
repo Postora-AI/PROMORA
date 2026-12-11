@@ -1,0 +1,15 @@
+{
+  "name": "promora-render-service",
+  "version": "1.0.0",
+  "private": true,
+  "description": "PROMORA server-side FFmpeg renderer (MP4 H.264 / WebM VP9) for the ai-render Edge Function.",
+  "type": "module",
+  "main": "server.mjs",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "busboy": "^1.6.0",
+    "ffprobe-static": "^3.1.0"
+  }
+}

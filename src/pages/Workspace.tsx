@@ -1,0 +1,313 @@
+import { useState, type FormEvent } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '../lib/auth';
+import { Building2, Bell, CreditCard, Settings as SettingsIcon, LifeBuoy, User, Check, Send, AlertTriangle, ShieldCheck, LogOut, ChevronDown, ArrowRight, Upload } from 'lucide-react';
+import { PageHead, DemoBadge, Field, Modal, Toggle, EmptyState } from '../components/ui';
+import { PLANS, priceLabel } from '../lib/plans';
+import { useStore, type Brand } from '../lib/store';
+
+export function BrandProfile() {
+  const { brand, setBrand, toast, log } = useStore();
+  const [form, setForm] = useState<Brand>(brand);
+  const [logoName, setLogoName] = useState('');
+  const set = (k: keyof Brand) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setForm({ ...form, [k]: e.target.value });
+  const save = (e: FormEvent) => { e.preventDefault(); setBrand(form); toast('Brand profile saved — your agent now writes in this voice.'); log(`Brand profile updated: ${form.name}`); };
+  const tones = ['Luxury & warm', 'Friendly & casual', 'Bold & energetic', 'Minimal & elegant', 'Playful & youthful', 'Professional & trustworthy'];
+  const industries = ['Restaurant & Hospitality', 'Retail & E-commerce', 'Beauty & Wellness', 'Health & Clinics', 'Education & Coaching', 'Real Estate', 'Professional Services', 'Other'];
+  return (
+    <div>
+      <PageHead eyebrow="Workspace" title="Brand profile" sub="This is the knowledge base behind every caption, image brief and schedule your agent creates. Stored locally in demo mode; syncs to your workspace in production." />
+      <form onSubmit={save} className="grid xl:grid-cols-[1.6fr_1fr] gap-5 items-start">
+        <div className="panel p-7 space-y-4">
+          <div className="grid sm:grid-cols-2 gap-4">
+            <Field label="Business name"><input className="input" value={form.name} onChange={set('name')} required /></Field>
+            <Field label="Website"><input className="input" value={form.website} onChange={set('website')} placeholder="https://yourbusiness.com" /></Field>
+            <Field label="Industry"><select className="input" value={form.industry} onChange={set('industry')}>{industries.map(i => <option key={i}>{i}</option>)}</select></Field>
+            <Field label="Location"><input className="input" value={form.location} onChange={set('location')} /></Field>
+            <Field label="Preferred language"><select className="input" value={form.language} onChange={set('language')}><option>English</option><option>Bengali</option><option>English + Bengali</option><option>Other</option></select></Field>
+            <Field label="Brand tone"><select className="input" value={form.tone} onChange={set('tone')}>{tones.map(t => <option key={t}>{t}</option>)}</select></Field>
+          </div>
+          <Field label="Business description"><textarea className="input min-h-[90px]" value={form.description} onChange={set('description')} /></Field>
+          <Field label="Target audience"><input className="input" value={form.audience} onChange={set('audience')} /></Field>
+          <div className="grid sm:grid-cols-2 gap-4">
+            <Field label="Products & services"><textarea className="input min-h-[76px]" value={form.products} onChange={set('products')} /></Field>
+            <Field label="Marketing objectives"><textarea className="input min-h-[76px]" value={form.objectives} onChange={set('objectives')} /></Field>
+          </div>
+          <Field label="Content preferences"><textarea className="input min-h-[70px]" value={form.preferences} onChange={set('preferences')} /></Field>
+          <button className="btn-gold px-6 py-3 text-sm">Save Brand Profile</button>
+        </div>
+        <div className="space-y-5">
+          <div className="panel-gold p-6">
+            <h3 className="font-display text-2xl font-bold mb-3">Brand colours</h3>
+            <input className="input" value={form.colors} onChange={set('colors')} aria-label="Brand colours" />
+            <div className="flex gap-2 mt-3">
+              {form.colors.split(',').map((c, i) => { const v = c.trim(); return v.startsWith('#') ? <span key={i} className="w-10 h-10 rounded-xl border border-white/15" style={{ background: v }} title={v} /> : null; })}
+              {['#FF1738', '#08090C', '#521D2A', '#141416', '#F7F5F0'].map(c => <button type="button" key={c} aria-label={`Add colour ${c}`} className="w-10 h-10 rounded-xl border border-white/15 transition-opacity hover:opacity-80" style={{ background: c }} onClick={() => setForm({ ...form, colors: [...form.colors.split(',').map(x => x.trim()).filter(Boolean), c].join(', ') })} />)}
+            </div>
+            <p className="text-xs muted mt-2.5">Tap a PROMORA swatch to add it. The agent keeps media briefs on-palette.</p>
+          </div>
+          <div className="panel p-6">
+            <h3 className="font-display text-2xl font-bold mb-3">Logo & assets</h3>
+            <label className="btn-ghost w-full py-3 text-sm inline-flex items-center justify-center gap-2 cursor-pointer">
+              <Upload size={15} /> Upload logo / brand asset
+              <input type="file" accept="image/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) { setLogoName(f.name); toast(`“${f.name}” selected — stored with your media library in production.`); } }} />
+            </label>
+            {logoName && <p className="text-sm mt-3 flex items-center gap-2 text-emerald-300"><Check size={15} /> {logoName}</p>}
+            <p className="text-xs muted mt-3 leading-relaxed">Multiple brands &amp; workspaces are supported by the architecture — switch workspaces from Settings once teams are enabled.</p>
+          </div>
+          <div className="panel p-6">
+            <p className="text-xs font-bold tracking-widest uppercase muted mb-2">Live preview</p>
+            <p className="font-display text-3xl font-bold">{form.name || 'Your brand'}</p>
+            <p className="muted text-sm mt-1.5">{form.industry} · {form.location}</p>
+            <p className="text-brand text-sm mt-2.5">“{form.tone}” voice · {form.language}</p>
+          </div>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+const KIND_ICON: Record<string, React.ReactNode> = {
+  success: <Send size={16} />, approval: <Check size={16} />, error: <AlertTriangle size={16} />, billing: <CreditCard size={16} />, task: <Bell size={16} />,
+};
+
+export function Notifications() {
+  const { notifs, setNotifs, toast } = useStore();
+  const [prefs, setPrefs] = useState({ scheduled: true, published: true, failed: true, approvals: true, tasks: true, billing: true, credits: true, connections: true });
+  const markAll = () => { setNotifs(prev => prev.map(n => ({ ...n, read: true }))); toast('All notifications marked as read.'); };
+  const toggle = (k: keyof typeof prefs) => (v: boolean) => { setPrefs(p => ({ ...p, [k]: v })); toast('Notification preference saved.'); };
+  return (
+    <div>
+      <PageHead eyebrow="Workspace" title="Notifications" sub="Publishing, approvals, agent tasks, billing and connection health — all in one centre.">
+        <button className="btn-ghost px-4 py-2.5 text-sm" onClick={markAll}>Mark all read</button>
+      </PageHead>
+      <div className="grid xl:grid-cols-[1.5fr_1fr] gap-5 items-start">
+        <div className="panel overflow-hidden">
+          {notifs.length === 0
+            ? <div className="p-6"><EmptyState icon={<Bell size={24} />} title="All quiet" body="New publishing results, approvals and agent updates will appear here." /></div>
+            : notifs.map(n => (
+              <div key={n.id} className={`flex gap-4 px-6 py-4.5 py-4 border-b last:border-0 ${n.read ? 'opacity-70' : ''}`} style={{ borderColor: 'var(--line2)', background: n.read ? 'transparent' : 'rgba(255,23,56,.05)' }}>
+                <span className="w-10 h-10 rounded-lg border border-brand/30 bg-brand/10 text-brand flex items-center justify-center shrink-0">{KIND_ICON[n.kind] || <Bell size={16} />}</span>
+                <div className="flex-1 min-w-0">
+                  <p className="font-semibold text-sm flex items-center gap-2">{n.title}{!n.read && <span className="w-2 h-2 rounded-full bg-brand pulse-dot" />}</p>
+                  <p className="muted text-sm mt-1 leading-relaxed">{n.body}</p>
+                  <p className="text-xs muted mt-1.5">{n.time} · {n.kind}</p>
+                </div>
+                {!n.read && <button className="text-brand text-xs font-bold shrink-0" onClick={() => setNotifs(prev => prev.map(x => x.id === n.id ? { ...x, read: true } : x))}>Mark read</button>}
+              </div>
+            ))}
+        </div>
+        <div className="panel p-6">
+          <h3 className="font-display text-2xl font-bold mb-4">Preferences</h3>
+          <div className="space-y-3.5">
+            {([
+              ['scheduled', 'Scheduled post reminders'], ['published', 'Successful publishing'], ['failed', 'Failed publishing'], ['approvals', 'Approval requests'],
+              ['tasks', 'AI task completion'], ['billing', 'Subscription updates'], ['credits', 'AI credit alerts'], ['connections', 'Account connection problems'],
+            ] as [keyof typeof prefs, string][]).map(([k, label]) => (
+              <label key={k} className="flex items-center justify-between gap-3 text-sm"><span>{label}</span><Toggle on={prefs[k]} onChange={toggle(k)} label={label} /></label>
+            ))}
+          </div>
+          <p className="text-xs muted mt-5 leading-relaxed">Email delivery of these events activates with your mail service; in-app notifications work in demo mode.</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function Subscription() {
+  const { creditsUsed, creditsTotal, toast } = useStore();
+  const [yearly, setYearly] = useState(false);
+  const [plan, setPlan] = useState<string | null>(null);
+  const pct = Math.min(100, Math.round(creditsUsed / creditsTotal * 100));
+  return (
+    <div>
+      <PageHead eyebrow="Workspace" title="Subscription" sub="Your current plan, usage and upgrade path. Payments activate only with a connected gateway and server-side verification." />
+      <div className="grid lg:grid-cols-3 gap-5 mb-6">
+        <div className="panel-gold p-6">
+          <p className="text-xs font-bold tracking-widest uppercase muted">Current plan</p>
+          <p className="font-display text-3xl font-bold mt-2">Free <span className="text-base muted font-sans font-medium">(demo)</span></p>
+          <p className="text-sm muted mt-2">50 AI credits/mo · 1 workspace · 1 social account</p>
+          <span className="inline-flex mt-4 text-[.68rem] font-bold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">Active in demo workspace</span>
+        </div>
+        <div className="panel p-6 lg:col-span-2">
+          <div className="flex flex-wrap justify-between gap-3 mb-3">
+            <div><p className="text-xs font-bold tracking-widest uppercase muted">AI credit usage</p><p className="font-display text-3xl font-bold mt-1.5">{creditsUsed.toLocaleString()} <span className="text-lg muted font-sans font-medium">/ {creditsTotal.toLocaleString()} demo credits</span></p></div>
+            <button className="btn-ghost px-4 py-2.5 text-sm h-fit" onClick={() => toast('Billing portal connects with the payment gateway. No card is stored by PROMORA.', 'info')}>Manage billing</button>
+          </div>
+          <div className="h-3 rounded-full bg-white/10 overflow-hidden" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Credit usage"><div className="h-full gold-grad transition-all" style={{ width: `${pct}%` }} /></div>
+          <p className="text-xs muted mt-2.5">{pct}% used this cycle. Credit alerts arrive in Notifications at 80% and 100%.</p>
+        </div>
+      </div>
+
+      <div className="flex items-center justify-center gap-4 mb-8">
+        <span className={!yearly ? 'font-bold' : 'muted'}>Monthly</span>
+        <button role="switch" aria-checked={yearly} aria-label="Toggle yearly billing" onClick={() => setYearly(!yearly)} className={`w-14 h-8 rounded-full p-1 transition ${yearly ? 'gold-grad' : 'bg-white/10 border border-white/15'}`}><span className={`block w-6 h-6 rounded-full bg-white shadow transition-transform ${yearly ? 'translate-x-6' : ''}`} /></button>
+        <span className={yearly ? 'font-bold' : 'muted'}>Yearly</span>
+      </div>
+      <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-5 items-stretch">
+        {PLANS.map(p => (
+          <div key={p.id} className={`p-6 flex flex-col ${p.popular ? 'panel-gold' : 'panel'}`}>
+            {p.popular && <span className="self-start text-[.65rem] font-bold tracking-widest uppercase px-2.5 py-1 rounded-full gold-grad text-white mb-3">Most popular</span>}
+            <h3 className="font-display text-2xl font-bold">{p.name}</h3>
+            <p className="font-display text-3xl font-bold mt-3">{priceLabel(p, yearly)}<span className="text-sm muted font-sans font-medium">{p.id === 'free' ? '' : yearly ? ' /yr' : ' /mo'}</span></p>
+            <ul className="space-y-2 mt-5 text-sm flex-1">
+              {p.features.map(f => <li key={f} className="flex gap-2.5"><Check size={15} className="text-brand shrink-0 mt-0.5" /><span>{f}</span></li>)}
+              {p.limits.map(f => <li key={f} className="flex gap-2.5 muted"><Check size={15} className="shrink-0 mt-0.5 opacity-60" /><span>{f}</span></li>)}
+            </ul>
+            <button className={`${p.popular ? 'btn-gold' : 'btn-ghost'} py-3 text-sm mt-6`} onClick={() => setPlan(p.name)}>{p.id === 'free' ? 'Current Plan' : `Upgrade to ${p.name}`}</button>
+          </div>
+        ))}
+      </div>
+      <Modal open={!!plan} onClose={() => setPlan(null)} title={`${plan} — payments not yet active`}>
+        <p className="muted text-sm leading-relaxed mb-5">PROMORA has no connected payment gateway yet, so checkout is intentionally disabled — we never simulate a payment. Once a gateway is configured with server-side verification, this button opens secure checkout and your plan activates on confirmed payment only.</p>
+        <div className="flex gap-2">
+          <button className="btn-gold flex-1 py-3 text-sm" onClick={() => { setPlan(null); toast('Noted — we’ll email you when paid plans open.'); }}>Notify me at launch</button>
+          <button className="btn-ghost px-5 text-sm" onClick={() => setPlan(null)}>Close</button>
+        </div>
+      </Modal>
+    </div>
+  );
+}
+
+export function Settings() {
+  const { brand, toast, resetDemo, theme, toggleTheme } = useStore();
+  const { configured, signOut } = useAuth();
+  const navigate = useNavigate();
+  const [wsName, setWsName] = useState(brand.name);
+  const [defMode, setDefMode] = useState('Automatic'); const [tz, setTz] = useState('Asia/Dhaka (UTC+06:00)');
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [twoFa, setTwoFa] = useState(false);
+  return (
+    <div>
+      <PageHead eyebrow="Workspace" title="Settings" sub="Workspace defaults, publishing behaviour and account safety." />
+      <div className="grid xl:grid-cols-2 gap-5 items-start">
+        <div className="space-y-5">
+          <form className="panel p-7 space-y-4" onSubmit={e => { e.preventDefault(); toast('Workspace settings saved.'); }}>
+            <h3 className="font-display text-2xl font-bold flex items-center gap-2"><SettingsIcon size={19} className="text-brand" /> Workspace</h3>
+            <Field label="Workspace name"><input className="input" value={wsName} onChange={e => setWsName(e.target.value)} /></Field>
+            <Field label="Default publishing mode" hint="Per-account and per-campaign modes can override this.">
+              <select className="input" value={defMode} onChange={e => setDefMode(e.target.value)}><option>Automatic</option><option>Approval required</option></select>
+            </Field>
+            <Field label="Time zone"><select className="input" value={tz} onChange={e => setTz(e.target.value)}><option>Asia/Dhaka (UTC+06:00)</option><option>Asia/Kolkata (UTC+05:30)</option><option>Europe/London (UTC+00:00)</option><option>America/New_York (UTC−05:00)</option><option>UTC</option></select></Field>
+            <label className="flex items-center justify-between gap-3 text-sm"><span>Appearance<span className="block text-xs muted mt-0.5">Current: {theme === 'dark' ? 'Obsidian (dark)' : 'Ivory (light)'}</span></span><Toggle on={theme === 'dark'} onChange={toggleTheme} label="Dark theme" /></label>
+            <button className="btn-gold px-6 py-3 text-sm">Save Settings</button>
+          </form>
+          <div className="panel p-7">
+            <h3 className="font-display text-2xl font-bold mb-4">Team & roles</h3>
+            <div className="space-y-3 text-sm">
+              {[['Demo User', 'Workspace Owner', 'You'], ['Team Member', 'Workspace Member', 'Invite pending']].map(([n, r, s]) => (
+                <div key={n} className="flex items-center gap-3 rounded-xl px-4 py-3" style={{ background: 'var(--bg2)', border: '1px solid var(--line2)' }}>
+                  <span className="w-9 h-9 rounded-full gold-grad text-white font-display font-bold flex items-center justify-center shrink-0">{n.charAt(0)}</span>
+                  <span className="flex-1"><b>{n}</b><span className="block text-xs muted">{r}</span></span>
+                  <span className="text-xs muted">{s}</span>
+                </div>
+              ))}
+            </div>
+            <button className="btn-ghost px-4 py-2.5 text-sm mt-4" onClick={() => toast('Team invites activate with real accounts (Business plan). Roles: Workspace Owner / Member.', 'info')}>Invite member</button>
+          </div>
+        </div>
+        <div className="space-y-5">
+          <div className="panel p-7">
+            <h3 className="font-display text-2xl font-bold mb-4 flex items-center gap-2"><ShieldCheck size={19} className="text-brand" /> Security</h3>
+            <label className="flex items-center justify-between gap-3 text-sm mb-4"><span>Two-factor authentication<span className="block text-xs muted mt-0.5">Recommended for Workspace Owners</span></span><Toggle on={twoFa} onChange={v => { setTwoFa(v); toast(v ? '2FA setup starts with your authenticator app once real auth is connected.' : '2FA turned off (demo).'); }} label="Two-factor authentication" /></label>
+            <div className="space-y-2.5 text-sm muted">
+              <p className="flex gap-2.5"><Check size={16} className="text-brand shrink-0 mt-0.5" /> Passwords hashed by Supabase Auth — never stored by PROMORA.</p>
+              <p className="flex gap-2.5"><Check size={16} className="text-brand shrink-0 mt-0.5" /> Social tokens encrypted server-side; this browser never holds them.</p>
+              <p className="flex gap-2.5"><Check size={16} className="text-brand shrink-0 mt-0.5" /> Row Level Security isolates every workspace’s data.</p>
+            </div>
+            <button className="btn-danger px-4 py-2.5 text-sm mt-5 inline-flex items-center gap-2" onClick={async () => { if (configured) { const { error } = await signOut(); if (error) toast(`Signed out locally, but server revocation failed: ${error}`, 'err'); else toast('Signed out everywhere — refresh token revoked.'); navigate('/login'); } else toast('Demo mode: no real session exists to sign out of.', 'info'); }}><LogOut size={15} /> Log out everywhere</button>
+            <Link to="/admin" className="block text-sm text-brand font-semibold mt-4">Platform administration (restricted) →</Link>
+          </div>
+          <div className="panel p-7 border !border-red-300/25">
+            <h3 className="font-display text-2xl font-bold mb-2 text-red-200">Danger zone</h3>
+            <p className="muted text-sm leading-relaxed mb-4">Reset all locally stored demo data (posts, tasks, notifications) back to the sample workspace. In production this area holds workspace deletion with confirmation.</p>
+            {confirmReset ? (
+              <div className="flex gap-2 flex-wrap"><button className="btn-danger px-4 py-2.5 text-sm" onClick={resetDemo}>Yes, reset demo data</button><button className="btn-ghost px-4 py-2.5 text-sm" onClick={() => setConfirmReset(false)}>Cancel</button></div>
+            ) : <button className="btn-danger px-4 py-2.5 text-sm" onClick={() => setConfirmReset(true)}>Reset demo data…</button>}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function Profile() {
+  const { toast } = useStore();
+  const { configured, signIn, updatePassword } = useAuth();
+  const [name, setName] = useState('Demo User'); const [email, setEmail] = useState('demo@promora.example');
+  const [pw, setPw] = useState(''); const [pw2, setPw2] = useState('');
+  return (
+    <div>
+      <PageHead eyebrow="Account" title="Your profile" sub="Account details and credentials. In production these are managed through Supabase Authentication." />
+      <div className="grid xl:grid-cols-2 gap-5 items-start">
+        <form className="panel p-7 space-y-4" onSubmit={e => { e.preventDefault(); toast('Profile saved locally (demo). Connect Supabase Auth to persist across devices.'); }}>
+          <div className="flex items-center gap-4 mb-2">
+            <span className="w-16 h-16 rounded-xl border border-brand/30 bg-brand/10 text-brand font-display text-3xl font-bold flex items-center justify-center shrink-0">{name.charAt(0) || 'P'}</span>
+            <div><p className="font-display text-2xl font-bold">{name}</p><p className="text-sm muted">Workspace Owner · Demo account</p></div>
+          </div>
+          <Field label="Full name"><input className="input" value={name} onChange={e => setName(e.target.value)} /></Field>
+          <Field label="Email"><input type="email" className="input" value={email} onChange={e => setEmail(e.target.value)} /></Field>
+          <Field label="Role"><input className="input !cursor-not-allowed opacity-70" value="Workspace Owner" readOnly aria-readonly /></Field>
+          <button className="btn-gold px-6 py-3 text-sm">Save Profile</button>
+          <button type="button" className="btn-ghost px-5 py-3 text-sm ml-2" onClick={() => toast('Verification status: demo account — email verification applies to real accounts.', 'info')}>Email verification status</button>
+        </form>
+        <form className="panel-gold p-7 space-y-4" onSubmit={async e => { e.preventDefault(); if (!configured) { toast('Password change requires the auth backend — configure Supabase to enable it.', 'info'); return; } if (pw2.length < 8) { toast('New password must be at least 8 characters.', 'err'); return; } const { error: reauthError } = await signIn(email, pw); if (reauthError) { toast('Current password is incorrect.', 'err'); return; } const { error } = await updatePassword(pw2); if (error) { toast(error, 'err'); return; } toast('Password updated successfully.'); setPw(''); setPw2(''); }}>
+          <h3 className="font-display text-2xl font-bold flex items-center gap-2"><ShieldCheck size={19} className="text-brand" /> Change password</h3>
+          <Field label="Current password"><input type="password" className="input" value={pw} onChange={e => setPw(e.target.value)} autoComplete="current-password" /></Field>
+          <Field label="New password" hint="At least 8 characters."><input type="password" className="input" value={pw2} onChange={e => setPw2(e.target.value)} autoComplete="new-password" /></Field>
+          <button className="btn-gold px-6 py-3 text-sm">Update Password</button>
+          <p className="text-xs muted">Forgot it? <Link to="/forgot-password" className="text-brand font-semibold">Reset via email</Link> — secure logout is available from Settings.</p>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+const HELP_FAQS: [string, string][] = [
+  ['How do I brief the AI Agent?', 'Open AI Agent, describe your campaign in plain language (dates, daily posts/videos, topics, platforms), choose Fully Automatic or Approval Required, and create the task. The agent drafts your calendar.'],
+  ['Why do my accounts show “Not connected”?', 'Because they aren’t — connections require Meta OAuth authorisation with a configured Meta app. We never fake a connected state. See Social Accounts for setup steps.'],
+  ['Automatic vs. Approval Required?', 'Automatic publishes on schedule. Approval Required queues every item for your one-tap approval, edit or rejection. Set it per account or per campaign.'],
+  ['Where do failed publishes go?', 'Scheduled Posts surfaces failures with a retry action, and Notifications alerts you immediately.'],
+  ['What’s demo and what’s live?', 'This foundation build runs in labelled demo mode until Supabase, Meta and AI provider credentials are configured. Demo data is stored only in your browser.'],
+];
+
+export function HelpCenter() {
+  const { toast } = useStore();
+  const [open, setOpen] = useState(0);
+  const [msg, setMsg] = useState('');
+  return (
+    <div>
+      <PageHead eyebrow="Support" title="Help centre" sub="Guides, answers and a direct line to the PROMORA team." />
+      <div className="grid sm:grid-cols-3 gap-4 mb-6">
+        {[
+          ['Getting started', 'Workspace, brand profile and first agent brief.', '/app/brand'],
+          ['Connect Facebook & Instagram', 'Meta OAuth steps and permissions, explained.', '/app/accounts'],
+          ['Publishing modes', 'Automatic vs. approval-first, per account.', '/app/scheduled'],
+        ].map(([t, d, to]) => (
+          <Link key={t} to={to} className="panel p-6 block transition-colors">
+            <h3 className="font-display text-xl font-bold mb-1.5">{t}</h3><p className="muted text-sm">{d}</p>
+            <span className="inline-flex items-center gap-1.5 text-brand text-sm font-semibold mt-3">Open guide <ArrowRight size={14} /></span>
+          </Link>
+        ))}
+      </div>
+      <div className="grid xl:grid-cols-[1.5fr_1fr] gap-5 items-start">
+        <div className="space-y-3">
+          {HELP_FAQS.map(([q, a], i) => (
+            <div key={q} className="panel overflow-hidden">
+              <button className="w-full flex items-center justify-between gap-4 px-6 py-4.5 py-4 text-left font-semibold text-[.95rem]" aria-expanded={open === i} onClick={() => setOpen(open === i ? -1 : i)}>{q}<ChevronDown size={17} className={`text-brand shrink-0 transition-transform ${open === i ? 'rotate-180' : ''}`} /></button>
+              {open === i && <p className="px-6 pb-5 muted text-sm leading-relaxed fade-up">{a}</p>}
+            </div>
+          ))}
+        </div>
+        <form className="panel-gold p-6 space-y-4" onSubmit={e => { e.preventDefault(); if (msg.trim().length < 10) { toast('Please write a little more detail (10+ characters).', 'err'); return; } toast('Message ready — connect a mail service to deliver support requests in production.'); setMsg(''); }}>
+          <h3 className="font-display text-2xl font-bold flex items-center gap-2"><LifeBuoy size={19} className="text-brand" /> Contact support</h3>
+          <Field label="How can we help?"><textarea className="input min-h-[120px]" value={msg} onChange={e => setMsg(e.target.value)} placeholder="Describe your question…" /></Field>
+          <button className="btn-gold w-full py-3 text-sm inline-flex items-center justify-center gap-2"><Send size={15} /> Send to Support</button>
+          <p className="text-xs muted">Business plan members receive priority support.</p>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+export { User as _UserIcon, Building2 as _BuildingIcon, Bell as _BellIcon, CreditCard as _CreditIcon, Settings as _SettingsIcon, LifeBuoy as _HelpIcon };

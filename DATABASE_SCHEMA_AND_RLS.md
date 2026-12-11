@@ -1,0 +1,139 @@
+# PROMORA — Database Schema & RLS Audit
+
+> Source: `supabase/migrations/001_initial_schema.sql` (217 lines, the only migration).
+> **Status: the schema exists as a file but has never been applied to a live Supabase project**
+> (no project URL/keys are configured anywhere). Everything below is a static audit of that file.
+> The RLS policies as written contain **critical privilege-escalation flaws** — see
+> `SECURITY_VULNERABILITY_REPORT.md` (V-01…V-05) before applying this migration anywhere real.
+
+## 1. Tables (13)
+
+All tables live in schema `public`. `id` is `uuid primary key default gen_random_uuid()` unless noted.
+
+### `profiles` (line 8)
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK → auth.users(id) ON DELETE CASCADE | |
+| full_name | text | |
+| email | text | |
+| role | text CHECK in (`super_admin`,`admin`,`user`,`workspace_owner`,`workspace_member`) DEFAULT `user` | ⚠ client-writable — see V-01 |
+| created_at | timestamptz DEFAULT now() | |
+
+### `workspaces` (line 17)
+id, name (not null), owner_id → auth.users(id) CASCADE (not null), plan text DEFAULT `free` (⚠ client-writable — V-02), created_at.
+
+### `workspace_members` (line 25)
+PK (workspace_id, user_id); workspace_id → workspaces CASCADE; user_id → auth.users CASCADE; role CHECK (`workspace_owner`,`workspace_member`) DEFAULT `workspace_member`; created_at. ⚠ role escalation possible — V-03.
+
+### `brand_profiles` (line 34)
+workspace_id PK → workspaces CASCADE; business_name, website, industry, description, target_audience, location, preferred_language, brand_tone, brand_colors, products_services, marketing_objectives, content_preferences (all text); updated_at DEFAULT now() (no auto-update trigger — see §5).
+
+### `social_accounts` (line 46)
+id; workspace_id → workspaces CASCADE (not null); platform CHECK (`facebook`,`instagram`,`youtube`,`tiktok`,`linkedin`,`pinterest`); external_account_id text (not null); display_name; **token_ref text** (intended: encrypted reference managed server-side — ⚠ readable by any workspace member under current policy, V-04); token_expires_at; publishing_mode CHECK (`automatic`,`approval_required`) DEFAULT `automatic`; status CHECK (`connected`,`expired`,`revoked`,`error`) DEFAULT `connected`; created_at. UNIQUE (workspace_id, platform, external_account_id).
+
+### `content_items` (line 60)
+id; workspace_id CASCADE; title, caption, hashtags; platform DEFAULT `both`; content_type CHECK (`post`,`video`,`reel`) DEFAULT `post`; status CHECK (`draft`,`pending_approval`,`scheduled`,`publishing`,`published`,`failed`) DEFAULT `draft`; scheduled_at; publishing_mode DEFAULT `automatic`; media_asset_id → media_assets(id) ON DELETE SET NULL (FK added line 83); created_at; updated_at.
+
+### `media_assets` (line 75)
+id; workspace_id CASCADE; kind CHECK (`image`,`video`,`brief`); storage_key (intended R2 key); prompt; created_at.
+
+### `publishing_jobs` (line 88)
+id; workspace_id CASCADE; content_id → content_items CASCADE; social_account_id → social_accounts CASCADE; status CHECK (`queued`,`running`,`succeeded`,`failed`) DEFAULT `queued`; error_detail; attempts int DEFAULT 0; run_at; created_at.
+
+### `ai_tasks` (line 100)
+id; workspace_id CASCADE; instruction (not null); start_date, end_date (date); daily_posts, daily_videos int DEFAULT 0; platforms DEFAULT `both`; publishing_mode DEFAULT `automatic`; status CHECK (`planning`,`running`,`paused`,`completed`,`needs_attention`) DEFAULT `planning`; progress int DEFAULT 0; credits_used int DEFAULT 0; created_at.
+
+### `ai_credit_transactions` (line 114)
+id; workspace_id CASCADE; **delta int (not null)** — ⚠ members can INSERT positive deltas = self-granted credits (V-05); reason; balance_after; created_at.
+
+### `subscriptions` (line 123)
+workspace_id PK → workspaces CASCADE; plan DEFAULT `free` (⚠ member-writable — V-05); status DEFAULT `active`; gateway_customer_ref; current_period_end; updated_at.
+
+### `notifications` (line 132)
+id; workspace_id CASCADE; user_id → auth.users CASCADE (nullable); kind, title, body; is_read bool DEFAULT false; created_at.
+
+### `audit_logs` (line 141)
+id; actor_id → auth.users SET NULL; actor_role; workspace_id → workspaces SET NULL; action (not null); target; created_at.
+
+## 2. Relationships (FK summary)
+
+- `profiles.id`, `workspaces.owner_id`, `workspace_members.user_id`, `notifications.user_id` → `auth.users`
+- Every workspace-owned table → `workspaces(id)` ON DELETE CASCADE (tenant deletion cascades)
+- `content_items.media_asset_id` → `media_assets(id)` SET NULL; `publishing_jobs` → `content_items` + `social_accounts` CASCADE; `audit_logs.workspace_id` SET NULL (audit survives workspace deletion)
+- No FK from `workspaces.owner_id` into `workspace_members` — ownership is tracked in two places (owner_id **and** membership role), which can drift out of sync (see §6)
+
+## 3. Indexes
+
+**None beyond PK/UNIQUE constraints.** There are no secondary indexes at all — in particular no indexes on `workspace_id` (the RLS filter column used by nearly every policy and query), `content_items(scheduled_at)`, `publishing_jobs(status, run_at)`, or `notifications(user_id, is_read)`. On a real dataset the scheduler query and every RLS check degrade to seq scans. Severity: Medium (performance/DoS-amplification). Fix: add `CREATE INDEX … ON …(workspace_id)` per table plus scheduler indexes.
+
+## 4. Functions (2, lines 165–179)
+
+```sql
+create or replace function public.is_workspace_member(ws uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.workspace_members m
+                 where m.workspace_id = ws and m.user_id = auth.uid())
+      or exists (select 1 from public.workspaces w
+                 where w.id = ws and w.owner_id = auth.uid());
+$$;
+
+create or replace function public.is_platform_admin()
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.profiles p
+                 where p.id = auth.uid() and p.role in ('super_admin','admin'));
+$$;
+```
+
+Notes: `SECURITY DEFINER` + pinned `search_path` is correct practice and avoids RLS recursion. `is_workspace_member` conflates owner (via `workspaces.owner_id`) with member rows — see drift risk in §6. Neither function checks `auth.uid() is not null` explicitly, but `exists` comparisons against NULL correctly return false.
+
+## 5. Triggers & grants — ABSENT
+
+- **Triggers: none.** Consequences: `updated_at` columns never auto-update; **no `handle_new_user` trigger** to create a `profiles` row on signup (profile creation is left to the client — which is exactly what enables V-01); no audit-log trigger; no credit-balance maintenance.
+- **GRANT/REVOKE: none in the migration.** Table privileges therefore depend entirely on Supabase project defaults (the `authenticated` role is typically granted DML by default; `anon` must be revoked explicitly). A production migration must state grants explicitly: e.g. `REVOKE ALL ON ALL TABLES … FROM anon; GRANT SELECT,INSERT,UPDATE,DELETE … TO authenticated;` and column-level restrictions for `social_accounts.token_ref`.
+
+## 6. Every RLS policy (verbatim intent)
+
+RLS is enabled on all 13 tables (lines 151–163). Policies:
+
+| # | Policy (line) | Command | USING | WITH CHECK | Audit result |
+|---|---|---|---|---|---|
+| P1 | `profiles_own` (181) | ALL | `id = auth.uid() OR is_platform_admin()` | `id = auth.uid() OR is_platform_admin()` | 🔴 **CRITICAL V-01**: any user can UPDATE own row incl. `role` → self-promote to `super_admin` |
+| P2 | `workspaces_member` (187) | ALL | `is_workspace_member(id)` | `owner_id = auth.uid()` | 🔴 **V-02**: any *member* (not just owner) passes USING → can UPDATE `plan`/`name` and DELETE the workspace |
+| P3 | `workspaces_admin_read` (191) | SELECT | `is_platform_admin()` | — | OK for reads |
+| P4 | `members_member` (195) | ALL | `is_workspace_member(workspace_id) OR user_id = auth.uid()` | `is_workspace_member(workspace_id)` | 🔴 **V-03**: any member can INSERT new members, UPDATE own role to `workspace_owner`, DELETE the owner's row |
+| P5 | `<table>_workspace` ×9 (208, generated loop) | ALL | `is_workspace_member(workspace_id)` | same | 🔴 **V-04/V-05**: applies to brand_profiles, social_accounts, content_items, media_assets, publishing_jobs, ai_tasks, **ai_credit_transactions**, **subscriptions**, notifications — every member gets full CRUD incl. token_ref reads, credit minting, and plan changes |
+| P6 | `audit_admin_read` (216) | SELECT | `is_platform_admin()` | — | OK — no client INSERT/UPDATE/DELETE policy ⇒ denied by default; service role writes. Correct pattern; replicate it for sensitive tables |
+
+Permission model as intended vs as written: the *intent* (Owner > Member, admins platform-wide) is sound, but **no policy distinguishes owner from member**, and none distinguish read from write on sensitive tables. Client/Member roles beyond Owner/Member do not exist in the schema (the `profiles.role` enum includes them as platform roles, not workspace-scoped client access).
+
+## 7. Cross-workspace / IDOR assessment
+
+- Tenant scoping itself is present (every tenant table filters on `workspace_id` via `is_workspace_member`), so a user with **no** membership in workspace B cannot read B's rows through the client API — that part holds **if** table privileges don't bypass RLS (service role aside).
+- The failures are *within*-workspace privilege escalations (member → owner → platform admin → billing/credits), detailed as V-01…V-05 in the vulnerability report. Once V-01 is exploited, `is_platform_admin()` returns true for every policy that consults it, collapsing the entire model.
+- `notifications.user_id` is not enforced: any member can read/insert notifications addressed to any `user_id` in the workspace.
+
+## 8. Recommended remediation order (do not apply as-is)
+
+1. Lock `profiles.role`: revoke UPDATE on `role` from `authenticated` (column-level), or add a BEFORE UPDATE trigger rejecting role changes unless `is_platform_admin()`; add `handle_new_user` trigger creating profiles with role `user` server-side.
+2. Split policies per command and role: owners-only UPDATE/DELETE on `workspaces` (never let members write `plan`); owners-only INSERT/UPDATE/DELETE on `workspace_members` (+ self-read).
+3. `subscriptions` and `ai_credit_transactions`: **no client write policies at all** — service-role/webhook only (mirror P6). Grant SELECT to owners.
+4. `social_accounts.token_ref`: move to a separate vault table with service-role-only access; revoke column SELECT from `authenticated`.
+5. Add explicit GRANT/REVOKE statements, `workspace_id` indexes, scheduler indexes, and `updated_at` triggers.
+6. Add RLS regression tests (see DEPLOYMENT_AND_TEST_REPORT.md) before connecting any real client.
+
+---
+
+## REMEDIATION UPDATE — Migration 002_security_hardening.sql
+
+Forward-only corrective migration (001 preserved). Applied and tested via `tests/security/run.mjs`
+(PGlite disposable Postgres): **16/16 security tests passed**.
+
+- **New table:** `social_token_vault` (social_account_id UNIQUE FK CASCADE, workspace_id FK, encrypted_token, timestamps) — RLS enabled, **no client policies or grants** (service-role only). Existing `social_accounts.token_ref` values are migrated into the vault and nulled.
+- **New helper:** `is_workspace_owner(uuid)` (SECURITY DEFINER, pinned search_path; EXECUTE granted to `authenticated`, revoked from PUBLIC/anon — same hardening applied to `is_workspace_member`/`is_platform_admin`).
+- **Triggers:** `handle_new_user` (profile bootstrap, fixed role `user`, + backfill), `prevent_profile_role_escalation`, `guard_last_workspace_owner`, `set_updated_at` on brand_profiles/content_items/subscriptions/vault. Trigger functions have EXECUTE revoked from client roles.
+- **Policies replaced with per-command versions:** profiles (no client INSERT; role column revoked), workspaces (owner-only UPDATE/DELETE; `plan`/`owner_id` column-revoked), workspace_members (owner-only manage + last-owner guard), social_accounts (member-read metadata only, owner manage, token_ref column revoked), ai_credit_transactions (client SELECT only — append-only ledger), subscriptions (owner-read only), brand_profiles (owner manage), content/media/tasks (member create/edit, owner delete), publishing_jobs (member read, owner manage), notifications (recipient/owner scoped), audit_logs (admin-read retained).
+- **Indexes (15):** `workspace_id` on all tenant tables, `(status, run_at)` on publishing_jobs, `(scheduled_at)` partial on content_items, `(user_id, is_read)` on notifications, `(workspace_id, platform)` on social_accounts, `(user_id)` on workspace_members.
+- **Grants:** explicit REVOKE ALL from anon/authenticated, then least-privilege GRANTs per table (column-level where sensitive).
+
+Per-finding status: see SECURITY_VULNERABILITY_REPORT.md remediation table. Remaining: apply to a staging
+Supabase project and re-run the suite against real Supabase roles before production.

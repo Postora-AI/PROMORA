@@ -1,0 +1,15 @@
+{
+  // Cloudflare Workers Builds (promora-preview) static-assets config.
+  // The service is a Worker, not a Pages project: `wrangler deploy`
+  // publishes the Vite build output below as static assets, and
+  // not_found_handling serves index.html for client-side routes
+  // (SPA fallback) so refreshes on /app/* do not 404.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "promora-preview",
+  "compatibility_date": "2025-09-01",
+  "previews": {},
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  }
+}

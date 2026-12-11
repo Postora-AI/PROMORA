@@ -1,0 +1,468 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ============================================================
+   PROMORA Global Design System — Cinematic Black + Neon Red.
+   The homepage (.lp) is the master visual reference; every other
+   route consumes these same tokens/components. Accent: neon red
+   (#FF1738) → crimson (#C8102E) gradients on pure cinematic black.
+   Typography: Plus Jakarta Sans (display) + Inter (UI/body).
+   ============================================================ */
+:root{
+  --bg:#050506; --bg2:#0B0B0D; --panel:#0F0F12; --panel2:#15151A;
+  --brand:#FF1738; --brand-soft:#FF5C74; --crimson:#C8102E; --deep:#8F0E24;
+  --line:rgba(255,23,56,.22); --line2:rgba(255,255,255,.07);
+  --text:#FFFFFF; --muted:#A6A0A4;
+  --gold:#FF1738; /* legacy alias — former gold accent now resolves to brand red */
+}
+html.light{
+  --bg:#FAF7F7; --bg2:#F4EEEE; --panel:#FFFFFF; --panel2:#FFFFFF;
+  --line:rgba(200,16,46,.20); --line2:rgba(23,17,20,.09);
+  --text:#171114; --muted:#6E666B;
+}
+*{-webkit-tap-highlight-color:transparent}
+html{scroll-behavior:smooth}
+body{
+  background:var(--bg); color:var(--text);
+  font-family:Inter,system-ui,-apple-system,sans-serif;
+  font-size:15px; line-height:1.55; letter-spacing:-0.005em;
+  -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+  transition:background .2s ease,color .2s ease;
+}
+/* Slow ambient crimson atmosphere behind every page (opacity/transform only) */
+body::before{
+  content:''; position:fixed; inset:-10%; z-index:-1; pointer-events:none;
+  background:
+    radial-gradient(900px 520px at 88% -8%, rgba(255,23,56,.10), transparent 62%),
+    radial-gradient(760px 480px at -8% 32%, rgba(200,16,46,.07), transparent 62%),
+    radial-gradient(640px 420px at 55% 112%, rgba(143,14,36,.06), transparent 62%);
+  animation:ambientDrift 26s ease-in-out infinite alternate;
+}
+@keyframes ambientDrift{from{transform:translate3d(0,0,0);opacity:.75}to{transform:translate3d(2%,1.5%,0);opacity:1}}
+html.light body::before{
+  background:
+    radial-gradient(900px 520px at 88% -8%, rgba(255,23,56,.07), transparent 62%),
+    radial-gradient(760px 480px at -8% 32%, rgba(200,16,46,.05), transparent 62%);
+}
+/* Display type: tight tracking, semibold — never oversized-black */
+.font-display{font-weight:600; letter-spacing:-0.02em; line-height:1.18}
+h1,h2,h3{letter-spacing:-0.02em}
+::selection{background:#FF1738;color:#FFFFFF}
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-thumb{background:#2A2A2E;border-radius:99px;border:2px solid var(--bg)}
+::-webkit-scrollbar-thumb:hover{background:rgba(255,23,56,.55)}
+::-webkit-scrollbar-track{background:transparent}
+
+/* Brand accents (legacy .gold-* names kept for compatibility, now red) */
+.gold-text,.brand-text{color:#FF5C74}
+.gold-grad,.brand-grad{background:linear-gradient(135deg,#FF1738,#C8102E);color:#FFFFFF}
+.gold-border{border:1px solid var(--line)}
+/* Cards: dark glass surfaces, hairline red borders, soft neon hover */
+.panel{background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.012) 55%),rgba(15,15,18,.78);backdrop-filter:blur(14px) saturate(150%);-webkit-backdrop-filter:blur(14px) saturate(150%);border:1px solid var(--line2);border-radius:12px;box-shadow:inset 0 1px 0 rgba(255,255,255,.055),0 18px 40px rgba(0,0,0,.35);transition:border-color .18s ease,box-shadow .18s ease,transform .18s ease}
+.panel:hover{border-color:var(--line);box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 14px 34px rgba(0,0,0,.5),0 0 22px rgba(255,23,56,.12);transform:translateY(-2px)}
+.panel-gold{background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.012) 55%),rgba(15,15,18,.8);backdrop-filter:blur(14px) saturate(150%);-webkit-backdrop-filter:blur(14px) saturate(150%);border:1px solid var(--line);border-radius:12px;box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 0 24px rgba(255,23,56,.10),0 18px 40px rgba(0,0,0,.35)}
+.glass{background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.012) 55%),rgba(15,15,18,.72);backdrop-filter:blur(12px) saturate(150%);-webkit-backdrop-filter:blur(12px) saturate(150%);border:1px solid var(--line2);box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
+.dropdown-panel{background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.012) 55%),rgba(13,13,16,.9);backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%);border:1px solid var(--line);box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 24px 60px rgba(0,0,0,.6),0 0 24px rgba(255,23,56,.10)}
+@media (max-width:640px){.panel,.panel-gold,.glass{backdrop-filter:blur(8px) saturate(135%);-webkit-backdrop-filter:blur(8px) saturate(135%)}}
+.muted{color:var(--muted)}
+.input{width:100%;background:rgba(11,11,13,.85);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--line2);border-radius:10px;padding:.6rem .9rem;font-size:.9rem;color:var(--text);outline:none;transition:border-color .15s ease, box-shadow .15s ease}
+.input:focus{border-color:#FF1738;box-shadow:0 0 0 3px rgba(255,23,56,.18)}
+.input::placeholder{color:var(--muted)}
+select.input option{background:var(--panel);color:var(--text)}
+.label{display:block;font-size:.72rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:.4rem}
+/* Primary buttons: red→crimson gradient, white text, soft neon glow */
+.btn-gold,.btn-primary{background:linear-gradient(135deg,#FF1738,#C8102E);color:#FFFFFF;font-weight:600;border-radius:10px;border:1px solid rgba(255,92,116,.55);box-shadow:0 0 18px rgba(255,23,56,.32),inset 0 1px 0 rgba(255,255,255,.22);transition:transform .15s ease,box-shadow .15s ease,filter .15s ease}
+.btn-gold:hover,.btn-primary:hover{filter:brightness(1.08);box-shadow:0 0 26px rgba(255,23,56,.5),inset 0 1px 0 rgba(255,255,255,.25);transform:translateY(-1px)}
+.btn-gold:active,.btn-primary:active{transform:scale(.98)}
+.btn-ghost{border:1px solid var(--line2);color:var(--text);border-radius:10px;font-weight:500;transition:border-color .15s ease,background .15s ease,box-shadow .15s ease;background:rgba(255,255,255,.03);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.btn-ghost:hover{border-color:rgba(255,23,56,.55);background:rgba(255,23,56,.06);box-shadow:0 0 14px rgba(255,23,56,.14)}
+.btn-danger{border:1px solid rgba(255,23,56,.35);color:#FF8FA3;border-radius:10px;font-weight:500;transition:background .15s ease}
+.btn-danger:hover{background:rgba(255,23,56,.12)}
+.chip{border:1px solid var(--line2);border-radius:8px;padding:.4rem .8rem;font-size:.8rem;font-weight:500;cursor:pointer;transition:all .15s ease;background:transparent;color:var(--muted)}
+.chip:hover{border-color:rgba(255,23,56,.5);color:var(--text)}
+.chip.active{background:linear-gradient(135deg,#FF1738,#C8102E);color:#FFFFFF;border-color:transparent;font-weight:600;box-shadow:0 0 14px rgba(255,23,56,.35)}
+.eyebrow{letter-spacing:.18em;text-transform:uppercase;font-size:.68rem;font-weight:600;color:#FF5C74}
+.pattern{background-image:none}
+.glow{box-shadow:0 0 22px rgba(255,23,56,.25)}
+@keyframes fadeUp{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.fade-up{animation:fadeUp .3s ease both}
+@keyframes modalPop{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}
+.modal-pop{animation:modalPop .22s cubic-bezier(.2,.9,.3,1.2) both}
+@keyframes skeletonShimmer{from{background-position:200% 0}to{background-position:-200% 0}}
+.skeleton{background:linear-gradient(100deg,rgba(255,255,255,.04) 40%,rgba(255,23,56,.10) 50%,rgba(255,255,255,.04) 60%);background-size:200% 100%;animation:skeletonShimmer 1.6s linear infinite;border-radius:8px}
+@keyframes pulseDot{0%,100%{opacity:1}50%{opacity:.4}}
+.pulse-dot{animation:pulseDot 2.2s ease-in-out infinite}
+.navlink{position:relative}
+.navlink:after{content:'';position:absolute;left:0;bottom:-4px;height:1px;width:0;background:#FF1738;transition:width .2s ease}
+.navlink:hover:after{width:100%}
+/* Sidebar: black rows, red wash + illuminated bar for the active item */
+.side-item{display:flex;align-items:center;gap:.65rem;padding:.65rem .7rem;border-radius:8px;font-size:.875rem;font-weight:500;color:var(--muted);transition:background .15s ease,color .15s ease,box-shadow .15s ease;white-space:nowrap}
+.side-item:hover{color:var(--text);background:rgba(255,255,255,.04)}
+html.light .side-item:hover{background:rgba(23,17,20,.04)}
+.side-item.active{color:#FFFFFF;background:linear-gradient(90deg,rgba(255,23,56,.18),rgba(255,23,56,.05));font-weight:600;box-shadow:inset 2px 0 0 #FF1738,0 0 16px rgba(255,23,56,.12)}
+html.light .side-item.active{color:#B30D28;background:linear-gradient(90deg,rgba(255,23,56,.12),rgba(255,23,56,.03))}
+.side-item.active svg{color:#FF1738}
+table th{font-size:.7rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:600;text-align:left}
+:focus-visible{outline:2px solid #FF1738;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* Light-theme accents use deeper crimson for legibility on ivory */
+html.light .gold-text, html.light .brand-text, html.light .eyebrow{color:#C8102E}
+html.light .text-brand{color:#C8102E}
+html.light .chip.active{color:#FFFFFF}
+html.light .side-item.active svg{color:#E0112F}
+
+/* ============================================================
+   PROMORA Landing — cinematic red/black reference theme.
+   Scoped to the marketing landing page (.lp) + landing header/
+   footer chrome (lp-chrome-*). App interior keeps v2 gold theme.
+   ============================================================ */
+.lp{background:#050505;color:#FFFFFF;overflow-x:clip}
+.lp-red{color:#FF1738}
+.lp-grad-text{background:linear-gradient(94deg,#FF6A3D,#FF1738 52%,#D3102F);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 16px rgba(255,23,56,.45))}
+.lp-glow-text{text-shadow:0 0 16px rgba(255,23,56,.55),0 0 44px rgba(255,23,56,.28)}
+.lp-eyebrow{display:inline-flex;align-items:center;gap:.45rem;border:1px solid rgba(255,23,56,.38);background:rgba(255,23,56,.09);color:#FF6B84;border-radius:999px;padding:.42rem .95rem;font-size:.7rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase}
+.lp-btn-red{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;background:linear-gradient(135deg,#FF3355,#FF1738 48%,#C8102E);color:#FFFFFF;font-weight:700;border-radius:999px;border:1px solid #FF1738;box-shadow:0 0 22px rgba(255,23,56,.45),inset 0 1px 0 rgba(255,255,255,.28);transition:all .18s ease;white-space:nowrap}
+.lp-btn-red:hover{background:#FF2B4D;transform:translateY(-1px);box-shadow:0 0 32px rgba(255,23,56,.65),inset 0 1px 0 rgba(255,255,255,.28)}
+.lp-btn-outline{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;background:rgba(255,255,255,.03);color:#FFFFFF;font-weight:600;border-radius:999px;border:1px solid rgba(255,255,255,.28);transition:all .18s ease;white-space:nowrap}
+.lp-btn-outline:hover{border-color:#FF1738;color:#FF6B84;transform:translateY(-1px)}
+.lp-glass{background:linear-gradient(160deg,rgba(42,17,24,.88),rgba(13,8,11,.92));border:1px solid rgba(255,90,120,.30);border-radius:16px;backdrop-filter:blur(10px);box-shadow:0 18px 44px rgba(0,0,0,.6),0 0 26px rgba(255,23,56,.14)}
+.lp-card{background:linear-gradient(180deg,#170E13,#0C090B);border:1px solid rgba(255,255,255,.11);border-radius:18px;transition:all .2s ease}
+.lp-card:hover{border-color:rgba(255,23,56,.55);box-shadow:0 14px 38px rgba(0,0,0,.55),0 0 26px rgba(255,23,56,.16);transform:translateY(-3px)}
+.lp-icon-tile{display:flex;align-items:center;justify-content:center;width:46px;height:46px;border-radius:13px;background:rgba(255,23,56,.20);border:1px solid rgba(255,23,56,.48);color:#FF5C74;flex-shrink:0;box-shadow:0 0 16px rgba(255,23,56,.18)}
+.lp-robot-img{mix-blend-mode:screen;-webkit-mask-image:radial-gradient(ellipse 72% 72% at 50% 48%,#000 58%,transparent 82%);mask-image:radial-gradient(ellipse 72% 72% at 50% 48%,#000 58%,transparent 82%)}
+.lp-orbit{position:absolute;border:1.5px solid rgba(255,23,56,.42);border-radius:50%;pointer-events:none}
+.lp-orbit-glow{position:absolute;border-radius:50%;background:radial-gradient(ellipse at center,rgba(255,23,56,.30),transparent 68%);filter:blur(6px);pointer-events:none}
+.lp-hero-edge{position:absolute;left:0;right:0;bottom:0;height:1px;background:linear-gradient(90deg,transparent,rgba(255,23,56,.55) 28%,rgba(255,23,56,.95) 50%,rgba(255,23,56,.55) 72%,transparent);box-shadow:0 0 20px rgba(255,23,56,.55);pointer-events:none}
+.lp-streak{position:absolute;height:2px;border-radius:99px;background:linear-gradient(90deg,transparent,rgba(255,23,56,.85),transparent);filter:blur(.6px);pointer-events:none}
+.lp-dash-scene{perspective:1700px}
+.lp-dash{transform:rotateY(-14deg) rotateX(4deg) rotateZ(-1deg);transform-style:preserve-3d;box-shadow:0 40px 90px rgba(0,0,0,.75),0 0 60px rgba(255,23,56,.18)}
+.lp-dash-back{transform:rotateY(-16deg) rotateX(5deg) rotateZ(-2deg)}
+@media (max-width:640px){.lp-dash{transform:rotateY(-5deg) rotateX(2deg)}.lp-dash-back{transform:rotateY(-8deg) rotateX(3deg)}}
+.lp-float{animation:lp-float 6s ease-in-out infinite}
+@keyframes lp-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+@media (prefers-reduced-motion:reduce){.lp-float{animation:none}}
+.lp-chrome-header{background:rgba(5,5,5,.85)!important;border-color:rgba(255,255,255,.09)!important;backdrop-filter:blur(16px)}
+.lp-chrome-footer{background:#080609!important;border-color:rgba(255,255,255,.09)!important}
+.lp-navlink-active{color:#FF1738!important}
+.lp-social{display:inline-flex;align-items:center;justify-content:center;width:37px;height:37px;border-radius:999px;border:1px solid rgba(255,255,255,.16);color:#D8D2D6;transition:all .18s ease}
+.lp-social:hover{border-color:#FF1738;color:#FF1738;box-shadow:0 0 16px rgba(255,23,56,.4)}
+.lp-input{width:100%;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);border-radius:999px;padding:.68rem 1.1rem;font-size:.88rem;color:#FFFFFF;outline:none;transition:border-color .15s ease}
+.lp-input:focus{border-color:#FF1738;box-shadow:0 0 0 3px rgba(255,23,56,.18)}
+.lp-input::placeholder{color:#8A828A}
+
+/* ---------- Cinematic motion system (landing only, GPU-friendly) ---------- */
+.lp-robot-glow{position:absolute;left:50%;top:56%;transform:translate(-50%,-50%);width:80%;height:54%;border-radius:50%;background:radial-gradient(ellipse at center,rgba(255,23,56,.32),transparent 68%);filter:blur(10px);animation:lp-glow-pulse 5s ease-in-out infinite;pointer-events:none}
+@keyframes lp-glow-pulse{0%,100%{opacity:.6;transform:translate(-50%,-50%) scale(1)}50%{opacity:1;transform:translate(-50%,-50%) scale(1.07)}}
+.lp-ring-spin{position:absolute;left:50%;aspect-ratio:6.4/1;border-radius:50%;transform:translate(-50%,-50%);background:conic-gradient(from 0deg,transparent 0deg,rgba(255,96,128,.55) 42deg,transparent 95deg,transparent 185deg,rgba(255,96,128,.4) 228deg,transparent 275deg);-webkit-mask-image:radial-gradient(ellipse at center,transparent 52%,#000 60%,transparent 76%);mask-image:radial-gradient(ellipse at center,transparent 52%,#000 60%,transparent 76%);animation:lp-ring-spin 16s linear infinite;pointer-events:none;opacity:.75}
+@keyframes lp-ring-spin{to{transform:translate(-50%,-50%) rotate(360deg)}}
+.lp-ambient{animation:lp-ambient 18s ease-in-out infinite alternate;will-change:transform}
+@keyframes lp-ambient{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(34px,-22px,0) scale(1.08)}}
+.lp-particles{position:absolute;inset:0;overflow:hidden;pointer-events:none;opacity:.5}
+.lp-particles::before,.lp-particles::after{content:'';position:absolute;inset:0;background-repeat:no-repeat}
+.lp-particles::before{background-image:radial-gradient(circle at 8% 24%,rgba(255,92,116,.95) 0 1.6px,transparent 2.8px),radial-gradient(circle at 17% 68%,rgba(255,92,116,.6) 0 1.4px,transparent 2.4px),radial-gradient(circle at 29% 38%,rgba(255,120,145,.8) 0 1.8px,transparent 3px),radial-gradient(circle at 41% 78%,rgba(255,92,116,.5) 0 1.3px,transparent 2.2px),radial-gradient(circle at 53% 18%,rgba(255,92,116,.75) 0 1.5px,transparent 2.6px),radial-gradient(circle at 64% 56%,rgba(255,92,116,.55) 0 1.4px,transparent 2.4px),radial-gradient(circle at 73% 30%,rgba(255,120,145,.85) 0 1.7px,transparent 2.9px),radial-gradient(circle at 84% 72%,rgba(255,92,116,.6) 0 1.4px,transparent 2.4px),radial-gradient(circle at 91% 44%,rgba(255,92,116,.8) 0 1.5px,transparent 2.6px),radial-gradient(circle at 47% 88%,rgba(255,120,145,.5) 0 1.3px,transparent 2.2px);animation:lp-drift-a 24s ease-in-out infinite alternate}
+.lp-particles::after{background-image:radial-gradient(circle at 12% 82%,rgba(255,143,163,.8) 0 1.3px,transparent 2.2px),radial-gradient(circle at 26% 12%,rgba(255,92,116,.65) 0 1.4px,transparent 2.4px),radial-gradient(circle at 38% 52%,rgba(255,143,163,.55) 0 1.2px,transparent 2px),radial-gradient(circle at 58% 86%,rgba(255,92,116,.7) 0 1.5px,transparent 2.5px),radial-gradient(circle at 69% 14%,rgba(255,143,163,.6) 0 1.3px,transparent 2.2px),radial-gradient(circle at 79% 62%,rgba(255,92,116,.75) 0 1.6px,transparent 2.7px),radial-gradient(circle at 88% 26%,rgba(255,143,163,.5) 0 1.2px,transparent 2px),radial-gradient(circle at 95% 84%,rgba(255,92,116,.6) 0 1.4px,transparent 2.4px);animation:lp-drift-b 32s ease-in-out infinite alternate}
+@keyframes lp-drift-a{from{transform:translate3d(0,10px,0)}to{transform:translate3d(26px,-32px,0)}}
+@keyframes lp-drift-b{from{transform:translate3d(0,-8px,0)}to{transform:translate3d(-30px,24px,0)}}
+.lp-float{animation-name:lp-float-x}
+@keyframes lp-float-x{0%,100%{transform:translate(0,0) rotate(0deg)}50%{transform:translate(3px,-10px) rotate(.5deg)}}
+.lp-glass{transition:box-shadow .3s ease,border-color .3s ease,filter .3s ease}
+.lp-glass:hover{border-color:rgba(255,110,140,.65);box-shadow:0 22px 50px rgba(0,0,0,.65),0 0 34px rgba(255,23,56,.28);filter:brightness(1.14)}
+.lp-spark-line{stroke-dasharray:100;stroke-dashoffset:100;animation:lp-draw 2.4s ease-out .3s forwards}
+@keyframes lp-draw{to{stroke-dashoffset:0}}
+.lp-bar{transform-origin:bottom;animation:lp-bar-pulse 3.4s ease-in-out infinite}
+@keyframes lp-bar-pulse{0%,100%{transform:scaleY(.85)}50%{transform:scaleY(1)}}
+.lp-dash-scene{animation:lp-dash-breathe 11s ease-in-out infinite;will-change:transform}
+@keyframes lp-dash-breathe{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+.lp-card{position:relative}
+.lp-card::after{content:'';position:absolute;inset:0;border-radius:inherit;background:radial-gradient(420px circle at 50% -10%,rgba(255,23,56,.14),transparent 55%);opacity:0;transition:opacity .35s ease;pointer-events:none}
+.lp-card:hover::after{opacity:1}
+.lp-icon-tile{transition:transform .25s ease}
+.lp-card:hover .lp-icon-tile{transform:translateY(-2px) scale(1.07)}
+.lp-glow-border{animation:lp-border-pulse 6s ease-in-out infinite alternate}
+@keyframes lp-border-pulse{from{box-shadow:0 0 0 rgba(255,23,56,0)}to{box-shadow:0 0 34px rgba(255,23,56,.14)}}
+.lp-cta-emblem{animation:lp-emblem-pulse 4.5s ease-in-out infinite alternate}
+@keyframes lp-emblem-pulse{from{box-shadow:0 0 34px rgba(255,23,56,.32)}to{box-shadow:0 0 68px rgba(255,23,56,.55)}}
+.lp-btn-red svg,.lp-btn-outline svg{transition:transform .18s ease}
+.lp-btn-red:hover svg,.lp-btn-outline:hover svg{transform:translateX(3px)}
+.lp-btn-red:active,.lp-btn-outline:active{transform:scale(.97)}
+.lp-chrome-header .navlink:after{background:#FF1738}
+.lp-chrome-header a[aria-label="PROMORA home"]{transition:filter .25s ease}
+.lp-chrome-header a[aria-label="PROMORA home"]:hover{filter:drop-shadow(0 0 12px rgba(255,23,56,.7))}
+.lp-chrome-footer{animation:fadeUp .9s ease both}
+[data-reveal]{opacity:0;transform:translateY(26px);transition:opacity .85s ease,transform .85s cubic-bezier(.22,.61,.36,1)}
+[data-reveal].lp-revealed{opacity:1;transform:translateY(0)}
+.lp-card.lp-revealed{transition:transform .25s ease,box-shadow .25s ease,border-color .25s ease}
+.lp-card.lp-revealed:hover{transform:translateY(-3px)}
+@media (max-width:640px){
+  .lp-particles::after{display:none}
+  .lp-particles{opacity:.38}
+  .lp-robot-motion{animation-duration:14s}
+  .lp-ring-spin{animation-duration:22s}
+}
+@media (prefers-reduced-motion:reduce){
+  .lp *, .lp-chrome-header *, .lp-chrome-footer *{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+  [data-reveal]{opacity:1!important;transform:none!important}
+}
+/* Landing headlines carry the reference's heavy grotesque weight. */
+.lp .font-display{font-weight:800}
+
+
+/* ============================================================
+   PROMORA ambient motion system — slow, premium, non-distracting.
+   Motion is decorative only: layout, reading and controls remain stable.
+   ============================================================ */
+.lp{
+  position:relative;
+  isolation:isolate;
+}
+.lp::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:0;
+  pointer-events:none;
+  opacity:.15;
+  background-image:
+    radial-gradient(circle,rgba(255,72,101,.78) 1px,transparent 1.8px),
+    radial-gradient(circle,rgba(255,255,255,.42) .8px,transparent 1.6px);
+  background-size:74px 74px,113px 113px;
+  background-position:0 0,31px 19px;
+  animation:lp-particle-drift 54s linear infinite;
+}
+@keyframes lp-particle-drift{
+  0%{background-position:0 0,31px 19px}
+  50%{background-position:37px -42px,-24px 76px}
+  100%{background-position:74px -74px,-82px 132px}
+}
+
+/* Robot: slow hover, tiny idle lean and soft light breathing.
+   The original uploaded image and its proportions remain untouched. */
+.lp-robot-motion{
+  transform-origin:50% 58%;
+  translate:0 0;
+  rotate:0deg;
+  animation:lp-robot-idle 12s ease-in-out infinite,lp-robot-light 5.5s ease-in-out infinite;
+  will-change:translate,rotate,filter;
+}
+@keyframes lp-robot-idle{
+  0%,100%{translate:0 0;rotate:0 1 0 0deg;scale:1}
+  20%{translate:0 -6px;rotate:0 1 0 1.1deg;scale:1.004}
+  42%{translate:1px -10px;rotate:0 1 0 -1.4deg;scale:1.008}
+  55%{translate:0 -4px;rotate:0 0 1 0.55deg;scale:1.003}
+  72%{translate:-1px -8px;rotate:0 1 0 .9deg;scale:1.006}
+  86%{translate:0 -3px;rotate:0 1 0 -.45deg;scale:1.002}
+}
+@keyframes lp-robot-light{
+  0%,100%{filter:drop-shadow(0 0 10px rgba(255,23,56,.12))}
+  50%{filter:drop-shadow(0 0 22px rgba(255,23,56,.3))}
+}
+
+/* Glass panels drift on independent paths, never across the robot's face. */
+.lp-float-analytics{animation:lp-panel-drift-a 8.5s ease-in-out infinite}
+.lp-float-social{animation:lp-panel-drift-b 9.5s ease-in-out infinite}
+.lp-float-insights{animation:lp-panel-drift-c 10s ease-in-out infinite}
+.lp-float-performance{animation:lp-panel-drift-d 9s ease-in-out infinite}
+@keyframes lp-panel-drift-a{
+  0%,100%{translate:0 0;rotate:0deg}
+  50%{translate:5px -9px;rotate:.45deg}
+}
+@keyframes lp-panel-drift-b{
+  0%,100%{translate:0 0;rotate:0deg}
+  50%{translate:-5px 8px;rotate:-.4deg}
+}
+@keyframes lp-panel-drift-c{
+  0%,100%{translate:0 0;rotate:0deg}
+  50%{translate:5px 7px;rotate:.35deg}
+}
+@keyframes lp-panel-drift-d{
+  0%,100%{translate:0 0;rotate:0deg}
+  50%{translate:-5px -8px;rotate:-.45deg}
+}
+.lp-glass{
+  box-shadow:0 18px 44px rgba(0,0,0,.6),0 0 26px rgba(255,23,56,.14);
+  animation-name:lp-glass-breathe;
+  animation-duration:7s;
+  animation-timing-function:ease-in-out;
+  animation-iteration-count:infinite;
+}
+@keyframes lp-glass-breathe{
+  0%,100%{border-color:rgba(255,90,120,.26);box-shadow:0 18px 44px rgba(0,0,0,.6),0 0 20px rgba(255,23,56,.11)}
+  50%{border-color:rgba(255,90,120,.48);box-shadow:0 18px 44px rgba(0,0,0,.6),0 0 31px rgba(255,23,56,.22)}
+}
+
+/* Ambient neon: orbit rings, red streaks, platform glow and edge light. */
+.lp-orbit{
+  transform-origin:center;
+  animation:lp-orbit-turn 42s linear infinite,lp-orbit-pulse 6s ease-in-out infinite;
+}
+@keyframes lp-orbit-turn{from{rotate:0deg}to{rotate:360deg}}
+@keyframes lp-orbit-pulse{
+  0%,100%{border-color:rgba(255,23,56,.28);filter:drop-shadow(0 0 2px rgba(255,23,56,.1))}
+  50%{border-color:rgba(255,70,100,.62);filter:drop-shadow(0 0 7px rgba(255,23,56,.32))}
+}
+.lp-orbit-glow{
+  animation:lp-orbit-breathe 5.8s ease-in-out infinite;
+}
+@keyframes lp-orbit-breathe{
+  0%,100%{opacity:.55;scale:.96}
+  50%{opacity:1;scale:1.04}
+}
+.lp-streak{
+  animation:lp-streak-travel 11s ease-in-out infinite;
+}
+@keyframes lp-streak-travel{
+  0%,100%{opacity:.24;translate:-2% 0}
+  50%{opacity:.9;translate:3% -3px}
+}
+.lp-hero-edge{
+  animation:lp-edge-glow 4.8s ease-in-out infinite;
+}
+@keyframes lp-edge-glow{
+  0%,100%{opacity:.58;box-shadow:0 0 12px rgba(255,23,56,.32)}
+  50%{opacity:1;box-shadow:0 0 28px rgba(255,23,56,.72)}
+}
+.lp-pulse-dot,
+.lp-eyebrow > span:first-child,
+.lp-glass .rounded-full.bg-\[\#FF1738\]{
+  animation:lp-dot-pulse 2.6s ease-in-out infinite;
+}
+@keyframes lp-dot-pulse{
+  0%,100%{opacity:.55;scale:.82;box-shadow:0 0 2px rgba(255,23,56,.2)}
+  50%{opacity:1;scale:1.18;box-shadow:0 0 12px rgba(255,23,56,.8)}
+}
+
+/* Subtle movement is carried through feature tiles and dashboard accents. */
+.lp-icon-tile{
+  animation:lp-icon-glow 6s ease-in-out infinite;
+}
+@keyframes lp-icon-glow{
+  0%,100%{box-shadow:0 0 12px rgba(255,23,56,.12)}
+  50%{box-shadow:0 0 22px rgba(255,23,56,.3)}
+}
+.lp-btn-red{
+  animation:lp-button-aura 5.5s ease-in-out infinite;
+}
+@keyframes lp-button-aura{
+  0%,100%{box-shadow:0 0 17px rgba(255,23,56,.32),inset 0 1px 0 rgba(255,255,255,.24)}
+  50%{box-shadow:0 0 27px rgba(255,23,56,.52),inset 0 1px 0 rgba(255,255,255,.3)}
+}
+.lp-chrome-header{
+  animation:lp-header-aura 8s ease-in-out infinite;
+}
+@keyframes lp-header-aura{
+  0%,100%{box-shadow:0 4px 24px rgba(255,23,56,.025)}
+  50%{box-shadow:0 4px 30px rgba(255,23,56,.1)}
+}
+.lp-social{
+  transition:transform .25s ease,border-color .25s ease,box-shadow .25s ease,color .25s ease;
+}
+.lp-social:hover{transform:translateY(-3px) scale(1.04)}
+
+/* Motion accessibility: honor the visitor's OS-level reduced-motion choice. */
+@media (prefers-reduced-motion:reduce){
+  .lp::before,.lp-robot-motion,.lp-float,.lp-float-analytics,.lp-float-social,
+  .lp-float-insights,.lp-float-performance,.lp-float-content,.lp-float-media,.lp-platform-base,.lp-platform-base::before,.lp-platform-base::after,.lp-glass,.lp-orbit,.lp-orbit-glow,
+  .lp-streak,.lp-hero-edge,.lp-pulse-dot,.lp-eyebrow > span:first-child,
+  .lp-icon-tile,.lp-btn-red,.lp-chrome-header{
+    animation:none!important;
+    translate:none!important;
+    rotate:none!important;
+    scale:1!important;
+    will-change:auto!important;
+  }
+}
+
+/* Merged motion composition: hero panels drift AND breathe together;
+   the robot keeps the translate/rotate-property idle so its centering
+   transform and screen-blend rendering stay pixel-stable. */
+.lp-robot-motion{animation-name:lp-robot-idle}
+.lp-glass.lp-float{animation-name:lp-float-x,lp-glass-breathe;animation-duration:6s,7s;animation-timing-function:ease-in-out,ease-in-out;animation-iteration-count:infinite,infinite}
+.lp-glass.lp-float-analytics{animation-name:lp-panel-drift-a,lp-glass-breathe;animation-duration:8.5s,7s}
+.lp-glass.lp-float-social{animation-name:lp-panel-drift-b,lp-glass-breathe;animation-duration:9.5s,7s}
+.lp-glass.lp-float-insights{animation-name:lp-panel-drift-c,lp-glass-breathe;animation-duration:10s,7s}
+.lp-glass.lp-float-performance{animation-name:lp-panel-drift-d,lp-glass-breathe;animation-duration:9s,7s}
+
+
+/* Hero robot depth treatment: layered perspective, crisp edge lighting and a
+   separate animated holographic platform. The mascot artwork remains a
+   transparent raster asset; these layers create a restrained 3D presentation. */
+.lp-robot-stage{perspective:1100px;transform-style:preserve-3d;isolation:isolate}
+.lp-robot-stage::before{
+  content:"";position:absolute;left:50%;top:56%;width:82%;height:52%;
+  transform:translate(-50%,-50%) translateZ(-28px);
+  background:radial-gradient(ellipse,rgba(255,28,64,.30) 0%,rgba(255,23,56,.12) 38%,transparent 72%);
+  filter:blur(20px);pointer-events:none;
+}
+.lp-robot-img{
+  backface-visibility:hidden;transform-style:preserve-3d;
+  filter:contrast(1.13) saturate(1.12) brightness(1.035)
+    drop-shadow(0 12px 12px rgba(0,0,0,.55))
+    drop-shadow(0 0 18px rgba(255,30,65,.26));
+  image-rendering:auto;
+}
+.lp-robot-motion{transform-style:preserve-3d}
+.lp-platform-base{
+  position:absolute;z-index:1;left:50%;top:78%;width:76%;height:13%;
+  transform:translate(-50%,-50%) perspective(900px) rotateX(62deg);
+  rotate:0deg;
+  border-radius:50%;border:2px solid rgba(255,70,105,.75);
+  background:radial-gradient(ellipse,rgba(255,24,58,.20),rgba(255,23,56,.035) 48%,transparent 70%);
+  box-shadow:0 0 12px rgba(255,23,56,.65),inset 0 0 18px rgba(255,23,56,.24);
+  animation:lp-platform-hover 5.4s ease-in-out infinite,lp-platform-rotate 32s linear infinite;
+  pointer-events:none;
+}
+.lp-platform-base::before,.lp-platform-base::after{
+  content:"";position:absolute;inset:12% 8%;border-radius:50%;
+  border:1px solid rgba(255,105,130,.62);
+  box-shadow:0 0 12px rgba(255,23,56,.55);
+}
+.lp-platform-base::after{inset:27% 19%;border-color:rgba(255,35,75,.78);animation:lp-platform-inner 3.8s ease-in-out infinite}
+@keyframes lp-platform-hover{
+  0%,100%{translate:0 0;filter:brightness(.88)}
+  50%{translate:0 -5px;filter:brightness(1.22)}
+}
+@keyframes lp-platform-inner{0%,100%{scale:.96;opacity:.65}50%{scale:1.04;opacity:1}}
+@keyframes lp-platform-rotate{to{rotate:360deg}}
+.lp-mini-icon{
+  width:32px;height:32px;display:grid;place-items:center;flex:none;
+  border-radius:10px;color:#ff718a;background:rgba(255,23,56,.17);
+  border:1px solid rgba(255,92,120,.36);box-shadow:0 0 16px rgba(255,23,56,.16)
+}
+.lp-float-content{animation:lp-panel-drift-c 10.5s ease-in-out infinite,lp-glass-breathe 7s ease-in-out infinite}
+.lp-float-media{animation:lp-panel-drift-b 11s ease-in-out infinite,lp-glass-breathe 7.5s ease-in-out infinite}
+.lp-glass{
+  background:linear-gradient(145deg,rgba(35,15,22,.94),rgba(12,8,11,.94));
+  border-color:rgba(255,105,130,.42);
+  box-shadow:0 22px 52px rgba(0,0,0,.66),0 0 24px rgba(255,23,56,.18),inset 0 1px 0 rgba(255,255,255,.10);
+  backdrop-filter:blur(7px) saturate(145%);
+  -webkit-backdrop-filter:blur(7px) saturate(145%);
+}
+.lp-glass:hover{box-shadow:0 24px 56px rgba(0,0,0,.7),0 0 38px rgba(255,23,56,.30),inset 0 1px 0 rgba(255,255,255,.14)}
+@media(max-width:640px){
+  .lp-robot-stage{perspective:760px}
+  .lp-robot-img{filter:contrast(1.08) saturate(1.08) drop-shadow(0 8px 9px rgba(0,0,0,.5)) drop-shadow(0 0 12px rgba(255,30,65,.22))}
+  .lp-platform-base{top:77%;width:86%;height:11%}
+  .lp-float-content,.lp-float-media{width:138px;padding:10px;bottom:-1%}
+  .lp-float-content{left:0}
+  .lp-float-media{right:0}
+}
+@media(prefers-reduced-motion:reduce){
+  .lp-platform-base,.lp-platform-base::before,.lp-platform-base::after,.lp-float-content,.lp-float-media{animation:none!important;rotate:none!important;translate:none!important}
+}
+
+
+/* Authentication pages share the homepage's cinematic brand atmosphere. */
+.auth-cinematic{position:relative;isolation:isolate;overflow:hidden;background:#050506!important}
+.auth-cinematic::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(760px 460px at 92% 8%,rgba(255,23,56,.17),transparent 68%),radial-gradient(660px 440px at 8% 88%,rgba(143,14,36,.17),transparent 70%),radial-gradient(2px 2px at 18% 20%,rgba(255,80,110,.3) 45%,transparent 60%),radial-gradient(2px 2px at 74% 72%,rgba(255,80,110,.24) 45%,transparent 60%),linear-gradient(180deg,#050506,#090609 58%,#050506)}
+.auth-cinematic-aside{background:linear-gradient(145deg,rgba(42,12,21,.82),rgba(7,7,9,.94))!important;border-color:rgba(255,80,110,.18)!important}
+.auth-cinematic-aside::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(520px 340px at 18% 48%,rgba(255,23,56,.15),transparent 72%)}
+.auth-cinematic main{position:relative}
+.auth-cinematic main>div{padding:2rem;border:1px solid rgba(255,90,120,.17);border-radius:24px;background:linear-gradient(150deg,rgba(38,15,22,.62),rgba(10,9,11,.76));box-shadow:0 24px 70px rgba(0,0,0,.38),0 0 36px rgba(255,23,56,.075);backdrop-filter:blur(16px)}
+.auth-cinematic .input{background:rgba(8,7,9,.84)}
+.auth-cinematic .btn-ghost{border-color:rgba(255,255,255,.2);background:rgba(255,255,255,.025)}
+.auth-cinematic .btn-ghost:hover{border-color:rgba(255,23,56,.58);background:rgba(255,23,56,.08);box-shadow:0 0 20px rgba(255,23,56,.15)}
+.auth-cinematic .gold-text{color:#FF536F;background:linear-gradient(100deg,#FF7189,#FF1738 55%,#C8102E);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+@media(max-width:639px){.auth-cinematic main>div{padding:1.35rem;border-radius:20px}}
+@media(prefers-reduced-motion:reduce){.auth-cinematic *{scroll-behavior:auto}}
