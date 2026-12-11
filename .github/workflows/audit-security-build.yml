@@ -7,6 +7,7 @@ on:
       - fix/persistent-session-dashboard-navigation
       - feature/personalized-welcome-experience
       - fix/auth-provider-and-welcome-routing
+      - fix/auth-provider-and-welcome-routing-validated
   pull_request:
     branches:
       - main
