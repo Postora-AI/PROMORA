@@ -111,7 +111,8 @@ export async function uploadDropboxFile(token: string, name: string, blob: Blob)
   } catch (error) {
     if (!(error instanceof Error) || !error.message.includes('conflict')) throw error;
   }
-  const safeName = name.replace(/[\\\\/\\0]/g, '_').replace(/^\\.+$/, 'file').slice(0, 180) || 'export.bin';
+  const normalizedName = name.replaceAll('/', '_').replaceAll(String.fromCharCode(92), '_').replaceAll(String.fromCharCode(0), '_');
+  const safeName = normalizedName.split('').every(character => character === '.') ? 'file' : normalizedName.slice(0, 180) || 'export.bin';
   const response = await fetch('https://content.dropboxapi.com/2/files/upload', {
     method: 'POST',
     headers: {
