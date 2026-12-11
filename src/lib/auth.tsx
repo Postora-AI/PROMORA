@@ -71,7 +71,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!supabase) { setLoading(false); return; }
+    const client = supabase;
+    if (!client) { setLoading(false); return; }
     let active = true;
 
     // A cached browser session is only a local snapshot, not proof that the
@@ -79,7 +80,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // before granting access to protected routes.
     const verifyRestoredSession = async (candidate: Session, sequence: number) => {
       try {
-        const { data, error } = await supabase.auth.getUser();
+        const { data, error } = await client.auth.getUser();
         if (!active || !mounted.current || !shouldApplyRestoredSession(sequence, authSeqRef.current)) return;
         const definitelyInvalid = isDefinitelyInvalidRestoredUser({
           errorStatus: error?.status ?? null,
@@ -90,7 +91,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (definitelyInvalid) {
           // Clear this browser's cached refresh/access tokens. Do not use
           // global scope: other devices are not part of this browser restore.
-          await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
+          await client.auth.signOut({ scope: 'local' }).catch(() => undefined);
           if (active && mounted.current && shouldApplyRestoredSession(sequence, authSeqRef.current)) {
             setSession(null);
             roleSeqRef.current++;
@@ -119,7 +120,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const restoreSeq = authSeqRef.current;
     void (async () => {
       try {
-        const { data } = await supabase.auth.getSession();
+        const { data } = await client.auth.getSession();
         if (!active || !mounted.current || !shouldApplyRestoredSession(restoreSeq, authSeqRef.current)) return;
         if (data.session?.user) await verifyRestoredSession(data.session, restoreSeq);
         else setSession(null);
@@ -130,7 +131,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     })();
 
-    const { data: sub } = supabase.auth.onAuthStateChange((event, sess) => {
+    const { data: sub } = client.auth.onAuthStateChange((event, sess) => {
       if (!active || !mounted.current) return;
       authSeqRef.current++;
       const eventSeq = authSeqRef.current;
