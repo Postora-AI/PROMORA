@@ -5,7 +5,7 @@ import { Logo } from '../components/ui';
 import { useAuth } from '../lib/auth';
 import { sanitizeNextPath } from '../lib/pure';
 import { useStore } from '../lib/store';
-import { setRememberSession } from '../lib/supabase';
+import { getRememberSessionPreference, setRememberSession } from '../lib/supabase';
 
 function AuthShell({ title, sub, children, foot }: { title: string; sub: string; children: ReactNode; foot: ReactNode }) {
   return (
@@ -83,7 +83,7 @@ function useFormState() {
 }
 
 export function Login() {
-  const [email, setEmail] = useState(''); const [pw, setPw] = useState(''); const [remember, setRemember] = useState(true);
+  const [email, setEmail] = useState(''); const [pw, setPw] = useState(''); const [remember, setRemember] = useState(() => getRememberSessionPreference());
   const f = useFormState();
   const auth = useAuth();
   const navigate = useNavigate();
