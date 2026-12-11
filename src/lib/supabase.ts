@@ -16,7 +16,7 @@ export const supabaseConfigured = Boolean(url && anon);
 const REMEMBER_SESSION_KEY = 'promora:remember-session';
 const AUTH_TOKEN_KEY = /^sb-.+-auth-token$/;
 
-function rememberSessionEnabled(): boolean {
+export function getRememberSessionPreference(): boolean {
   try {
     return typeof window === 'undefined' || window.localStorage.getItem(REMEMBER_SESSION_KEY) !== 'false';
   } catch {
@@ -33,7 +33,7 @@ const authStorage = {
   getItem(key: string): string | null {
     if (typeof window === 'undefined') return null;
     try {
-      const storage = rememberSessionEnabled() ? window.localStorage : window.sessionStorage;
+      const storage = getRememberSessionPreference() ? window.localStorage : window.sessionStorage;
       return storage.getItem(key);
     } catch {
       return null;
@@ -42,7 +42,7 @@ const authStorage = {
   setItem(key: string, value: string): void {
     if (typeof window === 'undefined') return;
     try {
-      const persistent = rememberSessionEnabled();
+      const persistent = getRememberSessionPreference();
       (persistent ? window.localStorage : window.sessionStorage).setItem(key, value);
       (persistent ? window.sessionStorage : window.localStorage).removeItem(key);
     } catch {
