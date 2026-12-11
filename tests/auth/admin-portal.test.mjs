@@ -25,7 +25,7 @@ test('self-signup is fixed to ordinary role and cannot supply a role field', () 
   assert.match(auth, /const metadata: Record<string, string> = \{ full_name: name \}/);
   assert.doesNotMatch(auth, /metadata\.role\s*=/);
   assert.match(migration, /role text not null check \(role = 'admin'\)/);
-  assert.match(migration, /profiles where id = auth\.uid\(\) and role = 'super_admin'/);
+  assert.match(migration, /from public\\.profiles[\\s\\S]*?where id = auth\\.uid\\(\\) and role = 'super_admin'/);
   assert.match(migration, /email = pg_catalog\.lower\(new\.email\)/);
   assert.match(migration, /used_at is null[\s\S]*?expires_at > pg_catalog\.now\(\)/);
   assert.match(migration, /new\.email_confirmed_at is null/);
