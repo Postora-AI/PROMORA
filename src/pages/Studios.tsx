@@ -2,9 +2,10 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { PenSquare, Image as ImageIcon, Sparkles, Save, CalendarDays, Check, Upload, RefreshCw, Download, Wand2, AlertTriangle, Facebook, Instagram } from 'lucide-react';
 import { PageHead, StatusBadge, DemoBadge, Field, Modal, EmptyState } from '../components/ui';
-import { useStore, uid, addDays, generateCaption, hashtagsFor, cap, type Platform, type Post } from '../lib/store';
+import { useStore, uid, addDays, hashtagsFor, cap, type Platform, type Post } from '../lib/store';
 import { useAuth } from '../lib/auth';
-import { supabase } from '../lib/supabase';
+import { useAuth } from '../lib/auth';
+import { supabase, config } from '../lib/supabase';
 import { ASPECT_RATIOS, validateMediaFile } from '../lib/media';
 import { serverMediaReady, editImageRemote, recordMediaAsset, uploadMediaObject } from '../lib/mediaEngine';
 
@@ -16,24 +17,72 @@ function PlatformChips({ value, onChange }: { value: Platform; onChange: (p: Pla
 
 export function ContentStudio() {
   const { brand, posts, setPosts, toast, log, media } = useStore();
+  const { configured, user } = useAuth();
+  const [workspaceId, setWorkspaceId] = useState('');
   const [topic, setTopic] = useState('Our new seasonal menu is here');
   const [platform, setPlatform] = useState<Platform>('Both');
-  const [caption, setCaption] = useState(() => generateCaption('Our new seasonal menu is here', brand, 'Both'));
-  const [tags, setTags] = useState(() => hashtagsFor('Our new seasonal menu is here', brand));
+  const [caption, setCaption] = useState('');
+  const [tags, setTags] = useState('');
   const [mode, setMode] = useState<Post['mode']>('Automatic');
   const [date, setDate] = useState(addDays(2)); const [time, setTime] = useState('18:00');
   const [attach, setAttach] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const generate = (e: FormEvent) => {
+  useEffect(() => {
+    if (!configured || !user || !supabase) { setWorkspaceId(''); return; }
+    let active = true;
+    void supabase.from('workspace_members').select('workspace_id').eq('user_id', user.id).limit(2)
+      .then(({ data, error }) => {
+        if (!active) return;
+        setWorkspaceId(!error && data?.length === 1 ? String(data[0].workspace_id) : '');
+      });
+    return () => { active = false; };
+  }, [configured, user?.id]);
+
+  const generate = async (e: FormEvent) => {
     e.preventDefault();
     if (topic.trim().length < 4) { toast('Add a topic first — e.g. “Weekend special” or “New menu launch”.', 'err'); return; }
+    if (!configured || !user || !supabase || !workspaceId || !config.aiGenerationEnabled) {
+      toast('Live Gemini generation is unavailable: sign in to a workspace and ensure Preview AI is enabled.', 'err');
+      return;
+    }
     setBusy(true);
-    setTimeout(() => {
-      setCaption(generateCaption(topic, brand, platform));
-      setTags(hashtagsFor(topic, brand));
-      setBusy(false); toast('Caption & hashtags generated from your brand voice (local preview).');
-    }, 700);
+    try {
+      const { data, error } = await supabase.functions.invoke('ai-generate', {
+        body: {
+          workspace_id: workspaceId,
+          request_id: crypto.randomUUID(),
+          prompt: [
+            'Create a ready-to-publish social media caption and hashtags.',
+            'Return exactly two sections: CAPTION: followed by the caption, then HASHTAGS: followed by 5-10 relevant hashtags.',
+            'Do not invent prices, discounts, addresses, opening hours, testimonials, awards, or business facts.',
+            'Write naturally in the brand language and tone.',
+            `Brand: ${brand.name}. Industry: ${brand.industry}. Brand voice: ${brand.tone}.`,
+            `Audience: ${brand.audience}. Products/services: ${brand.products}. Location: ${brand.location}.`,
+            `Business description: ${brand.description}. Language: ${brand.language}. Objectives: ${brand.objectives}.`,
+            `Platform: ${platform}. Topic: ${topic.trim()}.`,
+          ].join('\\n'),
+        },
+      });
+      if (error || !data || typeof data.text !== 'string') {
+        const message = (data as { error?: string } | null)?.error || error?.message || 'AI generation failed';
+        throw new Error(message);
+      }
+      const generated = data.text as string;
+      const captionPart = generated.match(/CAPTION:\\s*([\\s\\S]*?)(?=HASHTAGS:|$)/i)?.[1]?.trim();
+      const hashtagPart = generated.match(/HASHTAGS:\\s*([\\s\\S]*)$/i)?.[1]?.trim();
+      if (!captionPart || !hashtagPart || !/#\\w+/.test(hashtagPart)) {
+        throw new Error('Gemini returned an invalid caption/hashtag format. Please generate again.');
+      }
+      setCaption(captionPart);
+      setTags(hashtagPart);
+      toast('Live Gemini caption and hashtags generated successfully.');
+      log(`Gemini content generated for ${platform}`);
+    } catch (error) {
+      toast(`Gemini generation failed: ${error instanceof Error ? error.message : 'unknown error'}. No local template was substituted.`, 'err');
+    } finally {
+      setBusy(false);
+    }
   };
   const save = (status: Post['status']) => {
     const post: Post = {
@@ -51,7 +100,7 @@ export function ContentStudio() {
 
   return (
     <div>
-      <PageHead eyebrow="Content Studio" title="Write once. Publish everywhere." sub={`Brand voice: ${brand.tone} · ${brand.name}. Generation below is a local planning preview — live AI runs server-side once your provider is connected.`}><DemoBadge /></PageHead>
+      <PageHead eyebrow="Content Studio" title="Write once. Publish everywhere." sub={`Brand voice: ${brand.tone} · ${brand.name}. Generate original captions and hashtags with Gemini through the authenticated Staging AI service.`}><DemoBadge /></PageHead>
       <div className="grid xl:grid-cols-[1fr_1.15fr] gap-5 items-start">
         <div className="space-y-5">
           <form className="panel-gold p-6 space-y-4" onSubmit={generate}>
