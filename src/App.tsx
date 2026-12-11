@@ -31,6 +31,7 @@ const { Overview, ScheduledPosts, PublishedPosts } = {
   PublishedPosts: lazy(() => import('./pages/Dashboard').then(m => ({ default: m.PublishedPosts }))),
 };
 const Agent = lazy(() => import('./pages/Agent'));
+const ImportExportCenter = lazy(() => import('./pages/ImportExportCenter'));
 const { ContentStudio, ImageStudio } = {
   ContentStudio: lazy(() => import('./pages/Studios').then(m => ({ default: m.ContentStudio }))),
   ImageStudio: lazy(() => import('./pages/Studios').then(m => ({ default: m.ImageStudio }))),
@@ -176,6 +177,7 @@ export default function App() {
           <Route path="/app/scheduled" element={<ScheduledPosts />} />
           <Route path="/app/published" element={<PublishedPosts />} />
           <Route path="/app/analytics" element={<Analytics />} />
+          <Route path="/app/import-export" element={<ImportExportCenter />} />
           <Route path="/app/seo" element={<SeoHub />} />
           <Route path="/app/brand" element={<BrandProfile />} />
           <Route path="/app/notifications" element={<Notifications />} />

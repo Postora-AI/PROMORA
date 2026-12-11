@@ -4,7 +4,7 @@ import {
   Menu, X, Sun, Moon, LayoutDashboard, Bot, Share2, PenSquare, Image as ImageIcon, Video, CalendarDays,
   Clock3, Send, BarChart3, Hash, Building2, Bell, CreditCard, Settings, LifeBuoy, User,
   ShieldCheck, Users, Layers, Wallet, Gauge, Plug2, ScrollText, HeartPulse, Inbox, Lock, LogOut, ChevronRight, ChevronDown,
-  Facebook, Instagram, ArrowRight, ArrowUp, Check,
+  Facebook, Instagram, ArrowRight, ArrowUp, Check, FolderInput,
 } from 'lucide-react';
 import { Logo } from './ui';
 import { useStore } from '../lib/store';
@@ -174,6 +174,7 @@ interface NavItem { to: string; label: string; icon: ReactNode; badge?: string }
 
 const APP_NAV: NavItem[] = [
   { to: '/app', label: 'Overview', icon: <LayoutDashboard size={18} /> },
+  { to: '/app/import-export', label: 'Import & Export', icon: <FolderInput size={18} />, badge: 'NEW' },
   { to: '/app/agent', label: 'AI Agent', icon: <Bot size={18} /> },
   { to: '/app/accounts', label: 'Social Accounts', icon: <Share2 size={18} /> },
   { to: '/app/content', label: 'Content Studio', icon: <PenSquare size={18} /> },

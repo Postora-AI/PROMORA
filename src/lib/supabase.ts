@@ -23,8 +23,18 @@ export const supabase: SupabaseClient | null = supabaseConfigured
     })
   : null;
 
+const configuredSiteUrl = import.meta.env.VITE_SITE_URL as string | undefined;
+const runtimeOrigin = typeof window !== 'undefined' ? window.location.origin : '';
+const runtimeHostname = typeof window !== 'undefined' ? window.location.hostname : '';
+// Cloudflare Pages branch deployments must complete auth on the same branch host.
+// A project-wide VITE_SITE_URL would otherwise send users from a feature Preview
+// back to the generic project URL, which may serve a different build.
+const isCloudflarePreviewHost = runtimeHostname === 'promora-preview.pages.dev'
+  || runtimeHostname.endsWith('.promora-preview.pages.dev')
+  || runtimeHostname === 'promora-preview.jawadazimkhan.workers.dev';
+
 export const config = {
-  siteUrl: import.meta.env.VITE_SITE_URL || (typeof window !== 'undefined' ? window.location.origin : ''),
+  siteUrl: isCloudflarePreviewHost ? runtimeOrigin : (configuredSiteUrl || runtimeOrigin),
   prices: {
     starter: { monthly: import.meta.env.VITE_PRICE_STARTER_MONTHLY || 'TBD', yearly: import.meta.env.VITE_PRICE_STARTER_YEARLY || 'TBD' },
     pro: { monthly: import.meta.env.VITE_PRICE_PRO_MONTHLY || 'TBD', yearly: import.meta.env.VITE_PRICE_PRO_YEARLY || 'TBD' },
