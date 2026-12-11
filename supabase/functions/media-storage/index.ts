@@ -15,7 +15,7 @@ const configuredOrigins = new Set((Deno.env.get("PROMORA_ALLOWED_ORIGINS") ?? "h
 function isAllowedOrigin(origin: string) {
   try {
     const parsed = new URL(origin);
-    return parsed.origin === origin && (configuredOrigins.has(origin) ||
+    return parsed.origin === origin && (configuredOrigins.has(origin) || parsed.hostname === "promora-preview.jawadazimkhan.workers.dev" ||
       (parsed.protocol === "https:" && /^[a-z0-9-]+\.promora-preview\.pages\.dev$/i.test(parsed.hostname)));
   } catch { return false; }
 }
