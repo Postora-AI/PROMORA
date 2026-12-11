@@ -8,7 +8,7 @@ import { useAuth } from '../lib/auth';
 import { useStore } from '../lib/store';
 import { createZipArchive } from '../lib/zip';
 import { createDocxDocument, createXlsxWorkbook } from '../lib/office';
-import { beginDropboxOAuth, completeDropboxOAuth, downloadDropboxFile, getDropboxAppKey, getDropboxRedirectUri, listDropboxFiles, uploadDropboxFile, type DropboxFileEntry } from '../lib/dropbox';
+import { beginDropboxOAuth, completeDropboxOAuth, persistDropboxConnection, restoreDropboxConnection, disconnectDropboxConnection, downloadDropboxFile, getDropboxAppKey, getDropboxRedirectUri, listDropboxFiles, uploadDropboxFile, type DropboxFileEntry } from '../lib/dropbox';
 import {
   type CenterFile, deleteCenterFile, getCenterBlob, listCenterFiles,
   saveCenterFile, updateCenterFile,
@@ -65,6 +65,7 @@ export default function ImportExportCenter() {
   const { toast } = useStore();
   const ownerKey = user?.id ?? '';
   const inputRef = useRef<HTMLInputElement>(null);
+  const dropboxInitRef = useRef(false);
   const [files, setFiles] = useState<CenterFile[]>([]);
   const [selectedId, setSelectedId] = useState('');
   const [period, setPeriod] = useState<Period>('all');
@@ -94,10 +95,34 @@ export default function ImportExportCenter() {
   const reload = async () => { if (!ownerKey) { setFiles([]); return; } try { const next = await listCenterFiles(ownerKey); setFiles(next); if (!selectedId && next[0]) setSelectedId(next[0].id); } catch (e) { toast(e instanceof Error ? e.message : 'Could not load your files.', 'err'); } };
   useEffect(() => { void reload(); }, [ownerKey]);
   useEffect(() => {
+    if (authLoading || !ownerKey || dropboxInitRef.current || !dropboxAppKey) return;
+    dropboxInitRef.current = true;
     let active = true;
-    void completeDropboxOAuth().then(token => { if (active && token) { setDropboxToken(token); setDropboxMessage('Dropbox connected for this browser session.'); } }).catch(error => { if (active) setDropboxMessage(error instanceof Error ? error.message : 'Dropbox sign-in failed.'); });
+    void (async () => {
+      try {
+        const oauth = await completeDropboxOAuth();
+        if (oauth?.refreshToken) {
+          const accessToken = await persistDropboxConnection(oauth.refreshToken, dropboxAppKey);
+          if (active) {
+            setDropboxToken(accessToken);
+            setDropboxMessage('Dropbox connection securely saved. It will remain connected after refresh.');
+          }
+          return;
+        }
+        const status = await restoreDropboxConnection(dropboxAppKey);
+        if (!active) return;
+        if (status.connected && status.accessToken) {
+          setDropboxToken(status.accessToken);
+          setDropboxMessage('Dropbox connection restored.');
+        } else if (status.reconnectRequired) {
+          setDropboxMessage('Dropbox authorization expired. Please connect Dropbox again.');
+        }
+      } catch (error) {
+        if (active) setDropboxMessage(error instanceof Error ? error.message : 'Dropbox connection could not be restored.');
+      }
+    })();
     return () => { active = false; };
-  }, []);
+  }, [authLoading, ownerKey, dropboxAppKey]);
   useEffect(() => {
     let active = true;
     setPreviewUrl('');
@@ -231,6 +256,17 @@ export default function ImportExportCenter() {
     try { await beginDropboxOAuth(dropboxAppKey); }
     catch (error) { setDropboxMessage(error instanceof Error ? error.message : 'Could not start Dropbox sign-in.'); }
   };
+  const disconnectDropbox = async () => {
+    if (!dropboxAppKey) return;
+    setDropboxBusy(true);
+    try {
+      await disconnectDropboxConnection(dropboxAppKey);
+      setDropboxToken(null); setDropboxFiles([]);
+      setDropboxMessage('Dropbox disconnected. Its saved refresh token was removed securely.');
+    } catch (error) {
+      setDropboxMessage(error instanceof Error ? error.message : 'Could not disconnect Dropbox.');
+    } finally { setDropboxBusy(false); }
+  };
   const refreshDropboxFiles = async () => {
     if (!dropboxToken) return;
     setDropboxBusy(true); setDropboxMessage('');
@@ -307,9 +343,9 @@ export default function ImportExportCenter() {
           </div>
           <div className="flex flex-wrap gap-2">
             {!dropboxToken ? <button className="btn-gold px-4 py-2.5 text-xs inline-flex items-center gap-2" onClick={()=>void connectDropbox()} disabled={!dropboxAppKey}><CloudUpload size={15}/>Connect Dropbox</button> : <>
-              <span className="text-xs text-emerald-400 self-center">Connected for this session</span>
+              <span className="text-xs text-emerald-400 self-center">Connected</span>
               <button className="btn-ghost px-3 py-2 text-xs inline-flex items-center gap-2" onClick={()=>void refreshDropboxFiles()} disabled={dropboxBusy}><RefreshCw size={14}/>Load Dropbox files</button>
-              <button className="btn-ghost px-3 py-2 text-xs" onClick={()=>{setDropboxToken(null);setDropboxFiles([]);setDropboxMessage('Dropbox disconnected from this browser session.');}}>Disconnect</button>
+              <button className="btn-ghost px-3 py-2 text-xs" onClick={()=>void disconnectDropbox()} disabled={dropboxBusy}>Disconnect</button>
               {selected&&<button className="btn-ghost px-3 py-2 text-xs inline-flex items-center gap-2" onClick={()=>void saveSelectedToDropbox()} disabled={dropboxBusy}><CloudUpload size={14}/>Save selected file</button>}
             </>}
           </div>
