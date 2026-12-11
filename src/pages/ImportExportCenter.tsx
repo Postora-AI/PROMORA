@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import {
-  Archive, ArrowDownToLine, ArrowUpFromLine, BarChart3, Check, ChevronDown, Clock3, Cloud,
-  File, FileImage, FileJson, FileSpreadsheet, FileText, FileVideo, Filter, FolderOpen, HardDrive,
-  Info, Loader2, Pencil, Search, Sparkles, Trash2, Upload, X,
+  Archive, ArrowDownToLine, BarChart3, Check, Cloud, File, FileImage, FileSpreadsheet,
+  FileText, FileVideo, FolderOpen, HardDrive, Info, Pencil, Search, Sparkles, Trash2, Upload, X,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { useStore } from '../lib/store';
 import {
-  type CenterFile, classifyImport, deleteCenterFile, getCenterBlob, listCenterFiles,
+  type CenterFile, deleteCenterFile, getCenterBlob, listCenterFiles,
   saveCenterFile, updateCenterFile,
 } from '../lib/fileCenter';
 
@@ -149,9 +148,10 @@ export default function ImportExportCenter() {
     if (!selected) return;
     const content = selected.textContent ?? selected.notes ?? selected.name;
     const escaped = content.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>');
-    const win = window.open('', '_blank', 'noopener,noreferrer');
+    const win = window.open('', '_blank');
     if (!win) { toast('Allow pop-ups to print or save as PDF.', 'err'); return; }
-    win.document.write('<!doctype html><html><head><title>PROMORA - ' + selected.name + '</title><style>body{font:12px Arial;padding:36px;color:#171717}h1{font-size:20px}pre{white-space:pre-wrap;font:12px Arial}</style></head><body><h1>' + selected.name + '</h1><p>Exported from PROMORA · ' + new Date().toLocaleString() + '</p><div>' + escaped + '</div><script>window.onload=()=>window.print()<\\/script></body></html>');
+    const safeTitle = selected.name.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    win.document.write('<!doctype html><html><head><title>PROMORA - ' + safeTitle + '</title><style>body{font:12px Arial;padding:36px;color:#171717}h1{font-size:20px}pre{white-space:pre-wrap;font:12px Arial}</style></head><body><h1>' + safeTitle + '</h1><p>Exported from PROMORA · ' + new Date().toLocaleString() + '</p><div>' + escaped + '</div><script>window.onload=()=>window.print()<\\/script></body></html>');
     win.document.close();
   };
   const analyze = () => {
