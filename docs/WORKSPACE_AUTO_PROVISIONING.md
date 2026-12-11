@@ -20,3 +20,13 @@ Migration 007 backfills profiles and creates a Free workspace for existing Auth 
 Run `npm run test:workspace` and `npm run test:security`. Dedicated tests cover signup bootstrap, metadata trust boundaries, display-name fallbacks, existing-user backfill, owner membership, and migration retry behavior.
 
 The migration is committed to the feature branch only. Applying it to hosted Staging is a separate database mutation and is intentionally not part of CI or Preview deployment.
+
+## Cloudflare Preview deployment
+
+The dedicated `promora-preview` Preview uses the Preview-only Cloudflare Workers Builds deploy command:
+
+```sh
+npx wrangler deploy --name promora-preview
+```
+
+This explicit target avoids relying on an inferred Worker name. The production build settings and the `main` branch configuration are not changed by this Preview setting.
