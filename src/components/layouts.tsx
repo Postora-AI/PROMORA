@@ -174,6 +174,7 @@ interface NavItem { to: string; label: string; icon: ReactNode; badge?: string }
 
 const APP_NAV: NavItem[] = [
   { to: '/app', label: 'Overview', icon: <LayoutDashboard size={18} /> },
+  { to: '/app/import-export', label: 'Import & Export', icon: <FolderInput size={18} />, badge: 'NEW' },
   { to: '/app/agent', label: 'AI Agent', icon: <Bot size={18} /> },
   { to: '/app/accounts', label: 'Social Accounts', icon: <Share2 size={18} /> },
   { to: '/app/content', label: 'Content Studio', icon: <PenSquare size={18} /> },
@@ -183,7 +184,6 @@ const APP_NAV: NavItem[] = [
   { to: '/app/scheduled', label: 'Scheduled Posts', icon: <Clock3 size={18} /> },
   { to: '/app/published', label: 'Published Posts', icon: <Send size={18} /> },
   { to: '/app/analytics', label: 'Analytics', icon: <BarChart3 size={18} /> },
-  { to: '/app/import-export', label: 'Import & Export', icon: <FolderInput size={18} />, badge: 'NEW' },
   { to: '/app/seo', label: 'SEO & Hashtags', icon: <Hash size={18} /> },
   { to: '/app/brand', label: 'Brand Profile', icon: <Building2 size={18} /> },
   { to: '/app/notifications', label: 'Notifications', icon: <Bell size={18} /> },
