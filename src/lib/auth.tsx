@@ -36,6 +36,11 @@ const errMsg = (e: unknown) => (e instanceof Error ? e.message : 'Something went
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
+  // BrowserRouter's navigate function can change identity on every location change.
+  // Keep the latest function without making the Supabase auth subscription restart
+  // on every internal navigation (which re-runs INITIAL_SESSION verification).
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(supabaseConfigured);
   const [role, setRole] = useState<string | null>(null);
@@ -146,7 +151,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false);
       if (event === 'PASSWORD_RECOVERY') {
         setIsRecovery(true);
-        navigate('/reset-password', { replace: true });
+        navigateRef.current('/reset-password', { replace: true });
       }
       if (sess?.user) void loadRole(sess.user.id);
       else {
@@ -156,7 +161,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     });
     return () => { active = false; sub.subscription.unsubscribe(); };
-  }, [loadRole, navigate]);
+  }, [loadRole]);
 
   const signIn = useCallback(async (email: string, password: string) => {
     if (!supabase) return { error: 'BACKEND_NOT_CONFIGURED' };
