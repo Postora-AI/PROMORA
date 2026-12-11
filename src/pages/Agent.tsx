@@ -1,0 +1,247 @@
+import { useState, type FormEvent } from 'react';
+import { Bot, Send, Play, Pause, Trash2, RefreshCw, Pencil, Sparkles, Zap, ChevronRight } from 'lucide-react';
+import { PageHead, StatusBadge, DemoBadge, Field, Modal } from '../components/ui';
+import { useAuth } from '../lib/auth';
+import { supabase, config } from '../lib/supabase';
+import { useStore, uid, addDays, iso, generateCaption, hashtagsFor, type AgentTask, type Platform, type Post } from '../lib/store';
+
+const PIPELINE = ['Understand instruction', 'Analyse brand profile', 'Generate content strategy', 'Build monthly calendar', 'Create captions & hashtags', 'Prepare images & video assets', 'Select best publishing times', 'Schedule / publish', 'Monitor performance', 'Recommend improvements'];
+
+export default function Agent() {
+  const { tasks, setTasks, posts, setPosts, brand, toast, log, creditsUsed, creditsTotal, notifs, setNotifs, workspaceId } = useStore();
+  const { configured, user } = useAuth();
+  const [instruction, setInstruction] = useState('From December 1 to December 30, create one image post and two short videos every day about my restaurant, its food, promotions, and special offers. Publish the content on Facebook and Instagram at the best available times.');
+  const [start, setStart] = useState(addDays(1)); const [end, setEnd] = useState(addDays(30));
+  const [dailyPosts, setDailyPosts] = useState(1); const [dailyVideos, setDailyVideos] = useState(2);
+  const [platforms, setPlatforms] = useState<Platform>('Both');
+  const [mode, setMode] = useState<AgentTask['mode']>('Automatic');
+  const [chat, setChat] = useState<{ from: 'user' | 'agent'; text: string }[]>([
+    { from: 'agent', text: `Hello — I’m your PROMORA agent. I’ve reviewed ${brand.name}’s brand profile (${brand.industry}, ${brand.tone.toLowerCase()} tone). Tell me what to create, or use the task builder and I’ll draft a full plan.` },
+  ]);
+  const [chatInput, setChatInput] = useState('');
+  const [editTask, setEditTask] = useState<AgentTask | null>(null);
+  const [editText, setEditText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [chatBusy, setChatBusy] = useState(false);
+
+  const createTask = (instr: string) => {
+    if (instr.trim().length < 12) { toast('Please describe your campaign in a little more detail.', 'err'); return; }
+    if (end < start) { toast('End date must be after the start date.', 'err'); return; }
+    setBusy(true);
+    setTimeout(() => {
+      const task: AgentTask = {
+        id: uid(), instruction: instr.trim(), start, end, dailyPosts, dailyVideos, platforms, mode,
+        status: 'Planning', progress: 0, createdAt: iso(new Date()), creditsUsed: 0,
+      };
+      setTasks(prev => [task, ...prev]);
+      // Generate a first week of planned drafts from the brief (local planning preview)
+      const topics = ['Signature dish showcase', 'Weekend special announcement', 'Chef story — short video', 'Seasonal menu reveal', 'Morning ritual', 'Behind the counter — reel', 'Customer favourite moment'];
+      const newPosts = Array.from({ length: Math.min(7, dailyPosts + dailyVideos) }, (_, i) => {
+        const topic = topics[i % topics.length];
+        const d = new Date(start + 'T12:00:00'); d.setDate(d.getDate() + i);
+        return {
+          id: uid(), title: topic, caption: generateCaption(topic, brand, platforms), hashtags: hashtagsFor(topic, brand),
+          platform: platforms, date: iso(d), time: i % 2 ? '18:00' : '12:30', type: (i >= dailyPosts ? 'Reel' : 'Post') as Post['type'],
+          status: 'draft' as Post['status'], mode, media: i >= dailyPosts ? 'Video asset' : 'Image brief',
+        };
+      });
+      setPosts(prev => [...newPosts, ...prev]);
+      setNotifs(prev => [{ id: uid(), title: 'AI task plan created', body: `“${instr.slice(0, 60)}…” was saved as a local planning preview. No publishing job or credit debit was created.`, kind: 'task', read: false, time: 'Just now' }, ...prev]);
+      log(`Agent task created: ${instr.slice(0, 60)}…`);
+      toast('Planning preview created. Drafts are local only; no publishing or credit usage occurred.', 'info');
+      setChat(c => [...c, { from: 'agent', text: `I created a local planning preview for ${dailyPosts} post(s) and ${dailyVideos} video(s) per day from ${start} to ${end} for ${platforms}. These entries are saved as drafts only: no live AI task, publishing schedule, approval request, provider API call, or credit debit was created.` }]);
+      setBusy(false);
+    }, 900);
+  };
+
+  const sendChat = async (e: FormEvent) => {
+    e.preventDefault();
+    const msg = chatInput.trim();
+    if (!msg || chatBusy) return;
+    setChat(c => [...c, { from: 'user', text: msg }]);
+    setChatInput('');
+    setInstruction(msg);
+
+    if (config.aiGenerationEnabled && configured && user && workspaceId && supabase) {
+      setChatBusy(true);
+      const prompt = [
+        'Business: ' + brand.name,
+        'Industry: ' + brand.industry,
+        'Brand tone: ' + brand.tone,
+        'Audience: ' + brand.audience,
+        'Location: ' + brand.location,
+        'Products/services: ' + brand.products,
+        'Business description: ' + brand.description,
+        'Preferred language: ' + brand.language,
+        'Marketing objectives: ' + brand.objectives,
+        'User request: ' + msg,
+        'Create original, practical social media content. Do not invent prices, offers, opening hours, testimonials, or business facts.',
+      ].join('\n');
+      try {
+        const { data, error } = await supabase.functions.invoke('ai-generate', {
+          body: { workspace_id: workspaceId, request_id: crypto.randomUUID(), prompt },
+        });
+        let errorMessage = (data as { error?: string } | null)?.error ?? error?.message ?? '';
+        if (error && error.context && typeof (error.context as Response).clone === 'function') {
+          try {
+            const details = await (error.context as Response).clone().json() as { error?: string };
+            errorMessage = details.error ?? errorMessage;
+          } catch { /* use the SDK error message */ }
+        }
+        if (error || !data?.text) {
+          setChat(c => [...c, { from: 'agent', text: 'Live AI generation could not complete: ' + (errorMessage || 'unknown_error') + '. Check workspace credits and server-side AI provider configuration, then try again.' }]);
+          toast('AI generation failed. No draft was created.', 'err');
+        } else {
+          const result = data as { text: string; model?: string; credits_balance?: number };
+          const footer = '\n\n— Generated by ' + (result.model ?? 'PROMORA AI') + ' · 5 credits used · ' + (result.credits_balance ?? '—') + ' credits remaining.';
+          setChat(c => [...c, { from: 'agent', text: result.text + footer }]);
+          toast('Live AI response generated. 5 workspace credits used.');
+          log('Live AI text generated for workspace ' + workspaceId.slice(0, 8) + '.');
+        }
+      } catch {
+        setChat(c => [...c, { from: 'agent', text: 'The live AI service could not be reached. No local template has been presented as a real AI response.' }]);
+        toast('AI service unavailable. Please try again.', 'err');
+      } finally {
+        setChatBusy(false);
+      }
+      return;
+    }
+
+    setTimeout(() => setChat(c => [...c, { from: 'agent', text: 'This session is in local planning-preview mode because live AI is disabled here or no signed-in workspace is active. Your brief for ' + brand.name + ' is loaded into the task builder below. Live Gemini generation requires a real workspace and server-side provider configuration.' }]), 400);
+  };
+
+  const setStatus = (t: AgentTask, status: AgentTask['status'], msg: string) => { setTasks(prev => prev.map(x => x.id === t.id ? { ...x, status, progress: status === 'Completed' ? 100 : x.progress } : x)); toast(msg); log(msg); };
+  const del = (t: AgentTask) => { setTasks(prev => prev.filter(x => x.id !== t.id)); toast('Task deleted. Its scheduled drafts remain in your calendar.'); log(`Deleted agent task ${t.id}`); };
+  const retry = (t: AgentTask) => { setStatus(t, 'Running', 'Task retried — resuming from the last completed step.'); };
+  const advance = (t: AgentTask) => {
+    const next = Math.min(100, t.progress + 22);
+    setTasks(prev => prev.map(x => x.id === t.id ? { ...x, progress: next, status: next >= 100 ? 'Completed' : 'Running' } : x));
+    toast(next >= 100 ? 'Local preview marked complete.' : `Agent advanced to ${next}%.`);
+    if (next >= 100) log(`Agent task completed: ${t.instruction.slice(0, 50)}…`);
+  };
+
+  return (
+    <div>
+      <PageHead eyebrow="AI Agent" title="Brief it once. It does the month." sub="Live Gemini text generation is opt-in for each environment. Calendar planning, scheduling and publishing controls remain preview-only.">
+        <DemoBadge />
+      </PageHead>
+
+      <div className="grid xl:grid-cols-[1.25fr_1fr] gap-5 items-start mb-6">
+        {/* CHAT */}
+        <div className="panel overflow-hidden flex flex-col">
+          <div className="flex items-center gap-3 px-5 py-4 border-b" style={{ borderColor: 'var(--line2)' }}>
+            <span className="w-11 h-11 rounded-xl border border-gold/30 bg-gold/10 text-gold flex items-center justify-center"><Bot size={20} /></span>
+            <div><p className="font-semibold">PROMORA Agent</p><p className="text-xs muted flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-emerald-300 pulse-dot" /> {config.aiGenerationEnabled && configured && user && workspaceId ? 'Live AI · 5 credits per request' : 'Local planning preview'}</p></div>
+            <span className="ml-auto text-xs muted hidden sm:block">{notifs.filter(n => !n.read).length} unread</span>
+          </div>
+          <div className="p-5 space-y-3.5 max-h-[380px] overflow-y-auto" aria-live="polite">
+            {chat.map((m, i) => (
+              <div key={i} className={`flex ${m.from === 'user' ? 'justify-end' : 'justify-start'}`}>
+                <div className={`max-w-[85%] px-4 py-3 rounded-xl text-sm leading-relaxed fade-up ${m.from === 'user' ? 'gold-grad text-obsidian font-medium rounded-br-md' : 'rounded-bl-md'}`} style={m.from === 'agent' ? { background: 'var(--bg2)', border: '1px solid var(--line2)' } : undefined}>{m.text}</div>
+              </div>
+            ))}
+          </div>
+          <form onSubmit={sendChat} className="border-t p-4 flex gap-2" style={{ borderColor: 'var(--line2)' }}>
+            <input className="input flex-1" value={chatInput} onChange={e => setChatInput(e.target.value)} placeholder="Message your agent… e.g. “Write a launch caption for our new menu”" aria-label="Message your agent" disabled={chatBusy} />
+            <button disabled={chatBusy || !chatInput.trim()} className="btn-gold px-4 flex items-center gap-2 text-sm shrink-0 disabled:opacity-60"><Send size={16} /><span className="hidden sm:inline">{chatBusy ? 'Generating…' : 'Send'}</span></button>
+          </form>
+          <div className="px-4 pb-4 flex flex-wrap gap-2">
+            {['Daily food posts & offers in December', 'Weekend specials with short videos', 'Launch our new seasonal menu'].map(s => (
+              <button key={s} className="chip" onClick={() => { setChatInput(s); }}>{s}</button>
+            ))}
+          </div>
+        </div>
+
+        {/* TASK BUILDER */}
+        <form className="panel-gold p-6 space-y-4" onSubmit={e => { e.preventDefault(); createTask(instruction); }}>
+          <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Sparkles size={19} className="text-gold" /> Task builder</h3>
+          <Field label="Your instruction"><textarea className="input min-h-[96px]" value={instruction} onChange={e => setInstruction(e.target.value)} required /></Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Start date"><input type="date" className="input" value={start} onChange={e => setStart(e.target.value)} required /></Field>
+            <Field label="End date"><input type="date" className="input" value={end} onChange={e => setEnd(e.target.value)} required /></Field>
+            <Field label="Posts / day"><input type="number" min={0} max={5} className="input" value={dailyPosts} onChange={e => setDailyPosts(Number(e.target.value))} /></Field>
+            <Field label="Videos / day"><input type="number" min={0} max={5} className="input" value={dailyVideos} onChange={e => setDailyVideos(Number(e.target.value))} /></Field>
+          </div>
+          <Field label="Platforms"><select className="input" value={platforms} onChange={e => setPlatforms(e.target.value as Platform)}><option>Facebook</option><option>Instagram</option><option>Both</option></select></Field>
+          <Field label="Publishing mode" hint="Fully Automatic publishes on schedule. Approval Required queues every item for your review.">
+            <div className="grid grid-cols-2 gap-2">
+              {(['Automatic', 'Approval required'] as const).map(m => (
+                <button type="button" key={m} onClick={() => setMode(m)} className={`py-2.5 rounded-xl text-sm font-semibold border transition ${mode === m ? 'gold-grad text-obsidian border-transparent' : 'btn-ghost'}`}>{m === 'Automatic' ? 'Fully Automatic' : 'Approval Required'}</button>
+              ))}
+            </div>
+          </Field>
+          <button disabled={busy} className="btn-gold w-full py-3.5 text-sm disabled:opacity-60">{busy ? 'Agent is planning…' : 'Create Task & Build Calendar'}</button>
+          <p className="text-xs muted flex gap-2"><Zap size={14} className="text-gold shrink-0 mt-0.5" /> Creates planned drafts in your calendar now; server-side AI generation and publishing activate with your provider keys.</p>
+        </form>
+      </div>
+
+      {/* WORKFLOW */}
+      <div className="panel p-6 mb-6 overflow-x-auto">
+        <h3 className="font-display text-2xl font-bold mb-4">Planned workflow preview</h3>
+        <div className="flex gap-2 min-w-[760px]">
+          {PIPELINE.map((s, i) => (
+            <div key={s} className="flex-1 flex items-center gap-2">
+              <div className="flex-1 text-center rounded-xl px-2 py-3" style={{ background: 'var(--bg2)', border: '1px solid var(--line2)' }}>
+                <p className="text-gold font-display font-bold">{String(i + 1).padStart(2, '0')}</p>
+                <p className="text-[.68rem] font-semibold leading-tight mt-1">{s}</p>
+              </div>
+              {i < PIPELINE.length - 1 && <ChevronRight size={14} className="text-gold shrink-0" />}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* TASKS */}
+      <div className="grid lg:grid-cols-[1.6fr_1fr] gap-5 items-start">
+        <div className="space-y-4">
+          <h3 className="font-display text-3xl font-bold">Your tasks</h3>
+          {tasks.length === 0 && <div className="panel p-8 text-center muted text-sm">No agent tasks yet. Brief the agent above to create your first campaign.</div>}
+          {tasks.map(t => (
+            <article key={t.id} className="panel p-6">
+              <div className="flex flex-wrap items-start gap-3 mb-3">
+                <div className="flex-1 min-w-[220px]">
+                  <p className="text-sm leading-relaxed">{t.instruction}</p>
+                  <p className="text-xs muted mt-2">{t.start} → {t.end} · {t.dailyPosts} post(s) + {t.dailyVideos} video(s) daily · {t.platforms} · {t.mode} · {t.creditsUsed} credits</p>
+                </div>
+                <StatusBadge status={t.status} />
+              </div>
+              <div className="h-2.5 rounded-full bg-white/10 overflow-hidden mb-2" role="progressbar" aria-valuenow={t.progress} aria-valuemin={0} aria-valuemax={100} aria-label="Task progress">
+                <div className="h-full gold-grad transition-all" style={{ width: `${t.progress}%` }} />
+              </div>
+              <p className="text-xs muted mb-4">{t.progress}% complete · Step {Math.min(PIPELINE.length, Math.max(1, Math.ceil(t.progress / 10)))} of {PIPELINE.length}: {PIPELINE[Math.min(PIPELINE.length - 1, Math.max(0, Math.floor(t.progress / 10)))]}</p>
+              <div className="flex flex-wrap gap-2">
+                <p className="text-xs muted w-full">Execution controls are unavailable in preview: no backend agent runner or publishing worker is connected to this task.</p>
+                <button className="btn-ghost px-3.5 py-2 text-xs inline-flex items-center gap-1.5" onClick={() => { setEditTask(t); setEditText(t.instruction); }}><Pencil size={13} /> Edit draft instructions</button>
+                <button className="btn-danger px-3.5 py-2 text-xs inline-flex items-center gap-1.5" onClick={() => del(t)}><Trash2 size={13} /> Delete</button>
+              </div>
+            </article>
+          ))}
+        </div>
+        <div className="space-y-5">
+          <div className="panel p-6">
+            <h3 className="font-display text-2xl font-bold mb-3">Usage</h3>
+            <p className="text-sm muted">Agent &amp; studio credits used</p>
+            <p className="font-display text-3xl font-bold mt-1">{creditsUsed.toLocaleString()}<span className="text-lg muted font-sans"> / {creditsTotal.toLocaleString()}</span></p>
+            <div className="h-2.5 rounded-full bg-white/10 mt-3 overflow-hidden"><div className="h-full gold-grad" style={{ width: `${Math.min(100, creditsUsed / creditsTotal * 100)}%` }} /></div>
+          </div>
+          <div className="panel p-6">
+            <h3 className="font-display text-2xl font-bold mb-4">Automation history</h3>
+            <ul className="space-y-3">
+              {tasks.flatMap(t => [
+                `${t.status} — ${t.instruction.slice(0, 48)}…`,
+                `Planned ${t.dailyPosts + t.dailyVideos}/day · ${t.platforms} · ${t.mode}`,
+              ]).slice(0, 7).map((s, i) => <li key={i} className="flex gap-2.5 text-sm muted"><Bot size={15} className="text-gold shrink-0 mt-0.5" /><span className="leading-relaxed">{s}</span></li>)}
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <Modal open={!!editTask} onClose={() => setEditTask(null)} title="Edit task instructions">
+        <form className="space-y-4" onSubmit={e => { e.preventDefault(); if (!editTask) return; setTasks(prev => prev.map(x => x.id === editTask.id ? { ...x, instruction: editText } : x)); toast('Instructions updated. The agent will replan upcoming items.'); setEditTask(null); }}>
+          <Field label="Instruction"><textarea className="input min-h-[110px]" value={editText} onChange={e => setEditText(e.target.value)} required /></Field>
+          <button className="btn-gold w-full py-3 text-sm">Save Instructions</button>
+        </form>
+      </Modal>
+    </div>
+  );
+}

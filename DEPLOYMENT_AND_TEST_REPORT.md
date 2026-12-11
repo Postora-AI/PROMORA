@@ -1,0 +1,137 @@
+# PROMORA — Deployment & Test Report
+
+> All results below were **actually executed during this audit** (not carried over from earlier
+> sessions). Where a check could not be run, it says so explicitly.
+
+## 1. Build status — EXECUTED ✅
+
+```
+$ npm run build        # tsc -b && vite build
+✓ 2194 modules transformed.
+dist/index.html                   1.34 kB │ gzip:   0.65 kB
+dist/assets/index-*.css          30.33 kB │ gzip:   7.03 kB
+dist/assets/index-*.js          817.29 kB │ gzip: 226.62 kB
+✓ built in 4.84s   →   BUILD_EXIT:0
+```
+
+- **TypeScript: 0 errors.** `npm run typecheck` (`tsc -b --noEmit`) also executed separately → exit 0.
+- One non-blocking warning: main JS chunk 817 kB (>500 kB) — code-splitting recommended before production (Recharts + all pages in one chunk).
+- Dev server (`npm run dev`, Vite on 0.0.0.0:5173 with `allowedHosts: true` for the preview host) starts cleanly; HMR applied all audit-period files without errors.
+
+## 2. Route smoke test — EXECUTED ✅
+
+All 47 routes requested over HTTP during the audit session returned **200** (SPA fallback):
+public (11 + 404 shell), auth (5), workspace (17 incl. `/app/profile`), admin (13, behind the demo gate).
+Module-transform check: every `src/**/*.tsx` file served by Vite with HTTP 200 (no transform errors).
+
+## 3. Tests — NONE EXIST ❌
+
+| Category | Status |
+|---|---|
+| Unit tests | NOT IMPLEMENTED — no test files, no runner (no vitest/jest in `package.json`) |
+| Integration tests | NOT IMPLEMENTED |
+| E2E tests | NOT IMPLEMENTED (no Playwright/Cypress) |
+| Security tests | NOT IMPLEMENTED |
+| RLS policy tests | NOT IMPLEMENTED — **critical gap**: the policies in the migration have never been exercised against a live database, which is how V-01…V-05 survived |
+| Auth flow tests | NOT IMPLEMENTED (and untestable today — no session layer exists) |
+
+No test was claimed passed in this report beyond the build/typecheck/route checks actually executed above.
+
+## 4. Lint / quality tooling — NOT CONFIGURED ❌
+
+- ESLint: **not installed** (no `eslint` in dependencies, no config file; `node_modules/.bin` contains no eslint/vitest/jest/playwright binaries — verified).
+- Prettier/formatters: none configured.
+- The only automated quality gate that exists is `tsc` strict mode via `build`/`typecheck` scripts.
+
+## 5. Infrastructure & deployment configuration
+
+| Item | Status | Evidence |
+|---|---|---|
+| Cloudflare Pages/Workers config | NOT IMPLEMENTED | No `wrangler.toml`, no worker entrypoint |
+| Cron triggers / scheduled tasks | NOT IMPLEMENTED | No config, no scheduler code (publishing is local-state simulation) |
+| CI/CD workflows | NOT IMPLEMENTED | No `.github/workflows/` |
+| Docker | NOT IMPLEMENTED | No `Dockerfile` |
+| Build scripts | VERIFIED | `dev` / `build` / `preview` / `typecheck` in `package.json` |
+| Env configuration | VERIFIED (template) | `.env.example` — see ENVIRONMENT_VARIABLES_TEMPLATE.md; two gaps noted there |
+| SPA hosting requirements | — | Any static host works for demo mode; needs history-fallback rewrites for direct route loads (Vite dev handles this; production hosts must be configured) |
+
+## 6. Production-readiness gaps (deployment blockers)
+
+1. **No backend at all** — deploying `dist/` ships a demo-mode SPA. Real data, auth sessions, publishing, AI, and payments all require the server components listed in BACKEND_API_DOCUMENTATION.md §5.
+2. **SQL migration must not be applied as-is** — fix V-01…V-05 first (SECURITY_VULNERABILITY_REPORT.md), add indexes/grants/triggers, then apply to a fresh Supabase project and run RLS tests.
+3. **No tests/CI** — add at minimum: RLS policy tests (pgTAP or supertest against a local Supabase), auth-flow tests, and a build+typecheck CI job.
+4. **Bundle size** — enable route-level code-splitting (`React.lazy`) to cut the 817 kB initial chunk.
+5. **No monitoring/logging pipeline** — `audit_logs` table exists in SQL only; no client or server writes to it.
+
+## 7. What was verified vs not
+
+- ✅ Verified by execution: production build, typecheck, dev-server startup, HTTP 200 on all routes, module transforms, import resolution (no missing imports), secret scan (clean), single-`fetch` inventory.
+- ❌ Not verified (cannot be, from this repo alone): any Supabase project behavior, Meta OAuth/publishing, AI providers, payments, email delivery, RLS enforcement — none are connected, and no credentials exist in the repository to connect with.
+
+---
+
+## ADDENDUM — Security test suite executed (migration 002)
+
+New executable suite: `tests/security/run.mjs` — run with `npm run test:security`.
+Engine: PGlite (real PostgreSQL compiled to WebAssembly) with a stubbed Supabase `auth` schema
+(`auth.users`, `auth.uid()` via GUC, `anon`/`authenticated`/`service_role` roles; service_role
+BYPASSRLS mirrors hosted Supabase). Migrations 001 → seed → 002 applied in order; every test
+switches `SET ROLE authenticated` + user GUC and asserts real RLS/trigger/grant behavior.
+
+**Executed result: 16/16 PASS, exit code 0**, covering: super_admin escalation blocked, admin
+escalation blocked, member self-promotion blocked, member workspace deletion blocked, credit
+minting blocked, subscription plan immutable (member *and* owner), cross-workspace read/update/
+delete isolation, token_ref/vault unreadable by members (and migrated), audit-log immutability,
+owner positive paths (rename/invite/read), last-owner demotion blocked, member content
+read/create, platform-admin audit read, signup bootstrap role=user, service-role credit append,
+non-member sees zero rows.
+
+Honest limits: disposable local DB with stubbed auth — **not** a hosted Supabase project. Re-run
+against staging Supabase (real `auth` schema) before production. Unit/e2e/CI still NOT IMPLEMENTED.
+
+---
+
+## PHASE 2 ADDENDUM — Auth test execution results
+
+New suite `tests/auth/auth.test.mjs` (Node built-in runner, `npm run test:auth`), executing the
+real pure logic in `src/lib/pure.ts` / `src/lib/metaOAuth.ts`:
+
+- **14 passed / 0 failed:** redirect sanitization (open-redirect + loop rejection), guard matrix
+  (configured/no-session ⇒ login; loading ⇒ no flash; unconfigured demo rules), admin-role
+  predicate (demo dropdown text rejected), timing-safe compare, Meta state generation
+  (43-char base64url, unique), TTL freshness, dialog-URL construction, callback parsing,
+  tampered/expired/missing-state and provider-error rejection.
+- **7 skipped (BLOCKED, honestly not counted as passes):** session persistence, token refresh,
+  logout revocation, live unauthorized-redirect, Google callback, recovery-session update,
+  live admin restriction — each requires a live Supabase project/credentials (none exist here).
+- Regression: DB security suite re-run **16/16**; `npm run typecheck` exit 0; `npm run build` exit 0
+  (bundle grew to ~1.06 MB with supabase-js — code-splitting now recommended, still V-12 PARTIALLY FIXED).
+- Combined gate: `npm test` runs both suites.
+
+---
+
+## PHASE 2.1 ADDENDUM — Review remediation test execution
+
+Executed this phase (actual results, not carried over):
+
+| Suite | Command | Result |
+|---|---|---|
+| Auth unit tests | `npm run test:auth` | **21 passed / 0 failed / 7 skipped (BLOCKED: live Supabase)** — includes new Phase-2.1 tests: demo opt-in strictness, production-default blocked, Web-Crypto fail-closed (injected source + global removed), deterministic state bytes, malformed/expired/future-dated state rejection, role-race predicate (delayed + account-switch), signOutSafely network-failure |
+| DB security suite | `npm run test:security` | **16/16 passed** (regression, unchanged migration 002) |
+| Typecheck | `npm run typecheck` | **exit 0** (one initially-found null-narrowing error in signOut was fixed and re-verified) |
+| Production build | `npm run build` | **exit 0** (chunk-size warning only) |
+
+Skipped ≠ passed: the 7 live-project behaviours remain BLOCKED. Component-level React/DOM tests for the race and logout rendering paths are NOT IMPLEMENTED (no jsdom/testing-library deps) — the underlying pure predicates/logic they delegate to are unit-tested above.
+
+---
+
+## PHASE 2.2 ADDENDUM — Final regression execution
+
+| Suite | Command | Executed result |
+|---|---|---|
+| Auth tests | `npm run test:auth` | **26 passed / 0 failed / 7 skipped** — new: `.env.example` shipped-default assertion (demo=false + production prohibition), restoration-race predicate, deterministic event-before-restoration and account-switch simulations |
+| DB security tests | `npm run test:security` | **16/16 passed** |
+| Typecheck | `npm run typecheck` | **exit 0** |
+| Production build | `npm run build` | **exit 0** (chunk-size warning only) |
+
+Phase-2.1 fix regression review: (1) crypto fail-closed — covered by unchanged tests ✓; (2) demo opt-in — strengthened (shipped default now false, file-content test) ✓; (3) race conditions — role race unchanged + restoration race now guarded/tested ✓; (4) logout guarantees — signOutSafely tests unchanged ✓; (5) verification — this full battery ✓. The 7 live-Supabase tests remain explicitly **BLOCKED/skipped**, not passes.

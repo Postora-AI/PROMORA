@@ -1,0 +1,62 @@
+# PROMORA — Social Media Integration Status
+
+> Updated: 7 December 2026. This report supersedes the earlier pre-backend assessment below; that assessment described an older source snapshot.
+
+## Current verified implementation
+
+| Capability | Current status | Evidence / boundary |
+|---|---|---|
+| Meta OAuth start | Implemented in backend | `supabase/functions/meta-oauth` validates the caller, requires Owner/Admin membership, creates expiring hashed state, and returns the Meta authorization URL. |
+| OAuth callback and code exchange | Implemented in backend; live provider flow unverified | Callback atomically consumes state, exchanges the code, obtains Page candidates, and encrypts the candidate set. Requires Meta app credentials and approved permissions. |
+| Facebook Page / Instagram candidate selection | Implemented in backend; live provider flow unverified | Candidate list is actor/workspace scoped. Selection is one-time and atomically claimed; replay returns 409. |
+| Token encryption and storage | Implemented in backend | Selected access token is encrypted before the service-role-only save RPC stores it in `social_token_vault`; authenticated clients cannot query the vault. |
+| Disconnect | Local PROMORA disconnect implemented | Marks the account revoked, clears token reference, and deletes the local vault row. This does **not** call Meta's provider-side token revocation endpoint. |
+| Workspace access control | Implemented in code and migration tests | Meta start/select/disconnect require Owner/Admin membership. Live provider and tenant tests still require staging credentials/fixtures. |
+
+## Not yet implemented / not yet verified
+
+| Capability | Status |
+|---|---|
+| Automatic Facebook / Instagram post publishing | Not implemented; current publish actions remain demo/local state. |
+| Scheduled publishing worker / queue execution | Not implemented; no verified worker/cron consuming `publishing_jobs`. |
+| Media upload to Meta / durable object storage | Not implemented end-to-end. |
+| Token refresh, expiry monitoring, provider-side revocation | Not implemented. |
+| Meta webhook subscription and signature-verified event receiver | Not implemented. |
+| Real Insights API ingestion | Not implemented; analytics remain labelled demo data. |
+| Live Facebook Page / Instagram Professional connection | Not tested; requires Meta App ID/Secret, callback configuration, encryption key, and an approved test account/Page. |
+| Google, TikTok, YouTube, LinkedIn, Pinterest integrations | Not implemented. |
+
+## Security and rollout notes
+
+- Keep `META_APP_SECRET`, `META_TOKEN_ENCRYPTION_KEY`, and Supabase service credentials only in Supabase Edge Function secrets. Never place them in browser variables, source files, or chat.
+- Apply the Meta OAuth session migrations before deploying the matching Edge Function version.
+- The current staging deployment has `meta-oauth` v8 active. Migration `20261207180000_meta_oauth_selection_once.sql` is applied and the one-time selection claim column exists.
+- Static CI verifies the replay guards, encryption-related code paths, and authorization assertions. This does not substitute for a real Meta OAuth connection test.
+- A successful OAuth account connection does not mean publishing, scheduling, analytics, webhooks, or refresh are available.
+
+## Current verdict
+
+**Meta OAuth backend: implemented, live provider connection pending.**  
+**Publishing / scheduling / media upload / analytics ingestion / webhooks: not yet implemented end-to-end.**
+
+Do not represent a connected account or a published post as real until the corresponding provider-backed operation has passed a live staging test.
+
+
+## 8 December 2026 — AI Studio follow-up
+
+- Content Studio caption/hashtag generation now uses the authenticated Gemini endpoint and correct section parsing.
+- Video Studio idea concepts and four-scene scripts now use Gemini AI; final MP4 rendering is still not available.
+- Image Studio now invokes the JWT-protected `ai-image-generate` Edge Function and can display/download its generated image response.
+- The image function is deployed to Supabase staging as version 1. It uses `GEMINI_API_KEY`, checks workspace membership, consumes 20 credits, validates returned image signatures and refunds provider failures.
+- Image output is temporary in the browser session. Persistent private media storage remains pending; the bucket and validation ledger are not deployed.
+- The Preview deployment flag and server-side Gemini secret availability have not been confirmed, so successful live provider generation is not claimed.
+
+
+### 8 December 2026 — AI generation backend rollout
+
+- Gemini AI text generation is wired into Content Studio and Video Studio idea/script creation.
+- The Gemini image endpoint is deployed to staging (v1); the Gemini Omni video endpoint is deployed to staging (v2). Both require a valid user JWT, workspace membership, AI credits and a configured server-side `GEMINI_API_KEY`.
+- Preview-only `VITE_ENABLE_AI_GENERATION=true` has been configured. Demo data remains disabled. Production settings are unchanged.
+- Meta OAuth start/callback/account selection/disconnect remain implemented in the staging backend, but live account connection still requires configured Meta secrets and approved app permissions.
+- Neither generated image/video is persisted to the workspace media library yet. Storage bucket/migration rollout and real media upload validation remain pending.
+- No automatic Facebook/Instagram publishing, token refresh, provider webhook, or real Insights ingestion is claimed.
