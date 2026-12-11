@@ -82,7 +82,7 @@ export async function listDropboxFiles(token: string): Promise<DropboxFileEntry[
   const result = await dropboxJson<DropboxListResponse>(token, 'files/list_folder', {}, {
     path: '', recursive: false, include_deleted: false, include_non_downloadable_files: false, limit: 200,
   });
-  return (result.entries ?? []).filter(entry => entry['.tag'] === 'file' || Boolean(entry.id));
+  return (result.entries ?? []).filter(entry => entry['.tag'] === 'file');
 }
 export async function downloadDropboxFile(token: string, path: string): Promise<Blob> {
   const response = await fetch('https://content.dropboxapi.com/2/files/download', {
