@@ -65,7 +65,6 @@ test('admin login route is distinct and admin gate redirects unauthenticated use
   assert.ok(app.includes('path="/admin/login" element={<AdminLogin />}'));
   assert.ok(layouts.includes('Navigate to="/admin/login"'));
 });
-
 test('isAdminRole accepts only admin/super_admin', () => {
   assert.equal(isAdminRole('admin'), true);
   assert.equal(isAdminRole('super_admin'), true);
@@ -74,7 +73,7 @@ test('isAdminRole accepts only admin/super_admin', () => {
   assert.equal(isAdminRole('workspace_member'), false);
   assert.equal(isAdminRole(null), false);
   assert.equal(isAdminRole(undefined), false);
-  assert.equal(isAdminRole('Super Admin (demo)'), false); // dropdown text must never pass
+  assert.equal(isAdminRole('Super Admin (demo)'), false);
 });
 
 // ---------- timingSafeEqual ----------
@@ -97,7 +96,7 @@ test('isStateFresh honours TTL window', () => {
   assert.equal(isStateFresh(now, now), true);
   assert.equal(isStateFresh(now - META_STATE_TTL_MS, now), true);
   assert.equal(isStateFresh(now - META_STATE_TTL_MS - 1, now), false);
-  assert.equal(isStateFresh(now + 1000, now), false); // future-dated rejected
+  assert.equal(isStateFresh(now + 1000, now), false);
 });
 test('buildMetaAuthUrl carries client_id, redirect_uri, scopes, state, response_type=code', () => {
   const url = buildMetaAuthUrl({ appId: '123', redirectUri: 'https://app.example/app/accounts', scopes: ['pages_show_list', 'publish_video'], state: 'STATE_X' });
@@ -152,13 +151,11 @@ test('client login does not expose the separate admin portal entry point', () =>
   assert.doesNotMatch(clientLogin, /Admin portal|\/admin\/login/);
   assert.match(authPage, /export function AdminLogin\(\)/);
 });
-
 test('signup and resend confirmation links open the authenticated personalized welcome screen', () => {
   const authContext = readFileSync(new URL('../../src/lib/auth.tsx', import.meta.url), 'utf8');
   assert.equal((authContext.match(/emailRedirectTo: `\$\{config\.siteUrl\}\/welcome`/g) ?? []).length, 2);
   assert.doesNotMatch(authContext, /emailRedirectTo: `\$\{config\.siteUrl\}\/verify-email`/);
 });
-
 test('signup directs unverified accounts to verification and throttles resend requests', () => {
   const authPage = readFileSync(new URL('../../src/pages/Auth.tsx', import.meta.url), 'utf8');
   assert.match(authPage, /verify-email\?sentAt=/);
@@ -168,13 +165,11 @@ test('signup directs unverified accounts to verification and throttles resend re
   assert.match(authPage, /Resend available in \$\{cooldown\}s/);
   assert.match(authPage, /Supabase is temporarily limiting verification emails/);
 });
-
 test('Google OAuth callback establishes session (live Supabase)', { skip: 'BLOCKED: requires Google provider enabled in Supabase dashboard' }, () => {});
 test('password recovery callback + update (live Supabase)', { skip: 'BLOCKED: requires live Supabase project + mail delivery' }, () => {});
 test('admin route restriction with real profiles.role (live Supabase)', { skip: 'BLOCKED: requires live Supabase project; DB-level role tampering covered by tests/security (16/16)' }, () => {});
 
-// ---------- Phase 2.1 review regressions ----------
-
+// ---------- Phase 2.1 regressions ----------
 test('isDemoEnabled is explicit opt-in only (production default = blocked)', () => {
   assert.equal(isDemoEnabled('true'), true);
   assert.equal(isDemoEnabled('false'), false);
@@ -185,20 +180,15 @@ test('isDemoEnabled is explicit opt-in only (production default = blocked)', () 
   assert.equal(isDemoEnabled('yes'), false);
   assert.equal(isDemoEnabled(''), false);
 });
-
 test('production configuration: unconfigured + demo not opted in => blocked everywhere', () => {
-  // Simulates production env (VITE_ENABLE_DEMO_DATA unset => isDemoEnabled=false):
   const demoEnabled = isDemoEnabled(undefined);
   assert.equal(resolveGuard({ configured: false, demoEnabled, loading: false, hasSession: false }), 'unconfigured-blocked');
-  // Development opt-in remains possible only with the exact string 'true':
   assert.equal(resolveGuard({ configured: false, demoEnabled: isDemoEnabled('true'), loading: false, hasSession: false }), 'demo-allow');
 });
-
 test('generateOAuthState fails closed when Web Crypto is unavailable', () => {
   assert.throws(() => generateOAuthState(null), /Web Crypto/);
   assert.throws(() => generateOAuthState({}), /Web Crypto/);
   assert.throws(() => generateOAuthState({ getRandomValues: 'not-a-function' }), /Web Crypto/);
-  // Simulating a browser without Web Crypto (global removed) must also fail closed:
   const original = Object.getOwnPropertyDescriptor(globalThis, 'crypto');
   try {
     Object.defineProperty(globalThis, 'crypto', { value: undefined, configurable: true });
@@ -207,7 +197,6 @@ test('generateOAuthState fails closed when Web Crypto is unavailable', () => {
     if (original) Object.defineProperty(globalThis, 'crypto', original);
   }
 });
-
 test('generateOAuthState uses the injected crypto source (deterministic bytes)', () => {
   const fake = { getRandomValues: (arr) => { arr.forEach((_, i) => { arr[i] = i; }); return arr; } };
   const state = generateOAuthState(fake);
@@ -215,7 +204,6 @@ test('generateOAuthState uses the injected crypto source (deterministic bytes)',
   assert.equal(state, expected);
   assert.equal(state.length, 43);
 });
-
 test('malformed OAuth states are rejected', () => {
   const now = Date.now();
   const base = { code: 'C', state: 'S', error: null, errorReason: null };
@@ -223,22 +211,16 @@ test('malformed OAuth states are rejected', () => {
   assert.equal(validateMetaCallback(base, '', now, now).reason, 'missing-state');
   assert.equal(validateMetaCallback(base, 'S', NaN, now).reason, 'state-expired');
   assert.equal(validateMetaCallback(base, 'S', -1, now).reason, 'state-expired');
-  assert.equal(validateMetaCallback(base, 'S', now + 60000, now).reason, 'state-expired'); // future-dated
+  assert.equal(validateMetaCallback(base, 'S', now + 60000, now).reason, 'state-expired');
   assert.deepEqual(parseMetaCallback(''), { code: null, state: null, error: null, errorReason: null });
   assert.equal(validateMetaCallback(parseMetaCallback(''), 'S', now, now).reason, 'no-callback');
 });
-
 test('role race guard: delayed stale response cannot overwrite current user', () => {
-  // Matching request + same user => apply
   assert.equal(shouldApplyRoleResponse(3, 3, 'user-a', 'user-a'), true);
-  // Delayed response from account A arriving after switch to B (newer seq) => ignore
   assert.equal(shouldApplyRoleResponse(3, 4, 'user-a', 'user-b'), false);
-  // Same seq but user changed underneath => ignore
   assert.equal(shouldApplyRoleResponse(3, 3, 'user-a', 'user-b'), false);
-  // Signed out (current user null) => ignore any late response
   assert.equal(shouldApplyRoleResponse(3, 3, 'user-a', null), false);
 });
-
 test('signOutSafely: network failure resolves with error instead of throwing', async () => {
   const rejected = await signOutSafely(async () => { throw new Error('network unreachable'); });
   assert.equal(rejected.error, 'network unreachable');
@@ -247,25 +229,18 @@ test('signOutSafely: network failure resolves with error instead of throwing', a
   const ok = await signOutSafely(async () => ({ error: null }));
   assert.equal(ok.error, null);
 });
-
-// ---------- Phase 2.2 regressions ----------
-
 test('shipped .env.example defaults demo OFF and prohibits production demo mode', () => {
   const env = readFileSync(new URL('../../.env.example', import.meta.url), 'utf8');
   assert.match(env, /^VITE_ENABLE_DEMO_DATA=false$/m);
   assert.doesNotMatch(env, /^VITE_ENABLE_DEMO_DATA=true$/m);
   assert.match(env, /PROHIBITED IN PRODUCTION/i);
 });
-
 test('shouldApplyRestoredSession: only an undisturbed sequence may apply', () => {
   assert.equal(shouldApplyRestoredSession(0, 0), true);
   assert.equal(shouldApplyRestoredSession(0, 1), false);
   assert.equal(shouldApplyRestoredSession(5, 9), false);
 });
-
 test('restoration race: auth event before delayed getSession() wins (deterministic)', async () => {
-  // Simulates AuthProvider logic: restore captures seq, event increments seq,
-  // delayed getSession resolves afterwards and must be discarded.
   let latestSeq = 0;
   let applied = 'initial';
   const restoreSeq = latestSeq;
@@ -274,15 +249,12 @@ test('restoration race: auth event before delayed getSession() wins (determinist
   const restorePromise = pending.then((snapshot) => {
     if (shouldApplyRestoredSession(restoreSeq, latestSeq)) applied = snapshot;
   });
-  // Auth event arrives first (e.g. INITIAL_SESSION / SIGNED_OUT):
   latestSeq++;
   applied = 'from-event';
-  // Delayed getSession snapshot (stale) resolves now:
   resolveGetSession('stale-snapshot');
   await restorePromise;
   assert.equal(applied, 'from-event');
 });
-
 test('restoration race: account switch during restore discards previous account snapshot', async () => {
   let latestSeq = 0;
   let appliedUser = null;
@@ -292,14 +264,12 @@ test('restoration race: account switch during restore discards previous account 
   const restorePromise = pending.then((snapshotUser) => {
     if (shouldApplyRestoredSession(restoreSeq, latestSeq)) appliedUser = snapshotUser;
   });
-  // Account switch event (B signs in) before A's restoration resolves:
   latestSeq++;
   appliedUser = 'user-b';
   resolveGetSession('user-a-stale');
   await restorePromise;
   assert.equal(appliedUser, 'user-b');
 });
-
 test('restoration without intervening events applies the snapshot', async () => {
   let latestSeq = 0;
   let applied = null;
@@ -308,8 +278,6 @@ test('restoration without intervening events applies the snapshot', async () => 
   if (shouldApplyRestoredSession(restoreSeq, latestSeq)) applied = snapshot;
   assert.equal(applied, 'restored-session');
 });
-
-
 test('workspace PROMORA logo keeps signed-in users inside the dashboard', () => {
   const layouts = readFileSync(new URL('../../src/components/layouts.tsx', import.meta.url), 'utf8');
   assert.ok(layouts.includes('aria-label="Return to workspace"'));
@@ -317,15 +285,12 @@ test('workspace PROMORA logo keeps signed-in users inside the dashboard', () => 
   assert.ok(layouts.includes("to={session ? '/app' : '/'}"));
   assert.ok(layouts.includes('>Dashboard</Link>'));
 });
-
 test('Supabase browser client persists sessions and refreshes tokens', () => {
   const client = readFileSync(new URL('../../src/lib/supabase.ts', import.meta.url), 'utf8');
   assert.match(client, /persistSession:\s*true/);
   assert.match(client, /autoRefreshToken:\s*true/);
   assert.match(client, /detectSessionInUrl:\s*true/);
 });
-
-
 test('first authenticated visit displays PROMORA welcome before workspace', () => {
   const app = readFileSync(new URL('../../src/App.tsx', import.meta.url), 'utf8');
   const welcome = readFileSync(new URL('../../src/pages/Welcome.tsx', import.meta.url), 'utf8');
@@ -336,12 +301,16 @@ test('first authenticated visit displays PROMORA welcome before workspace', () =
   assert.ok(welcome.includes('user_metadata'));
   assert.ok(welcome.includes("navigate('/app'"));
 });
-
-
 test('returning password login defaults to dashboard while first-time guard handles welcome', () => {
   const authPage = readFileSync(new URL('../../src/pages/Auth.tsx', import.meta.url), 'utf8');
   const app = readFileSync(new URL('../../src/App.tsx', import.meta.url), 'utf8');
   assert.ok(authPage.includes("sanitizeNextPath(params.get('next'), '/app')"));
   assert.ok(authPage.includes('navigate(next, { replace: true })'));
   assert.ok(app.includes('!hasSeenWelcome(session.user.id)'));
+});
+test('welcome acknowledgement avoids redirect loops when localStorage is unavailable', () => {
+  const welcome = readFileSync(new URL('../../src/pages/Welcome.tsx', import.meta.url), 'utf8');
+  assert.ok(welcome.includes('const welcomeSeenInMemory = new Set<string>()'));
+  assert.ok(welcome.includes('welcomeSeenInMemory.has(userId)'));
+  assert.ok(welcome.includes('welcomeSeenInMemory.add(userId)'));
 });
