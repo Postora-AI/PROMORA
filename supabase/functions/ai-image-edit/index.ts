@@ -1,177 +1,63 @@
-// PROMORA ai-image-edit — real image-to-image editing, server-side.
-// Source must be an existing workspace media asset (validated against the
-// DB + workspace ownership) or a base64 upload that is first stored as a
-// new source asset. Arbitrary external image URLs are never accepted.
-// The original asset is never modified; the edited result is a new asset.
-import * as core from '../_shared/core.mjs';
-import {
-  CONTAINER_EXT, CONTAINER_TYPE, MAX_IMAGE_BYTES, aspectToPixels, validateImageBody,
-  isSafeProviderUrl, isUuid, parseImageProviderResponse, sniffMedia,
-} from '../_shared/validate.mjs';
-
-const PROVIDER = 'image_edit';
-
-function providerConfig() {
-  core.requireEnv(['IMAGE_PROVIDER_BASE_URL', 'IMAGE_PROVIDER_API_KEY', 'IMAGE_PROVIDER_MODEL'], 'Image editing provider');
-  return {
-    base: core.env('IMAGE_PROVIDER_BASE_URL')!.replace(/\/$/, ''),
-    key: core.env('IMAGE_PROVIDER_API_KEY')!,
-    model: core.env('IMAGE_PROVIDER_MODEL')!,
-  };
-}
-
-function decodeDataUrl(dataUrl: string): Uint8Array {
-  const m = dataUrl.match(/^data:(image\/(?:png|jpeg));base64,(.+)$/s);
-  if (!m) throw new core.HttpError(400, 'bad_request', 'image_data_url must be a base64 PNG or JPEG data URL.');
-  const bytes = Uint8Array.from(atob(m[2].replace(/\s/g, '')), (c) => c.charCodeAt(0));
-  if (bytes.length === 0 || bytes.length > MAX_IMAGE_BYTES) {
-    throw new core.HttpError(400, 'bad_request', `Source image size is invalid (${bytes.length} bytes; max ${MAX_IMAGE_BYTES}).`);
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "npm:@supabase/supabase-js@2";
+const origins=new Set(["https://promora-preview.jawadazimkhan.workers.dev","https://promora-preview.pages.dev","http://localhost:5173"]);
+const isAllowedOrigin=(o:string)=>origins.has(o)||/^https:\/\/[a-f0-9]{8}-promora-preview\.jawadazimkhan\.workers\.dev$/i.test(o);
+const h=(o:string|null)=>({"Content-Type":"application/json","Cache-Control":"no-store","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Max-Age":"86400","Vary":"Origin",...(o&&isAllowedOrigin(o)?{"Access-Control-Allow-Origin":o}:{})});
+const out=(v:Record<string,unknown>,s:number,o:string|null)=>new Response(JSON.stringify(v),{status:s,headers:h(o)});
+const isUuid=(v:unknown)=>typeof v==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
+const ratios=new Set(["1:1","2:3","3:2","3:4","4:3","4:5","5:4","9:16","16:9","21:9"]);
+function valid(b:Uint8Array,m:string){if(m==="image/png")return b.length>=8&&[137,80,78,71,13,10,26,10].every((v,i)=>b[i]===v);if(m==="image/jpeg")return b.length>=3&&b[0]===255&&b[1]===216&&b[2]===255;if(m==="image/webp")return b.length>=12&&new TextDecoder().decode(b.slice(0,4))==="RIFF"&&new TextDecoder().decode(b.slice(8,12))==="WEBP";return false;}
+async function digest(v:string){return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(v))),b=>b.toString(16).padStart(2,"0")).join("");}
+Deno.serve(async(req:Request)=>{
+ const origin=req.headers.get("origin");if(origin&&!isAllowedOrigin(origin))return out({error:"origin_not_allowed"},403,null);
+ if(req.method==="OPTIONS")return new Response(null,{status:204,headers:h(origin)});if(req.method!=="POST")return out({error:"method_not_allowed"},405,origin);
+ try{
+  const token=req.headers.get("Authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];if(!token)return out({error:"unauthorized"},401,origin);
+  const b=await req.json(),w=b?.workspace_id,r=b?.request_id,p=typeof b?.prompt==="string"?b.prompt.trim():"",ratio=b?.aspect_ratio||"1:1",sourceId=b?.source_media_id;
+  if(!isUuid(w)||!isUuid(r)||!isUuid(sourceId)||p.length<8||p.length>4000||!ratios.has(ratio))return out({error:"invalid_payload"},400,origin);
+  const url=Deno.env.get("SUPABASE_URL"),anon=Deno.env.get("SUPABASE_ANON_KEY"),key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"),gemini=Deno.env.get("GEMINI_API_KEY");
+  if(!url||!anon||!key||!gemini)return out({error:"image_provider_not_configured"},503,origin);
+  const user=createClient(url,anon,{global:{headers:{Authorization:`Bearer ${token}`}},auth:{persistSession:false,autoRefreshToken:false}});
+  const {data:a,error:ae}=await user.auth.getUser(token);if(ae||!a.user)return out({error:"unauthorized"},401,origin);
+  const {data:m,error:me}=await user.from("workspace_members").select("role").eq("workspace_id",w).eq("user_id",a.user.id).maybeSingle();
+  if(me||!m||!["workspace_owner","workspace_admin","workspace_member"].includes(m.role))return out({error:"workspace_access_denied"},403,origin);
+  const admin=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
+  const [{data:ue,error:uee},{data:we,error:wee}]=await Promise.all([admin.from("user_entitlements").select("feature_overrides").eq("user_id",a.user.id).maybeSingle(),admin.from("workspace_entitlements").select("feature_overrides").eq("workspace_id",w).maybeSingle()]);
+  if(uee||wee)return out({error:"feature_entitlement_check_failed"},503,origin);
+  if(ue?.feature_overrides?.ai_image===false||(ue?.feature_overrides?.ai_image!==true&&we?.feature_overrides?.ai_image===false))return out({error:"feature_not_enabled"},403,origin);
+  const {data:src,error:se}=await admin.from("media_assets").select("id,storage_key").eq("id",sourceId).eq("workspace_id",w).eq("kind","image").maybeSingle();
+  if(se||!src?.storage_key)return out({error:"source_image_not_found"},404,origin);
+  const {data:insp,error:ie}=await admin.from("media_asset_inspections").select("validation_status").eq("media_id",sourceId).eq("workspace_id",w).maybeSingle();
+  if(ie||insp?.validation_status!=="validated")return out({error:"source_image_not_validated"},409,origin);
+  const {data:file,error:fe}=await admin.storage.from("workspace-media").download(src.storage_key);if(fe||!file)return out({error:"source_image_unavailable"},404,origin);
+  const mime=file.type,bytes=new Uint8Array(await file.arrayBuffer());if(bytes.length<128||bytes.length>6000000||!["image/png","image/jpeg","image/webp"].includes(mime)||!valid(bytes,mime))return out({error:"source_image_invalid"},400,origin);
+  const ph=await digest(`${sourceId}:${p}:${ratio}`);
+  const {error:ce}=await admin.from("ai_generation_requests").insert({workspace_id:w,request_id:r,actor_id:a.user.id,prompt_hash:ph,status:"pending"});
+  if(ce){if(ce.code==="23505"){const {data:old}=await admin.from("ai_generation_requests").select("actor_id,prompt_hash,status,result").eq("workspace_id",w).eq("request_id",r).maybeSingle();if(old?.actor_id!==a.user.id||old?.prompt_hash!==ph)return out({error:"idempotency_key_conflict"},409,origin);if(old?.status==="succeeded")return out({error:"already_edited_use_new_request_id",result:old.result},409,origin);return out({error:"request_in_progress_or_failed_use_new_request_id"},409,origin);}return out({error:"request_claim_failed"},503,origin);}
+  const {data:dd,error:de}=await user.rpc("consume_workspace_ai_credits",{p_workspace_id:w,p_amount:20,p_request_id:r,p_reason:"ai_image_edit"});
+  const debit=Array.isArray(dd)?dd[0]:dd;if(de||!debit?.transaction_id){await admin.from("ai_generation_requests").update({status:"failed",error_code:"credit_debit_failed",updated_at:new Date().toISOString()}).eq("workspace_id",w).eq("request_id",r);const low=de?.message?.includes("insufficient_ai_credits");return out({error:low?"insufficient_credits":"credit_debit_failed"},low?402:403,origin);}
+  let storageKey:string|null=null,mediaId:string|null=null;
+  try{
+   let binary="";for(const x of bytes)binary+=String.fromCharCode(x);
+   const model=Deno.env.get("GEMINI_IMAGE_MODEL")||"gemini-3.1-flash-image";
+   const response=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":gemini},body:JSON.stringify({contents:[{role:"user",parts:[{inlineData:{mimeType:mime,data:btoa(binary)}},{text:`Edit this source image as requested. Preserve its main subject and identity unless the instruction asks for a change. Return one finished edited image. Do not add watermarks or unrequested text.\n\n${p}`}]}],generationConfig:{responseModalities:["TEXT","IMAGE"],imageConfig:{aspectRatio:ratio,imageSize:"1K"}}}),signal:AbortSignal.timeout(90000)});
+   if(!response.ok)throw new Error(`gemini_provider_error_${response.status}`);
+   const data=await response.json(),parts=data?.candidates?.[0]?.content?.parts,part=Array.isArray(parts)?parts.find((x:any)=>typeof x?.inlineData?.data==="string"):null;
+   const om=part?.inlineData?.mimeType,encoded=part?.inlineData?.data;if(typeof encoded!=="string"||encoded.length>8000000||!["image/png","image/jpeg","image/webp"].includes(om))throw new Error("provider_image_invalid");
+   const raw=atob(encoded),edited=Uint8Array.from(raw,c=>c.charCodeAt(0));if(edited.length<128||edited.length>6000000||!valid(edited,om))throw new Error("provider_image_signature_invalid");
+   const ext=om==="image/png"?"png":om==="image/jpeg"?"jpg":"webp";mediaId=crypto.randomUUID();storageKey=`${w}/${mediaId}/edited-${r}.${ext}`;
+   const {error:up}=await admin.storage.from("workspace-media").upload(storageKey,edited,{contentType:om,cacheControl:"3600",upsert:false});if(up)throw new Error("media_storage_upload_failed");
+   const {error:ar}=await admin.from("media_assets").insert({id:mediaId,workspace_id:w,kind:"image",storage_key:storageKey,prompt:p});if(ar)throw new Error("media_asset_record_failed");
+   const now=new Date().toISOString(),{error:ir}=await admin.from("media_asset_inspections").insert({media_id:mediaId,workspace_id:w,expected_content_type:om,expected_size_bytes:edited.length,validation_status:"validated",detected_content_type:om,actual_size_bytes:edited.length,validated_at:now});if(ir)throw new Error("media_inspection_record_failed");
+   const result={media_id:mediaId,source_media_id:sourceId,storage_key:storageKey,storage_bucket:"workspace-media",mime_type:om,model,aspect_ratio:ratio,size_bytes:edited.length};
+   const {error:save}=await admin.from("ai_generation_requests").update({status:"succeeded",result,credit_transaction_id:debit.transaction_id,error_code:null,updated_at:now}).eq("workspace_id",w).eq("request_id",r);if(save)throw new Error("generation_result_save_failed");
+   const {data:signed,error:sig}=await admin.storage.from("workspace-media").createSignedUrl(storageKey,3600);if(sig||!signed?.signedUrl)throw new Error("signed_url_creation_failed");
+   return out({success:true,...result,signed_url:signed.signedUrl,credits_balance:debit.balance_after,persistence:"supabase_storage"},200,origin);
+  }catch(err){
+   if(storageKey)await admin.storage.from("workspace-media").remove([storageKey]);if(mediaId){await admin.from("media_asset_inspections").delete().eq("media_id",mediaId).eq("workspace_id",w);await admin.from("media_assets").delete().eq("id",mediaId).eq("workspace_id",w);}
+   const {error:re}=await admin.rpc("refund_workspace_ai_credits",{p_debit_transaction_id:debit.transaction_id,p_reason:"ai_image_edit_failure"});
+   await admin.from("ai_generation_requests").update({status:"failed",credit_transaction_id:debit.transaction_id,error_code:re?"edit_failed_refund_pending":"edit_failed_refunded",updated_at:new Date().toISOString()}).eq("workspace_id",w).eq("request_id",r);
+   return out({error:"image_edit_failed",detail:re?"credit_refund_pending":"credits_refunded",message:err instanceof Error?err.message:"provider failure"},502,origin);
   }
-  const sniffed = sniffMedia(bytes);
-  if (sniffed !== 'png' && sniffed !== 'jpeg') {
-    throw new core.HttpError(400, 'bad_request', `Source image is not a valid PNG/JPEG (sniffed: ${sniffed}).`);
-  }
-  return bytes;
-}
-
-Deno.serve(async (req: Request) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: core.corsHeaders });
-  if (req.method !== 'POST') return core.json({ code: 'method_not_allowed', message: 'POST only.' }, 405);
-  try {
-    const body = await req.json().catch(() => null);
-    if (!body || typeof body !== 'object') throw new core.HttpError(400, 'bad_request', 'JSON body is required.');
-    // Never trust arbitrary external image URLs as edit sources.
-    if (body.image_url || body.source_url || body.url) {
-      throw new core.HttpError(400, 'external_urls_rejected', 'External image URLs are not accepted as edit sources. Select an existing workspace asset or upload the image.');
-    }
-    const { workspace_id: workspaceId, client_request_id: clientRequestId } = body;
-    if (!isUuid(workspaceId)) throw new core.HttpError(400, 'bad_request', 'workspace_id (uuid) is required.');
-    if (typeof clientRequestId !== 'string' || clientRequestId.trim() === '') {
-      throw new core.HttpError(400, 'bad_request', 'client_request_id is required for idempotent generation.');
-    }
-    const validated = validateImageBody(body);
-    if (!validated.ok) throw new core.HttpError(400, 'bad_request', validated.error);
-    const { instruction, aspectRatio } = validated.value;
-    const sourceAssetId = body.source_asset_id || body.sourceAssetId || null;
-    if (sourceAssetId !== null && !isUuid(sourceAssetId)) throw new core.HttpError(400, 'bad_request', 'source_asset_id must be a uuid.');
-    if (!sourceAssetId && !body.image_data_url) {
-      throw new core.HttpError(400, 'bad_request', 'Provide source_asset_id (existing workspace image) or image_data_url (base64 upload).');
-    }
-
-    const { client, user } = await core.requireUser(req);
-    await core.assertWorkspaceMember(client, workspaceId);
-    const service = core.serviceClient();
-
-    let job = await core.findJob(service, workspaceId, clientRequestId);
-    if (job && job.status === 'succeeded' && job.result_asset_id) {
-      const asset = await core.getAssetRow(service, workspaceId, job.result_asset_id).catch(() => null);
-      return core.json(core.publicJob(job, { storage_key: asset?.storage_key ?? null, resumed: true }));
-    }
-    if (job && job.status === 'failed') {
-      // Retry a transiently failed refund before returning the terminal job.
-      job = await core.refundJobOnce(service, job, 'image edit failed; retrying pending refund');
-      return core.json(core.publicJob(job, { resumed: true }), 200);
-    }
-
-    const cfg = providerConfig();
-    const creditCost = core.intEnv('IMAGE_EDIT_CREDITS', 10);
-    if (!job) {
-      job = await core.createJob(service, {
-        workspace_id: workspaceId, user_id: user.id, kind: 'image_edit',
-        client_request_id: clientRequestId, status: 'queued', provider: PROVIDER,
-        credits_charged: 0, result_meta: { aspect_ratio: aspectRatio },
-      });
-    }
-
-    try {
-      // Resolve + validate the source image inside this workspace.
-      let sourceBytes: Uint8Array;
-      let resolvedSourceId: string | null = sourceAssetId;
-      if (sourceAssetId) {
-        const row = await core.getAssetRow(service, workspaceId, sourceAssetId);
-        if (row.kind !== 'image' || !row.storage_key) {
-          throw new core.HttpError(400, 'invalid_source', 'source_asset_id does not reference a stored workspace image.');
-        }
-        sourceBytes = await core.downloadAssetBytes(service, workspaceId, row.storage_key);
-      } else {
-        sourceBytes = decodeDataUrl(String(body.image_data_url));
-        const sniffed = sniffMedia(sourceBytes);
-        const storedSource = await core.storeAsset(service, {
-          workspaceId, kind: 'image', bytes: sourceBytes,
-          ext: CONTAINER_EXT[sniffed], contentType: CONTAINER_TYPE[sniffed],
-          prompt: 'edit source upload', provider: 'upload',
-          meta: { role: 'edit_source', bytes: sourceBytes.length },
-        });
-        resolvedSourceId = storedSource.id;
-      }
-      const sourceSniff = sniffMedia(sourceBytes);
-      if (sourceSniff !== 'png' && sourceSniff !== 'jpeg') {
-        throw new core.HttpError(400, 'invalid_source', `Source image is not a valid PNG/JPEG (sniffed: ${sourceSniff}).`);
-      }
-
-      if (creditCost > 0 && job.credits_charged === 0) {
-        await core.spendCredits(service, workspaceId, creditCost, clientRequestId, `AI image edit (${aspectRatio})`);
-        job = await core.updateJob(service, job.id, { credits_charged: creditCost, status: 'running', attempts: (job.attempts || 0) + 1 });
-      } else if (job.status === 'queued') {
-        job = await core.updateJob(service, job.id, { status: 'running', attempts: (job.attempts || 0) + 1 });
-      }
-
-      const size = aspectToPixels(aspectRatio, 1024)!;
-      const form = new FormData();
-      form.append('model', cfg.model);
-      form.append('prompt', instruction);
-      form.append('size', `${size.width}x${size.height}`);
-      form.append('image', new Blob([sourceBytes], { type: CONTAINER_TYPE[sourceSniff] }), `source.${CONTAINER_EXT[sourceSniff]}`);
-      const res = await fetch(`${cfg.base}/images/edits`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${cfg.key}` },
-        body: form,
-      });
-      const text = await res.text();
-      if (!res.ok) throw new core.HttpError(502, 'provider_error', `Image provider request failed (${res.status}): ${text.slice(0, 300)}`);
-      let json: any = null;
-      try { json = JSON.parse(text); } catch { throw new core.HttpError(502, 'provider_output_invalid', 'Image provider returned non-JSON output.'); }
-      const parsed = parseImageProviderResponse(json);
-      if (!parsed) throw new core.HttpError(502, 'provider_output_invalid', 'Image provider returned no image data.');
-
-      let outBytes: Uint8Array;
-      if ('b64' in parsed) {
-        outBytes = Uint8Array.from(atob(parsed.b64), (c) => c.charCodeAt(0));
-      } else {
-        if (!isSafeProviderUrl(parsed.url)) throw new core.HttpError(502, 'provider_output_invalid', 'Image provider returned an unsafe result URL.');
-        const dl = await fetch(parsed.url);
-        if (!dl.ok) throw new core.HttpError(502, 'provider_download_failed', `Could not download edited image (${dl.status}).`);
-        outBytes = new Uint8Array(await dl.arrayBuffer());
-      }
-      if (outBytes.length === 0 || outBytes.length > MAX_IMAGE_BYTES) {
-        throw new core.HttpError(502, 'provider_output_invalid', `Edited image size is invalid (${outBytes.length} bytes).`);
-      }
-      const outSniff = sniffMedia(outBytes);
-      if (outSniff !== 'png' && outSniff !== 'jpeg') {
-        // Never pass the source back as if it were an edited result.
-        throw new core.HttpError(502, 'provider_output_invalid', `Edited output is not a valid PNG/JPEG (sniffed: ${outSniff}).`);
-      }
-
-      const stored = await core.storeAsset(service, {
-        workspaceId, kind: 'image', bytes: outBytes,
-        ext: CONTAINER_EXT[outSniff], contentType: CONTAINER_TYPE[outSniff],
-        prompt: instruction, provider: PROVIDER, sourceAssetId: resolvedSourceId,
-        meta: { aspect_ratio: aspectRatio, width: size.width, height: size.height, bytes: outBytes.length },
-      });
-      job = await core.updateJob(service, job.id, {
-        status: 'succeeded', result_asset_id: stored.id, error_detail: null,
-        result_meta: { ...(job.result_meta || {}), source_asset_id: resolvedSourceId, bytes: outBytes.length },
-      });
-      return core.json(core.publicJob(job, { storage_key: stored.storageKey, source_asset_id: resolvedSourceId }));
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      const failed = await core.updateJob(service, job.id, { status: 'failed', error_detail: message.slice(0, 1000) }).catch(() => job);
-      await core.refundJobOnce(service, failed, 'AI image edit failed').catch(() => undefined);
-      if (err instanceof core.HttpError) throw err;
-      throw new core.HttpError(502, 'generation_failed', message);
-    }
-  } catch (err) {
-    if (err instanceof core.HttpError) return core.json({ code: err.code, message: err.message }, err.status);
-    return core.json({ code: 'internal_error', message: String(err instanceof Error ? err.message : err) }, 500);
-  }
+ }catch(err){return out({error:"internal_error",message:err instanceof Error?err.message:"Unexpected error"},500,origin);}
 });
