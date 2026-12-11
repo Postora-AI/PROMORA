@@ -23,6 +23,14 @@ export function sanitizeNextPath(input: string | null | undefined, fallback = '/
   return input;
 }
 
+export type PublicHeaderMode = 'loading' | 'authenticated' | 'guest';
+
+/** Keep public navigation stable while session restoration is pending. */
+export function resolvePublicHeaderMode(loading: boolean, hasSession: boolean): PublicHeaderMode {
+  if (loading) return 'loading';
+  return hasSession ? 'authenticated' : 'guest';
+}
+
 export type GuardDecision = 'loading' | 'allow' | 'redirect-login' | 'demo-allow' | 'unconfigured-blocked';
 
 /**

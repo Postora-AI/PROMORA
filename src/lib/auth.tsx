@@ -37,6 +37,11 @@ const errMsg = (e: unknown) => (e instanceof Error ? e.message : 'Something went
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
+  // React Router's declarative useNavigate identity can change with location.
+  // Keep the latest callback in a ref so route changes do not tear down and
+  // recreate the global Supabase auth subscription.
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(supabaseConfigured);
   const [role, setRole] = useState<string | null>(null);
@@ -101,17 +106,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false);
       if (event === 'PASSWORD_RECOVERY') {
         setIsRecovery(true);
-        navigate('/reset-password', { replace: true });
+        queueMicrotask(() => {
+          if (active && mounted.current) navigateRef.current('/reset-password', { replace: true });
+        });
       }
-      if (sess?.user) void loadRole(sess.user.id);
-      else {
+      if (sess?.user) {
+        const userId = sess.user.id;
+        // Supabase warns against awaiting Supabase calls inside this callback;
+        // defer the profile read until after its auth lock is released.
+        queueMicrotask(() => { if (active && mounted.current) void loadRole(userId); });
+      } else {
         roleSeqRef.current++; // invalidate any in-flight role request
         currentUserRef.current = null;
         setRole(null); setRoleLoading(false);
       }
     });
     return () => { active = false; sub.subscription.unsubscribe(); };
-  }, [loadRole, navigate]);
+  }, [loadRole]);
 
   const signIn = useCallback(async (email: string, password: string) => {
     if (!supabase) return { error: 'BACKEND_NOT_CONFIGURED' };

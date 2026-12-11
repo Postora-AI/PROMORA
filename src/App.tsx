@@ -64,7 +64,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { hasError: boole
       return (
         <div className="min-h-screen flex items-center justify-center p-4" style={{ background: 'var(--bg)' }}>
           <div className="panel-gold p-8 max-w-md w-full text-center">
-            <div className="flex justify-center mb-4"><Logo size={52} withWord={false} /></div>
+            <Link to="/" aria-label="PROMORA home" className="flex justify-center mb-4"><Logo size={52} withWord={false} /></Link>
             <h1 className="font-display text-3xl font-bold mb-3">Something interrupted the experience.</h1>
             <p className="muted text-sm leading-relaxed mb-6">An unexpected error occurred. Your saved demo data is still in this browser.</p>
             <button className="btn-gold px-6 py-3 text-sm" onClick={() => window.location.reload()}>Reload PROMORA</button>

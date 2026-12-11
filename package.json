@@ -9,7 +9,7 @@
     "preview": "vite preview --host 0.0.0.0 --port 5173",
     "typecheck": "tsc -b --noEmit",
     "test:security": "node tests/security/run.mjs",
-    "test:auth": "node --experimental-strip-types --test tests/auth/auth.test.mjs",
+    "test:auth": "node --experimental-strip-types --test tests/auth/auth.test.mjs tests/auth/public-dashboard-navigation.test.mjs",
     "test": "node --experimental-strip-types --test tests/auth/auth.test.mjs tests/media/media.test.mjs && npm run test:security",
     "test:media": "node --experimental-strip-types --test tests/media/media.test.mjs",
     "test:functions": "node --test tests/functions/functions.test.mjs tests/functions/render-input.test.mjs tests/functions/image-workflow.test.mjs",

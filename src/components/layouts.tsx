@@ -9,7 +9,7 @@ import {
 import { Logo } from './ui';
 import { useStore } from '../lib/store';
 import { useAuth } from '../lib/auth';
-import { isAdminRole } from '../lib/pure';
+import { isAdminRole, resolvePublicHeaderMode } from '../lib/pure';
 import { Loader2 } from 'lucide-react';
 
 const PUBLIC_NAV = [
@@ -37,6 +37,9 @@ export function ThemeBtn() {
 
 export function PublicLayout() {
   const [open, setOpen] = useState(false);
+  const { session, loading: authLoading } = useAuth();
+  const headerMode = resolvePublicHeaderMode(authLoading, Boolean(session?.user));
+  const authenticated = headerMode === 'authenticated';
   const loc = useLocation();
   const isLanding = loc.pathname === '/';
   useEffect(() => {
@@ -92,8 +95,14 @@ export function PublicLayout() {
           </nav>
           <div className="flex items-center gap-2.5">
             <ThemeBtn />
-            <span className="hidden sm:block"><Link to="/login" className={`inline-flex px-5 py-2.5 text-sm ${isLanding ? 'lp-btn-outline' : 'btn-ghost'}`}>Log in</Link></span>
-            <span className="hidden sm:block"><Link to="/signup" className={`inline-flex px-5 py-2.5 text-sm ${isLanding ? 'lp-btn-red' : 'btn-gold'}`}>Start Free</Link></span>
+            {!authLoading && (authenticated ? (
+              <span className="hidden sm:block"><Link to="/app" className={`inline-flex px-5 py-2.5 text-sm ${isLanding ? 'lp-btn-red' : 'btn-gold'}`}>Dashboard</Link></span>
+            ) : (
+              <>
+                <span className="hidden sm:block"><Link to="/login" className={`inline-flex px-5 py-2.5 text-sm ${isLanding ? 'lp-btn-outline' : 'btn-ghost'}`}>Log in</Link></span>
+                <span className="hidden sm:block"><Link to="/signup" className={`inline-flex px-5 py-2.5 text-sm ${isLanding ? 'lp-btn-red' : 'btn-gold'}`}>Start Free</Link></span>
+              </>
+            ))}
             <button className="lg:hidden btn-ghost p-2.5" aria-label="Open menu" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? <X size={19} /> : <Menu size={19} />}</button>
           </div>
         </div>
@@ -102,10 +111,14 @@ export function PublicLayout() {
             {PUBLIC_NAV.map(([label, to]) => (
               <Link key={to} to={to} onClick={() => setOpen(false)} className={`flex justify-between items-center px-3 py-3 rounded-xl text-[.95rem] font-medium ${loc.pathname === to ? (isLanding ? 'lp-red bg-[#FF1738]/10' : 'text-brand bg-brand/10') : ''}`}>{label}<ChevronRight size={16} className="muted" /></Link>
             ))}
-            <div className="flex gap-2 mt-3">
-              <Link to="/login" onClick={() => setOpen(false)} className={`flex-1 py-3 text-sm text-center ${isLanding ? 'lp-btn-outline' : 'btn-ghost'}`}>Log in</Link>
-              <Link to="/signup" onClick={() => setOpen(false)} className={`flex-1 py-3 text-sm text-center ${isLanding ? 'lp-btn-red' : 'btn-gold'}`}>Start Free</Link>
-            </div>
+            {!authLoading && (authenticated ? (
+              <Link to="/app" onClick={() => setOpen(false)} className={`mt-3 py-3 text-sm text-center ${isLanding ? 'lp-btn-red' : 'btn-gold'}`}>Dashboard</Link>
+            ) : (
+              <div className="flex gap-2 mt-3">
+                <Link to="/login" onClick={() => setOpen(false)} className={`flex-1 py-3 text-sm text-center ${isLanding ? 'lp-btn-outline' : 'btn-ghost'}`}>Log in</Link>
+                <Link to="/signup" onClick={() => setOpen(false)} className={`flex-1 py-3 text-sm text-center ${isLanding ? 'lp-btn-red' : 'btn-gold'}`}>Start Free</Link>
+              </div>
+            ))}
           </nav>
         )}
       </header>
@@ -114,7 +127,7 @@ export function PublicLayout() {
       <footer className="lp-chrome-footer border-t text-white">
         <div className="max-w-[1360px] mx-auto px-4 sm:px-8 py-14 grid gap-10 md:grid-cols-2 lg:grid-cols-[1.35fr_1fr_1fr_1.35fr]">
           <div>
-            <Logo variant="red" />
+            <Link to="/" aria-label="PROMORA home"><Logo variant="red" /></Link>
             <p className="text-sm mt-4 max-w-xs leading-relaxed" style={{ color: '#A6A0A4' }}>Create. Automate. Grow. PROMORA is your AI-powered social media workspace for Facebook &amp; Instagram.</p>
             <div className="flex gap-2.5 mt-5">
               <Link to="/app/accounts" className="lp-social" aria-label="Connect Facebook through PROMORA"><Facebook size={16} /></Link>
@@ -161,7 +174,7 @@ export function PublicLayout() {
       <footer className="border-t mt-4 backdrop-blur-md" style={{ borderColor: 'var(--line2)', background: 'rgba(9,9,12,.72)' }}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-14 grid gap-10 md:grid-cols-5">
           <div className="md:col-span-2">
-            <Logo />
+            <Link to="/" aria-label="PROMORA home"><Logo /></Link>
             <p className="muted text-sm mt-4 max-w-sm leading-relaxed">Your intelligent AI marketing assistant. Create, schedule, publish, and grow your social media presence without the daily workload.</p>
           </div>
           {([
