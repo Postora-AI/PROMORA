@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - audit/fix-media-tenant-isolation-rebased
+      - arena/05371413-promora
   pull_request:
     branches:
       - main

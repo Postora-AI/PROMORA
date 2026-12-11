@@ -6,7 +6,7 @@
 // development); otherwise workspace/admin access is blocked. Production must
 // configure Supabase and must never enable demo mode. Auth is never faked.
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { isDemoEnabled } from './pure';
+import { isDemoEnabled, resolveAuthSiteUrl } from './pure';
 
 const url = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.replace(/\/$/, '');
 const anon = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
@@ -24,7 +24,7 @@ export const supabase: SupabaseClient | null = supabaseConfigured
   : null;
 
 export const config = {
-  siteUrl: import.meta.env.VITE_SITE_URL || (typeof window !== 'undefined' ? window.location.origin : ''),
+  siteUrl: resolveAuthSiteUrl(typeof window !== 'undefined' ? window.location.origin : undefined, import.meta.env.VITE_SITE_URL),
   prices: {
     starter: { monthly: import.meta.env.VITE_PRICE_STARTER_MONTHLY || 'TBD', yearly: import.meta.env.VITE_PRICE_STARTER_YEARLY || 'TBD' },
     pro: { monthly: import.meta.env.VITE_PRICE_PRO_MONTHLY || 'TBD', yearly: import.meta.env.VITE_PRICE_PRO_YEARLY || 'TBD' },

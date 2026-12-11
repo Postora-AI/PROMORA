@@ -7,7 +7,7 @@ import { PublicLayout, AppLayout, AdminLayout, AdminGate } from './components/la
 import { Logo, GoldLink } from './components/ui';
 import Home from './pages/Home';
 import { Features, HowItWorks, Solutions, Pricing, About, Contact, Faq, Legal } from './pages/Public';
-import { Login, Signup, ForgotPassword, ResetPassword, VerifyEmail } from './pages/Auth';
+import { Login, Signup, AdminLogin, ForgotPassword, ResetPassword, VerifyEmail } from './pages/Auth';
 import { Overview, ScheduledPosts, PublishedPosts } from './pages/Dashboard';
 import Agent from './pages/Agent';
 import CalendarPage from './pages/Calendar';
@@ -135,6 +135,7 @@ export default function App() {
 
         {/* Auth */}
         <Route path="/login" element={<Login />} />
+        <Route path="/admin/login" element={<AdminLogin />} />
         <Route path="/signup" element={<Signup />} />
           <Route path="/register" element={<Signup />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />

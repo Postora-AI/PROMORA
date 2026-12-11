@@ -9,12 +9,20 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sanitizeNextPath, resolveGuard, isAdminRole, timingSafeEqual, isDemoEnabled, shouldApplyRoleResponse, shouldApplyRestoredSession, signOutSafely } from '../../src/lib/pure.ts';
+import { sanitizeNextPath, resolveAuthSiteUrl, resolveGuard, isAdminRole, timingSafeEqual, isDemoEnabled, shouldApplyRoleResponse, shouldApplyRestoredSession, signOutSafely } from '../../src/lib/pure.ts';
 import { readFileSync } from 'node:fs';
 import {
   generateOAuthState, isStateFresh, buildMetaAuthUrl,
   parseMetaCallback, validateMetaCallback, META_STATE_TTL_MS,
 } from '../../src/lib/metaOAuth.ts';
+
+// ---------- Auth redirect origin (never let stale build env send users to localhost) ----------
+test('resolveAuthSiteUrl prefers the active app origin over stale VITE_SITE_URL', () => {
+  assert.equal(resolveAuthSiteUrl('https://preview.promora.example/', 'http://localhost:3000'), 'https://preview.promora.example');
+  assert.equal(resolveAuthSiteUrl('http://localhost:5173/', 'https://production.example'), 'http://localhost:5173');
+  assert.equal(resolveAuthSiteUrl(undefined, 'https://configured.example/'), 'https://configured.example');
+  assert.equal(resolveAuthSiteUrl(undefined, undefined), '');
+});
 
 // ---------- sanitizeNextPath (intended-destination retention, open-redirect defence) ----------
 test('sanitizeNextPath accepts same-origin paths', () => {
@@ -51,6 +59,13 @@ test('guard: unconfigured + demo on => demo-allow; demo off => blocked', () => {
 });
 
 // ---------- isAdminRole (server profiles.role only) ----------
+test('admin login route is distinct and admin gate redirects unauthenticated users to it', () => {
+  const app = readFileSync(new URL('../../src/App.tsx', import.meta.url), 'utf8');
+  const layouts = readFileSync(new URL('../../src/components/layouts.tsx', import.meta.url), 'utf8');
+  assert.ok(app.includes('path="/admin/login" element={<AdminLogin />}'));
+  assert.ok(layouts.includes('Navigate to="/admin/login"'));
+});
+
 test('isAdminRole accepts only admin/super_admin', () => {
   assert.equal(isAdminRole('admin'), true);
   assert.equal(isAdminRole('super_admin'), true);
@@ -122,6 +137,37 @@ test('session persistence across reload (live Supabase)', { skip: 'BLOCKED: requ
 test('expired session auto-refresh (live Supabase)', { skip: 'BLOCKED: requires live Supabase project + credentials' }, () => {});
 test('logout revokes refresh token (live Supabase)', { skip: 'BLOCKED: requires live Supabase project + credentials' }, () => {});
 test('unauthorized route access redirects with intended destination (live Supabase)', { skip: 'BLOCKED: requires live Supabase project; guard logic unit-tested above' }, () => {});
+test('client auth UI offers Google and Apple providers and email login', () => {
+  const authPage = readFileSync(new URL('../../src/pages/Auth.tsx', import.meta.url), 'utf8');
+  const authContext = readFileSync(new URL('../../src/lib/auth.tsx', import.meta.url), 'utf8');
+  assert.match(authPage, /Continue with Google|> Google</);
+  assert.match(authPage, /Apple/);
+  assert.match(authPage, /type="email"/);
+  assert.match(authContext, /provider: 'google'/);
+  assert.match(authContext, /provider: 'apple'/);
+});
+test('client login does not expose the separate admin portal entry point', () => {
+  const authPage = readFileSync(new URL('../../src/pages/Auth.tsx', import.meta.url), 'utf8');
+  const clientLogin = authPage.slice(authPage.indexOf('export function Login()'), authPage.indexOf('export function AdminLogin()'));
+  assert.doesNotMatch(clientLogin, /Admin portal|\/admin\/login/);
+  assert.match(authPage, /export function AdminLogin\(\)/);
+});
+
+test('signup and resend confirmation links return to the verification route', () => {
+  const authContext = readFileSync(new URL('../../src/lib/auth.tsx', import.meta.url), 'utf8');
+  assert.equal((authContext.match(/emailRedirectTo: `\$\{config\.siteUrl\}\/verify-email`/g) ?? []).length, 2);
+});
+
+test('signup directs unverified accounts to verification and throttles resend requests', () => {
+  const authPage = readFileSync(new URL('../../src/pages/Auth.tsx', import.meta.url), 'utf8');
+  assert.match(authPage, /verify-email\?sentAt=/);
+  assert.match(authPage, /state: \{ email \}/);
+  assert.doesNotMatch(authPage, /verify-email\?email=/);
+  assert.match(authPage, /setCooldown\(60\)/);
+  assert.match(authPage, /Resend available in \$\{cooldown\}s/);
+  assert.match(authPage, /Supabase is temporarily limiting verification emails/);
+});
+
 test('Google OAuth callback establishes session (live Supabase)', { skip: 'BLOCKED: requires Google provider enabled in Supabase dashboard' }, () => {});
 test('password recovery callback + update (live Supabase)', { skip: 'BLOCKED: requires live Supabase project + mail delivery' }, () => {});
 test('admin route restriction with real profiles.role (live Supabase)', { skip: 'BLOCKED: requires live Supabase project; DB-level role tampering covered by tests/security (16/16)' }, () => {});

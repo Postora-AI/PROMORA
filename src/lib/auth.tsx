@@ -27,6 +27,7 @@ interface AuthCtx {
   updatePassword: (password: string) => Promise<{ error: string | null }>;
   resendVerification: (email: string) => Promise<{ error: string | null }>;
   signInWithGoogle: (next?: string | null) => Promise<{ error: string | null }>;
+  signInWithApple: (next?: string | null) => Promise<{ error: string | null }>;
 }
 
 const Ctx = createContext<AuthCtx | null>(null);
@@ -122,7 +123,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!supabase) return { error: 'BACKEND_NOT_CONFIGURED', needsEmailConfirm: false };
     const { data, error } = await supabase.auth.signUp({
       email, password,
-      options: { data: { full_name: name }, emailRedirectTo: `${config.siteUrl}/login` },
+      options: { data: { full_name: name }, emailRedirectTo: `${config.siteUrl}/verify-email` },
     });
     if (error) return { error: error.message, needsEmailConfirm: false };
     // No session returned => email confirmation required before first login.
@@ -163,7 +164,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const resendVerification = useCallback(async (email: string) => {
     if (!supabase) return { error: 'BACKEND_NOT_CONFIGURED' };
-    const { error } = await supabase.auth.resend({ type: 'signup', email, options: { emailRedirectTo: `${config.siteUrl}/login` } });
+    const { error } = await supabase.auth.resend({ type: 'signup', email, options: { emailRedirectTo: `${config.siteUrl}/verify-email` } });
     return { error: error ? error.message : null };
   }, []);
 
@@ -177,13 +178,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { error: error ? error.message : null };
   }, []);
 
+  const signInWithApple = useCallback(async (next?: string | null) => {
+    if (!supabase) return { error: 'BACKEND_NOT_CONFIGURED' };
+    const dest = sanitizeNextPath(next, '/app');
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'apple',
+      options: { redirectTo: `${config.siteUrl}${dest}` },
+    });
+    return { error: error ? error.message : null };
+  }, []);
+
   const value: AuthCtx = useMemo(() => ({
     configured: supabaseConfigured,
     demoEnabled: config.demoEnabled,
     loading, session, user: session?.user ?? null,
     role, roleLoading, isAdmin: isAdminRole(role), isRecovery,
-    signIn, signUp, signOut, sendPasswordReset, updatePassword, resendVerification, signInWithGoogle,
-  }), [loading, session, role, roleLoading, isRecovery, signIn, signUp, signOut, sendPasswordReset, updatePassword, resendVerification, signInWithGoogle]);
+    signIn, signUp, signOut, sendPasswordReset, updatePassword, resendVerification, signInWithGoogle, signInWithApple,
+  }), [loading, session, role, roleLoading, isRecovery, signIn, signUp, signOut, sendPasswordReset, updatePassword, resendVerification, signInWithGoogle, signInWithApple]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
