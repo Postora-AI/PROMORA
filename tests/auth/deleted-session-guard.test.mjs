@@ -10,3 +10,9 @@ test('cached auth sessions are checked against the Auth server before protected 
   assert.match(authContext, /signOut\(\{ scope: 'local' \}\)/);
   assert.match(authContext, /user_not_found/);
 });
+
+
+test('verified email sessions on the login callback route continue into the workspace', () => {
+  const authPage = readFileSync(new URL('../../src/pages/Auth.tsx', import.meta.url), 'utf8');
+  assert.match(authPage, /if \(!auth\.loading && auth\.session\?\.user\) navigate\(next, \{ replace: true \}\)/);
+});
