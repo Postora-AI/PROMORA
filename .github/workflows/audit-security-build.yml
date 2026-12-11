@@ -4,10 +4,12 @@ on:
     branches:
       - audit/fix-media-tenant-isolation-rebased
       - arena/05371413-promora
+      - fix/persistent-session-dashboard-navigation
   pull_request:
     branches:
       - main
       - arena/05371413-promora
+      - fix/email-confirmation-direct-dashboard
 permissions:
   contents: read
 jobs:

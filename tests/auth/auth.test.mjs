@@ -308,3 +308,19 @@ test('restoration without intervening events applies the snapshot', async () => 
   if (shouldApplyRestoredSession(restoreSeq, latestSeq)) applied = snapshot;
   assert.equal(applied, 'restored-session');
 });
+
+
+test('workspace PROMORA logo keeps signed-in users inside the dashboard', () => {
+  const layouts = readFileSync(new URL('../../src/components/layouts.tsx', import.meta.url), 'utf8');
+  assert.ok(layouts.includes('aria-label="Return to workspace"'));
+  assert.ok(layouts.includes("const { session } = useAuth();"));
+  assert.ok(layouts.includes("to={session ? '/app' : '/'}"));
+  assert.ok(layouts.includes('>Dashboard</Link>'));
+});
+
+test('Supabase browser client persists sessions and refreshes tokens', () => {
+  const client = readFileSync(new URL('../../src/lib/supabase.ts', import.meta.url), 'utf8');
+  assert.match(client, /persistSession:\s*true/);
+  assert.match(client, /autoRefreshToken:\s*true/);
+  assert.match(client, /detectSessionInUrl:\s*true/);
+});
