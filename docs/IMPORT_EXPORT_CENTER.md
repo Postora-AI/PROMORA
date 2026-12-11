@@ -16,14 +16,14 @@ The authenticated workspace now includes a dedicated `/app/import-export` page a
 
 ## Explicit Preview limitations
 - IndexedDB storage is browser-local and does not sync across browsers/devices. It is not a substitute for private server-side Workspace Storage.
-- PDF, XLSX and DOCX are retained as originals; binary extraction/editing and AI document analysis are not enabled in this slice.
-- CSV export is Excel-compatible but is not a native XLSX workbook. Bulk ZIP export is uncompressed to avoid large client-side CPU spikes. Word export is DOC-compatible HTML, not DOCX.
+- PDF, XLSX and DOCX imports are retained as originals; parsing/editing existing binary Office/PDF documents and AI document analysis are not enabled in this slice.
+- Native XLSX/DOCX generation is supported for edited CSV/TSV and text content. Existing XLS/XLSX/DOCX/PDF imports are preserved as originals until their binary parsers are integrated. Bulk ZIP export is uncompressed to avoid large client-side CPU spikes.
 - Google Drive OAuth/upload is not connected. The UI intentionally labels it as coming next rather than simulating success.
 - Existing PROMORA-generated results are not yet automatically registered in this library; per-feature export hooks are a follow-up integration.
 
 ## Next integration gates
 1. Connect file metadata and blobs to private Supabase Workspace Storage with workspace membership/RLS checks and server-side file validation.
-2. Add actual XLSX/DOCX/PDF parsing and generation libraries with reproducible lockfile updates.
+2. Add XLSX/DOCX/PDF import parsing and editing, plus richer workbook formatting and PDF report generation.
 3. Add Google Drive OAuth and user-authorized file upload.
 4. Register AI Agent, analytics, content, image and video outputs in the central library.
 5. Add server-side export queue, expiry/retention controls, audit events and cross-device history.
