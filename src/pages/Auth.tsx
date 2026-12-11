@@ -106,8 +106,8 @@ export function Login() {
     if (error) return f.setError(error);
     navigate(next, { replace: true });
   };
-  const google = async () => { const { error } = await auth.signInWithGoogle(next); if (error) f.setError(error); };
-  const apple = async () => { const { error } = await auth.signInWithApple(next); if (error) f.setError(error); };
+  const google = async () => { const { error } = await auth.signInWithGoogle('/welcome?new=1'); if (error) f.setError(error); };
+  const apple = async () => { const { error } = await auth.signInWithApple('/welcome?new=1'); if (error) f.setError(error); };
   return (
     <AuthShell title="Welcome back" sub="Log in to your workspace and let your AI agent get back to work." foot={<>New to PROMORA? <Link to="/signup" className="text-brand font-bold">Create an account</Link></>}>
       <ErrBox error={f.error} />
