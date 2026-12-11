@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import {
   Archive, ArrowDownToLine, BarChart3, Check, Cloud, File, FileImage, FileSpreadsheet,
-  FileText, FileVideo, FolderOpen, HardDrive, Info, Pencil, Search, Sparkles, Trash2, Upload, X,
+  FileText, FileVideo, FolderOpen, HardDrive, Info, Pencil, Search, Sparkles, Trash2, Upload, X, CloudDownload, CloudUpload, RefreshCw,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { useStore } from '../lib/store';
 import { createZipArchive } from '../lib/zip';
 import { createDocxDocument, createXlsxWorkbook } from '../lib/office';
+import { beginDropboxOAuth, completeDropboxOAuth, downloadDropboxFile, getDropboxAppKey, getDropboxRedirectUri, listDropboxFiles, uploadDropboxFile, type DropboxFileEntry } from '../lib/dropbox';
 import {
   type CenterFile, deleteCenterFile, getCenterBlob, listCenterFiles,
   saveCenterFile, updateCenterFile,
@@ -77,6 +78,12 @@ export default function ImportExportCenter() {
   const [previewUrl, setPreviewUrl] = useState('');
   const [analysis, setAnalysis] = useState('');
   const [tab, setTab] = useState<'files' | 'guide'>('files');
+  const [dropboxToken, setDropboxToken] = useState<string | null>(null);
+  const [dropboxFiles, setDropboxFiles] = useState<DropboxFileEntry[]>([]);
+  const [dropboxBusy, setDropboxBusy] = useState(false);
+  const [dropboxMessage, setDropboxMessage] = useState('');
+  const dropboxAppKey = getDropboxAppKey();
+  const dropboxRedirectUri = getDropboxRedirectUri();
   const selected = files.find(file => file.id === selectedId) ?? null;
   const visible = useMemo(() => files.filter(file =>
     (category === 'all' || file.kind === category) &&
@@ -85,6 +92,11 @@ export default function ImportExportCenter() {
   ), [files, category, period, from, to, search]);
   const reload = async () => { if (!ownerKey) { setFiles([]); return; } try { const next = await listCenterFiles(ownerKey); setFiles(next); if (!selectedId && next[0]) setSelectedId(next[0].id); } catch (e) { toast(e instanceof Error ? e.message : 'Could not load your files.', 'err'); } };
   useEffect(() => { void reload(); }, [ownerKey]);
+  useEffect(() => {
+    let active = true;
+    void completeDropboxOAuth().then(token => { if (active && token) { setDropboxToken(token); setDropboxMessage('Dropbox connected for this browser session.'); } }).catch(error => { if (active) setDropboxMessage(error instanceof Error ? error.message : 'Dropbox sign-in failed.'); });
+    return () => { active = false; };
+  }, []);
   useEffect(() => {
     let active = true;
     setPreviewUrl('');
@@ -213,6 +225,41 @@ export default function ImportExportCenter() {
     const rows = files.map(file => ({ file: file.name, type: file.kind, size: bytes(file.size), imported: file.createdAt }));
     download(new Blob([JSON.stringify(rows, null, 2)], { type: 'application/json' }), 'promora-file-inventory.json');
   };
+  const connectDropbox = async () => {
+    if (!dropboxAppKey) { setDropboxMessage('Dropbox App Key is not configured for this Preview.'); return; }
+    try { await beginDropboxOAuth(dropboxAppKey); }
+    catch (error) { setDropboxMessage(error instanceof Error ? error.message : 'Could not start Dropbox sign-in.'); }
+  };
+  const refreshDropboxFiles = async () => {
+    if (!dropboxToken) return;
+    setDropboxBusy(true); setDropboxMessage('');
+    try { setDropboxFiles(await listDropboxFiles(dropboxToken)); setDropboxMessage('Dropbox files loaded.'); }
+    catch (error) { setDropboxMessage(error instanceof Error ? error.message : 'Could not load Dropbox files.'); }
+    finally { setDropboxBusy(false); }
+  };
+  const importFromDropbox = async (entry: DropboxFileEntry) => {
+    if (!dropboxToken || !ownerKey) return;
+    setDropboxBusy(true); setDropboxMessage('');
+    try {
+      const blob = await downloadDropboxFile(dropboxToken, entry.path_lower || entry.path_display);
+      const file = new File([blob], entry.name, { type: blob.type || 'application/octet-stream', lastModified: entry.client_modified ? Date.parse(entry.client_modified) : Date.now() });
+      const saved = await saveCenterFile(ownerKey, file, null);
+      setSelectedId(saved.id); await reload(); toast('Imported ' + entry.name + ' from Dropbox.');
+    } catch (error) { setDropboxMessage(error instanceof Error ? error.message : 'Could not import this Dropbox file.'); }
+    finally { setDropboxBusy(false); }
+  };
+  const saveSelectedToDropbox = async () => {
+    if (!dropboxToken || !selected || !ownerKey) return;
+    setDropboxBusy(true); setDropboxMessage('');
+    try {
+      const original = await getCenterBlob(ownerKey, selected.id);
+      const blob = selected.textContent !== null ? new Blob([draftText], { type: selected.mimeType || 'text/plain' }) : original;
+      if (!blob) throw new Error('The selected file is not available in this browser.');
+      const path = await uploadDropboxFile(dropboxToken, selected.name, blob);
+      setDropboxMessage('Saved to Dropbox: ' + path); toast('File saved to Dropbox.');
+    } catch (error) { setDropboxMessage(error instanceof Error ? error.message : 'Dropbox upload failed.'); }
+    finally { setDropboxBusy(false); }
+  };
   const count = (kind: Category) => kind === 'all' ? files.length : files.filter(file => file.kind === kind).length;
 
   if (authLoading) return <div className="panel p-8 text-center muted">Loading your secure workspace…</div>;
@@ -238,6 +285,31 @@ export default function ImportExportCenter() {
             <input ref={inputRef} type="file" multiple accept={ACCEPT} className="hidden" onChange={importFiles}/>
           </div>
         </div>
+      </section>
+
+      <section className="panel-gold p-5 sm:p-6 space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <span className="w-11 h-11 rounded-xl flex items-center justify-center text-brand bg-brand/10"><Cloud size={21}/></span>
+            <div>
+              <h2 className="font-display text-lg font-bold">Dropbox cloud storage</h2>
+              <p className="muted text-xs mt-1">Import files from Dropbox and save your PROMORA exports to your own account.</p>
+              <p className="text-[11px] muted mt-2">OAuth redirect URL: <code className="break-all">{dropboxRedirectUri}</code></p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {!dropboxToken ? <button className="btn-gold px-4 py-2.5 text-xs inline-flex items-center gap-2" onClick={()=>void connectDropbox()} disabled={!dropboxAppKey}><CloudUpload size={15}/>Connect Dropbox</button> : <>
+              <span className="text-xs text-emerald-400 self-center">Connected for this session</span>
+              <button className="btn-ghost px-3 py-2 text-xs inline-flex items-center gap-2" onClick={()=>void refreshDropboxFiles()} disabled={dropboxBusy}><RefreshCw size={14}/>Load Dropbox files</button>
+              <button className="btn-ghost px-3 py-2 text-xs" onClick={()=>{setDropboxToken(null);setDropboxFiles([]);setDropboxMessage('Dropbox disconnected from this browser session.');}}>Disconnect</button>
+              {selected&&<button className="btn-ghost px-3 py-2 text-xs inline-flex items-center gap-2" onClick={()=>void saveSelectedToDropbox()} disabled={dropboxBusy}><CloudUpload size={14}/>Save selected file</button>}
+            </>}
+          </div>
+        </div>
+        {!dropboxAppKey&&<p className="text-xs muted rounded-lg p-3" style={{background:'rgba(255,23,56,.06)'}}>Setup required: add the public Dropbox App Key as <code>VITE_DROPBOX_APP_KEY</code> in the Cloudflare Preview build environment, then add the redirect URL above to your Dropbox app's OAuth settings.</p>}
+        {dropboxMessage&&<p className="text-xs muted" role="status">{dropboxMessage}</p>}
+        {dropboxToken&&dropboxFiles.length>0&&<div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-2">{dropboxFiles.map(entry=><div key={entry.id} className="glass rounded-xl p-3 flex items-center gap-3 min-w-0"><div className="min-w-0 flex-1"><p className="text-xs font-semibold truncate">{entry.name}</p><p className="muted text-[10px] mt-1">{bytes(entry.size)}</p></div><button className="btn-ghost px-2.5 py-1.5 text-[11px] inline-flex items-center gap-1" onClick={()=>void importFromDropbox(entry)} disabled={dropboxBusy}><CloudDownload size={13}/>Import</button></div>)}</div>}
+        {dropboxToken&&dropboxFiles.length===0&&<p className="muted text-xs">Load Dropbox files to browse your account's root folder.</p>}
       </section>
 
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
