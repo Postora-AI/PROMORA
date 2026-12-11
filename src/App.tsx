@@ -145,8 +145,8 @@ export default function App() {
 
         {/* User workspace — protected when Supabase is configured */}
         <Route element={<RequireAuth />}>
-        <Route element={<AppLayout />}>
           <Route path="/welcome" element={<Welcome />} />
+        <Route element={<AppLayout />}>
           <Route path="/app" element={<Overview />} />
           <Route path="/app/agent" element={<Agent />} />
           <Route path="/app/accounts" element={lazyEl(<SocialAccounts />)} />
