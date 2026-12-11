@@ -1,0 +1,29 @@
+# PROMORA Import & Export Center
+
+## Preview implementation
+
+The authenticated workspace now includes a dedicated `/app/import-export` page and sidebar entry.
+
+### Available in this Preview slice
+- Import multiple CSV, TSV, XLS/XLSX, PDF, DOC/DOCX, TXT, Markdown, RTF, JSON, image and video files (100 MB per file).
+- Store imported file blobs in browser IndexedDB, partitioned by the authenticated user ID.
+- Search, category filtering, daily/weekly/monthly/custom date filtering, preview images/videos, download originals, delete files, and keep working notes.
+- Edit text-based CSV/TSV/JSON/TXT/Markdown/RTF content and save edits locally.
+- Lightweight CSV structure/numeric summaries and JSON/text metadata summaries.
+- Export edited spreadsheet data as Excel-compatible CSV, JSON as JSON, Word-compatible DOC, print/save-to-PDF, and a JSON inventory of imported files.
+
+## Explicit Preview limitations
+- IndexedDB storage is browser-local and does not sync across browsers/devices. It is not a substitute for private server-side Workspace Storage.
+- PDF, XLSX and DOCX are retained as originals; binary extraction/editing and AI document analysis are not enabled in this slice.
+- CSV export is Excel-compatible but is not a native XLSX workbook. Word export is DOC-compatible HTML, not DOCX.
+- Google Drive OAuth/upload is not connected. The UI intentionally labels it as coming next rather than simulating success.
+- Existing PROMORA-generated results are not yet automatically registered in this library; per-feature export hooks are a follow-up integration.
+
+## Next integration gates
+1. Connect file metadata and blobs to private Supabase Workspace Storage with workspace membership/RLS checks and server-side file validation.
+2. Add actual XLSX/DOCX/PDF parsing and generation libraries with reproducible lockfile updates.
+3. Add Google Drive OAuth and user-authorized file upload.
+4. Register AI Agent, analytics, content, image and video outputs in the central library.
+5. Add server-side export queue, expiry/retention controls, audit events and cross-device history.
+
+No Supabase migration, bucket policy, staging resource, payment setting, main branch, or Production deployment was changed by this Preview implementation.
