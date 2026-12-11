@@ -3,6 +3,12 @@
 -- the invite is consumed only after the invited Auth user verifies their email.
 -- A private, transaction-bound authorization row allows only this trusted
 -- trigger path to update a profile role when GoTrue has no end-user JWT.
+--
+-- IMPORTANT: production/staging PROMORA databases keep the platform-role
+-- predicate in private.is_platform_admin(), not public.is_platform_admin().
+-- Keep all SECURITY DEFINER functions on an empty search_path and qualify
+-- every non-catalog object explicitly.
+
 create table if not exists public.admin_role_change_authorizations (
   transaction_id bigint not null,
   user_id uuid not null,
@@ -12,13 +18,17 @@ alter table public.admin_role_change_authorizations enable row level security;
 revoke all on public.admin_role_change_authorizations from public, anon, authenticated;
 
 create or replace function public.prevent_profile_role_escalation()
-returns trigger language plpgsql security definer set search_path = public as $$
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
 begin
   if new.role is distinct from old.role
-     and not public.is_platform_admin()
+     and not private.is_platform_admin()
      and not exists (
        select 1 from public.admin_role_change_authorizations a
-       where a.transaction_id = txid_current() and a.user_id = old.id
+       where a.transaction_id = pg_catalog.txid_current() and a.user_id = old.id
      ) then
     raise exception 'role changes require a platform administrator' using errcode = '42501';
   end if;
@@ -26,16 +36,16 @@ begin
 end;
 $$;
 revoke all on function public.prevent_profile_role_escalation() from public, anon, authenticated;
+
 create table if not exists public.platform_admin_invites (
   token_hash bytea primary key,
   email text not null,
   role text not null check (role = 'admin'),
   created_by uuid not null references auth.users(id) on delete restrict,
-  created_at timestamptz not null default now(),
+  created_at timestamptz not null default pg_catalog.now(),
   expires_at timestamptz not null,
   used_at timestamptz
 );
-
 alter table public.platform_admin_invites enable row level security;
 revoke all on public.platform_admin_invites from public, anon, authenticated;
 
@@ -43,20 +53,30 @@ create or replace function public.create_platform_admin_invite(p_email text)
 returns text
 language plpgsql
 security definer
-set search_path = public, extensions
+set search_path = ''
 as $$
 declare
   raw_token text;
 begin
-  if auth.uid() is null or not exists (select 1 from public.profiles where id = auth.uid() and role = 'super_admin') then
+  if auth.uid() is null or not exists (
+    select 1 from public.profiles
+    where id = auth.uid() and role = 'super_admin'
+  ) then
     raise exception 'Super Admin required to issue invitations' using errcode = '42501';
   end if;
-  if p_email is null or length(trim(p_email)) > 254 or trim(p_email) !~* '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$' then
+  if p_email is null or pg_catalog.length(pg_catalog.btrim(p_email)) > 254
+     or pg_catalog.btrim(p_email) !~* '^[^[:space:]@]+@[^[:space:]@]+\\.[^[:space:]@]+$' then
     raise exception 'valid invite email required' using errcode = '22023';
   end if;
-  raw_token := encode(gen_random_bytes(32), 'hex');
+  raw_token := pg_catalog.encode(extensions.gen_random_bytes(32), 'hex');
   insert into public.platform_admin_invites(token_hash, email, role, created_by, expires_at)
-  values (digest(raw_token, 'sha256'), lower(trim(p_email)), 'admin', auth.uid(), now() + interval '24 hours');
+  values (
+    extensions.digest(raw_token, 'sha256'),
+    pg_catalog.lower(pg_catalog.btrim(p_email)),
+    'admin',
+    auth.uid(),
+    pg_catalog.now() + interval '24 hours'
+  );
   return raw_token;
 end;
 $$;
@@ -67,15 +87,15 @@ create or replace function public.validate_platform_admin_invite(p_email text, p
 returns boolean
 language sql
 security definer
-set search_path = public, extensions
+set search_path = ''
 as $$
   select exists (
     select 1 from public.platform_admin_invites
-    where token_hash = digest(p_token, 'sha256')
-      and email = lower(trim(p_email))
+    where token_hash = extensions.digest(p_token, 'sha256')
+      and email = pg_catalog.lower(pg_catalog.btrim(p_email))
       and role = 'admin'
       and used_at is null
-      and expires_at > now()
+      and expires_at > pg_catalog.now()
   );
 $$;
 revoke all on function public.validate_platform_admin_invite(text, text) from public;
@@ -85,7 +105,7 @@ create or replace function public.consume_verified_admin_invite()
 returns trigger
 language plpgsql
 security definer
-set search_path = public, extensions
+set search_path = ''
 as $$
 declare
   invite_role text;
@@ -101,24 +121,24 @@ begin
     return new;
   end if;
 
-  invite_hash := digest(new.raw_user_meta_data ->> 'promora_admin_invite', 'sha256');
+  invite_hash := extensions.digest(new.raw_user_meta_data ->> 'promora_admin_invite', 'sha256');
   update public.platform_admin_invites
-    set used_at = now()
+    set used_at = pg_catalog.now()
     where token_hash = invite_hash
-      and email = lower(new.email)
+      and email = pg_catalog.lower(new.email)
       and role = 'admin'
       and used_at is null
-      and expires_at > now()
+      and expires_at > pg_catalog.now()
     returning role into invite_role;
 
   if invite_role = 'admin' then
     insert into public.admin_role_change_authorizations(transaction_id, user_id)
-      values (txid_current(), new.id);
+      values (pg_catalog.txid_current(), new.id);
     update public.profiles
       set role = 'admin'
       where id = new.id and role = 'user';
     delete from public.admin_role_change_authorizations
-      where transaction_id = txid_current() and user_id = new.id;
+      where transaction_id = pg_catalog.txid_current() and user_id = new.id;
   end if;
   return new;
 end;
