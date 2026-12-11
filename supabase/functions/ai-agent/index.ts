@@ -32,7 +32,7 @@ Deno.serve(async(req:Request)=>{
  const v=valid.value;
  const {data:member,error:memberError}=await user.from("workspace_members").select("role").eq("workspace_id",v.workspace_id).eq("user_id",auth.user.id).maybeSingle();
  if(memberError||!member)return json({error:"workspace_access_denied"},403,origin);
- if(!["workspace_owner","workspace_admin","member"].includes(member.role))return json({error:"workspace_ai_permission_denied"},403,origin);
+ if(!["workspace_owner","workspace_admin","workspace_member"].includes(member.role))return json({error:"workspace_ai_permission_denied"},403,origin);
  if(!service||!key)return json({error:"agent_provider_not_configured"},503,origin);
  const admin=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
  const [{data:ue,error:ueError},{data:we,error:weError}]=await Promise.all([

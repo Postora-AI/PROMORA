@@ -5,10 +5,12 @@ on:
       - audit/fix-media-tenant-isolation-rebased
       - arena/05371413-promora
       - feature/ai-agent-frontend-backend-integration
+      - feature/content-studio-gemini-generation
   pull_request:
     branches:
       - main
       - arena/05371413-promora
+      - feature/ai-agent-frontend-backend-integration
 permissions:
   contents: read
 jobs:
