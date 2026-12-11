@@ -153,9 +153,9 @@ test('client login does not expose the separate admin portal entry point', () =>
   assert.match(authPage, /export function AdminLogin\(\)/);
 });
 
-test('signup and resend confirmation links return directly to the authenticated dashboard', () => {
+test('signup and resend confirmation links open the authenticated personalized welcome screen', () => {
   const authContext = readFileSync(new URL('../../src/lib/auth.tsx', import.meta.url), 'utf8');
-  assert.equal((authContext.match(/emailRedirectTo: `\$\{config\.siteUrl\}\/app`/g) ?? []).length, 2);
+  assert.equal((authContext.match(/emailRedirectTo: `\$\{config\.siteUrl\}\/welcome`/g) ?? []).length, 2);
   assert.doesNotMatch(authContext, /emailRedirectTo: `\$\{config\.siteUrl\}\/verify-email`/);
 });
 
@@ -323,4 +323,16 @@ test('Supabase browser client persists sessions and refreshes tokens', () => {
   assert.match(client, /persistSession:\s*true/);
   assert.match(client, /autoRefreshToken:\s*true/);
   assert.match(client, /detectSessionInUrl:\s*true/);
+});
+
+
+test('first authenticated visit displays PROMORA welcome before workspace', () => {
+  const app = readFileSync(new URL('../../src/App.tsx', import.meta.url), 'utf8');
+  const welcome = readFileSync(new URL('../../src/pages/Welcome.tsx', import.meta.url), 'utf8');
+  assert.match(app, /path=\"\\/welcome\" element={<Welcome \/>}/);
+  assert.match(app, /!hasSeenWelcome\(session\.user\.id\)/);
+  assert.match(welcome, /promora:welcome-seen:/);
+  assert.match(welcome, /Continue to PROMORA/);
+  assert.match(welcome, /user_metadata/);
+  assert.match(welcome, /navigate\('\/app'/);
 });
