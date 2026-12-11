@@ -4,6 +4,7 @@ on:
     branches:
       - audit/fix-media-tenant-isolation-rebased
       - arena/05371413-promora
+      - feature/ai-agent-frontend-backend-integration
   pull_request:
     branches:
       - main
