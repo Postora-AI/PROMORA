@@ -32,16 +32,13 @@ test('the center exposes supported imports, date/type filters and safe file-size
 test('supported text data can be edited, summarized and exported without claiming binary parsing', () => {
   assert.match(page, /parseCsv/);
   assert.match(page, /Analyze file/);
-  assert.match(page, /Export CSV/);
-  assert.match(page, /Export Word \(\.doc\)/);
+  assert.ok(page.includes('Export CSV'));
+  assert.ok(page.includes('Export Word (.docx)'));
+  assert.ok(page.includes('Export Excel (.xlsx)'));
   assert.match(page, /Print \/ Save PDF/);
   assert.match(page, /XLSX and DOCX are preserved as originals/);
   assert.match(page, /Export filtered ZIP/);
   assert.match(page, /createZipArchive/);
-  assert.ok(page.includes('Export Excel (.xlsx)'));
-  assert.match(page, /createXlsxWorkbook/);
-  assert.match(page, /createDocxDocument/);
-  assert.ok(page.includes('Export Excel (.xlsx)'));
   assert.match(page, /createXlsxWorkbook/);
   assert.match(page, /createDocxDocument/);
   assert.ok(page.includes('const safe = /^\\s*[=+@]/'));
