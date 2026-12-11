@@ -329,10 +329,10 @@ test('Supabase browser client persists sessions and refreshes tokens', () => {
 test('first authenticated visit displays PROMORA welcome before workspace', () => {
   const app = readFileSync(new URL('../../src/App.tsx', import.meta.url), 'utf8');
   const welcome = readFileSync(new URL('../../src/pages/Welcome.tsx', import.meta.url), 'utf8');
-  assert.match(app, /path=\"\\/welcome\" element={<Welcome \/>}/);
-  assert.match(app, /!hasSeenWelcome\(session\.user\.id\)/);
-  assert.match(welcome, /promora:welcome-seen:/);
-  assert.match(welcome, /Continue to PROMORA/);
-  assert.match(welcome, /user_metadata/);
-  assert.match(welcome, /navigate\('\/app'/);
+  assert.ok(app.includes('path="/welcome" element={<Welcome />}'));
+  assert.ok(app.includes('!hasSeenWelcome(session.user.id)'));
+  assert.ok(welcome.includes('promora:welcome-seen:'));
+  assert.ok(welcome.includes('Continue to PROMORA'));
+  assert.ok(welcome.includes('user_metadata'));
+  assert.ok(welcome.includes("navigate('/app'"));
 });
