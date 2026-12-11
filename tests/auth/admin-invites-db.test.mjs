@@ -12,19 +12,23 @@ const ORDINARY = '10000000-0000-0000-0000-000000000003';
 const WRONG_EMAIL = '10000000-0000-0000-0000-000000000004';
 
 await db.exec(`
-  create extension pgcrypto;
   create role anon;
   create role authenticated;
   create schema auth;
+  create schema private;
+  create schema extensions;
+  create extension pgcrypto with schema extensions;
   create table auth.users (id uuid primary key, email text not null, email_confirmed_at timestamptz, raw_user_meta_data jsonb not null default '{}'::jsonb);
   create table public.profiles (id uuid primary key references auth.users(id), email text, role text not null default 'user');
-  create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('app.user_id', true), '')::uuid $$;
-  create function public.is_platform_admin() returns boolean language sql stable security definer set search_path=public as $$ select exists(select 1 from profiles where id=auth.uid() and role in ('admin','super_admin')) $$;
-  create function public.prevent_profile_role_escalation() returns trigger language plpgsql security definer set search_path=public as $$ begin if new.role is distinct from old.role and not public.is_platform_admin() then raise exception 'role changes require a platform administrator'; end if; return new; end $$;
+  create function auth.uid() returns uuid language sql stable set search_path='' as $$ select nullif(current_setting('app.user_id', true), '')::uuid $$;
+  -- Match the live Staging schema: the platform-admin predicate is private,
+  -- not public. This deliberately catches search-path/schema regressions.
+  create function private.is_platform_admin() returns boolean language sql stable security definer set search_path='' as $$ select exists(select 1 from public.profiles where id=auth.uid() and role in ('admin','super_admin')) $$;
+  create function public.prevent_profile_role_escalation() returns trigger language plpgsql security definer set search_path='' as $$ begin if new.role is distinct from old.role and not private.is_platform_admin() then raise exception 'role changes require a platform administrator'; end if; return new; end $$;
   create trigger profiles_prevent_role_escalation before update on public.profiles for each row execute function public.prevent_profile_role_escalation();
   insert into auth.users(id,email,email_confirmed_at) values ('${SUPER}','owner@example.test',now());
   insert into public.profiles(id,email,role) values ('${SUPER}','owner@example.test','super_admin');
-  create function public.handle_new_user() returns trigger language plpgsql security definer set search_path=public as $$ begin insert into profiles(id,email,role) values(new.id,new.email,'user') on conflict(id) do nothing; return new; end $$;
+  create function public.handle_new_user() returns trigger language plpgsql security definer set search_path='' as $$ begin insert into public.profiles(id,email,role) values(new.id,new.email,'user') on conflict(id) do nothing; return new; end $$;
   create trigger on_auth_user_created after insert on auth.users for each row execute function public.handle_new_user();
 `);
 await db.exec(migration);
@@ -73,6 +77,16 @@ test('an already-verified auth identity is processed after the default-user prof
   const token = await createInvite('verified-on-create@example.test');
   await register(id, 'verified-on-create@example.test', token, true);
   assert.equal((await db.query('select role from public.profiles where id=$1', [id])).rows[0].role, 'admin');
+});
+
+test('expired invitations are rejected and cannot be consumed', async () => {
+  const token = await createInvite('expired@example.test');
+  await db.query("update public.platform_admin_invites set expires_at = now() - interval '1 second' where email = 'expired@example.test'");
+  assert.equal((await db.query('select public.validate_platform_admin_invite($1,$2) as valid', ['expired@example.test', token])).rows[0].valid, false);
+  const id = '10000000-0000-0000-0000-000000000007';
+  await register(id, 'expired@example.test', token);
+  await verify(id);
+  assert.equal((await db.query('select role from public.profiles where id=$1', [id])).rows[0].role, 'user');
 });
 
 test('ordinary authenticated profile role escalation remains blocked after migration', async () => {
