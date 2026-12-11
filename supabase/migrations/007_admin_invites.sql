@@ -65,7 +65,7 @@ begin
     raise exception 'Super Admin required to issue invitations' using errcode = '42501';
   end if;
   if p_email is null or pg_catalog.length(pg_catalog.btrim(p_email)) > 254
-     or pg_catalog.btrim(p_email) !~* '^[^[:space:]@]+@[^[:space:]@]+\\.[^[:space:]@]+$' then
+     or pg_catalog.btrim(p_email) !~* '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$' then
     raise exception 'valid invite email required' using errcode = '22023';
   end if;
   raw_token := pg_catalog.encode(extensions.gen_random_bytes(32), 'hex');
