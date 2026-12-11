@@ -21,9 +21,6 @@ const respond = (body: unknown, status: number, origin: string | null) =>
   new Response(JSON.stringify(body), { status, headers: corsHeaders(origin) });
 const bearer = (request: Request) =>
   request.headers.get("Authorization")?.match(/^Bearer\s+([^\s]+)$/i)?.[1] ?? null;
-const admin = () => createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), {
-  auth: { persistSession: false, autoRefreshToken: false },
-});
 async function refreshAccessToken(refreshToken: string, appKey: string) {
   const body = new URLSearchParams({
     grant_type: "refresh_token",
@@ -54,8 +51,8 @@ Deno.serve(async (request) => {
   if (request.method !== "POST") return respond({ error: "method_not_allowed" }, 405, origin);
   const token = bearer(request);
   if (!token) return respond({ error: "unauthorized" }, 401, origin);
-  const supabaseUrl = env("SUPABASE_URL"), anonKey = env("SUPABASE_ANON_KEY"), serviceKey = env("SUPABASE_SERVICE_ROLE_KEY");
-  if (!supabaseUrl || !anonKey || !serviceKey) return respond({ error: "backend_not_configured" }, 503, origin);
+  const supabaseUrl = env("SUPABASE_URL"), anonKey = env("SUPABASE_ANON_KEY");
+  if (!supabaseUrl || !anonKey) return respond({ error: "backend_not_configured" }, 503, origin);
   const auth = createClient(supabaseUrl, anonKey, { global: { headers: { Authorization: "Bearer " + token } }, auth: { persistSession: false, autoRefreshToken: false } });
   const { data: authData, error: authError } = await auth.auth.getUser(token);
   if (authError || !authData.user) return respond({ error: "unauthorized" }, 401, origin);
@@ -64,16 +61,15 @@ Deno.serve(async (request) => {
   const action = payload.action;
   const appKey = typeof payload.app_key === "string" ? payload.app_key.trim() : "";
   if (!appKey || appKey.length > 256) return respond({ error: "invalid_app_key" }, 400, origin);
-  const db = admin();
   if (action === "disconnect") {
-    const { error } = await db.rpc("delete_dropbox_refresh_token", { p_user_id: authData.user.id });
+    const { error } = await auth.rpc("delete_dropbox_refresh_token", { p_user_id: authData.user.id });
     if (error) return respond({ error: "disconnect_failed" }, 503, origin);
     return respond({ connected: false }, 200, origin);
   }
   if (action === "save") {
     const refreshToken = typeof payload.refresh_token === "string" ? payload.refresh_token : "";
     if (refreshToken.length < 20 || refreshToken.length > 8192) return respond({ error: "invalid_refresh_token" }, 400, origin);
-    const { error } = await db.rpc("save_dropbox_refresh_token", {
+    const { error } = await auth.rpc("save_dropbox_refresh_token", {
       p_user_id: authData.user.id, p_refresh_token: refreshToken,
     });
     if (error) return respond({ error: "secure_token_storage_failed" }, 503, origin);
@@ -85,7 +81,7 @@ Deno.serve(async (request) => {
     }
   }
   if (action === "status") {
-    const { data, error } = await db.rpc("get_dropbox_refresh_token", { p_user_id: authData.user.id });
+    const { data, error } = await auth.rpc("get_dropbox_refresh_token", { p_user_id: authData.user.id });
     if (error) return respond({ error: "connection_lookup_failed" }, 503, origin);
     const row = Array.isArray(data) ? data[0] : null;
     const refreshToken = typeof row?.refresh_token === "string" ? row.refresh_token : "";
