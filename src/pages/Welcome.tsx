@@ -4,11 +4,18 @@ import { ArrowRight, Sparkles } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 
 const WELCOME_KEY = 'promora:welcome-seen:';
+const welcomeSeenInMemory = new Set<string>();
 export function hasSeenWelcome(userId: string): boolean {
-  try { return window.localStorage.getItem(WELCOME_KEY + userId) === 'true'; } catch { return false; }
+  if (welcomeSeenInMemory.has(userId)) return true;
+  try {
+    const seen = window.localStorage.getItem(WELCOME_KEY + userId) === 'true';
+    if (seen) welcomeSeenInMemory.add(userId);
+    return seen;
+  } catch { return false; }
 }
 export function markWelcomeSeen(userId: string): void {
-  try { window.localStorage.setItem(WELCOME_KEY + userId, 'true'); } catch { /* Navigation still works without storage. */ }
+  welcomeSeenInMemory.add(userId);
+  try { window.localStorage.setItem(WELCOME_KEY + userId, 'true'); } catch { /* The in-memory fallback keeps navigation working for this session. */ }
 }
 export default function Welcome() {
   const { user } = useAuth();
