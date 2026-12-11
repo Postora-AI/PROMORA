@@ -4,10 +4,12 @@ on:
     branches:
       - preview/promora-rebuild
       - feature/ai-agent-video-completion-v2
+      - feature/real-gemini-campaign-generation
   pull_request:
     branches:
       - preview/promora-rebuild
       - feature/ai-generation-storage-persistence
+      - feature/ai-agent-video-completion-v2
 jobs:
   validate:
     runs-on: ubuntu-24.04
