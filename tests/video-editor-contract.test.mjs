@@ -23,7 +23,7 @@ test('Video Studio supports 10/15 second Shorts and 60–90 second multi-clip pr
 });
 
 test('Video Studio limits provider aspect ratios to supported values', () => {
-  assert.match(editor, /9:16 · Portrait \\/ Shorts/);
-  assert.match(editor, /16:9 · Landscape/);
+  assert.ok(editor.includes('9:16 · Portrait / Shorts'));
+  assert.ok(editor.includes('16:9 · Landscape'));
   assert.doesNotMatch(editor, /ASPECT_RATIOS\.map/);
 });
