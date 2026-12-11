@@ -443,7 +443,11 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
   };
 
   const generateImage = async (sourceMediaId?: string) => {
-    if (!configured || !workspaceId || !workspaceRole || !supabase) { setShowSetup(true); return; }
+    if (!configured || !supabase) { setShowSetup(true); return; }
+    if (!workspaceId || !workspaceRole) {
+      toast('Workspace context is unavailable. Select an active workspace with image-generation access, then try again.', 'err');
+      return;
+    }
     const requestPrompt = sourceMediaId ? editInstruction.trim() : enhanced;
     if (requestPrompt.length < 8) { toast(sourceMediaId ? 'Describe the image edit in at least 8 characters.' : 'Describe the image in at least 8 characters.', 'err'); return; }
     setEditing(true);
