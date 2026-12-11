@@ -8,7 +8,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useNavigate } from 'react-router-dom';
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase, supabaseConfigured, config } from './supabase';
-import { isAdminRole, sanitizeNextPath, shouldApplyRoleResponse, shouldApplyRestoredSession, signOutSafely } from './pure';
+import { isAdminRole, normalizeEmail, sanitizeNextPath, shouldApplyRoleResponse, shouldApplyRestoredSession, signOutSafely } from './pure';
 
 interface AuthCtx {
   configured: boolean;
@@ -34,7 +34,6 @@ const Ctx = createContext<AuthCtx | null>(null);
 export const useAuth = () => useContext(Ctx) as AuthCtx;
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong. Please try again.');
-const normalizeEmail = (email: string) => email.trim().toLowerCase();
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
