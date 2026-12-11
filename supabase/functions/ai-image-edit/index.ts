@@ -1,7 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 const origins=new Set(["https://promora-preview.jawadazimkhan.workers.dev","https://promora-preview.pages.dev","http://localhost:5173"]);
-const isAllowedOrigin=(o:string)=>isAllowedOrigin(o)||/^https:\/\/[a-f0-9]{8}-promora-preview\.jawadazimkhan\.workers\.dev$/i.test(o);
+const isAllowedOrigin=(o:string)=>origins.has(o)||/^https:\/\/[a-f0-9]{8}-promora-preview\.jawadazimkhan\.workers\.dev$/i.test(o);
 const h=(o:string|null)=>({"Content-Type":"application/json","Cache-Control":"no-store","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Max-Age":"86400","Vary":"Origin",...(o&&isAllowedOrigin(o)?{"Access-Control-Allow-Origin":o}:{})});
 const out=(v:Record<string,unknown>,s:number,o:string|null)=>new Response(JSON.stringify(v),{status:s,headers:h(o)});
 const isUuid=(v:unknown)=>typeof v==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
