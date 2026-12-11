@@ -16,7 +16,7 @@ function crc32(bytes: Uint8Array): number {
 function write16(view: DataView, offset: number, value: number) { view.setUint16(offset, value, true); }
 function write32(view: DataView, offset: number, value: number) { view.setUint32(offset, value >>> 0, true); }
 function archiveName(name: string, index: number): string {
-  const segments = name.replace(/\\\\/g, '/').split('/');
+  const segments = name.replace(/\\/g, '/').split('/');
   if (segments.some(segment => segment === '..')) throw new Error('Unsafe ZIP archive path.');
   const safe = segments.filter(segment => segment && segment !== '.').map(segment => segment.replace(/[:*?\"<>|]/g, '_'));
   return safe.join('/') || `file-${index + 1}`;
@@ -30,7 +30,7 @@ export interface ZipEntry { name: string; blob: Blob; }
 export async function createZipArchive(entries: ZipEntry[]): Promise<Blob> {
   if (!entries.length) throw new Error('There are no files to export.');
   const files = await Promise.all(entries.map(async (entry, index) => {
-    const name = encoder.encode(entry.name.replace(/[\\/:*?"<>|]/g, '_') || `file-${index + 1}`);
+    const name = encoder.encode(archiveName(entry.name, index));
     const data = new Uint8Array(await entry.blob.arrayBuffer());
     if (data.byteLength > 0xffffffff || name.byteLength > 0xffff) throw new Error('A file is too large for this ZIP export.');
     return { name, data, crc: crc32(data), stamp: dosDate(new Date()) };
