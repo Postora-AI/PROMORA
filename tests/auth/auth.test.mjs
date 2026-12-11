@@ -153,9 +153,10 @@ test('client login does not expose the separate admin portal entry point', () =>
   assert.match(authPage, /export function AdminLogin\(\)/);
 });
 
-test('signup and resend confirmation links return to the verification route', () => {
+test('signup and resend confirmation links return directly to the authenticated dashboard', () => {
   const authContext = readFileSync(new URL('../../src/lib/auth.tsx', import.meta.url), 'utf8');
-  assert.equal((authContext.match(/emailRedirectTo: `\$\{config\.siteUrl\}\/verify-email`/g) ?? []).length, 2);
+  assert.equal((authContext.match(/emailRedirectTo: `\$\{config\.siteUrl\}\/app`/g) ?? []).length, 2);
+  assert.doesNotMatch(authContext, /emailRedirectTo: `\$\{config\.siteUrl\}\/verify-email`/);
 });
 
 test('signup directs unverified accounts to verification and throttles resend requests', () => {
@@ -306,4 +307,20 @@ test('restoration without intervening events applies the snapshot', async () => 
   const snapshot = await Promise.resolve('restored-session');
   if (shouldApplyRestoredSession(restoreSeq, latestSeq)) applied = snapshot;
   assert.equal(applied, 'restored-session');
+});
+
+
+test('workspace PROMORA logo keeps signed-in users inside the dashboard', () => {
+  const layouts = readFileSync(new URL('../../src/components/layouts.tsx', import.meta.url), 'utf8');
+  assert.ok(layouts.includes('aria-label="Return to workspace"'));
+  assert.ok(layouts.includes("const { session } = useAuth();"));
+  assert.ok(layouts.includes("to={session ? '/app' : '/'}"));
+  assert.ok(layouts.includes('>Dashboard</Link>'));
+});
+
+test('Supabase browser client persists sessions and refreshes tokens', () => {
+  const client = readFileSync(new URL('../../src/lib/supabase.ts', import.meta.url), 'utf8');
+  assert.match(client, /persistSession:\s*true/);
+  assert.match(client, /autoRefreshToken:\s*true/);
+  assert.match(client, /detectSessionInUrl:\s*true/);
 });
