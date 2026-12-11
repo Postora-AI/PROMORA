@@ -353,7 +353,7 @@ test('first-visit welcome preserves the originally requested protected route', (
 test('password recovery uses the active origin and requires a valid recovery session', () => {
   const authContext = readFileSync(new URL('../../src/lib/auth.tsx', import.meta.url), 'utf8');
   const authPage = readFileSync(new URL('../../src/pages/Auth.tsx', import.meta.url), 'utf8');
-  assert.match(authContext, /resetPasswordForEmail\(email, \{\s*redirectTo: `\$\{config\.siteUrl\}\/reset-password`/);
+  assert.match(authContext, /resetPasswordForEmail\(normalizeEmail\(email\), \{\s*redirectTo: `\$\{config\.siteUrl\}\/reset-password`/);
   assert.match(authContext, /event === 'PASSWORD_RECOVERY'/);
   assert.match(authContext, /updateUser\(\{ password \}\)/);
   assert.match(authPage, /auth\.configured && !auth\.loading && !auth\.session/);
