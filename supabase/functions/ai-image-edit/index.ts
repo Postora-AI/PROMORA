@@ -1,14 +1,15 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 const origins=new Set(["https://promora-preview.jawadazimkhan.workers.dev","https://promora-preview.pages.dev","http://localhost:5173"]);
-const h=(o:string|null)=>({"Content-Type":"application/json","Cache-Control":"no-store","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Max-Age":"86400","Vary":"Origin",...(o&&origins.has(o)?{"Access-Control-Allow-Origin":o}:{})});
+const isAllowedOrigin=(o:string)=>isAllowedOrigin(o)||/^https:\/\/[a-f0-9]{8}-promora-preview\.jawadazimkhan\.workers\.dev$/i.test(o);
+const h=(o:string|null)=>({"Content-Type":"application/json","Cache-Control":"no-store","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Max-Age":"86400","Vary":"Origin",...(o&&isAllowedOrigin(o)?{"Access-Control-Allow-Origin":o}:{})});
 const out=(v:Record<string,unknown>,s:number,o:string|null)=>new Response(JSON.stringify(v),{status:s,headers:h(o)});
 const isUuid=(v:unknown)=>typeof v==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
 const ratios=new Set(["1:1","2:3","3:2","3:4","4:3","4:5","5:4","9:16","16:9","21:9"]);
 function valid(b:Uint8Array,m:string){if(m==="image/png")return b.length>=8&&[137,80,78,71,13,10,26,10].every((v,i)=>b[i]===v);if(m==="image/jpeg")return b.length>=3&&b[0]===255&&b[1]===216&&b[2]===255;if(m==="image/webp")return b.length>=12&&new TextDecoder().decode(b.slice(0,4))==="RIFF"&&new TextDecoder().decode(b.slice(8,12))==="WEBP";return false;}
 async function digest(v:string){return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(v))),b=>b.toString(16).padStart(2,"0")).join("");}
 Deno.serve(async(req:Request)=>{
- const origin=req.headers.get("origin");if(origin&&!origins.has(origin))return out({error:"origin_not_allowed"},403,null);
+ const origin=req.headers.get("origin");if(origin&&!isAllowedOrigin(origin))return out({error:"origin_not_allowed"},403,null);
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers:h(origin)});if(req.method!=="POST")return out({error:"method_not_allowed"},405,origin);
  try{
   const token=req.headers.get("Authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];if(!token)return out({error:"unauthorized"},401,origin);

@@ -14,6 +14,8 @@ test("image endpoint accepts configured and exact Preview origins only", () => {
   assert.equal(isAllowedImageOrigin("https://preview.example.test", allowed), true);
   assert.equal(isAllowedImageOrigin("https://abc123.promora-preview.pages.dev", allowed), true);
   assert.equal(isAllowedImageOrigin("https://promora-preview.jawadazimkhan.workers.dev", allowed), true);
+  assert.equal(isAllowedImageOrigin("https://44d1ba1f-promora-preview.jawadazimkhan.workers.dev", allowed), true);
+  assert.equal(isAllowedImageOrigin("https://not-a-version-promora-preview.jawadazimkhan.workers.dev", allowed), false);
   assert.equal(isAllowedImageOrigin("https://promora-preview.pages.dev.attacker.test", allowed), false);
   assert.equal(isAllowedImageOrigin("null", allowed), false);
 });

@@ -16,7 +16,7 @@ function isAllowedOrigin(origin: string) {
   try {
     const parsed = new URL(origin);
     return parsed.origin === origin && (configuredOrigins.has(origin) || parsed.hostname === "promora-preview.jawadazimkhan.workers.dev" ||
-      (parsed.protocol === "https:" && /^[a-z0-9-]+\.promora-preview\.pages\.dev$/i.test(parsed.hostname)));
+      (parsed.protocol === "https:" && (/^[a-z0-9-]+\.promora-preview\.pages\.dev$/i.test(parsed.hostname) || /^[a-f0-9]{8}-promora-preview\.jawadazimkhan\.workers\.dev$/i.test(parsed.hostname))));
   } catch { return false; }
 }
 function response(body: Record<string, unknown>, status: number, origin: string | null) {
