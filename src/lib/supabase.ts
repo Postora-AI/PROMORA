@@ -33,4 +33,6 @@ export const config = {
   // Explicit opt-in only: demo access requires VITE_ENABLE_DEMO_DATA=true.
   // Unset/false (production default) blocks demo access entirely.
   demoEnabled: isDemoEnabled(import.meta.env.VITE_ENABLE_DEMO_DATA as string | undefined),
+  // Keep live AI disabled unless the Preview build explicitly enables it after provider credentials are verified.
+  aiGenerationEnabled: import.meta.env.VITE_ENABLE_AI_GENERATION === 'true',
 };
