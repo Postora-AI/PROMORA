@@ -163,7 +163,8 @@ test('normalizeEmail trims whitespace and lowercases email addresses', () => {
 
 test('email authentication normalizes whitespace and letter case for sign-in, signup, reset, and resend', () => {
   const authContext = readFileSync(new URL('../../src/lib/auth.tsx', import.meta.url), 'utf8');
-  assert.match(authContext, /const normalizeEmail = \(email: string\) => email\.trim\(\)\.toLowerCase\(\)/);
+  const pure = readFileSync(new URL('../../src/lib/pure.ts', import.meta.url), 'utf8');
+  assert.match(pure, /normalizeEmail = \\(email: string\\) => email\\.trim\\(\\)\\.toLowerCase\\(\\)/);
   assert.match(authContext, /signInWithPassword\(\{ email: normalizeEmail\(email\), password \}\)/);
   assert.match(authContext, /email: normalizeEmail\(email\), password,/);
   assert.match(authContext, /resetPasswordForEmail\(normalizeEmail\(email\),/);
