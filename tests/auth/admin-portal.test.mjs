@@ -15,7 +15,7 @@ test('Admin Portal is separate and includes login, invitation-based account crea
   assert.match(pages, /to="\/forgot-password"/);
   assert.match(pages, /Create an Admin account/);
   assert.match(pages, /One-time Admin invitation/);
-  assert.match(pages, /auth\.signUp\(name\.trim\(\), email, pw, invite\.trim\(\)\)/);
+  assert.match(auth, /auth\.signUp\(name\.trim\(\), email, pw, invite\.trim\(\)\)/);
   assert.match(pages, /adminVerification && auth\.session[\s\S]*?auth\.role === 'admin'[\s\S]*?navigate\('\/admin'/);
   assert.match(pages, /aria-label=\{show \? 'Hide password' : 'Show password'\}/);
 });
@@ -26,12 +26,21 @@ test('self-signup is fixed to ordinary role and cannot supply a role field', () 
   assert.doesNotMatch(auth, /metadata\.role\s*=/);
   assert.match(migration, /role text not null check \(role = 'admin'\)/);
   assert.match(migration, /profiles where id = auth\.uid\(\) and role = 'super_admin'/);
-  assert.match(migration, /email = lower\(new\.email\)/);
-  assert.match(migration, /used_at is null[\s\S]*?expires_at > now\(\)/);
+  assert.match(migration, /email = pg_catalog\.lower\(new\.email\)/);
+  assert.match(migration, /used_at is null[\s\S]*?expires_at > pg_catalog\.now\(\)/);
   assert.match(migration, /new\.email_confirmed_at is null/);
   assert.match(migration, /update public\.profiles[\s\S]*?set role = 'admin'[\s\S]*?where id = new\.id and role = 'user'/);
   assert.match(migration, /revoke all on public\.platform_admin_invites from public, anon, authenticated/);
   assert.match(migration, /revoke all on function public\.create_platform_admin_invite\(text\) from public, anon/);
+});
+
+test('migration matches Staging private helper and uses hardened SECURITY DEFINER search paths', () => {
+  assert.match(migration, /not private\.is_platform_admin\(\)/);
+  assert.doesNotMatch(migration, /public\.is_platform_admin\(\)/);
+  assert.match(migration, /create or replace function public\.prevent_profile_role_escalation\(\)[\s\S]*?set search_path = ''/);
+  assert.match(migration, /create or replace function public\.create_platform_admin_invite\(p_email text\)[\s\S]*?set search_path = ''/);
+  assert.match(migration, /extensions\.gen_random_bytes\(32\)/);
+  assert.match(migration, /extensions\.digest\(/);
 });
 
 test('existing admin login uses shared Supabase Auth, with no client metadata authorization', () => {
