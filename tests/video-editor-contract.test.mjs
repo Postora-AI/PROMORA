@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const [engine, editor, media] = await Promise.all([
-  readFile(new URL('../../src/lib/mediaEngine.ts', import.meta.url), 'utf8'),
-  readFile(new URL('../../src/pages/VideoEditor.tsx', import.meta.url), 'utf8'),
-  readFile(new URL('../../src/lib/media.ts', import.meta.url), 'utf8'),
+  readFile(new URL('../src/lib/mediaEngine.ts', import.meta.url), 'utf8'),
+  readFile(new URL('../src/pages/VideoEditor.tsx', import.meta.url), 'utf8'),
+  readFile(new URL('../src/lib/media.ts', import.meta.url), 'utf8'),
 ]);
 
 test('Video Studio sends the live Edge Function contract', () => {
