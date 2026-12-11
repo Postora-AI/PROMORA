@@ -8,7 +8,8 @@ test('cached auth sessions are checked against the Auth server before protected 
   assert.match(authContext, /client\.auth\.getUser\(\)/);
   assert.match(authContext, /event === 'INITIAL_SESSION'/);
   assert.match(authContext, /signOut\(\{ scope: 'local' \}\)/);
-  assert.match(authContext, /user_not_found/);
+  const pureHelpers = readFileSync(new URL('../../src/lib/pure.ts', import.meta.url), 'utf8');
+  assert.match(pureHelpers, /user_not_found/);
 });
 
 
