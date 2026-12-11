@@ -23,10 +23,10 @@ The migration is committed to the feature branch only. Applying it to hosted Sta
 
 ## Cloudflare Preview deployment
 
-The dedicated `promora-preview` Preview uses the Preview-only Cloudflare Workers Builds deploy command:
+The isolated `promora-preview` Worker uses Cloudflare Workers Builds' Preview-specific command:
 
 ```sh
-npx wrangler deploy --name promora-preview
+npx wrangler preview
 ```
 
-This explicit target avoids relying on an inferred Worker name. The production build settings and the `main` branch configuration are not changed by this Preview setting.
+This creates a branch Preview rather than deploying the production Worker. The Preview build configuration is separate from `production_settings`; the production deploy command and `main` branch settings remain unchanged.
