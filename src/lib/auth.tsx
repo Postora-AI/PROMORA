@@ -8,7 +8,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useNavigate } from 'react-router-dom';
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase, supabaseConfigured, config } from './supabase';
-import { isAdminRole, sanitizeNextPath, shouldApplyRoleResponse, shouldApplyRestoredSession, signOutSafely } from './pure';
+import { isAdminRole, normalizeEmail, sanitizeNextPath, shouldApplyRoleResponse, shouldApplyRestoredSession, signOutSafely } from './pure';
 
 interface AuthCtx {
   configured: boolean;
@@ -115,15 +115,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(async (email: string, password: string) => {
     if (!supabase) return { error: 'BACKEND_NOT_CONFIGURED' };
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    const { error } = await supabase.auth.signInWithPassword({ email: normalizeEmail(email), password });
     return { error: error ? error.message : null };
   }, []);
 
   const signUp = useCallback(async (name: string, email: string, password: string) => {
     if (!supabase) return { error: 'BACKEND_NOT_CONFIGURED', needsEmailConfirm: false };
     const { data, error } = await supabase.auth.signUp({
-      email, password,
-      options: { data: { full_name: name }, emailRedirectTo: `${config.siteUrl}/welcome` },
+      email: normalizeEmail(email), password,
+      options: { data: { full_name: name.trim() }, emailRedirectTo: `${config.siteUrl}/welcome` },
     });
     if (error) return { error: error.message, needsEmailConfirm: false };
     // No session returned => email confirmation required before first login.
@@ -149,7 +149,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const sendPasswordReset = useCallback(async (email: string) => {
     if (!supabase) return { error: 'BACKEND_NOT_CONFIGURED' };
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    const { error } = await supabase.auth.resetPasswordForEmail(normalizeEmail(email), {
       redirectTo: `${config.siteUrl}/reset-password`,
     });
     return { error: error ? error.message : null };
@@ -164,7 +164,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const resendVerification = useCallback(async (email: string) => {
     if (!supabase) return { error: 'BACKEND_NOT_CONFIGURED' };
-    const { error } = await supabase.auth.resend({ type: 'signup', email, options: { emailRedirectTo: `${config.siteUrl}/welcome` } });
+    const { error } = await supabase.auth.resend({ type: 'signup', email: normalizeEmail(email), options: { emailRedirectTo: `${config.siteUrl}/welcome` } });
     return { error: error ? error.message : null };
   }, []);
 

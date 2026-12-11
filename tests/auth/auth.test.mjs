@@ -9,7 +9,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sanitizeNextPath, resolveAuthSiteUrl, resolveGuard, isAdminRole, timingSafeEqual, isDemoEnabled, shouldApplyRoleResponse, shouldApplyRestoredSession, signOutSafely } from '../../src/lib/pure.ts';
+import { normalizeEmail, sanitizeNextPath, resolveAuthSiteUrl, resolveGuard, isAdminRole, timingSafeEqual, isDemoEnabled, shouldApplyRoleResponse, shouldApplyRestoredSession, signOutSafely } from '../../src/lib/pure.ts';
 import { readFileSync } from 'node:fs';
 import {
   generateOAuthState, isStateFresh, buildMetaAuthUrl,
@@ -136,14 +136,13 @@ test('session persistence across reload (live Supabase)', { skip: 'BLOCKED: requ
 test('expired session auto-refresh (live Supabase)', { skip: 'BLOCKED: requires live Supabase project + credentials' }, () => {});
 test('logout revokes refresh token (live Supabase)', { skip: 'BLOCKED: requires live Supabase project + credentials' }, () => {});
 test('unauthorized route access redirects with intended destination (live Supabase)', { skip: 'BLOCKED: requires live Supabase project; guard logic unit-tested above' }, () => {});
-test('client auth UI offers Google and Apple providers and email login', () => {
+test('client auth UI offers configured Google and email providers without an inactive Apple button', () => {
   const authPage = readFileSync(new URL('../../src/pages/Auth.tsx', import.meta.url), 'utf8');
   const authContext = readFileSync(new URL('../../src/lib/auth.tsx', import.meta.url), 'utf8');
-  assert.match(authPage, /Continue with Google|> Google</);
-  assert.match(authPage, /Apple/);
+  assert.match(authPage, /Continue with Google/);
+  assert.doesNotMatch(authPage, /Continue with Apple/);
   assert.match(authPage, /type="email"/);
   assert.match(authContext, /provider: 'google'/);
-  assert.match(authContext, /provider: 'apple'/);
 });
 test('client login does not expose the separate admin portal entry point', () => {
   const authPage = readFileSync(new URL('../../src/pages/Auth.tsx', import.meta.url), 'utf8');
@@ -156,6 +155,22 @@ test('signup and resend confirmation links open the authenticated personalized w
   assert.equal((authContext.match(/emailRedirectTo: `\$\{config\.siteUrl\}\/welcome`/g) ?? []).length, 2);
   assert.doesNotMatch(authContext, /emailRedirectTo: `\$\{config\.siteUrl\}\/verify-email`/);
 });
+test('normalizeEmail trims whitespace and lowercases email addresses', () => {
+  assert.equal(normalizeEmail('  PROMORA.User+Test@GMAIL.COM  '), 'promora.user+test@gmail.com');
+  assert.equal(normalizeEmail('user@example.com'), 'user@example.com');
+  assert.equal(normalizeEmail('  '), '');
+});
+
+test('email authentication normalizes whitespace and letter case for sign-in, signup, reset, and resend', () => {
+  const authContext = readFileSync(new URL('../../src/lib/auth.tsx', import.meta.url), 'utf8');
+  const pure = readFileSync(new URL('../../src/lib/pure.ts', import.meta.url), 'utf8');
+  assert.match(pure, /normalizeEmail = \(email: string\) => email\.trim\(\)\.toLowerCase\(\)/);
+  assert.match(authContext, /signInWithPassword\(\{ email: normalizeEmail\(email\), password \}\)/);
+  assert.match(authContext, /email: normalizeEmail\(email\), password,/);
+  assert.match(authContext, /resetPasswordForEmail\(normalizeEmail\(email\),/);
+  assert.match(authContext, /type: 'signup', email: normalizeEmail\(email\)/);
+});
+
 test('signup directs unverified accounts to verification and throttles resend requests', () => {
   const authPage = readFileSync(new URL('../../src/pages/Auth.tsx', import.meta.url), 'utf8');
   assert.match(authPage, /verify-email\?sentAt=/);
@@ -299,7 +314,7 @@ test('first authenticated visit displays PROMORA welcome before workspace', () =
   assert.ok(welcome.includes('promora:welcome-seen:'));
   assert.ok(welcome.includes('Continue to PROMORA'));
   assert.ok(welcome.includes('user_metadata'));
-  assert.ok(welcome.includes("navigate('/app'"));
+  assert.ok(welcome.includes('navigate(next, { replace: true })'));
 });
 test('returning password login defaults to dashboard while first-time guard handles welcome', () => {
   const authPage = readFileSync(new URL('../../src/pages/Auth.tsx', import.meta.url), 'utf8');
@@ -317,4 +332,29 @@ test('welcome acknowledgement falls back from localStorage to sessionStorage and
   assert.ok(welcome.includes('window[storageName].getItem'));
   assert.ok(welcome.includes('window[storageName].setItem'));
   assert.ok(welcome.includes('Access to this storage may be blocked'));
+});
+
+
+test('Google OAuth uses the current app origin and a sanitized dashboard destination', () => {
+  const authContext = readFileSync(new URL('../../src/lib/auth.tsx', import.meta.url), 'utf8');
+  assert.match(authContext, /provider: 'google'/);
+  assert.match(authContext, /const dest = sanitizeNextPath\(next, '\/app'\)/);
+  assert.match(authContext, /redirectTo: `\$\{config\.siteUrl\}\$\{dest\}`/);
+});
+
+test('first-visit welcome preserves the originally requested protected route', () => {
+  const app = readFileSync(new URL('../../src/App.tsx', import.meta.url), 'utf8');
+  const welcome = readFileSync(new URL('../../src/pages/Welcome.tsx', import.meta.url), 'utf8');
+  assert.match(app, /\/welcome\?next=\$\{encodeURIComponent\(loc\.pathname \+ loc\.search\)\}/);
+  assert.match(welcome, /sanitizeNextPath\(params\.get\('next'\), '\/app'\)/);
+  assert.match(welcome, /navigate\(next, \{ replace: true \}\)/);
+});
+
+test('password recovery uses the active origin and requires a valid recovery session', () => {
+  const authContext = readFileSync(new URL('../../src/lib/auth.tsx', import.meta.url), 'utf8');
+  const authPage = readFileSync(new URL('../../src/pages/Auth.tsx', import.meta.url), 'utf8');
+  assert.match(authContext, /resetPasswordForEmail\(normalizeEmail\(email\), \{\s*redirectTo: `\$\{config\.siteUrl\}\/reset-password`/);
+  assert.match(authContext, /event === 'PASSWORD_RECOVERY'/);
+  assert.match(authContext, /updateUser\(\{ password \}\)/);
+  assert.match(authPage, /auth\.configured && !auth\.loading && !auth\.session/);
 });

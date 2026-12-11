@@ -88,7 +88,7 @@ function RequireAuth() {
       </div>
     );
   }
-  if (decision === 'allow' && session?.user && loc.pathname !== '/welcome' && !hasSeenWelcome(session.user.id)) return <Navigate to="/welcome" replace />;
+  if (decision === 'allow' && session?.user && loc.pathname !== '/welcome' && !hasSeenWelcome(session.user.id)) return <Navigate to={`/welcome?next=${encodeURIComponent(loc.pathname + loc.search)}`} replace />;
   if (decision === 'redirect-login') {
     const next = encodeURIComponent(loc.pathname + loc.search);
     return <Navigate to={`/login?next=${next}`} replace />;

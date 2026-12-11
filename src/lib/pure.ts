@@ -10,6 +10,8 @@ export function resolveAuthSiteUrl(runtimeOrigin: string | undefined, configured
 }
 
 /** Only same-origin absolute paths are acceptable post-login destinations. */
+export const normalizeEmail = (email: string) => email.trim().toLowerCase();
+
 export function sanitizeNextPath(input: string | null | undefined, fallback = '/app'): string {
   if (!input || typeof input !== 'string') return fallback;
   if (input.length > 512) return fallback;

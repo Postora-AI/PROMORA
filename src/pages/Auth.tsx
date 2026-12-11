@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { Eye, EyeOff, Lock, Mail, User, Loader2, AlertTriangle, ArrowRight, ShieldCheck, CheckCircle2, Chrome, Apple } from 'lucide-react';
+import { Eye, EyeOff, Lock, Mail, User, Loader2, AlertTriangle, ArrowRight, ShieldCheck, CheckCircle2, Chrome } from 'lucide-react';
 import { Logo } from '../components/ui';
 import { useAuth } from '../lib/auth';
 import { sanitizeNextPath } from '../lib/pure';
@@ -107,11 +107,10 @@ export function Login() {
     navigate(next, { replace: true });
   };
   const google = async () => { const { error } = await auth.signInWithGoogle(next); if (error) f.setError(error); };
-  const apple = async () => { const { error } = await auth.signInWithApple(next); if (error) f.setError(error); };
   return (
     <AuthShell title="Welcome back" sub="Log in to your workspace and let your AI agent get back to work." foot={<>New to PROMORA? <Link to="/signup" className="text-brand font-bold">Create an account</Link></>}>
       <ErrBox error={f.error} />
-      <div className="grid gap-3"><button type="button" onClick={google} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2"><Chrome size={17} /> Continue with Google</button><button type="button" onClick={apple} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2"><Apple size={17} /> Continue with Apple</button></div>
+      <div className="grid gap-3"><button type="button" onClick={google} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2"><Chrome size={17} /> Continue with Google</button></div>
       <Divider />
       <form onSubmit={submit} noValidate className="space-y-4">
         <label className="block"><span className="label">Email</span>
@@ -131,7 +130,6 @@ export function AdminLogin() {
   const auth = useAuth();
   const navigate = useNavigate();
   const google = async () => { const { error } = await auth.signInWithGoogle('/admin'); if (error) f.setError(error); };
-  const apple = async () => { const { error } = await auth.signInWithApple('/admin'); if (error) f.setError(error); };
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!emailOk(email)) return f.setError('Please enter a valid email address.');
@@ -147,7 +145,6 @@ export function AdminLogin() {
       <ErrBox error={f.error} />
       <div className="grid gap-3">
         <button type="button" onClick={google} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2"><Chrome size={17} /> Continue with Google</button>
-        <button type="button" onClick={apple} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2"><Apple size={17} /> Continue with Apple</button>
       </div>
       <Divider />
       <form onSubmit={submit} noValidate className="space-y-4">
@@ -183,11 +180,10 @@ export function Signup() {
     navigate('/welcome', { replace: true });
   };
   const google = async () => { const { error } = await auth.signInWithGoogle(next); if (error) f.setError(error); };
-  const apple = async () => { const { error } = await auth.signInWithApple(next); if (error) f.setError(error); };
   return (
     <AuthShell title="Create your workspace" sub="Start free — basic AI content workspace, calendar and scheduling included. No card required." foot={<>Already have an account? <Link to="/login" className="text-brand font-bold">Log in</Link></>}>
       <ErrBox error={f.error} /><NoticeBox notice={f.notice} />
-      <div className="grid gap-3"><button type="button" onClick={google} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2"><Chrome size={17} /> Continue with Google</button><button type="button" onClick={apple} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2"><Apple size={17} /> Continue with Apple</button></div>
+      <div className="grid gap-3"><button type="button" onClick={google} className="btn-ghost w-full py-3 text-sm flex items-center justify-center gap-2"><Chrome size={17} /> Continue with Google</button></div>
       <Divider />
       <form onSubmit={submit} noValidate className="space-y-4">
         <label className="block"><span className="label">Full name</span>

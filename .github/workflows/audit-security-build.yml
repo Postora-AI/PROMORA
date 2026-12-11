@@ -6,11 +6,14 @@ on:
       - arena/05371413-promora
       - fix/persistent-session-dashboard-navigation
       - feature/personalized-welcome-experience
+      - fix/auth-provider-and-welcome-routing
+      - fix/auth-provider-and-welcome-routing-validated
   pull_request:
     branches:
       - main
       - arena/05371413-promora
       - fix/email-confirmation-direct-dashboard
+      - feature/personalized-welcome-experience
       - fix/persistent-session-dashboard-navigation
 permissions:
   contents: read

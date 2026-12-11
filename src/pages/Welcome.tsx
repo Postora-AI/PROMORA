@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Sparkles } from 'lucide-react';
 import { useAuth } from '../lib/auth';
+import { sanitizeNextPath } from '../lib/pure';
 
 const WELCOME_KEY = 'promora:welcome-seen:';
 const welcomeSeenInMemory = new Set<string>();
@@ -25,13 +26,15 @@ export function markWelcomeSeen(userId: string): void {
 export default function Welcome() {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const next = sanitizeNextPath(params.get('next'), '/app');
   const name = useMemo(() => {
     const meta = user?.user_metadata ?? {};
     const full = typeof meta.full_name === 'string' ? meta.full_name.trim() : '';
     const display = typeof meta.name === 'string' ? meta.name.trim() : '';
     return full || display || user?.email?.split('@')[0] || 'there';
   }, [user]);
-  const proceed = () => { if (user?.id) markWelcomeSeen(user.id); navigate('/app', { replace: true }); };
+  const proceed = () => { if (user?.id) markWelcomeSeen(user.id); navigate(next, { replace: true }); };
   return (
     <main className="relative isolate flex min-h-screen items-center justify-center overflow-hidden px-5 py-12 text-center text-white" style={{ background: 'radial-gradient(ellipse at 50% 38%, rgba(125,12,34,.32), transparent 48%), #050506' }}>
       <section className="relative z-10 w-full max-w-3xl fade-up">
