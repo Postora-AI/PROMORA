@@ -99,8 +99,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const log = (s: string) => setActivity(a => [s, ...a].slice(0, 30));
   const value: Ctx = useMemo(() => ({
     posts, tasks, notifs, brand, media, activity, toasts, theme,
-    setPosts: f => setPostsState(f), setTasks: f => setTasksState(f), setNotifs: f => setNotifsState(f),
-    setBrand: b => { setBrandState(b); save('brand', b); }, setMedia: f => setMediaState(f),
+    setPosts: f => setPostsState(f),
+    setTasks: f => setTasksState(prev => normalizeAgentTasks(f(prev), seedTasks)),
+    setNotifs: f => setNotifsState(prev => normalizeNotifications(f(prev), seedNotifs)),
+    setBrand: b => { const safeBrand = normalizeBrand(b, defaultBrand); setBrandState(safeBrand); save('brand', safeBrand); },
+    setMedia: f => setMediaState(f),
     toast, log, toggleTheme: () => setTheme(t => t === 'dark' ? 'light' : 'dark'),
     creditsUsed: 140 + tasks.reduce((a, t) => a + t.creditsUsed, 0), creditsTotal: 1000,
     resetDemo: () => { localStorage.removeItem('promora:posts'); localStorage.removeItem('promora:tasks'); localStorage.removeItem('promora:notifs'); window.location.reload(); },
