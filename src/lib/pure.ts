@@ -4,9 +4,9 @@
 
 /** Prefer the actual browser origin so stale build-time localhost URLs cannot hijack Auth redirects. */
 export function resolveAuthSiteUrl(runtimeOrigin: string | undefined, configuredSiteUrl: string | undefined): string {
-  const runtime = runtimeOrigin?.trim().replace(/\\/+$/, '');
+  const runtime = runtimeOrigin?.trim().replace(/\/+$/, '');
   if (runtime) return runtime;
-  return configuredSiteUrl?.trim().replace(/\\/+$/, '') ?? '';
+  return configuredSiteUrl?.trim().replace(/\/+$/, '') ?? '';
 }
 
 /** Only same-origin absolute paths are acceptable post-login destinations. */
