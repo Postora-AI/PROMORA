@@ -6,6 +6,7 @@ test("video endpoint restricts origins to configured and exact Preview hosts",()
  const allowed=resolveVideoOrigins("https://preview.example.test");
  assert.equal(isAllowedVideoOrigin("https://preview.example.test",allowed),true);
  assert.equal(isAllowedVideoOrigin("https://x.promora-preview.pages.dev",allowed),true);
+ assert.equal(isAllowedVideoOrigin("https://promora-preview.jawadazimkhan.workers.dev",allowed),true);
  assert.equal(isAllowedVideoOrigin("https://promora-preview.pages.dev.evil.test",allowed),false);
  assert.equal(isAllowedVideoOrigin("null",allowed),false);
 });
