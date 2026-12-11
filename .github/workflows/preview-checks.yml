@@ -1,0 +1,60 @@
+name: PROMORA Preview Checks
+on:
+  push:
+    branches:
+      - preview/promora-rebuild
+  pull_request:
+    branches:
+      - preview/promora-rebuild
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Report dependency audit details
+        run: |
+          npm audit --json > npm-audit.json || true
+          node --input-type=module -e 'import fs from "node:fs"; const a=JSON.parse(fs.readFileSync("npm-audit.json","utf8")); console.log(JSON.stringify({metadata:a.metadata?.vulnerabilities, vulnerabilities:Object.entries(a.vulnerabilities ?? {}).map(([name,v])=>({name,severity:v.severity,isDirect:v.isDirect,range:v.range,fixAvailable:v.fixAvailable,via:v.via.map(x=>typeof x==="string"?x:{name:x.name,title:x.title,url:x.url,range:x.range})}))},null,2));'
+      - name: TypeScript check and production build
+        run: npm run build
+      - name: Security and authentication tests
+        run: npm test
+      - name: Hosted Supabase Auth lifecycle tests
+        env:
+          SUPABASE_INTEGRATION_TESTS: ${{ secrets.SUPABASE_STAGING_URL != '' && secrets.SUPABASE_STAGING_ANON_KEY != '' && secrets.SUPABASE_TEST_USER_A_EMAIL != '' && secrets.SUPABASE_TEST_USER_A_PASSWORD != '' && 'true' || 'false' }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_STAGING_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_STAGING_ANON_KEY }}
+          SUPABASE_EXPECTED_PROJECT_REF: nppeoxaamraysxxrgiak
+          SUPABASE_USER_A_EMAIL: ${{ secrets.SUPABASE_TEST_USER_A_EMAIL }}
+          SUPABASE_USER_A_PASSWORD: ${{ secrets.SUPABASE_TEST_USER_A_PASSWORD }}
+        run: npm run test:integration:auth
+      - name: Hosted cross-tenant Supabase RLS tests
+        env:
+          SUPABASE_INTEGRATION_TESTS: ${{ secrets.SUPABASE_STAGING_URL != '' && secrets.SUPABASE_STAGING_ANON_KEY != '' && secrets.SUPABASE_PRODUCTION_PROJECT_REF != '' && secrets.SUPABASE_TEST_USER_A_EMAIL != '' && secrets.SUPABASE_TEST_USER_A_PASSWORD != '' && secrets.SUPABASE_TEST_USER_B_EMAIL != '' && secrets.SUPABASE_TEST_USER_B_PASSWORD != '' && secrets.SUPABASE_TEST_WORKSPACE_A_ID != '' && secrets.SUPABASE_TEST_WORKSPACE_B_ID != '' && 'true' || 'false' }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_STAGING_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_STAGING_ANON_KEY }}
+          SUPABASE_EXPECTED_PROJECT_REF: nppeoxaamraysxxrgiak
+          SUPABASE_PRODUCTION_PROJECT_REF: ${{ secrets.SUPABASE_PRODUCTION_PROJECT_REF }}
+          SUPABASE_USER_A_EMAIL: ${{ secrets.SUPABASE_TEST_USER_A_EMAIL }}
+          SUPABASE_USER_A_PASSWORD: ${{ secrets.SUPABASE_TEST_USER_A_PASSWORD }}
+          SUPABASE_USER_B_EMAIL: ${{ secrets.SUPABASE_TEST_USER_B_EMAIL }}
+          SUPABASE_USER_B_PASSWORD: ${{ secrets.SUPABASE_TEST_USER_B_PASSWORD }}
+          SUPABASE_WORKSPACE_A_ID: ${{ secrets.SUPABASE_TEST_WORKSPACE_A_ID }}
+          SUPABASE_WORKSPACE_B_ID: ${{ secrets.SUPABASE_TEST_WORKSPACE_B_ID }}
+        run: node tests/integration/supabase-auth-rls.mjs
+      - name: Package Preview source archive
+        run: git archive --format=zip --output "PROMORA-Preview-${GITHUB_SHA}.zip" HEAD
+      - name: Upload Preview source archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: PROMORA-Preview-Source-${{ github.sha }}
+          path: PROMORA-Preview-${{ github.sha }}.zip
+          if-no-files-found: error
+          retention-days: 14

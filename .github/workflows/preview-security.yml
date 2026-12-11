@@ -1,0 +1,46 @@
+name: PROMORA Preview Security
+on:
+  push:
+    branches:
+      - preview/promora-rebuild
+  pull_request:
+    branches:
+      - main
+permissions:
+  contents: read
+jobs:
+  validate:
+    name: Typecheck, build and security regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: TypeScript check
+        run: npm run typecheck
+      - name: Production build
+        run: npm run build
+      - name: Security and authentication tests
+        run: npm test
+      - name: Hosted Supabase integration (safe opt-in)
+        run: npm run test:integration:supabase
+        env:
+          # Never point this job at production. The script independently checks this exact ref.
+          SUPABASE_EXPECTED_PROJECT_REF: nppeoxaamraysxxrgiak
+          SUPABASE_PRODUCTION_PROJECT_REF: ${{ secrets.SUPABASE_PRODUCTION_PROJECT_REF }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_STAGING_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_STAGING_ANON_KEY }}
+          SUPABASE_USER_A_EMAIL: ${{ secrets.SUPABASE_TEST_USER_A_EMAIL }}
+          SUPABASE_USER_A_PASSWORD: ${{ secrets.SUPABASE_TEST_USER_A_PASSWORD }}
+          SUPABASE_USER_B_EMAIL: ${{ secrets.SUPABASE_TEST_USER_B_EMAIL }}
+          SUPABASE_USER_B_PASSWORD: ${{ secrets.SUPABASE_TEST_USER_B_PASSWORD }}
+          SUPABASE_WORKSPACE_A_ID: ${{ secrets.SUPABASE_TEST_WORKSPACE_A_ID }}
+          SUPABASE_WORKSPACE_B_ID: ${{ secrets.SUPABASE_TEST_WORKSPACE_B_ID }}
+          SUPABASE_INTEGRATION_TESTS: ${{ secrets.SUPABASE_STAGING_URL != '' && secrets.SUPABASE_STAGING_ANON_KEY != '' && secrets.SUPABASE_PRODUCTION_PROJECT_REF != '' && secrets.SUPABASE_TEST_USER_A_EMAIL != '' && secrets.SUPABASE_TEST_USER_A_PASSWORD != '' && secrets.SUPABASE_TEST_USER_B_EMAIL != '' && secrets.SUPABASE_TEST_USER_B_PASSWORD != '' && secrets.SUPABASE_TEST_WORKSPACE_A_ID != '' && secrets.SUPABASE_TEST_WORKSPACE_B_ID != '' }}
