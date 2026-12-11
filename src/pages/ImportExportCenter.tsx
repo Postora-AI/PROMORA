@@ -284,6 +284,7 @@ export default function ImportExportCenter() {
             </div>
           </div>
           <div className="flex flex-wrap gap-3">
+            <button className="px-5 py-3 text-sm inline-flex items-center gap-2 rounded-xl font-bold border-2 border-[#FF536F] text-white shadow-[0_0_24px_rgba(255,23,56,.28)] hover:shadow-[0_0_32px_rgba(255,23,56,.45)] transition" style={{background:'linear-gradient(135deg,#FF1738,#A90828)'}} onClick={() => document.getElementById('dropbox-connect')?.scrollIntoView({behavior:'smooth',block:'center'})}><CloudUpload size={17}/>Connect Dropbox</button>
             <button className="btn-gold px-5 py-3 text-sm inline-flex items-center gap-2" onClick={() => inputRef.current?.click()} disabled={busy}><Upload size={17}/>{busy ? 'Importing…' : 'Import files'}</button>
             <button className="btn-ghost px-5 py-3 text-sm inline-flex items-center gap-2" onClick={exportHistory}><Archive size={17}/>Export inventory</button>
             <button className="btn-ghost px-5 py-3 text-sm inline-flex items-center gap-2" onClick={()=>void exportVisibleZip()} disabled={busy || visible.length===0}><ArrowDownToLine size={17}/>Export filtered ZIP</button>
@@ -292,7 +293,8 @@ export default function ImportExportCenter() {
         </div>
       </section>
 
-      <section className="panel-gold p-5 sm:p-6 space-y-4">
+      <section id="dropbox-connect" className="relative overflow-hidden rounded-2xl border-2 p-5 sm:p-6 space-y-4 shadow-[0_0_28px_rgba(255,23,56,.16)]" style={{borderColor:'rgba(255,23,56,.72)',background:'radial-gradient(ellipse at 90% 0%,rgba(255,23,56,.20),transparent 55%),linear-gradient(135deg,rgba(28,8,14,.98),rgba(10,10,13,.98))'}}>
+        <div className="absolute right-5 top-4 pointer-events-none"><span className="rounded-full border border-[#FF536F]/60 bg-[#FF1738]/15 px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-[#FF8093]">Cloud connection</span></div>
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
             <span className="w-11 h-11 rounded-xl flex items-center justify-center text-brand bg-brand/10"><Cloud size={21}/></span>
