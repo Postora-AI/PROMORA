@@ -155,6 +155,15 @@ test('signup and resend confirmation links open the authenticated personalized w
   assert.equal((authContext.match(/emailRedirectTo: `\$\{config\.siteUrl\}\/welcome`/g) ?? []).length, 2);
   assert.doesNotMatch(authContext, /emailRedirectTo: `\$\{config\.siteUrl\}\/verify-email`/);
 });
+test('email authentication normalizes whitespace and letter case for sign-in, signup, reset, and resend', () => {
+  const authContext = readFileSync(new URL('../../src/lib/auth.tsx', import.meta.url), 'utf8');
+  assert.match(authContext, /const normalizeEmail = \(email: string\) => email\.trim\(\)\.toLowerCase\(\)/);
+  assert.match(authContext, /signInWithPassword\(\{ email: normalizeEmail\(email\), password \}\)/);
+  assert.match(authContext, /email: normalizeEmail\(email\), password,/);
+  assert.match(authContext, /resetPasswordForEmail\(normalizeEmail\(email\),/);
+  assert.match(authContext, /type: 'signup', email: normalizeEmail\(email\)/);
+});
+
 test('signup directs unverified accounts to verification and throttles resend requests', () => {
   const authPage = readFileSync(new URL('../../src/pages/Auth.tsx', import.meta.url), 'utf8');
   assert.match(authPage, /verify-email\?sentAt=/);
