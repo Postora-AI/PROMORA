@@ -15,6 +15,12 @@ function crc32(bytes: Uint8Array): number {
 }
 function write16(view: DataView, offset: number, value: number) { view.setUint16(offset, value, true); }
 function write32(view: DataView, offset: number, value: number) { view.setUint32(offset, value >>> 0, true); }
+function archiveName(name: string, index: number): string {
+  const segments = name.replace(/\\\\/g, '/').split('/');
+  if (segments.some(segment => segment === '..')) throw new Error('Unsafe ZIP archive path.');
+  const safe = segments.filter(segment => segment && segment !== '.').map(segment => segment.replace(/[:*?\"<>|]/g, '_'));
+  return safe.join('/') || `file-${index + 1}`;
+}
 function dosDate(date: Date) {
   const year = Math.max(1980, date.getFullYear());
   return { time: (date.getHours() << 11) | (date.getMinutes() << 5) | Math.floor(date.getSeconds() / 2),
