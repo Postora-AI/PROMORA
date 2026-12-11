@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { normalizeAgentTasks, normalizeBrand, normalizeNotifications } from './storeNormalization';
 
 export type Platform = 'Facebook' | 'Instagram' | 'Both';
 export type PostStatus = 'draft' | 'scheduled' | 'pending-approval' | 'published' | 'failed';
@@ -75,9 +76,9 @@ export const useStore = () => useContext(StoreCtx);
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [posts, setPostsState] = useState<Post[]>(() => load('posts', seedPosts));
-  const [tasks, setTasksState] = useState<AgentTask[]>(() => load('tasks', seedTasks));
-  const [notifs, setNotifsState] = useState<Notif[]>(() => load('notifs', seedNotifs));
-  const [brand, setBrandState] = useState<Brand>(() => load('brand', defaultBrand));
+  const [tasks, setTasksState] = useState<AgentTask[]>(() => normalizeAgentTasks(load<unknown>('tasks', seedTasks), seedTasks));
+  const [notifs, setNotifsState] = useState<Notif[]>(() => normalizeNotifications(load<unknown>('notifs', seedNotifs), seedNotifs));
+  const [brand, setBrandState] = useState<Brand>(() => normalizeBrand(load<unknown>('brand', defaultBrand), defaultBrand));
   const [media, setMediaState] = useState<string[]>(() => load('media', []));
   const [activity, setActivity] = useState<string[]>(() => load('activity', ['AI Agent planned December campaign (demo)', 'Post “Morning ritual” published (demo)', 'Approval requested for reel (demo)']));
   const [toasts, setToasts] = useState<Toast[]>([]);
