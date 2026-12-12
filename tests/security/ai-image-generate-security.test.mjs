@@ -14,6 +14,8 @@ test("image endpoint accepts configured and exact Preview origins only", () => {
   assert.equal(isAllowedImageOrigin("https://preview.example.test", allowed), true);
   assert.equal(isAllowedImageOrigin("https://abc123.promora-preview.pages.dev", allowed), true);
   assert.equal(isAllowedImageOrigin("https://promora-preview.jawadazimkhan.workers.dev", allowed), true);
+  assert.equal(isAllowedImageOrigin("https://44d1ba1f-promora-preview.jawadazimkhan.workers.dev", allowed), true);
+  assert.equal(isAllowedImageOrigin("https://not-a-version-promora-preview.jawadazimkhan.workers.dev", allowed), false);
   assert.equal(isAllowedImageOrigin("https://promora-preview.pages.dev.attacker.test", allowed), false);
   assert.equal(isAllowedImageOrigin("null", allowed), false);
 });
@@ -37,3 +39,28 @@ test("image signature checks reject spoofed or unsupported bytes", () => {
 });
 
 test("image edit requests accept a valid workspace media UUID",()=>{assert.equal(validateImagePayload({...base,source_media_id:"cccccccc-cccc-4ccc-8ccc-cccccccccccc"}).ok,true);});
+
+import { shouldRetryPendingImageEditRefund } from "../../supabase/functions/ai-image-edit/refund-recovery.mjs";
+
+test("image edit retries a failed credit refund only when a debit transaction is recorded", () => {
+  assert.equal(shouldRetryPendingImageEditRefund({
+    status: "failed",
+    error_code: "edit_failed_refund_pending",
+    credit_transaction_id: "debit-123",
+  }), true);
+  assert.equal(shouldRetryPendingImageEditRefund({
+    status: "failed",
+    error_code: "edit_failed_refunded",
+    credit_transaction_id: "debit-123",
+  }), false);
+  assert.equal(shouldRetryPendingImageEditRefund({
+    status: "pending",
+    error_code: "edit_failed_refund_pending",
+    credit_transaction_id: "debit-123",
+  }), false);
+  assert.equal(shouldRetryPendingImageEditRefund({
+    status: "failed",
+    error_code: "edit_failed_refund_pending",
+    credit_transaction_id: null,
+  }), false);
+});

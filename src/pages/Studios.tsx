@@ -452,7 +452,7 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
     if (requestPrompt.length < 8) { toast(sourceMediaId ? 'Describe the image edit in at least 8 characters.' : 'Describe the image in at least 8 characters.', 'err'); return; }
     setEditing(true);
     try {
-      const { data, error } = await supabase.functions.invoke('ai-image-generate', {
+      const { data, error } = await supabase.functions.invoke(sourceMediaId ? 'ai-image-edit' : 'ai-image-generate', {
         body: {
           workspace_id: workspaceId,
           request_id: crypto.randomUUID(),
@@ -461,16 +461,18 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
           ...(sourceMediaId ? { source_media_id: sourceMediaId } : {}),
         },
       });
-      if (error || typeof data?.image_data !== 'string' || typeof data?.mime_type !== 'string'
-        || typeof data?.media_id !== 'string' || typeof data?.signed_url !== 'string'
-        || data?.persistence !== 'supabase_storage') {
-        throw new Error(typeof data?.error === 'string' ? data.error : error?.message || 'IMAGE_GENERATION_OR_STORAGE_FAILED');
+      const mediaId = data?.media_id;
+      const signedUrl = data?.signed_url;
+      const generatedImage = !sourceMediaId && typeof data?.image_data === 'string' && typeof data?.mime_type === 'string';
+      if (error || typeof mediaId !== 'string' || typeof signedUrl !== 'string'
+        || (sourceMediaId ? data?.success !== true : (!generatedImage || data?.persistence !== 'supabase_storage'))) {
+        throw new Error(typeof data?.error === 'string' ? data.error : error?.message || 'IMAGE_GENERATION_OR_EDIT_FAILED');
       }
       const name = sourceMediaId
-        ? `Edited image · ${data.media_id.slice(0, 8)}`
-        : `Generated image · ${data.media_id.slice(0, 8)}`;
-      const url = `data:${data.mime_type};base64,${data.image_data}`;
-      setImages(prev => [{ name, url, storageKey: data.storage_key, mediaId: data.media_id }, ...prev]);
+        ? `Edited image · ${mediaId.slice(0, 8)}`
+        : `Generated image · ${mediaId.slice(0, 8)}`;
+      const url = generatedImage ? `data:${data.mime_type};base64,${data.image_data}` : signedUrl;
+      setImages(prev => [{ name, url, storageKey: data.storage_key, mediaId }, ...prev]);
       setMedia(prev => [name, ...prev]);
       setSelected(name);
       toast(sourceMediaId ? 'AI edit saved as a new private workspace asset; the source image is unchanged.' : 'AI image generated with Gemini and saved to private workspace storage.');
