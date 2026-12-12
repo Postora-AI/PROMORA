@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { shouldRetryPendingImageEditRefund } from "./refund-recovery.mjs";
 const origins=new Set(["https://promora-preview.jawadazimkhan.workers.dev","https://promora-preview.pages.dev","http://localhost:5173"]);
 const isAllowedOrigin=(o:string)=>origins.has(o)||/^https:\/\/[a-f0-9]{8}-promora-preview\.jawadazimkhan\.workers\.dev$/i.test(o);
 const h=(o:string|null)=>({"Content-Type":"application/json","Cache-Control":"no-store","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Max-Age":"86400","Vary":"Origin",...(o&&isAllowedOrigin(o)?{"Access-Control-Allow-Origin":o}:{})});
@@ -33,7 +34,16 @@ Deno.serve(async(req:Request)=>{
   const mime=file.type,bytes=new Uint8Array(await file.arrayBuffer());if(bytes.length<128||bytes.length>6000000||!["image/png","image/jpeg","image/webp"].includes(mime)||!valid(bytes,mime))return out({error:"source_image_invalid"},400,origin);
   const ph=await digest(`${sourceId}:${p}:${ratio}`);
   const {error:ce}=await admin.from("ai_generation_requests").insert({workspace_id:w,request_id:r,actor_id:a.user.id,prompt_hash:ph,status:"pending"});
-  if(ce){if(ce.code==="23505"){const {data:old}=await admin.from("ai_generation_requests").select("actor_id,prompt_hash,status,result").eq("workspace_id",w).eq("request_id",r).maybeSingle();if(old?.actor_id!==a.user.id||old?.prompt_hash!==ph)return out({error:"idempotency_key_conflict"},409,origin);if(old?.status==="succeeded")return out({error:"already_edited_use_new_request_id",result:old.result},409,origin);return out({error:"request_in_progress_or_failed_use_new_request_id"},409,origin);}return out({error:"request_claim_failed"},503,origin);}
+  if(ce){if(ce.code==="23505"){const {data:old}=await admin.from("ai_generation_requests").select("actor_id,prompt_hash,status,result,error_code,credit_transaction_id").eq("workspace_id",w).eq("request_id",r).maybeSingle();if(old?.actor_id!==a.user.id||old?.prompt_hash!==ph)return out({error:"idempotency_key_conflict"},409,origin);if(old?.status==="succeeded")return out({error:"already_edited_use_new_request_id",result:old.result},409,origin);
+   if(shouldRetryPendingImageEditRefund(old)){
+    const {error:refundError}=await admin.rpc("refund_workspace_ai_credits",{p_debit_transaction_id:old.credit_transaction_id,p_reason:"ai_image_edit_failure_retry"});
+    const errorCode=refundError?"edit_failed_refund_pending":"edit_failed_refunded";
+    await admin.from("ai_generation_requests").update({error_code:errorCode,updated_at:new Date().toISOString()}).eq("workspace_id",w).eq("request_id",r);
+    return refundError
+     ?out({error:"credit_refund_pending",detail:"credit_refund_pending"},502,origin)
+     :out({error:"previous_edit_failed_credits_refunded",detail:"credits_refunded_retry_with_new_request_id"},409,origin);
+   }
+   return out({error:"request_in_progress_or_failed_use_new_request_id"},409,origin);}return out({error:"request_claim_failed"},503,origin);}
   const {data:dd,error:de}=await user.rpc("consume_workspace_ai_credits",{p_workspace_id:w,p_amount:20,p_request_id:r,p_reason:"ai_image_edit"});
   const debit=Array.isArray(dd)?dd[0]:dd;if(de||!debit?.transaction_id){await admin.from("ai_generation_requests").update({status:"failed",error_code:"credit_debit_failed",updated_at:new Date().toISOString()}).eq("workspace_id",w).eq("request_id",r);const low=de?.message?.includes("insufficient_ai_credits");return out({error:low?"insufficient_credits":"credit_debit_failed"},low?402:403,origin);}
   let storageKey:string|null=null,mediaId:string|null=null;
