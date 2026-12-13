@@ -589,7 +589,7 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
           <p>Live Image Studio calls the server-side ai-image-generate Edge Function. Provider keys never enter browser code:</p>
           <ol className="list-decimal pl-5 space-y-2">
             <li>Deploy ai-image-generate and media-storage with JWT verification enabled. Image generation and editing create new validated assets in the private workspace-media bucket; source images are never overwritten.</li>
-            <li>Only after confirming a $0 free quota, store GEMINI_API_KEY as a server-side Edge Function secret. Never use a VITE_ provider key. Keep VITE_ENABLE_AI_GENERATION=false until then.</li>
+            <li>Only after confirming a $0 free quota, store GEMINI_API_KEY as a server-side Edge Function secret and set PROMORA_AI_GENERATION_ENABLED=true. Then opt in with VITE_ENABLE_AI_GENERATION=true. Never expose a provider key through VITE_.</li>
             <li>Apply migrations 001–007 followed by 20261213190000_ai_backend_foundation_compatibility.sql. The existing ai_credit_transactions ledger and media bucket remain intact; workspace-media is provisioned privately through the Storage API.</li>
           </ol>
           <p>Until the opt-in flag and server provider configuration are enabled, no AI request is sent. Local briefs remain available; validated uploads can still be stored in the workspace.</p>
