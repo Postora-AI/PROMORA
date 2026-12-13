@@ -115,8 +115,8 @@ export default function Agent() {
 
   return (
     <div>
-      <PageHead eyebrow="AI Agent" title="Brief it once. It does the month." sub="Gemini creates a saved campaign plan and workspace drafts. Autonomous execution, scheduling and publishing are separate release steps.">
-        {!config.aiGenerationEnabled && <DemoBadge />}
+      <PageHead eyebrow="AI Agent" title="Brief it once. It does the month." sub="When explicitly enabled and configured, Gemini creates a saved campaign plan and workspace drafts. Autonomous execution, scheduling and publishing are separate release steps.">
+        {!(config.aiGenerationEnabled && configured && user && workspaceId) && <DemoBadge />}
       </PageHead>
 
       <div className="grid xl:grid-cols-[1.25fr_1fr] gap-5 items-start mb-6">
