@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { isAllowedImageOrigin, isValidImageBytes, resolveImageOrigins, validateImagePayload } from "./ai-image-security.mjs";
+import { ensurePrivateWorkspaceMediaBucket } from "../_shared/workspace-media-bucket.mjs";
 
 const allowedOrigins = resolveImageOrigins(Deno.env.get("PROMORA_ALLOWED_ORIGINS"), [
   "https://promora-preview.pages.dev", "https://promora-preview.jawadazimkhan.workers.dev", "http://localhost:5173",
@@ -59,6 +60,8 @@ Deno.serve(async (request: Request) => {
   }
 
   const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  const mediaBucketReady = await ensurePrivateWorkspaceMediaBucket(admin.storage);
+  if (!mediaBucketReady) return json({ error: "media_storage_unavailable" }, 503, origin);
   const [{ data: userEntitlement, error: userEntitlementError }, { data: workspaceEntitlement, error: workspaceEntitlementError }] = await Promise.all([
     admin.from("user_entitlements").select("feature_overrides").eq("user_id", authData.user.id).maybeSingle(),
     admin.from("workspace_entitlements").select("feature_overrides").eq("workspace_id", workspaceId).maybeSingle(),
