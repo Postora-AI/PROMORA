@@ -38,12 +38,21 @@ Deno.serve(async(req:Request)=>{
  const entitlement=await checkWorkspaceFeatureEntitlement(admin,v.workspace_id,"ai_agent");
  if(!entitlement.ok)return json({error:"feature_entitlement_check_failed"},503,origin);
  if(!entitlement.enabled)return json({error:"feature_not_enabled"},403,origin);
+ const {error:bulkRecoveryError}=await admin.rpc("recover_stale_ai_generation_requests",{p_workspace_id:v.workspace_id});
+ if(bulkRecoveryError)return json({error:"stale_request_recovery_unavailable"},503,origin);
  const promptHash=await hash(JSON.stringify(v));
  const {error:claimError}=await admin.from("ai_generation_requests").insert({workspace_id:v.workspace_id,request_id:v.request_id,actor_id:auth.user.id,prompt_hash:promptHash,status:"pending"});
  if(claimError)return json({error:claimError.code==="23505"?"request_id_already_used":"request_claim_failed"},claimError.code==="23505"?409:503,origin);
  const {data:debitData,error:debitError}=await user.rpc("consume_workspace_ai_credits",{p_workspace_id:v.workspace_id,p_amount:20,p_request_id:v.request_id,p_reason:"ai_agent_campaign_plan"});
  const debit=Array.isArray(debitData)?debitData[0]:debitData;
  if(debitError||!debit?.transaction_id){await admin.from("ai_generation_requests").update({status:"failed",error_code:"credit_debit_failed"}).eq("workspace_id",v.workspace_id).eq("request_id",v.request_id);const low=debitError?.message?.includes("insufficient_ai_credits");return json({error:low?"insufficient_credits":"credit_debit_failed"},low?402:403,origin);}
+ const {data:linkedRequest,error:linkError}=await admin.from("ai_generation_requests").update({credit_transaction_id:debit.transaction_id,updated_at:new Date().toISOString()}).eq("workspace_id",v.workspace_id).eq("request_id",v.request_id).select("request_id").maybeSingle();
+ if(linkError||!linkedRequest){
+  const refund=await admin.rpc("refund_workspace_ai_credits",{p_debit_transaction_id:debit.transaction_id,p_reason:"ai_agent_debit_tracking_failure"});
+  if(refund.error)return json({error:"credit_refund_pending"},503,origin);
+  await admin.from("ai_generation_requests").update({status:"failed",error_code:"debit_tracking_failed_refunded",updated_at:new Date().toISOString()}).eq("workspace_id",v.workspace_id).eq("request_id",v.request_id);
+  return json({error:"credit_debit_tracking_failed_refunded"},503,origin);
+ }
  let taskId:string|null=null;let insertedIds:string[]=[];
  try{
   const expected=v.days*(v.daily_posts+v.daily_videos);
