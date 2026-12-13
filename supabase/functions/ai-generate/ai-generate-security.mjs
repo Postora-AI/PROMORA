@@ -38,9 +38,10 @@ export function validateGeneratePayload(payload) {
     return { ok: false, reason: "invalid_payload" };
   }
   const body = payload;
-  if (Object.keys(body).some((key) => !["workspace_id", "request_id", "prompt"].includes(key))) {
+  if (Object.keys(body).some((key) => !["workspace_id", "request_id", "prompt", "privacy_acknowledged"].includes(key))) {
     return { ok: false, reason: "invalid_payload" };
   }
+  if (body.privacy_acknowledged !== true) return { ok: false, reason: "privacy_acknowledgement_required" };
   if (typeof body.workspace_id !== "string" || !UUID_RE.test(body.workspace_id.trim())) {
     return { ok: false, reason: "invalid_workspace_id" };
   }
@@ -50,7 +51,7 @@ export function validateGeneratePayload(payload) {
   if (typeof body.prompt !== "string") return { ok: false, reason: "invalid_prompt" };
   const prompt = body.prompt.trim();
   if (prompt.length < 8 || prompt.length > 6000) return { ok: false, reason: "invalid_prompt" };
-  return { ok: true, value: { workspace_id: body.workspace_id.trim(), request_id: body.request_id.trim(), prompt } };
+  return { ok: true, value: { workspace_id: body.workspace_id.trim(), request_id: body.request_id.trim(), prompt, privacy_acknowledged: true } };
 }
 
 export function extractInteractionText(payload) {
