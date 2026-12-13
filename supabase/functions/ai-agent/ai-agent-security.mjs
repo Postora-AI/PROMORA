@@ -10,7 +10,8 @@ export function isAllowedAgentOrigin(origin,allowed){
  if(!origin)return true;try{const u=new URL(origin);return u.origin===origin&&(allowed.has(origin)||u.hostname==="promora-preview.jawadazimkhan.workers.dev"||(u.protocol==="https:"&&/^[a-z0-9-]+\.promora-preview\.pages\.dev$/i.test(u.hostname)));}catch{return false;}
 }
 export function validateAgentPayload(p){
- if(!p||typeof p!=="object"||Array.isArray(p)||Object.keys(p).some(k=>!["workspace_id","request_id","instruction","start_date","end_date","daily_posts","daily_videos","platforms","publishing_mode","brand","time_zone"].includes(k)))return{ok:false,reason:"invalid_payload"};
+ if(!p||typeof p!=="object"||Array.isArray(p)||Object.keys(p).some(k=>!["workspace_id","request_id","instruction","start_date","end_date","daily_posts","daily_videos","platforms","publishing_mode","brand","time_zone","privacy_acknowledged"].includes(k)))return{ok:false,reason:"invalid_payload"};
+ if(p.privacy_acknowledged!==true)return{ok:false,reason:"privacy_acknowledgement_required"};
  if(typeof p.workspace_id!=="string"||!UUID_RE.test(p.workspace_id.trim()))return{ok:false,reason:"invalid_workspace_id"};
  if(typeof p.request_id!=="string"||!UUID_RE.test(p.request_id.trim()))return{ok:false,reason:"invalid_request_id"};
  if(typeof p.instruction!=="string"||p.instruction.trim().length<12||p.instruction.trim().length>4000)return{ok:false,reason:"invalid_instruction"};
