@@ -576,6 +576,28 @@ async function main() {
     taskOwnInsert.ok && !taskSpoofInsert.ok && failedTask.rows[0]?.status === 'failed',
     `own=${taskOwnInsert.ok} spoof=${taskSpoofInsert.ok} failedState=${failedTask.rows[0]?.status || '-'}`);
 
+
+  // ---- Four-role workspace contract: clients are review-only ---------------
+  const CLIENT_ID = '77777777-7777-4777-8777-777777777777';
+  await asSuper();
+  await db.query(`INSERT INTO auth.users (id,email,raw_user_meta_data) VALUES ($1,'client@example.com','{"full_name":"Client"}')`, [CLIENT_ID]);
+  await asService();
+  const clientMembership = await attempt(() => db.query(
+    `INSERT INTO public.workspace_members(workspace_id,user_id,role) VALUES ($1,$2,'workspace_client') RETURNING role`,
+    [WS_A, CLIENT_ID],
+  ));
+  await asUser(CLIENT_ID);
+  const clientTaskInsert = await attempt(() => db.query(
+    `INSERT INTO public.ai_tasks(workspace_id,actor_id,instruction,plan,status) VALUES ($1,$2,'Client must not create tasks','{}'::jsonb,'planning') RETURNING id`,
+    [WS_A, CLIENT_ID],
+  ));
+  const clientHelper = await attempt(() => db.query(
+    `SELECT public.is_workspace_client($1::uuid) AS is_client`, [WS_A],
+  ));
+  record('47. four-role membership accepts clients but blocks AI task creation',
+    clientMembership.ok && !clientTaskInsert.ok && clientHelper.rows[0]?.is_client === true,
+    `membership=${clientMembership.ok} taskInsert=${clientTaskInsert.ok} clientHelper=${clientHelper.rows[0]?.is_client}`);
+
   const failed = results.filter(r => !r.pass);
   console.log(`\n=== ${results.length - failed.length}/${results.length} security tests passed ===`);
   if (failed.length) { console.log('FAILED:', failed.map(f => f.name).join(' | ')); process.exit(1); }
