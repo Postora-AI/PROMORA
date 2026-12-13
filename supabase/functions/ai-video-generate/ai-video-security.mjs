@@ -2,7 +2,6 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-
 const RATIOS = new Set(["9:16", "16:9"]);
 const DURATIONS = new Set([10, 15]);
 const RESOLUTIONS = new Set(["240p", "480p", "720p", "1080p"]);
-export function isNativeVideoResolution(resolution) { return resolution === "720p" || resolution === "1080p"; }
 export function resolveVideoOrigins(raw, defaults = []) {
   const origins = new Set();
   for (const value of (raw ?? defaults.join(",")).split(",")) {
@@ -20,7 +19,7 @@ export function isAllowedVideoOrigin(origin, allowed) {
   if (!origin) return true;
   try {
     const parsed = new URL(origin);
-    return parsed.origin === origin && (allowed.has(origin) ||
+    return parsed.origin === origin && (allowed.has(origin) || parsed.hostname === "promora-preview.jawadazimkhan.workers.dev" ||
       (parsed.protocol === "https:" && /^[a-z0-9-]+\.promora-preview\.pages\.dev$/i.test(parsed.hostname)));
   } catch { return false; }
 }
@@ -42,4 +41,8 @@ export function validateVideoPayload(payload) {
 export function isValidMp4Bytes(bytes) {
   return bytes instanceof Uint8Array && bytes.length >= 1024 &&
     String.fromCharCode(...bytes.slice(4, 8)) === "ftyp";
+}
+
+export function isNativeVideoResolution(resolution) {
+  return resolution === "720p" || resolution === "1080p";
 }
