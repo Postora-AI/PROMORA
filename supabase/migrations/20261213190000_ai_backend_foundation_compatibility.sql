@@ -421,7 +421,7 @@ returns integer
 language plpgsql
 security definer
 set search_path = public
-as $
+as $func$
 declare
   v_request_id uuid;
   v_recovered integer := 0;
@@ -446,7 +446,7 @@ begin
 
   return v_recovered;
 end;
-$;
+$func$;
 
 revoke all on function public.recover_stale_ai_generation_requests(uuid)
   from public, anon, authenticated;
