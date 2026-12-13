@@ -14,6 +14,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
 import { ensurePrivateWorkspaceMediaBucket } from '../../supabase/functions/_shared/workspace-media-bucket.mjs';
 import { checkWorkspaceFeatureEntitlement } from '../../supabase/functions/_shared/workspace-feature-entitlement.mjs';
+import { validateAgentPayload } from '../../supabase/functions/ai-agent/ai-agent-security.mjs';
 
 const results = [];
 function record(name, pass, detail = '') {
@@ -820,6 +821,17 @@ async function main() {
       && envExampleSource.includes('VITE_ENABLE_AI_IMAGE_GENERATION=false')
       && envExampleSource.includes('VITE_ENABLE_AI_VIDEO_GENERATION=false'),
     'all independent Image/Video UI and server switches default false');
+
+  const validAgentPayload = {
+    workspace_id: '00000000-0000-4000-8000-000000000001', request_id: '00000000-0000-4000-8000-000000000002',
+    instruction: 'Create a short campaign for our new menu.', start_date: '2026-12-14', end_date: '2026-12-14',
+    daily_posts: 1, daily_videos: 0, platforms: 'both', publishing_mode: 'automatic', time_zone: 'Asia/Dhaka', brand: {},
+  };
+  record('63. AI Agent refuses to send campaign or brand data to Gemini without explicit privacy acknowledgement',
+    validateAgentPayload(validAgentPayload).reason === 'privacy_acknowledgement_required'
+      && validateAgentPayload({ ...validAgentPayload, privacy_acknowledged: false }).reason === 'privacy_acknowledgement_required'
+      && validateAgentPayload({ ...validAgentPayload, privacy_acknowledged: true }).ok === true,
+    'server requires an explicit true acknowledgement; missing/false values are rejected');
 
   const failed = results.filter(r => !r.pass);
   console.log(`\n=== ${results.length - failed.length}/${results.length} security tests passed ===`);
