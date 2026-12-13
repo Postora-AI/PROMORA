@@ -116,7 +116,7 @@ export default function Agent() {
   return (
     <div>
       <PageHead eyebrow="AI Agent" title="Brief it once. It does the month." sub="Gemini creates a saved campaign plan and workspace drafts. Autonomous execution, scheduling and publishing are separate release steps.">
-        <DemoBadge />
+        {!config.aiGenerationEnabled && <DemoBadge />}
       </PageHead>
 
       <div className="grid xl:grid-cols-[1.25fr_1fr] gap-5 items-start mb-6">
@@ -124,7 +124,7 @@ export default function Agent() {
         <div className="panel overflow-hidden flex flex-col">
           <div className="flex items-center gap-3 px-5 py-4 border-b" style={{ borderColor: 'var(--line2)' }}>
             <span className="w-11 h-11 rounded-xl border border-gold/30 bg-gold/10 text-gold flex items-center justify-center"><Bot size={20} /></span>
-            <div><p className="font-semibold">PROMORA Agent</p><p className="text-xs muted flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-emerald-300 pulse-dot" /> {config.aiGenerationEnabled && configured && user && workspaceId ? 'Live AI · 5 credits per request' : 'Local planning preview'}</p></div>
+            <div><p className="font-semibold">PROMORA Agent</p><p className="text-xs muted flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-emerald-300 pulse-dot" /> {config.aiGenerationEnabled && configured && user && workspaceId ? 'AI endpoint enabled · 20 credits per request' : 'Local planning preview'}</p></div>
             <span className="ml-auto text-xs muted hidden sm:block">{notifs.filter(n => !n.read).length} unread</span>
           </div>
           <div className="p-5 space-y-3.5 max-h-[380px] overflow-y-auto" aria-live="polite">
