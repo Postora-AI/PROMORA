@@ -500,7 +500,7 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
 
   return (
     <div>
-      <PageHead eyebrow="AI Image Studio" title="Visuals worthy of your brand." sub="Prompt, style and format marketing imagery in all ten production ratios. Validated uploads and generated outputs use private workspace-media storage. Live AI requests stay disabled until explicit opt-in and server-side free-quota verification." />
+      <PageHead eyebrow="AI Image Studio" title="Visuals worthy of your brand." sub="Prompt, style and format marketing imagery in all ten production ratios. With a verified workspace, validated uploads and generated outputs use private workspace-media storage. Live AI requests stay disabled until explicit opt-in and server-side free-quota verification." />
       <div className="grid xl:grid-cols-[1fr_1.1fr] gap-5 items-start">
         <div className="panel-gold p-6 space-y-4">
           <h3 className="font-display text-2xl font-bold flex items-center gap-2"><ImageIcon size={19} className="text-brand" /> Text-to-image</h3>
