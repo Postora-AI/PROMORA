@@ -289,11 +289,10 @@ migration and covers ledger idempotency/refunds, stale recovery, task actor
 ownership, client isolation, media bucket provisioning and Edge Function
 contracts.
 
-**Last fully verified CI: code commit `d6ae0335de478e77b2d2b1ea7456d829c2f6b7cb`
+**Latest fully verified CI: commit `a8cd87a80654a059a563a7571f3ed92be70871c8`
 (13 Dec 2026).** Workspace Access Tests and Workspace Auto-Provisioning
-passed, including Security/RLS (**64/64 checks**), TypeScript and production
-build. The later staging-audit/config/test updates are awaiting their own CI
-run. CI/PGlite verification is separate from hosted Supabase verification.
+passed, including Security/RLS (**65/65 checks**), TypeScript and production
+build. CI/PGlite verification is separate from hosted Supabase verification.
 
 A Cloudflare `promora-preview` deployment for earlier commit `65a9128` was
 reported successful by the PR integration. The current branch head has not
