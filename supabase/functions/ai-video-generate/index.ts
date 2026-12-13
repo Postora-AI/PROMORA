@@ -1,8 +1,8 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { isAllowedVideoOrigin, isNativeVideoResolution, isValidMp4Bytes, resolveVideoOrigins, validateVideoPayload } from "./ai-video-security.mjs";
+import { isAllowedVideoOrigin, isValidMp4Bytes, resolveVideoOrigins, validateVideoPayload } from "./ai-video-security.mjs";
 
-const allowedOrigins = resolveVideoOrigins(Deno.env.get("PROMORA_ALLOWED_ORIGINS"), ["https://promora-preview.pages.dev", "http://localhost:5173"]);
+const allowedOrigins = resolveVideoOrigins(Deno.env.get("PROMORA_ALLOWED_ORIGINS"), ["https://promora-preview.pages.dev", "https://promora-preview.jawadazimkhan.workers.dev", "http://localhost:5173"]);
 const headersFor = (origin: string | null) => {
   const h: Record<string,string> = {"Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Max-Age":"86400","Cache-Control":"no-store","Vary":"Origin","Content-Type":"application/json"};
   if (origin && isAllowedVideoOrigin(origin, allowedOrigins)) h["Access-Control-Allow-Origin"] = origin;
@@ -33,8 +33,6 @@ Deno.serve(async (request:Request) => {
   const {data:authData,error:authError}=await userClient.auth.getUser(bearer[1]);
   if(authError||!authData.user)return json({error:"unauthorized"},401,origin);
   const {workspace_id:workspaceId,request_id:requestId,prompt,aspect_ratio:aspectRatio,duration_seconds:durationSeconds,resolution}=validated.value;
-  // Gemini Omni does not natively accept 240p or 480p. Reject before claiming an idempotency key or charging credits; never mislabel 360p output as a lower resolution.
-  if (!isNativeVideoResolution(resolution)) return json({error:"resolution_requires_transcoding",supported_resolutions:["720p","1080p"]},422,origin);
   const {data:membership,error:membershipError}=await userClient.from("workspace_members").select("role").eq("workspace_id",workspaceId).eq("user_id",authData.user.id).maybeSingle();
   if(membershipError||!membership)return json({error:"workspace_access_denied"},403,origin);
   if(!["workspace_owner","workspace_admin","workspace_member"].includes(membership.role))return json({error:"workspace_ai_permission_denied"},403,origin);
@@ -56,9 +54,14 @@ Deno.serve(async (request:Request) => {
     if(claimError.code==="23505"){
       const {error:recoveryError}=await admin.rpc("recover_stale_ai_generation_request",{p_workspace_id:workspaceId,p_request_id:requestId});
       if(recoveryError)return json({error:"request_recovery_unavailable"},503,origin);
-      const {data:previous,error}=await admin.from("ai_generation_requests").select("actor_id,prompt_hash,status").eq("workspace_id",workspaceId).eq("request_id",requestId).maybeSingle();
+      const {data:previous,error}=await admin.from("ai_generation_requests").select("actor_id,prompt_hash,status,result").eq("workspace_id",workspaceId).eq("request_id",requestId).maybeSingle();
       if(error||!previous||previous.actor_id!==authData.user.id||previous.prompt_hash!==promptHash)return json({error:"idempotency_key_conflict"},409,origin);
-      return json({error:previous.status==="succeeded"?"video_already_generated_use_new_request_id":previous.status==="pending"?"request_in_progress":"request_failed_use_new_id"},409,origin);
+      if(previous.status==="succeeded"&&previous.result&&typeof previous.result.storage_key==="string"){
+        const {data:signed,error:signedError}=await admin.storage.from("workspace-media").createSignedUrl(previous.result.storage_key,3600);
+        if(signedError||!signed?.signedUrl)return json({error:"video_result_replay_unavailable"},503,origin);
+        return json({...previous.result,request_id:requestId,signed_url:signed.signedUrl,persistence:"supabase_storage"},200,origin);
+      }
+      return json({error:previous.status==="pending"?"request_in_progress":"request_failed_use_new_id"},409,origin);
     }
     return json({error:"request_claim_failed"},503,origin);
   }
@@ -78,7 +81,7 @@ Deno.serve(async (request:Request) => {
       body:JSON.stringify({
         model,
         input:[{type:"text",text:`Generate a single polished ${durationSeconds}-second marketing video clip. No subtitles, logos, watermarks, prices or unsupported factual claims unless explicitly requested.\n\n${prompt}`}],
-        response_format:{type:"video",delivery:"inline",duration:`${durationSeconds}s`,resolution,aspect_ratio:aspectRatio},
+        response_format:{type:"video",duration:`${durationSeconds}s`,resolution,aspect_ratio:aspectRatio,delivery:"inline"},
         store:false,
       }),
       signal:AbortSignal.timeout(180000),
