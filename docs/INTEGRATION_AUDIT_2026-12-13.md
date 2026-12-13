@@ -131,3 +131,15 @@ The connected Staging catalog already contains the AI Agent persistence schema: 
 No Gemini request was made and no Edge Function was deployed. The server-side kill switch remains a required exact-true gate; this branch does not change any secret or runtime gate value. The privacy acknowledgement is mandatory in both the UI and request validator. The UI copy describes Gemini Free Tier data handling; the user's Free Tier and billing status remains unverified, so live generation remains blocked pending that confirmation.
 
 Regression coverage now includes request validation, privacy acknowledgement, role/gate contracts, workspace-scoped frontend behavior, entitlement precedence, and provider-config disclosure ordering. Full TypeScript/build, complete repository test suite, CI, and exact-commit Preview verification remain pending.
+
+
+## Image / Video media contract audit
+
+A read-only comparison of PR #39, PR #40, and PR #45 against live Staging found:
+- `workspace-media` exists, is private, has a 52,428,800-byte (50 MiB) limit, and its allowed MIME list exactly matches PR #39's media-storage provisioning contract: JPEG, PNG, WebP, GIF, MP4, QuickTime, and PDF.
+- Live `media_assets` has `id`, `workspace_id`, `kind`, `storage_key`, `prompt`, and `created_at`; live `media_asset_inspections` has the expected content type, expected size, validation status, detected type, actual size, validation timestamp, failure reason, and timestamps used by the Image/Video paths.
+- PR #39 Image and PR #40 Video use the correct live workspace role names, existing `user_entitlements` / `workspace_entitlements` overrides, `workspace-media`, and the live consume/refund RPC contracts. Their master and feature-specific generation gates are exact-true checks.
+- Their stale-request handling calls the existing singular `recover_stale_ai_generation_request(p_workspace_id, p_request_id)`, whose Staging return type is `TABLE(recovered boolean, outcome text)`; this differs from the unsupported plural bulk call in PR #47's Agent branch.
+- PR #45's `ai-image-edit` Edge Function source currently has no explicit `PROMORA_AI_GENERATION_ENABLED` / Image-specific exact-true kill-switch check. Do not port or deploy it until both gates are enforced before any provider request, credit debit, or media mutation.
+
+The Image/Video schema contract is substantially closer to live Staging than PR #47's alternate Foundation migration. This is not a deployment approval: provider free-tier eligibility, model billing, exact runtime secret gate values, full function tests, and Preview verification remain unverified. All media generation and editing remain disabled under the zero-cost policy until the user's billing confirmation is available.
