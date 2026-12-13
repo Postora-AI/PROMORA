@@ -253,17 +253,18 @@ migration and covers ledger idempotency/refunds, stale recovery, task actor
 ownership, client isolation, media bucket provisioning and Edge Function
 contracts.
 
-**Latest CI for branch head `65a9128bd431c3075aaa36faf0d8a8033b81ea97`
-(13 Dec 2026): passed.** Workspace Access Tests passed; Workspace
-Auto-Provisioning passed, including workspace regression, Security/RLS,
-TypeScript and production build. The previously failing refund replay and
-single/bulk stale-recovery cases now pass. This is disposable PGlite/CI
-verification, not hosted Supabase verification.
+**Latest CI for branch head `d6ae0335de478e77b2d2b1ea7456d829c2f6b7cb`
+(13 Dec 2026): passed.** Workspace Access Tests and Workspace
+Auto-Provisioning passed. The latter includes workspace provisioning,
+workspace regression, Security/RLS (**64/64 checks**), TypeScript and
+production build. This is disposable PGlite/CI verification, not hosted
+Supabase verification.
 
-A Cloudflare `promora-preview` deployment for this commit was reported
-successful by the PR integration. That does not mean Supabase Edge Functions
-or the AI provider were deployed or enabled. No live provider request or
-hosted database migration was performed.
+A Cloudflare `promora-preview` deployment for earlier commit `65a9128` was
+reported successful by the PR integration. The later code/docs commits have
+not been verified on Preview. That earlier Worker deployment does not mean
+Supabase Edge Functions or the AI provider were deployed or enabled. No live
+provider request or hosted database migration was performed.
 
 ## Remaining blockers
 
