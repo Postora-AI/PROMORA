@@ -1,0 +1,93 @@
+# PROMORA Integration Audit — Staging-Compatible Porting Plan
+
+Date: 2026-12-13
+
+## Scope and safety boundary
+
+This report records a read-only review of the connected non-production Supabase project `postora-ai-rls-test`, the current GitHub PR graph, PR #47, and the deployed AI Edge Function inventory.
+
+- No Production resource, `main` branch, payment/Stripe configuration, database row, migration history, Storage bucket, or provider setting was changed.
+- No hosted migration or Edge Function deployment was performed.
+- No Gemini, Meta, Dropbox, image, or video provider request was made.
+- Secret values were not requested or read.
+- All AI generation paths remain subject to exact-true server-side gates; Image and Video additionally require their independent feature gates.
+
+## Repository lineage finding
+
+The connected test database's timestamped migration history follows the lineage represented by PR #6 (`feature/preview-auth-browser-smoke`), not the alternate numbered `001–007` migration lineage used by PR #1 / PR #17 / PR #47.
+
+PR #6 is still a Draft PR targeting `main`. It is used here only as a source baseline. This audit branch was created from PR #6's feature-branch head `097ff3972db7e99c5346d4279390de31060bcc27` and targets that feature branch; it does not target `main`.
+
+GitHub commit comparison reports substantial divergence:
+- PR #6 branch vs PR #17 branch: `diverged` (241 commits ahead on the PR #17 side and 332 behind relative to the comparison base).
+- PR #6 branch vs PR #1 source branch: `diverged` (107 commits ahead on the PR #1 side and 332 behind relative to the comparison base).
+
+These are not safe whole-branch merge candidates. Port reviewed files and tests selectively; do not merge entire branch histories or replay migrations by filename alone.
+
+## Read-only Staging schema observations
+
+The project is `ACTIVE_HEALTHY`. Catalog inspection found:
+- 4 workspaces and 4 workspace memberships.
+- 2 rows in `ai_generation_requests`.
+- 1 row in `ai_credit_transactions`.
+- A private `workspace-media` bucket with a 50 MiB limit and explicit MIME allow-list.
+- Existing `ai_tasks`, `media_assets`, `media_asset_inspections`, `workspace_entitlements`, and `user_entitlements` tables.
+
+Workspace roles are `workspace_owner`, `workspace_admin`, `workspace_member`, and `workspace_client`. The live RLS policies call helper functions in the `private` schema, including `private.is_workspace_member(uuid)`; the corresponding `public.is_workspace_member(uuid)`, `public.is_workspace_client(uuid)`, and `public.is_workspace_admin(uuid)` functions are absent in the inspected project.
+
+### AI credit and request contracts
+
+The live `ai_credit_transactions` table contains `request_id`, `reverses_transaction_id`, `usage_amount`, and `subject_user_id`; it does not contain the `kind` or `idempotency_key` columns assumed by PR #47's foundation-compatibility migration.
+
+The live project does not expose `public.spend_credits(uuid, integer, text, text)` or `public.credit_balance_of(uuid)`.
+
+The live `consume_workspace_ai_credits(uuid, integer, uuid, text)` is an invoker-scoped function returning `TABLE(transaction_id uuid, balance_after integer)`. The live `refund_workspace_ai_credits(uuid, text)` returns the same table shape as the PR #47 version, but its implementation must be reconciled before replacement.
+
+The live `recover_stale_ai_generation_request(uuid, uuid)` returns `TABLE(recovered boolean, outcome text)`. PR #47 attempts to replace it with a `void` function. PostgreSQL does not permit `CREATE OR REPLACE FUNCTION` to change an existing function's return type.
+
+The live `ai_generation_requests` table already exists with workspace/request uniqueness, actor ownership, a 64-character SHA-256 prompt-hash check, and pending/succeeded/failed states. `media_asset_inspections` also exists with additional `updated_at` and named constraints. These existing objects must be treated as canonical, not recreated from the alternate foundation.
+
+### Entitlement and media contracts
+
+The live project has `user_entitlements` and `workspace_entitlements`, but no `feature_entitlements`. The deployed Image and Video functions read user/workspace feature overrides; PR #47's current shared helper reads `feature_entitlements`. Porting that helper unchanged would fail closed with a database lookup error.
+
+The live `workspace-media` bucket is already private and configured with the expected 50 MiB size limit and MIME allow-list. Do not recreate, rename, or widen it. Keep media authorization, signature validation, and signed-URL access aligned with the live `media_assets` and `media_asset_inspections` contracts.
+
+## Deployed Edge Function inventory
+
+Read-only function inventory:
+- `ai-agent` v14 — `verify_jwt=false`; source performs manual bearer-token validation and checks the master AI gate. Its deployed source uses the user/workspace entitlement model.
+- `ai-image-generate` v8 — `verify_jwt=false`; source performs manual bearer-token validation and requires master + Image-specific exact-true gates.
+- `ai-video-generate` v11 — `verify_jwt=false`; source performs manual bearer-token validation and requires master + Video-specific exact-true gates.
+- Legacy `ai-generate` v12 — `verify_jwt=true`; separately gated by `PROMORA_LEGACY_AI_GENERATE_ENABLED`.
+- Legacy `ai-image-edit` v3 — `verify_jwt=false`; source performs manual bearer-token validation and is separately gated by `PROMORA_LEGACY_AI_IMAGE_EDIT_ENABLED`.
+- `media-storage` is active with `verify_jwt=true`; its source also validates the user token and workspace membership.
+
+Do not change `verify_jwt=false` on the three manually authenticated AI functions without preserving and testing their in-function JWT validation. No runtime secret values were read, so actual gate values cannot be certified from source inspection alone.
+
+## PR #47 decision
+
+PR #47 remains Open/Draft and is based on PR #17's `feature/workspace-context-foundation` branch. Its current CI head `56409fa3f4f1490d393f7e065a554b4ca1684104` has both Workspace Access Tests and Workspace Auto-Provisioning workflows passing; Security/RLS is reported as 65/65, with TypeScript and Production Build passing.
+
+This is repository/CI evidence only. The PR #47 compatibility migration targets a different foundation contract and is not compatible with the connected Staging schema as written. Do not apply it to Staging or port it unchanged to the PR #6 lineage.
+
+The exact PR #47 head is not independently tied to the current Cloudflare Preview deployment. Do not claim its Preview is verified until the deployed artifact is proven to correspond to that commit.
+
+## Safe integration sequence
+
+1. Keep PR #6's feature branch as the source baseline for the Staging-aligned backend; do not merge PR #6 into `main`.
+2. Port PR #17's workspace context, authorization, and onboarding-related source/tests selectively. Reconcile helper names and policies with the existing `private.*` helper contract. Do not replay duplicate 006/007 migrations when equivalent timestamped migrations already exist.
+3. Port PR #38/#41 Agent and Content UI/backend pieces only after matching the live `user_entitlements` / `workspace_entitlements`, credit RPC, request-ledger, and privacy-acknowledgement contracts.
+4. Port Image/Video UI from PR #39 → #40 → #45 without enabling paid generation. Keep both independent Image/Video gates false under the $0-only policy.
+5. Keep PR #46 Dropbox Vault separate; review its security and migration-number collision independently.
+6. Add a disposable PostgreSQL fixture representing the actual Staging catalog lineage. Test migration preconditions, function return signatures, role helpers, RLS, idempotent debit/refund, stale recovery, media upload validation, and fail-closed provider gates against that fixture.
+7. Run GitHub CI and verify a Preview deployment whose artifact is explicitly tied to the exact tested commit before calling any port complete.
+
+## Current status
+
+- Repository lineage audit: complete for the reviewed PR heads and migration lineage.
+- Staging schema contract inventory: read-only pass complete for the objects listed above.
+- PR #47 migration compatibility with this Staging project: blocked / incompatible as written.
+- Safe porting into a PR #6-derived integration branch: pending.
+- Live AI provider test and Google AI Studio billing/tier confirmation: pending user-side verification.
+- Hosted migrations, deployments, merge, Production, and payments: unchanged.
