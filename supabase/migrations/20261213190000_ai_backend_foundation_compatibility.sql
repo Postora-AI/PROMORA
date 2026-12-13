@@ -76,11 +76,10 @@ alter table public.ai_tasks
 create index if not exists ai_tasks_actor_created_idx
   on public.ai_tasks(actor_id, created_at desc);
 
--- Replace the foundation's broad FOR ALL workspace policy. AI tasks are
--- operational records, not client-review content: members may read them, but
--- clients may not; writes are controlled by the actor/owner policies below.
-drop policy if exists ai_tasks_workspace on public.ai_tasks;
-create policy ai_tasks_workspace on public.ai_tasks
+-- AI tasks are operational records, not client-review content. Replace
+-- the foundation's member-read policy so clients cannot inspect task details.
+drop policy if exists ai_tasks_select on public.ai_tasks;
+create policy ai_tasks_select on public.ai_tasks
   for select using (
     public.is_workspace_member(workspace_id)
     and not public.is_workspace_client(workspace_id)
