@@ -619,10 +619,21 @@ async function main() {
     `UPDATE public.ai_tasks SET status='failed' WHERE id=$1 RETURNING id`,
     [otherActorTask.rows[0]?.id],
   ));
-  record('47. AI Agent task records enforce actor ownership and allow failed state',
+  await asService();
+  const adminMembership = await attempt(() => db.query(
+    `INSERT INTO public.workspace_members(workspace_id,user_id,role) VALUES ($1,$2,'workspace_admin') RETURNING role`,
+    [WS_A, ADMIN],
+  ));
+  await asUser(ADMIN);
+  const adminDelete = await attempt(() => db.query(
+    `DELETE FROM public.ai_tasks WHERE id=$1 RETURNING id`,
+    [otherActorTask.rows[0]?.id],
+  ));
+  record('47. AI Agent task records enforce actor ownership, failed state and admin deletion',
     taskOwnInsert.ok && !taskSpoofInsert.ok && failedTask.rows[0]?.status === 'failed'
-      && otherActorTask.ok && crossActorUpdate.ok && crossActorUpdate.rows.length === 0,
-    `own=${taskOwnInsert.ok} spoof=${taskSpoofInsert.ok} failedState=${failedTask.rows[0]?.status || '-'} crossActorRows=${crossActorUpdate.rows.length}`);
+      && otherActorTask.ok && crossActorUpdate.ok && crossActorUpdate.rows.length === 0
+      && adminMembership.ok && adminDelete.rows.length === 1,
+    `own=${taskOwnInsert.ok} spoof=${taskSpoofInsert.ok} failedState=${failedTask.rows[0]?.status || '-'} crossActorRows=${crossActorUpdate.rows.length} adminDelete=${adminDelete.rows.length}`);
 
 
   // ---- Four-role workspace contract: clients are review-only ---------------
