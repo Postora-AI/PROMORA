@@ -536,7 +536,7 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
                 <div>
                   <p className="font-display text-xl sm:text-2xl text-white/95 max-w-md leading-snug">“{prompt.trim() || 'Your image prompt'}”</p>
                   <p className="text-white/60 text-xs mt-3 tracking-widest uppercase font-bold">{brand.name} · {style}</p>
-                  <p className="text-white/45 text-[.68rem] mt-2">Style preview — rendered image appears here once your image provider is connected.</p>
+                  <p className="text-white/45 text-[.68rem] mt-2">Style preview — the generated image appears here after the server-side AI request succeeds.</p>
                 </div>
               </div>
             )}
@@ -584,15 +584,15 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
           </div>
         </div>
       </div>
-      <Modal open={showSetup} onClose={() => setShowSetup(false)} title="Connect an image provider">
+      <Modal open={showSetup} onClose={() => setShowSetup(false)} title="Enable server-side AI image generation">
         <div className="space-y-3 text-sm muted leading-relaxed">
-          <p>To render and edit real images, PROMORA needs a server-side image API (keys never in browser code):</p>
+          <p>Live Image Studio calls the server-side ai-image-generate Edge Function. Provider keys never enter browser code:</p>
           <ol className="list-decimal pl-5 space-y-2">
-            <li>Deploy the <code className="text-brand">ai-image-edit</code> Edge Function (<code className="text-brand">supabase functions deploy ai-image-edit</code>) — it validates the source asset against your workspace, charges credits server-side, and stores results as new private assets. Sources are never overwritten and external image URLs are rejected.</li>
-            <li>Store provider credentials only as Edge Function secrets (<code className="text-brand">IMAGE_PROVIDER_BASE_URL / IMAGE_PROVIDER_API_KEY / IMAGE_PROVIDER_MODEL</code>) — never with a <code className="text-brand">VITE_</code> prefix.</li>
-            <li>Apply migrations 001–004 so job tracking, credits and the private <code className="text-brand">media</code> bucket policies are in place. See <code className="text-brand">docs/MEDIA_INFRASTRUCTURE.md</code>.</li>
+            <li>Deploy ai-image-generate and media-storage with JWT verification enabled. Image generation and editing create new validated assets in the private workspace-media bucket; source images are never overwritten.</li>
+            <li>Only after confirming a $0 free quota, store GEMINI_API_KEY as a server-side Edge Function secret. Never use a VITE_ provider key. Keep VITE_ENABLE_AI_GENERATION=false until then.</li>
+            <li>Apply migrations 001–007 followed by 20261213190000_ai_backend_foundation_compatibility.sql. The existing ai_credit_transactions ledger and media bucket remain intact; workspace-media is provisioned privately through the Storage API.</li>
           </ol>
-          <p>Until then, text briefs are saved in this browser. Workspace post drafts can be created, but media-to-content attachment is not yet implemented.</p>
+          <p>Until the opt-in flag and server provider configuration are enabled, no AI request is sent. Local briefs remain available; validated uploads can still be stored in the workspace.</p>
           <button className="btn-gold w-full py-3 text-sm mt-2" onClick={() => setShowSetup(false)}>Got it</button>
         </div>
       </Modal>
