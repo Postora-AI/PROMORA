@@ -192,38 +192,74 @@ Edge Function JWT/service-role behaviour, live provider calls, and
 end-to-end authenticated upload/download. Do not claim these pass until
 run against staging with real test accounts.
 
-### Staging verification checklist (not executed)
+### Live test project audit (13 Dec 2026)
 
-1. Positively identify an isolated non-production Supabase project. Do not
-   infer safety from a historical project reference.
-2. Apply the existing migrations 001–007 in order, then
-   20261213190000_ai_backend_foundation_compatibility.sql. Do not apply
-   the AI feature migrations from the separate modern PR #8/#9 lineage.
-3. Verify workspace roles owner/admin/member/client; clients must not read,
-   create, update or delete AI Agent task records.
-4. Verify one ai_credit_transactions ledger, debit idempotency, one refund
-   per debit, and stale-request recovery.
-5. Verify the old private media bucket is unchanged and workspace-media
-   is provisioned privately through the Storage API. Test signed uploads,
-   signature validation and signed downloads.
-6. Deploy ai-agent, ai-image-generate, ai-video-generate and media-storage
-   with JWT verification enabled. Set only server-side Gemini secrets after
-   the account-specific $0 quota has been confirmed.
-7. Keep VITE_ENABLE_AI_IMAGE_GENERATION, VITE_ENABLE_AI_VIDEO_GENERATION,
-   PROMORA_AI_IMAGE_GENERATION_ENABLED and PROMORA_AI_VIDEO_GENERATION_ENABLED
-   false: the current Gemini image/video generation models have no free tier.
-   No live image/video provider smoke test is permitted under the $0-only policy.
-8. The Agent uses `gemini-3.8-flash`, which Google lists as Free Tier eligible.
-   Keep the master AI switch off until the specific AI Studio project is verified
-   to remain on Free Tier with no billing upgrade attached. The free-tier limits
-   are account/project-specific and may change.
-9. Before sending any campaign brief, the UI and Edge Function both require an
-   explicit privacy acknowledgement. Google states Free Tier content may be
-   used to improve its products. `store:false` does not override that policy.
-   Do not submit passwords, sensitive personal data, customer records, or
-   confidential client material. Review Google's current Gemini API terms.
-10. Test image generation/editing, 15-second video clips, native 720p/1080p,
-    and verify that 240p/480p are rejected before any credit debit.
+The connected Supabase project `postora-ai-rls-test` is identified as the
+non-production test project in the Postora-ai organization, region
+`ap-south-1`, status `ACTIVE_HEALTHY`. It is **not empty**: the read-only
+inventory found 4 workspaces, 4 workspace memberships, 2 AI generation
+requests and 1 credit-ledger row. No user rows or secrets were changed.
+
+The live schema is a different lineage from this PR's 001–007 foundation.
+The following mismatches were verified read-only:
+
+- `feature_entitlements` and `generation_jobs` do not exist.
+- `ai_credit_transactions` has `subject_user_id`, `request_id` and
+  `usage_amount`, but does not have the `kind` and `idempotency_key`
+  columns assumed by this PR's ledger wrapper.
+- The live project exposes `private.consume_workspace_ai_credits`; the
+  migration's replacement calls `public.spend_credits`, which is absent.
+- The live `recover_stale_ai_generation_request(uuid, uuid)` returns
+  `TABLE(recovered boolean, outcome text)`, while this migration attempts to
+  replace it with `void`. PostgreSQL cannot change a function return type
+  with `CREATE OR REPLACE`.
+- The only Storage bucket found is private `workspace-media`; there is no
+  legacy `media` bucket to preserve.
+
+**Do not apply `20261213190000_ai_backend_foundation_compatibility.sql` to
+this project.** It is not compatible with this live schema as written. A
+separate staging-specific migration/adapter must be designed and tested before
+any database change.
+
+### Live test Edge Function safety gates
+
+The following fail-closed gates were deployed to the identified test project;
+all function versions were re-read after deployment to verify the source:
+
+- `ai-agent` v14: master `PROMORA_AI_GENERATION_ENABLED` exact-true gate
+  and server-side `privacy_acknowledged === true` validation.
+- `ai-image-generate` v8: master plus
+  `PROMORA_AI_IMAGE_GENERATION_ENABLED` exact-true gates.
+- `ai-video-generate` v11: master plus
+  `PROMORA_AI_VIDEO_GENERATION_ENABLED` exact-true gates.
+- Legacy `ai-generate` v12 and `ai-image-edit` v3: separate legacy-only
+  exact-true flags, so enabling the new Agent/Image switches cannot reopen
+  the old endpoints.
+
+No AI provider request was made. The feature and legacy gates were not enabled.
+No database migration, bucket mutation, Production deployment, or payment
+configuration change was made. The active function code remains manually
+authenticated where `verify_jwt=false`; do not change that setting without
+preserving the in-function JWT validation.
+
+### Remaining staging validation
+
+1. Design a compatibility migration for the actual test schema; do not reuse
+   the current foundation migration until its ledger and function contracts
+   are reconciled.
+2. Verify the resulting RLS policies, credit debit/refund idempotency and
+   stale-request recovery against a disposable test workspace.
+3. Verify signed upload/download and media validation using non-sensitive
+   test files.
+4. Keep all AI generation flags false until the specific AI Studio project is
+   confirmed to remain on the $0 Free Tier with no billing upgrade.
+5. Do not run image/video provider smoke tests under the $0-only policy.
+6. The Agent UI and Edge Function both require explicit disclosure
+   acknowledgement because Google Free Tier content may be used to improve
+   Google products. Do not submit passwords, sensitive personal data,
+   customer records or confidential client material.
+7. Confirm Preview build/deployment separately; a successful CI build is not
+   evidence of a deployed Preview or hosted Supabase runtime.
 
 ## Environment variables (server-side only — never VITE_)
 
@@ -253,29 +289,30 @@ migration and covers ledger idempotency/refunds, stale recovery, task actor
 ownership, client isolation, media bucket provisioning and Edge Function
 contracts.
 
-**Latest CI for branch head `d6ae0335de478e77b2d2b1ea7456d829c2f6b7cb`
-(13 Dec 2026): passed.** Workspace Access Tests and Workspace
-Auto-Provisioning passed. The latter includes workspace provisioning,
-workspace regression, Security/RLS (**64/64 checks**), TypeScript and
-production build. This is disposable PGlite/CI verification, not hosted
-Supabase verification.
+**Last fully verified CI: code commit `d6ae0335de478e77b2d2b1ea7456d829c2f6b7cb`
+(13 Dec 2026).** Workspace Access Tests and Workspace Auto-Provisioning
+passed, including Security/RLS (**64/64 checks**), TypeScript and production
+build. The later staging-audit/config/test updates are awaiting their own CI
+run. CI/PGlite verification is separate from hosted Supabase verification.
 
 A Cloudflare `promora-preview` deployment for earlier commit `65a9128` was
-reported successful by the PR integration. The later code/docs commits have
-not been verified on Preview. That earlier Worker deployment does not mean
-Supabase Edge Functions or the AI provider were deployed or enabled. No live
-provider request or hosted database migration was performed.
+reported successful by the PR integration. The current branch head has not
+been verified on Preview. The test project's five Edge Function gate updates
+were deployed separately and verified by reading their active versions; this
+does not establish Preview end-to-end behavior. No live provider request or
+hosted database migration was performed.
 
 ## Remaining blockers
 
-- No verified non-production Supabase connection; no live migration applied.
+- A non-production Supabase test project is now identified; its schema is
+  incompatible with the current PR migration, so no migration has been applied.
 - `gemini-3.8-flash` is listed on Google's Free Tier. The Agent remains off
   until the actual AI Studio project tier is verified. Free-tier prompts may be
-  used to improve Google's products; UI + server now require acknowledgement.
-  Current Gemini image/video generation models are paid-only; their independent
-  server/UI gates remain false. No live provider request has been made.
-- Hosted Supabase migration, Edge Function deployment, Storage/RLS smoke tests
-  and authenticated end-to-end checks remain unverified.
+  used to improve Google's products; UI + server require acknowledgement.
+  Current Gemini image/video generation models remain paid-only and gated off.
+- Edge Function gates are deployed on the test project; authenticated
+  end-to-end behavior, Storage/RLS smoke tests and Preview integration remain
+  unverified.
 - A Preview Worker build/deployment succeeded; Production changes have not
   been made.
 - Payments/Stripe remain untouched and on hold.
