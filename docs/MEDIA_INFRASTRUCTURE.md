@@ -213,18 +213,24 @@ run against staging with real test accounts.
    PROMORA_AI_IMAGE_GENERATION_ENABLED and PROMORA_AI_VIDEO_GENERATION_ENABLED
    false: the current Gemini image/video generation models have no free tier.
    No live image/video provider smoke test is permitted under the $0-only policy.
-8. The text Agent's Gemini model is listed with a free tier, but enable it only
-   after account-specific limits and billing controls are verified; no call is
-   made by default.
-8. Test image generation/editing, 15-second video clips, native 720p/1080p,
-   and verify that 240p/480p are rejected before any credit debit.
+8. The Agent uses `gemini-3.8-flash`, which Google lists as Free Tier eligible.
+   Keep the master AI switch off until the specific AI Studio project is verified
+   to remain on Free Tier with no billing upgrade attached. The free-tier limits
+   are account/project-specific and may change.
+9. Before sending any campaign brief, the UI and Edge Function both require an
+   explicit privacy acknowledgement. Google states Free Tier content may be
+   used to improve its products. `store:false` does not override that policy.
+   Do not submit passwords, sensitive personal data, customer records, or
+   confidential client material. Review Google's current Gemini API terms.
+10. Test image generation/editing, 15-second video clips, native 720p/1080p,
+    and verify that 240p/480p are rejected before any credit debit.
 
 ## Environment variables (server-side only — never VITE_)
 
 | Variable | Used by | Notes |
 |---|---|---|
 | SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY | Edge Functions | Supabase runtime secrets |
-| GEMINI_API_KEY | AI Agent/Image/Video | Server-side only; do not set until free quota is verified |
+| GEMINI_API_KEY | AI Agent/Image/Video | Server-side only. Text Agent model has a Free Tier; Image/Video remain paid-only and gated off |
 | GEMINI_AGENT_MODEL, GEMINI_MODEL | AI Agent | Optional text model overrides |
 | GEMINI_IMAGE_MODEL | AI Image Studio | Paid-only current model; keep image feature gate off |
 | GEMINI_VIDEO_MODEL | AI Video Studio | Paid-only current model; keep video feature gate off |
@@ -262,7 +268,9 @@ hosted database migration was performed.
 ## Remaining blockers
 
 - No verified non-production Supabase connection; no live migration applied.
-- Gemini text has a listed free tier, subject to account-specific limits.
+- `gemini-3.8-flash` is listed on Google's Free Tier. The Agent remains off
+  until the actual AI Studio project tier is verified. Free-tier prompts may be
+  used to improve Google's products; UI + server now require acknowledgement.
   Current Gemini image/video generation models are paid-only; their independent
   server/UI gates remain false. No live provider request has been made.
 - Hosted Supabase migration, Edge Function deployment, Storage/RLS smoke tests
