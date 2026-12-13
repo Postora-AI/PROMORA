@@ -288,10 +288,11 @@ begin
     raise exception 'workspace not found' using errcode = 'P0002';
   end if;
 
-  select id, balance_after
+  -- Qualify balance_after: it is also an OUT parameter of this function.
+  select t.id, t.balance_after
     into v_existing
-  from public.ai_credit_transactions
-  where reverses_transaction_id = p_debit_transaction_id
+  from public.ai_credit_transactions as t
+  where t.reverses_transaction_id = p_debit_transaction_id
   limit 1;
 
   if found then
