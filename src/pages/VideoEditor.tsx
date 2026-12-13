@@ -252,7 +252,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
   // ---- sequential generation ----
   const generateAll = async () => {
     if (!workspaceId) { setShowSetup(true); return; }
-    if (!config.aiGenerationEnabled) { setShowSetup(true); return; }
+    if (!config.aiVideoGenerationEnabled) { setShowSetup(true); return; }
     setGenerating(true);
     const res = await runSequentialGeneration(clips, async (clip) => {
       const r = await generateClipRemote(clip, workspaceId, { aspectRatio: project.aspectRatio });
@@ -270,7 +270,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
 
   const regenClip = async (clip: VideoClip) => {
     if (!workspaceId) { setShowSetup(true); return; }
-    if (!config.aiGenerationEnabled) { setShowSetup(true); return; }
+    if (!config.aiVideoGenerationEnabled) { setShowSetup(true); return; }
     setGenerating(true);
     // Fresh idempotency key: regeneration must never resolve to the cached
     // previous generation (e.g. after the prompt was edited).
@@ -582,10 +582,10 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
           <button className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2" disabled={configured && (!workspaceId || !workspaceRole)} onClick={() => void saveAsPost()}><Save size={15} /> {configured ? 'Save workspace Reel draft' : 'Save as Reel draft'}</button>
           <span className="text-xs muted ml-auto">
             {readyCount}/{clips.length} clips ready · {fmt(totalPlanned)} planned{savedAt ? ` · saved locally ${savedAt}` : ''}
-            {!config.aiGenerationEnabled ? ' · live AI generation disabled' : ''}
+            {!config.aiVideoGenerationEnabled ? ' · live AI generation disabled' : ''}
           </span>
         </div>
-        {!config.aiGenerationEnabled && (
+        {!config.aiVideoGenerationEnabled && (
           <p className="text-xs muted mt-3 flex items-center gap-2">
             <AlertTriangle size={14} className="text-brand shrink-0" />
             Live AI clip generation is disabled by default. Enable it only after confirming the server provider's $0 free quota; uploading your own clips works independently.
@@ -973,7 +973,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
           <p>Sequential clip generation runs on a server you control (your provider key never enters browser code). To enable it:</p>
           <ol className="list-decimal pl-5 space-y-1.5">
             <li>Apply migrations 001–007 followed by 20261213190000_ai_backend_foundation_compatibility.sql. Deploy ai-video-generate and media-storage with JWT verification enabled. The endpoint uses the shared credit ledger, idempotent refunds, media inspection and private workspace-media signed URLs.</li>
-            <li>Only after confirming a $0 free quota, set GEMINI_API_KEY as a server-side Edge Function secret, set PROMORA_AI_GENERATION_ENABLED=true, then set VITE_ENABLE_AI_GENERATION=true as a frontend opt-in. Never expose a provider key with a VITE_ prefix.</li>
+            <li>The current Gemini Omni video model has no free-tier generation quota. Keep PROMORA_AI_VIDEO_GENERATION_ENABLED and VITE_ENABLE_AI_VIDEO_GENERATION false; do not enable this endpoint under the $0-only policy. Never expose a provider key with a VITE_ prefix.</li>
             <li>For server MP4/WebM export, also deploy <code className="text-brand">server/render-service</code> and set <code className="text-brand">RENDER_SERVICE_URL</code> + <code className="text-brand">RENDER_SHARED_SECRET</code>, then deploy <code className="text-brand">ai-render</code>. See <code className="text-brand">docs/MEDIA_INFRASTRUCTURE.md</code>.</li>
           </ol>
           <p>Until then, upload your own footage to any clip — trimming, captions, audio and export all work for real.</p>
