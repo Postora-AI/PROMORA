@@ -13,6 +13,7 @@ test("image endpoint accepts configured and exact Preview origins only", () => {
   const allowed = resolveImageOrigins("https://preview.example.test,http://localhost:5173");
   assert.equal(isAllowedImageOrigin("https://preview.example.test", allowed), true);
   assert.equal(isAllowedImageOrigin("https://abc123.promora-preview.pages.dev", allowed), true);
+  assert.equal(isAllowedImageOrigin("https://promora-preview.jawadazimkhan.workers.dev", allowed), true);
   assert.equal(isAllowedImageOrigin("https://promora-preview.pages.dev.attacker.test", allowed), false);
   assert.equal(isAllowedImageOrigin("null", allowed), false);
 });
