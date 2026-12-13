@@ -219,3 +219,8 @@ Additional review notes:
 Decision: keep PR #46 out of PR #48 for now. Do not apply its migration or deploy its handler. A future integration should use a unique timestamped forward-only migration only if Staging schema proves it is required, align the client contract with the server endpoint, keep refresh tokens server-side, add actual-byte download/upload caps, and verify secret configuration without exposing secret values.
 
 Image Edit source listing was adjusted after checking the live `deny_client_media_inspection_access` migration: the browser must not query `media_asset_inspections` directly. The branch now adds a `list_verified_images` action to `media-storage`; it runs only after bearer authentication and workspace membership checks, uses the service role to filter to `validated` inspections, and returns IDs only. The browser requests a short-lived signed URL only for the chosen asset. This updated Edge Function source is not deployed to Staging or Preview.
+
+Further workspace isolation fixes:
+- Authenticated Content Studio and Image Studio now write drafts to the active workspace's `content_items` row instead of the browser-global posts store; authenticated Content Studio reads only that workspace's persisted items.
+- Authenticated Studio media lists no longer render browser-global media labels from another session.
+- The `media-storage` CORS allowlist now includes the exact PROMORA Worker Preview hostname and only the known eight-hex Worker preview subdomain pattern, while preserving configured origin overrides.
