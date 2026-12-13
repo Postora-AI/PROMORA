@@ -536,7 +536,7 @@ async function main() {
       && aiRefund1.rows[0]?.transaction_id === aiRefund2.rows[0]?.transaction_id
       && refundRows.rows[0]?.count === 1
       && restoredBalance === baseA + 500,
-    `refund1=${aiRefund1.rows[0]?.transaction_id} refund2=${aiRefund2.rows[0]?.transaction_id} rows=${refundRows.rows[0]?.count} balance=${restoredBalance}`);
+    `refund1=${aiRefund1.rows[0]?.transaction_id} refund2=${aiRefund2.rows[0]?.transaction_id} rows=${refundRows.rows[0]?.count} balance=${restoredBalance} error1=${aiRefund1.error || '-'} error2=${aiRefund2.error || '-'}`);
 
 
   // ---- Stale AI request recovery: refund exactly once ----------------------
@@ -568,7 +568,7 @@ async function main() {
     staleInsert.ok && staleRecovery.ok && staleState.rows[0]?.status === 'failed'
       && staleState.rows[0]?.error_code === 'stale_request_refunded'
       && staleRefunds.rows[0]?.count === 1,
-    `insert=${staleInsert.ok} recovery=${staleRecovery.ok} state=${staleState.rows[0]?.status} refunds=${staleRefunds.rows[0]?.count}`);
+    `insert=${staleInsert.ok} recovery=${staleRecovery.ok} state=${staleState.rows[0]?.status} refunds=${staleRefunds.rows[0]?.count} insertError=${staleInsert.error || '-'} recoveryError=${staleRecovery.error || '-'}`);
 
   // ---- Server-only request and inspection records -------------------------
   await asUser(MEMBER_A);
@@ -760,7 +760,7 @@ async function main() {
       && orphanState.rows[0]?.status === 'failed'
       && orphanState.rows[0]?.error_code === 'stale_request_refunded'
       && orphanRefunds.rows[0]?.count === 1,
-    `insert=${orphanInsert.ok} recovered=${bulkRecovery.rows[0]?.recovered} state=${orphanState.rows[0]?.status} refunds=${orphanRefunds.rows[0]?.count}`);
+    `insert=${orphanInsert.ok} recovered=${bulkRecovery.rows[0]?.recovered} state=${orphanState.rows[0]?.status} refunds=${orphanRefunds.rows[0]?.count} insertError=${orphanInsert.error || '-'} recoveryError=${bulkRecovery.error || '-'}`);
 
 
   record('58. AI endpoints persist debit transaction ids before contacting providers',
