@@ -193,3 +193,27 @@ The current PR #6-derived branch referenced `src/pages/Welcome.tsx` from `App.ts
 - The Welcome route sanitizes its `next` destination before navigation.
 
 This is the first welcome screen only. Birthday details, profile/company setup, avatar upload, and the multi-step onboarding sequence remain pending a separate schema and UX compatibility pass.
+
+## Dropbox Vault / Import-Export audit (PR #46; read-only)
+
+PR #46 was not ported wholesale. Its branch is based on a separate Arena branch, and its migration filename `008_dropbox_vault.sql` collides with PR #22's `008_notifications_rls_initplan_optimization.sql`. More importantly, its client/server action contract does not match the currently deployed Staging Edge Function.
+
+Read-only Staging checks confirmed:
+- The `supabase_vault` extension is already installed.
+- Migration ledger already contains `dropbox_persistent_connection_vault` (version `20261211160331`); do not replay PR #46's duplicate `008_dropbox_vault.sql`.
+- `dropbox-connection` is deployed as active version 3.
+- Existing Vault RPCs are `SECURITY DEFINER`, use an empty search path, and enforce `service_role` or `auth.uid() = p_user_id`. The authenticated grant is therefore owner-scoped in the live Staging definitions.
+
+Contract mismatch:
+- PR #46 frontend/backend expects `exchange` with a server-side Dropbox app secret and redirect URI.
+- The currently deployed Staging v3 endpoint accepts `save`, `status`, and `disconnect`, takes the public app key in the request, and performs the refresh-token save through the authenticated user's owner-scoped RPC.
+- Porting PR #46 UI without updating/deploying its matching server endpoint would fail because the deployed function rejects `exchange`.
+- The PR #46 server implementation is a stronger target for future integration because it keeps OAuth code exchange and refresh tokens on the server, but it requires verified server-side Dropbox app secret/redirect configuration. No secret values were read.
+
+Additional review notes:
+- PR #46's OAuth client uses PKCE, random state, a 10-minute pending-flow expiry, and current-account checks; account-switch regression tests are included.
+- File Center content is stored in browser IndexedDB, partitioned by account ID but not encrypted or server-backed. The page explicitly notes that hosted Supabase file import/export is unavailable.
+- Dropbox download currently trusts a declared `content-length` for the 100 MB limit and then calls `response.blob()`; it should enforce the limit against streamed/actual bytes as well. Dropbox upload helper has no independent size guard.
+- Disconnect deletes the stored Vault refresh token but the reviewed handler does not call Dropbox's provider-side token revocation endpoint.
+
+Decision: keep PR #46 out of PR #48 for now. Do not apply its migration or deploy its handler. A future integration should use a unique timestamped forward-only migration only if Staging schema proves it is required, align the client contract with the server endpoint, keep refresh tokens server-side, add actual-byte download/upload caps, and verify secret configuration without exposing secret values.
