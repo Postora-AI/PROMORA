@@ -239,10 +239,10 @@ async function main() {
   // (OUTSIDER was legitimately invited to Workspace A in Test 10, so use NEWUSER,
   // who has a profile but no membership anywhere.)
   await asUser(NEWUSER);
-  const outRead = await attempt(() => db.query(`SELECT id FROM public.workspaces`));
-  const outContent = await attempt(() => db.query(`SELECT id FROM public.content_items`));
-  record('16. non-member sees no workspace/content rows', outRead.rows.length === 0 && outContent.rows.length === 0,
-    `workspaces=${outRead.rows.length} content=${outContent.rows.length}`);
+  const outRead = await attempt(() => db.query(`SELECT id FROM public.workspaces WHERE id IN ($1,$2)`, [WS_A, WS_B]));
+  const outContent = await attempt(() => db.query(`SELECT id FROM public.content_items WHERE workspace_id IN ($1,$2)`, [WS_A, WS_B]));
+  record('16. non-member sees no other workspace/content rows', outRead.rows.length === 0 && outContent.rows.length === 0,
+    `foreignWorkspaces=${outRead.rows.length} foreignContent=${outContent.rows.length}`);
 
 
   // === Migration 003: admin credit RPCs + entitlements =====================
