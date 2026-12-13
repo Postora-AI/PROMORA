@@ -143,7 +143,7 @@ export function createProject(title: string, totalDuration: number, aspectRatio:
     trimStart: 0,
     trimEnd: CLIP_SECONDS,
     status: 'pending',
-    idempotencyKey: `clip-${mediaId()}`,
+    idempotencyKey: idempotencyKey('clip'),
   }));
   return {
     id: mediaId(),
