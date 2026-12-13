@@ -7,6 +7,9 @@ export interface WorkspaceImageUpload {
 
 export async function uploadWorkspaceImage(file: File, workspaceId: string): Promise<WorkspaceImageUpload> {
   if (!supabase) throw new Error('SUPABASE_NOT_CONFIGURED');
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size < 128 || file.size > 6_000_000) {
+    throw new Error('Only PNG, JPEG or WebP source images up to 6 MB are supported.');
+  }
   const { data: created, error: createError } = await supabase.functions.invoke('media-storage', {
     body: {
       workspace_id: workspaceId,
