@@ -212,7 +212,7 @@ const IMAGE_STYLES = [
 ];
 
 interface SessionImage { name: string; url?: string; storageKey?: string }
-interface EditableMediaAsset { id: string; previewUrl: string }
+interface EditableMediaAsset { id: string }
 
 function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -236,6 +236,7 @@ export function ImageStudio() {
   const [privacyAcknowledged, setPrivacyAcknowledged] = useState(false);
   const [editableAssets, setEditableAssets] = useState<EditableMediaAsset[]>([]);
   const [selectedSourceId, setSelectedSourceId] = useState('');
+  const [selectedSourcePreview, setSelectedSourcePreview] = useState('');
   const [editPrompt, setEditPrompt] = useState('Improve the lighting and background while preserving the main subject.');
   const [loadingAssets, setLoadingAssets] = useState(false);
   const [editingImage, setEditingImage] = useState(false);
@@ -244,8 +245,23 @@ export function ImageStudio() {
 
   useEffect(() => {
     let active = true;
+    setSelectedSourcePreview('');
+    if (!supabase || !workspaceId || !selectedSourceId) return () => { active = false; };
+    void supabase.functions.invoke('media-storage', {
+      body: { action: 'create_download', workspace_id: workspaceId, media_id: selectedSourceId },
+    }).then(({ data, error }) => {
+      if (active && !error && typeof data?.signed_url === 'string') setSelectedSourcePreview(data.signed_url);
+    }).catch(() => {
+      if (active) toast('Could not preview the selected workspace image.', 'err');
+    });
+    return () => { active = false; };
+  }, [workspaceId, selectedSourceId]);
+
+  useEffect(() => {
+    let active = true;
     setEditableAssets([]);
     setSelectedSourceId('');
+    setSelectedSourcePreview('');
     setEditedImage('');
     if (!supabase || !workspaceId) return () => { active = false; };
     setLoadingAssets(true);
@@ -267,15 +283,7 @@ export function ImageStudio() {
         const validatedIds = (inspections ?? [])
           .filter((item: { validation_status: string }) => item.validation_status === 'validated')
           .map((item: { media_id: string }) => item.media_id);
-        const options: EditableMediaAsset[] = [];
-        for (const mediaId of validatedIds) {
-          const { data, error: signedError } = await supabase!.functions.invoke('media-storage', {
-            body: { action: 'create_download', workspace_id: workspaceId, media_id: mediaId },
-          });
-          if (!active) return;
-          if (!signedError && typeof data?.signed_url === 'string') options.push({ id: mediaId, previewUrl: data.signed_url });
-        }
-        if (active) setEditableAssets(options);
+        if (active) setEditableAssets(validatedIds.map(id => ({ id })));
       } catch {
         if (active) toast('Could not load verified workspace images for editing.', 'err');
       } finally {
@@ -347,7 +355,8 @@ export function ImageStudio() {
       }
       setEditedImage(data.signed_url);
       setGeneratedImage(data.signed_url);
-      setEditableAssets(items => [{ id: data.media_id, previewUrl: data.signed_url }, ...items.filter(item => item.id !== data.media_id)]);
+      setEditableAssets(items => [{ id: data.media_id }, ...items.filter(item => item.id !== data.media_id)]);
+      setSelectedSourcePreview(data.signed_url);
       setSelectedSourceId(data.media_id);
       toast('Edited image saved to private Workspace Storage.');
       log('AI image edited and saved');
@@ -400,7 +409,7 @@ export function ImageStudio() {
                 {editableAssets.map((asset, index) => <option key={asset.id} value={asset.id}>Workspace image {index + 1} · {asset.id.slice(0, 8)}</option>)}
               </select>
             </Field>
-            {selectedSourceId && editableAssets.find(asset => asset.id === selectedSourceId) && <img src={editableAssets.find(asset => asset.id === selectedSourceId)!.previewUrl} alt="Selected workspace source image" className="max-h-48 w-full rounded-lg object-contain" />}
+            {selectedSourceId && selectedSourcePreview && <img src={selectedSourcePreview} alt="Selected workspace source image" className="max-h-48 w-full rounded-lg object-contain" />}
             <Field label="Describe the edit"><textarea className="input min-h-[76px]" value={editPrompt} onChange={e => setEditPrompt(e.target.value)} placeholder="Describe how the selected image should change…" /></Field>
             <button type="button" disabled={editingImage || !privacyAcknowledged || !selectedSourceId} className="btn-ghost w-full py-3 text-sm inline-flex items-center justify-center gap-2 disabled:opacity-50" onClick={editSelectedImage}><Wand2 size={15} /> {editingImage ? 'Editing image…' : 'Edit Selected Image · 20 credits'}</button>
             {editedImage && <p className="text-xs text-emerald-300">Edited version saved. It is now available as a source image.</p>}
