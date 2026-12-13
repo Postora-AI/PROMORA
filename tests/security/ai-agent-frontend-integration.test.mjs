@@ -1,1 +1,5 @@
 import test from "node:test";import assert from "node:assert/strict";import{readFileSync}from"node:fs";const agent=readFileSync(new URL("../../src/pages/Agent.tsx",import.meta.url),"utf8");test("Agent invokes authenticated backend with workspace and privacy acknowledgement",()=>{assert.ok(agent.includes("supabase.functions.invoke('ai-agent'"));assert.ok(agent.includes("workspace_id: workspaceId"));assert.ok(agent.includes("privacy_acknowledged: privacyAcknowledged"));assert.ok(agent.includes("request_id: crypto.randomUUID()"))});test("chat preview does not claim to invoke provider or spend credits",()=>assert.ok(agent.includes("This chat preview does not call an AI provider or spend credits.")));test("tasks are scoped to selected workspace",()=>{assert.ok(agent.includes("useWorkspace()"));assert.ok(agent.includes(".eq('workspace_id', workspaceId)"))});
+test("clears task state when workspace context is unavailable or changes", () => {
+  assert.ok(agent.includes("if (configured) setTasks(() => [])"));
+  assert.ok(agent.includes("// Clear the previous workspace immediately"));
+});
