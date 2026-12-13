@@ -12,9 +12,11 @@ const MIME_BY_KIND: Record<string, string[]> = {
   brief: ["application/pdf"],
 };
 const allowedOrigins = new Set(
-  (Deno.env.get("PROMORA_ALLOWED_ORIGINS") ?? "https://promora-preview.pages.dev,http://localhost:5173")
+  (Deno.env.get("PROMORA_ALLOWED_ORIGINS") ?? "https://promora-preview.pages.dev,https://promora-preview.jawadazimkhan.workers.dev,http://localhost:5173")
     .split(",").map((value) => value.trim()).filter(Boolean),
 );
+const isAllowedOrigin = (origin: string) => allowedOrigins.has(origin)
+  || /^https:\/\/[a-f0-9]{8}-promora-preview\.jawadazimkhan\.workers\.dev$/i.test(origin);
 
 function response(body: Record<string, unknown>, status: number, origin: string | null) {
   const headers = new Headers({
@@ -25,17 +27,17 @@ function response(body: Record<string, unknown>, status: number, origin: string 
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Access-Control-Max-Age": "86400",
   });
-  if (origin && allowedOrigins.has(origin)) headers.set("Access-Control-Allow-Origin", origin);
+  if (origin && isAllowedOrigin(origin)) headers.set("Access-Control-Allow-Origin", origin);
   return new Response(JSON.stringify(body), { status, headers });
 }
 
 Deno.serve(async (req: Request) => {
   const origin = req.headers.get("origin");
-  if (origin && !allowedOrigins.has(origin)) return response({ error: "origin_not_allowed" }, 403, null);
+  if (origin && !isAllowedOrigin(origin)) return response({ error: "origin_not_allowed" }, 403, null);
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: {
     "Access-Control-Allow-Headers": "authorization, apikey, x-client-info, content-type",
     "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Max-Age": "86400",
-    ...(origin ? { "Access-Control-Allow-Origin": origin } : {}), "Vary": "Origin",
+    ...(origin && isAllowedOrigin(origin) ? { "Access-Control-Allow-Origin": origin } : {}), "Vary": "Origin",
   }});
   if (req.method !== "POST") return response({ error: "method_not_allowed" }, 405, origin);
 
