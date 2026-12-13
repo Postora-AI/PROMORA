@@ -62,7 +62,7 @@ Deno.serve(async (req: Request) => {
   const workspaceId = body.workspace_id;
   const action = body.action;
   if (typeof workspaceId !== "string" || !UUID.test(workspaceId)) return response({ error: "invalid_workspace_id" }, 400, origin);
-  if (action !== "create_upload" && action !== "complete_upload" && action !== "create_download") return response({ error: "invalid_action" }, 400, origin);
+  if (action !== "create_upload" && action !== "complete_upload" && action !== "create_download" && action !== "list_verified_images") return response({ error: "invalid_action" }, 400, origin);
 
   const userClient = createClient(url, anon, {
     global: { headers: { Authorization: auth } },
