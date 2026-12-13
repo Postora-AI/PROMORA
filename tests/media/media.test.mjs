@@ -7,8 +7,14 @@ import {
   clampTrim, reorderClips, deleteClip, runSequentialGeneration, captionAtTime,
   formatTimestamp, captionsToSRT, captionsToVTT, buildFilter, parseAspect, aspectDims,
   validateMediaFile, applyCreditDelta, spendCredits, validateAdminAdjustment, defaultEditorSettings,
-  addClip, shiftCuesForTrim, shiftCuesAfterDelete,
+  addClip, shiftCuesForTrim, shiftCuesAfterDelete, idempotencyKey,
 } from '../../src/lib/media.ts';
+
+test('AI generation idempotency keys are UUIDs accepted by request_id columns', () => {
+  const key = idempotencyKey('clip');
+  assert.match(key, /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+  assert.notEqual(key, idempotencyKey('clip'));
+});
 
 test('all required aspect ratios are selectable', () => {
   const labels = ASPECT_RATIOS.map((r) => r.label);

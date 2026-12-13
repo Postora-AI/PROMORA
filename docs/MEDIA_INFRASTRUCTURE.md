@@ -8,6 +8,51 @@ Supabase Storage, and fails closed with a clear configuration error when
 a provider is not configured. Nothing is faked: an unconfigured provider
 returns `503 provider_not_configured`, never demo output.
 
+## Current AI backend contract — 13 December 2026
+
+The current Agent, Image Studio and Video Studio integration uses the existing
+001–007 workspace foundation. The additive migration
+`20261213190000_ai_backend_foundation_compatibility.sql` extends that schema;
+it does not replace the legacy `generation_jobs` table, the `media` bucket,
+or the `feature_entitlements` table.
+
+- **One credit ledger:** `ai_credit_transactions` remains the only source of
+  truth. `consume_workspace_ai_credits` wraps the existing atomic
+  `spend_credits` path and returns the debit transaction id. Refunds use
+  `reverses_transaction_id` plus a unique index so a debit can be refunded
+  only once.
+- **Request tracking:** `ai_generation_requests` provides workspace-scoped
+  request idempotency, actor ownership, result metadata and stale-request
+  recovery. It is service-role only.
+- **Entitlements:** all three AI endpoints consult the existing
+  `feature_entitlements` table. No parallel `user_entitlements` or
+  `workspace_entitlements` tables are introduced. A missing override leaves
+  the workspace's normal plan rules authoritative; an explicit disabled row
+  blocks that feature.
+- **Media:** existing `media_assets` is reused. Server-only
+  `media_asset_inspections` records signature/size validation. The old private
+  `media` bucket is untouched; a separate private `workspace-media` bucket
+  is provisioned and verified through the Supabase Storage API, never by
+  inserting directly into Storage system tables. Browser uploads/downloads
+  use short-lived signed URLs issued after workspace membership checks.
+- **AI Agent:** `ai_tasks` is extended with `actor_id`, JSON `plan`,
+  `error_code`, `updated_at` and `completed_at`. Legacy task rows remain
+  readable; new task writes are actor-scoped and client-role writes are denied.
+- **Provider:** current Agent/Image/Video Edge Functions use the server-only
+  `GEMINI_API_KEY` and optional model variables. The frontend has the opt-in VITE_ENABLE_AI_GENERATION flag, and the Edge
+  Functions also require the server-side PROMORA_AI_GENERATION_ENABLED=true
+  kill switch. Both default to false; the server-side flag prevents direct API
+  calls from bypassing the UI gate. Neither should be enabled until the
+  provider's account-specific free quota/pricing has been confirmed.
+- **Video quality:** native generation accepts 720p and 1080p. 240p/480p are
+  rejected before request claim or credit debit until a real transcoding stage
+  is available; the service must not mislabel a 720p result as lower quality.
+
+The old `ai-video-generate`/ `ai-image-edit` provider contracts described in
+the historical Batch sections below are not the active Studio request
+contract. They are retained as historical/legacy documentation until their
+remaining callers are removed.
+
 ## Architecture
 
 ```
@@ -35,7 +80,7 @@ Shared pieces:
   resolve to the same job. Members can SELECT their workspace's jobs;
   writes are service-role only.
 
-## Batch 1 — Real AI video generation (`ai-video-generate`)
+## Legacy Batch 1 — Earlier AI video generation contract (`ai-video-generate`)
 
 - Body: `{workspace_id, client_request_id, prompt, duration_sec: 10|15,
   aspect_ratio, resolution}`. 60/75/90s projects generate sequential
@@ -74,7 +119,7 @@ Shared pieces:
   invented** (browser SpeechRecognition and manual cues remain the
   explicitly-labelled alternatives).
 
-## Batch 3 — AI image editing (`ai-image-edit`)
+## Legacy Batch 3 — Earlier standalone image editing contract (`ai-image-edit`)
 
 - Source is an existing workspace asset (`source_asset_id`, DB-validated
   against workspace + `media_assets` row) or a base64 PNG/JPEG upload
@@ -117,8 +162,7 @@ Shared pieces:
 
 ## Batch 5 — Hosted Supabase: what is verified where
 
-Verified **locally against real PostgreSQL semantics** (PGlite harness,
-`npm run test:security`, 34/34):
+Historical verification note: the earlier 34/34 PGlite result applied only to the then-current 001–004 test set. It is not a verification result for the new AI compatibility migration. The updated disposable PGlite suite now includes migrations 001–007 plus the compatibility migration and must pass in CI before any Preview deployment.
 
 - Migrations 001–004 apply cleanly; RLS on every workspace-scoped table
   including `generation_jobs`; cross-workspace reads denied both
@@ -141,68 +185,69 @@ Edge Function JWT/service-role behaviour, live provider calls, and
 end-to-end authenticated upload/download. Do not claim these pass until
 run against staging with real test accounts.
 
-### Staging verification checklist (run when staging exists)
+### Staging verification checklist (not executed)
 
-1. Create isolated staging project; apply 001→004 in order.
-2. Create two test users + workspaces A/B; confirm cross-workspace
-   denial for tables, jobs, credits, and `media` bucket objects
-   (direct URL + signed URL) in both directions.
-3. `supabase secrets set` the provider variables below (staging only).
-4. Deploy functions: `ai-video-generate ai-image-edit ai-stt-transcribe ai-render`.
-5. Start render service (`docker build server/render-service`) with
-   `RENDER_SHARED_SECRET`; set `RENDER_SERVICE_URL` accordingly.
-6. Live smoke: 15s clip generation (validate stored file with ffprobe),
-   image edit from a library asset (source unchanged, new asset linked),
-   STT on a known speech clip (compare cues to reference transcript),
-   server MP4 + WebM renders (probe + sniff), credit ledger audit for
-   charge/refund pairs, idempotent replay of each client_request_id.
-7. Negative tests: wrong-workspace asset id, external image URL,
-   oversized/wrong-container uploads, expired JWT.
+1. Positively identify an isolated non-production Supabase project. Do not
+   infer safety from a historical project reference.
+2. Apply the existing migrations 001–007 in order, then
+   20261213190000_ai_backend_foundation_compatibility.sql. Do not apply
+   the AI feature migrations from the separate modern PR #8/#9 lineage.
+3. Verify workspace roles owner/admin/member/client; clients must not read,
+   create, update or delete AI Agent task records.
+4. Verify one ai_credit_transactions ledger, debit idempotency, one refund
+   per debit, and stale-request recovery.
+5. Verify the old private media bucket is unchanged and workspace-media
+   is provisioned privately through the Storage API. Test signed uploads,
+   signature validation and signed downloads.
+6. Deploy ai-agent, ai-image-generate, ai-video-generate and media-storage
+   with JWT verification enabled. Set only server-side Gemini secrets after
+   the account-specific $0 quota has been confirmed.
+7. Keep VITE_ENABLE_AI_GENERATION=false until the provider's free quota
+   and billing behaviour are confirmed. No live provider smoke test is
+   permitted before that confirmation.
+8. Test image generation/editing, 15-second video clips, native 720p/1080p,
+   and verify that 240p/480p are rejected before any credit debit.
 
-## Environment variables (server-side only — never `VITE_`)
+## Environment variables (server-side only — never VITE_)
 
 | Variable | Used by | Notes |
 |---|---|---|
-| `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | all functions | auto-injected by Supabase runtime |
-| `VIDEO_PROVIDER_BASE_URL/API_KEY/MODEL` | ai-video-generate | REST contract above |
-| `VIDEO_PROVIDER_RESOLUTIONS` | ai-video-generate | default `480p,720p,1080p` |
-| `VIDEO_CLIP_CREDITS` | ai-video-generate | default 25 |
-| `IMAGE_PROVIDER_BASE_URL/API_KEY/MODEL` | ai-image-edit | `/images/edits` multipart |
-| `IMAGE_EDIT_CREDITS` | ai-image-edit | default 10 |
-| `STT_PROVIDER_BASE_URL/API_KEY/MODEL` | ai-stt-transcribe | Whisper-compatible |
-| `STT_CREDITS_PER_MINUTE` | ai-stt-transcribe | default 0 |
-| `RENDER_SERVICE_URL`, `RENDER_SHARED_SECRET` | ai-render | FFmpeg service |
-| `RENDER_CREDITS` | ai-render | default 0 |
-| `FFMPEG_PATH`, `FFPROBE_PATH`, `RENDER_FONT_PATH` | render service | binary/font overrides |
+| SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY | Edge Functions | Supabase runtime secrets |
+| GEMINI_API_KEY | AI Agent/Image/Video | Server-side only; do not set until free quota is verified |
+| GEMINI_AGENT_MODEL, GEMINI_MODEL | AI Agent | Optional text model overrides |
+| GEMINI_IMAGE_MODEL | AI Image Studio | Optional image model override |
+| GEMINI_VIDEO_MODEL | AI Video Studio | Optional video model override |
+| PROMORA_ALLOWED_ORIGINS | Agent/Image/Video/Media | Exact Preview/Worker origins; no wildcard CORS |
+| STT_PROVIDER_BASE_URL/API_KEY/MODEL | legacy STT function | Whisper-compatible provider |
+| STT_CREDITS_PER_MINUTE | legacy STT function | Default 0 |
+| RENDER_SERVICE_URL, RENDER_SHARED_SECRET | ai-render | FFmpeg service |
+| RENDER_CREDITS | ai-render | Default 0 |
+| FFMPEG_PATH, FFPROBE_PATH, RENDER_FONT_PATH | render service | Binary/font overrides |
 
-Frontend `.env` keeps only `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`,
-`VITE_SITE_URL`, pricing placeholders, and the demo opt-in. The former
-`VITE_VIDEO_GEN_ENDPOINT` / `VITE_STT_ENDPOINT` / `VITE_IMAGE_EDIT_ENDPOINT`
-variables are **removed** — browser-visible provider endpoints are no
-longer used anywhere.
+Frontend .env keeps only Supabase public values, site URL, pricing
+placeholders, demo opt-in, and VITE_ENABLE_AI_GENERATION. The latter is a
+UI gate only; it is not a provider credential. All provider keys remain on
+the server.
 
-## Tests
+## Tests and verification status
 
-- `npm run typecheck` · `npm run build`
-- `npm run test:media` — editor/credit pure logic (11 pass, 3 skipped-live)
-- `npm run test:auth` — 26 pass, 7 skipped-live (hosted Supabase absent)
-- `npm run test:security` — 34/34 on PGlite (migrations 001–004)
-- `npm run test:functions` — 10/10 pure validator/subtitle tests
-- `npm run test:render` — 5/5 real FFmpeg renders (needs an ffmpeg
-  binary: `FFMPEG_PATH`, `ffmpeg-static`, PATH, or `imageio-ffmpeg`)
-- Live provider tests: **SKIPPED — missing configuration** until staging
-  credentials exist (see checklist above). Nothing is reported as passed
-  that was not executed.
+The PGlite security harness has been extended to apply migrations 001–007
+plus the compatibility migration and to cover ledger idempotency/refunds,
+stale recovery, task actor ownership, client isolation, media bucket
+provisioning and Edge Function contracts.
 
-## Remaining blockers (external, by design)
+**These updated tests have not yet been executed.** The active branch has no
+CI run/status, no local repository checkout is available in this environment,
+and no staging project has been positively identified. Do not treat the
+historical test counts elsewhere in this document as a result for this
+branch. Run npm test, npm run typecheck and npm run build before
+opening a Preview PR.
 
-- No hosted Supabase staging project/credentials in this environment:
-  migrations cannot be applied live, Storage policies cannot be exercised
-  against the real `storage` schema, Edge Functions cannot be deployed.
-- No AI provider credentials (video / image / STT): live generation,
-  transcription and editing remain honestly “not connected” until
-  `*_PROVIDER_*` secrets are set on staging.
-- Render service must be deployed wherever `ai-render` runs
-  (`RENDER_SERVICE_URL`); the Dockerfile is provided but nothing is
-  deployed from this repo automatically.
-- Payments/Stripe: untouched and on hold per project instruction.
+## Remaining blockers
+
+- No verified non-production Supabase connection; no live migration applied.
+- No Gemini credentials or account-specific free-quota confirmation; AI calls
+  remain disabled by default.
+- No CI run or local typecheck/build result for this branch.
+- No Preview deployment or Production changes have been made.
+- Payments/Stripe remain untouched and on hold.

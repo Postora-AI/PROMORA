@@ -7,10 +7,11 @@ import { DemoBadge, Field, Modal, PageHead, StatusBadge } from '../components/ui
 import { useStore, uid, addDays, generateCaption, hashtagsFor } from '../lib/store';
 import { useAuth } from '../lib/auth';
 import { useWorkspace } from '../lib/WorkspaceProvider';
-import { supabase } from '../lib/supabase';
+import { supabase, config } from '../lib/supabase';
 import { getWorkspaceStorageKey, getWorkspaceStoreMountKey, resolveWorkspaceStorageNamespace } from '../lib/workspaceStorage';
 import { createWorkspaceContent } from '../lib/workspaceData';
 import { canUseVideoStudio } from '../lib/workspaceDataPolicy';
+import { signedWorkspaceMediaUrl } from '../lib/aiImageMedia';
 import type { WorkspaceRole } from '../lib/workspaceContext';
 import {
   ASPECT_RATIOS, CAPTION_FONTS, FILTER_PRESETS, OVERLAY_POSITIONS, PROJECT_DURATIONS, TRANSITIONS,
@@ -25,7 +26,6 @@ import {
   transcribeWithServer, uploadMediaObject, type ExportResult,
 } from '../lib/mediaEngine';
 
-const CLIP_COST = Number((import.meta.env.VITE_VIDEO_CLIP_CREDITS as string) || 0);
 
 function fmt(t: number): string {
   const s = Math.max(0, Math.floor(t));
@@ -140,7 +140,12 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
       if (!needs.length) return;
       const updates = new Map<string, string>();
       for (const c of needs) {
-        const url = await signedMediaUrl(c.storageKey as string);
+        const storageKey = c.storageKey as string;
+        const mediaId = storageKey.split('/')[1];
+        const isWorkspaceMedia = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(mediaId || '');
+        const url = isWorkspaceMedia
+          ? await signedWorkspaceMediaUrl(mediaId ?? '', workspaceId)
+          : await signedMediaUrl(storageKey);
         if (url) updates.set(c.id, url);
       }
       if (live && updates.size) {
@@ -247,10 +252,10 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
   // ---- sequential generation ----
   const generateAll = async () => {
     if (!workspaceId) { setShowSetup(true); return; }
-    if (!serverMediaReady) { setShowSetup(true); return; }
+    if (!config.aiGenerationEnabled) { setShowSetup(true); return; }
     setGenerating(true);
     const res = await runSequentialGeneration(clips, async (clip) => {
-      const r = await generateClipRemote(clip, workspaceId, { creditCost: CLIP_COST, aspectRatio: project.aspectRatio });
+      const r = await generateClipRemote(clip, workspaceId, { aspectRatio: project.aspectRatio });
       return { ...clip, srcUrl: r.url, storageKey: r.storageKey ?? clip.storageKey };
     }, (next) => setProject(p => ({ ...p, clips: next })));
     setGenerating(false);
@@ -265,13 +270,13 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
 
   const regenClip = async (clip: VideoClip) => {
     if (!workspaceId) { setShowSetup(true); return; }
-    if (!serverMediaReady) { setShowSetup(true); return; }
+    if (!config.aiGenerationEnabled) { setShowSetup(true); return; }
     setGenerating(true);
     // Fresh idempotency key: regeneration must never resolve to the cached
     // previous generation (e.g. after the prompt was edited).
     const target: VideoClip = { ...clip, status: 'pending', srcUrl: undefined, storageKey: undefined, error: undefined, idempotencyKey: idempotencyKey('clip') };
     const res = await runSequentialGeneration([target], async (c) => {
-      const r = await generateClipRemote(c, workspaceId, { creditCost: CLIP_COST, aspectRatio: project.aspectRatio });
+      const r = await generateClipRemote(c, workspaceId, { aspectRatio: project.aspectRatio });
       return { ...c, srcUrl: r.url, storageKey: r.storageKey ?? c.storageKey };
     });
     setProject(p => ({ ...p, clips: p.clips.map(x => (x.id === clip.id ? (res.clips[0] as VideoClip) : x)) }));
@@ -542,7 +547,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
       <PageHead
         eyebrow="Long Video Editor"
         title="60–90 second videos, clip by clip."
-        sub={`Build ${project.totalDuration}s films from sequential 15-second clips. Upload your own footage or generate with your provider, then trim, caption, score and export WebM/MP4.${configured ? ' Project settings are saved in this browser, isolated to your signed-in user and selected workspace; uploaded media can be stored privately.' : ' Running in local demo mode — projects save on this device.'}`}
+        sub={`Build ${project.totalDuration}s films from sequential 15-second clips. Upload your own footage or generate with server-side AI when explicitly enabled, then trim, caption, score and export WebM/MP4.${configured ? ' Project settings are saved in this browser, isolated to your signed-in user and selected workspace; uploaded media can be stored privately.' : ' Running in local demo mode — projects save on this device.'}`}
       >{!configured && demoEnabled ? <DemoBadge /> : undefined}</PageHead>
 
       {/* project bar */}
@@ -577,13 +582,13 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
           <button className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2" disabled={configured && (!workspaceId || !workspaceRole)} onClick={() => void saveAsPost()}><Save size={15} /> {configured ? 'Save workspace Reel draft' : 'Save as Reel draft'}</button>
           <span className="text-xs muted ml-auto">
             {readyCount}/{clips.length} clips ready · {fmt(totalPlanned)} planned{savedAt ? ` · saved locally ${savedAt}` : ''}
-            {!serverMediaReady ? ' · generation functions not deployed' : ''}
+            {!config.aiGenerationEnabled ? ' · live AI generation disabled' : ''}
           </span>
         </div>
-        {!serverMediaReady && (
+        {!config.aiGenerationEnabled && (
           <p className="text-xs muted mt-3 flex items-center gap-2">
             <AlertTriangle size={14} className="text-brand shrink-0" />
-            AI clip generation needs the deployed ai-video-generate Edge Function with provider credentials configured server-side. Uploading your own clips works now — nothing is faked.
+            Live AI clip generation is disabled by default. Enable it only after confirming the server provider's $0 free quota; uploading your own clips works independently.
             <button className="text-brand font-bold underline underline-offset-2" onClick={() => setShowSetup(true)}>Setup steps</button>
           </p>
         )}
@@ -967,8 +972,8 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
         <div className="space-y-3 text-sm muted leading-relaxed">
           <p>Sequential clip generation runs on a server you control (your provider key never enters browser code). To enable it:</p>
           <ol className="list-decimal pl-5 space-y-1.5">
-            <li>Apply migrations 001–004, then deploy the <code className="text-brand">ai-video-generate</code> Edge Function (<code className="text-brand">supabase functions deploy ai-video-generate</code>). It charges credits server-side via <code className="text-brand">spend_credits</code> before calling your provider, validates the returned MP4/WebM, stores it privately, and refunds exactly once on failure.</li>
-            <li>Set server secrets only: <code className="text-brand">VIDEO_PROVIDER_BASE_URL</code>, <code className="text-brand">VIDEO_PROVIDER_API_KEY</code>, <code className="text-brand">VIDEO_PROVIDER_MODEL</code> (plus optional <code className="text-brand">VIDEO_PROVIDER_RESOLUTIONS</code> / <code className="text-brand">VIDEO_CLIP_CREDITS</code>) via <code className="text-brand">supabase secrets set</code> — never as <code className="text-brand">VITE_</code> variables.</li>
+            <li>Apply migrations 001–007 followed by 20261213190000_ai_backend_foundation_compatibility.sql. Deploy ai-video-generate and media-storage with JWT verification enabled. The endpoint uses the shared credit ledger, idempotent refunds, media inspection and private workspace-media signed URLs.</li>
+            <li>Only after confirming a $0 free quota, set GEMINI_API_KEY as a server-side Edge Function secret, set PROMORA_AI_GENERATION_ENABLED=true, then set VITE_ENABLE_AI_GENERATION=true as a frontend opt-in. Never expose a provider key with a VITE_ prefix.</li>
             <li>For server MP4/WebM export, also deploy <code className="text-brand">server/render-service</code> and set <code className="text-brand">RENDER_SERVICE_URL</code> + <code className="text-brand">RENDER_SHARED_SECRET</code>, then deploy <code className="text-brand">ai-render</code>. See <code className="text-brand">docs/MEDIA_INFRASTRUCTURE.md</code>.</li>
           </ol>
           <p>Until then, upload your own footage to any clip — trimming, captions, audio and export all work for real.</p>

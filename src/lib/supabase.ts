@@ -25,6 +25,8 @@ export const supabase: SupabaseClient | null = supabaseConfigured
   : null;
 
 export const config = {
+  // AI provider calls stay disabled unless explicitly enabled; API keys remain server-side.
+  aiGenerationEnabled: env.VITE_ENABLE_AI_GENERATION === 'true',
   siteUrl: env.VITE_SITE_URL || (typeof window !== 'undefined' ? window.location.origin : ''),
   prices: {
     starter: { monthly: env.VITE_PRICE_STARTER_MONTHLY || 'TBD', yearly: env.VITE_PRICE_STARTER_YEARLY || 'TBD' },

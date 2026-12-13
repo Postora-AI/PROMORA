@@ -419,8 +419,9 @@ async function invokeMediaFunction(name: string, body: unknown, signal?: AbortSi
     const ctx = (error as { context?: Response }).context;
     if (ctx) {
       try {
-        const j = await ctx.clone().json() as { message?: string; code?: string };
-        if (j?.message) message = j.message;
+        const j = await ctx.clone().json() as { message?: string; error?: string; code?: string };
+        if (j?.error) message = j.error;
+        else if (j?.message) message = j.message;
         code = j?.code || '';
       } catch { /* keep generic message */ }
     }
@@ -452,26 +453,36 @@ function failedJobError(what: string, data: MediaFunctionResult): Error {
 export async function generateClipRemote(
   clip: VideoClip,
   workspaceId: string | null,
-  opts: { creditCost?: number; signal?: AbortSignal; aspectRatio?: string; resolution?: string } = {},
+  opts: { signal?: AbortSignal; aspectRatio?: string; resolution?: string } = {},
 ): Promise<{ url: string; storageKey?: string }> {
-  // Credits are charged/refunded server-side by ai-video-generate using
-  // the clip's idempotency key; opts.creditCost is accepted for call-site
-  // compatibility and displayed prices come from server env.
+  // The current endpoint is request-idempotent and returns a signed URL only
+  // after a validated MP4 has been stored in the private workspace-media bucket.
   if (!supabase || !workspaceId) throw new ProviderNotConfiguredError('Video generation');
-  const data = await pollMediaFunction('ai-video-generate', {
-    workspace_id: workspaceId,
-    client_request_id: clip.idempotencyKey,
-    prompt: clip.prompt,
-    duration_sec: 15,
-    aspect_ratio: opts.aspectRatio || '9:16',
-    resolution: opts.resolution || '720p',
-  }, opts.signal, 30);
-  if (data.status === 'failed') throw failedJobError('Video generation', data);
-  if (data.status !== 'succeeded' || !data.storage_key) {
-    throw new Error('Generation is still running at the provider — reopen this project to resume the same job. No fake clip was created.');
+  const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  if (!uuidPattern.test(clip.idempotencyKey)) clip.idempotencyKey = crypto.randomUUID();
+  let data: MediaFunctionResult;
+  try {
+    data = await invokeMediaFunction('ai-video-generate', {
+      workspace_id: workspaceId,
+      request_id: clip.idempotencyKey,
+      prompt: clip.prompt,
+      duration_seconds: 15,
+      aspect_ratio: opts.aspectRatio || '9:16',
+      resolution: opts.resolution || '720p',
+    }, opts.signal);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (message.includes('request_failed_use_new_id') || message.includes('idempotency_key_conflict')) {
+      clip.idempotencyKey = crypto.randomUUID();
+      throw new Error('The previous video request cannot be replayed. Its credits were refunded when applicable; retry to start a fresh request.');
+    }
+    throw error;
   }
-  const url = await signedMediaUrl(data.storage_key);
-  return { url: url || '', storageKey: data.storage_key };
+  if (typeof data.error === 'string') throw new Error(data.error);
+  if (typeof data.signed_url !== 'string' || typeof data.storage_key !== 'string') {
+    throw new Error('Video generation returned no validated private media URL.');
+  }
+  return { url: data.signed_url, storageKey: data.storage_key };
 }
 
 function blobToDataUrl(blob: Blob): Promise<string> {

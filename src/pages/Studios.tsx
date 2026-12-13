@@ -4,11 +4,12 @@ import { PenSquare, Image as ImageIcon, Sparkles, Save, CalendarDays, Check, Upl
 import { PageHead, StatusBadge, DemoBadge, Field, Modal, EmptyState } from '../components/ui';
 import { useStore, uid, addDays, generateCaption, hashtagsFor, cap, type Platform, type Post } from '../lib/store';
 import { useAuth } from '../lib/auth';
-import { supabase } from '../lib/supabase';
+import { supabase, config } from '../lib/supabase';
 import { useWorkspace } from '../lib/WorkspaceProvider';
 import { assignContentToClient, createWorkspaceContent, updateWorkspaceDraft, listClientContentAssignments, listContentItems, listContentReviews, listMediaAssets, submitContentReview, type ClientContentAssignmentRow, type ContentReviewRow } from '../lib/workspaceData';
 import { ASPECT_RATIOS, validateMediaFile } from '../lib/media';
-import { serverMediaReady, editImageRemote, recordMediaAsset, signedMediaUrl, uploadMediaObject } from '../lib/mediaEngine';
+import { signedMediaUrl } from '../lib/mediaEngine';
+import { generateWorkspaceImage, signedWorkspaceMediaUrl, uploadWorkspaceImage } from '../lib/aiImageMedia';
 import { canEditWorkspaceDraft, canUseImageStudio } from '../lib/workspaceDataPolicy';
 
 const PLATFORM_CHIPS: Platform[] = ['Facebook', 'Instagram', 'Both'];
@@ -337,16 +338,7 @@ const IMAGE_STYLES = [
   { name: 'Seasonal campaigns', grad: 'linear-gradient(150deg,#521D2A,#FF1738)', hint: 'seasonal props, festive warmth, premium styling' },
 ];
 
-interface SessionImage { name: string; url?: string; storageKey?: string }
-
-function blobToDataUrl(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(String(r.result));
-    r.onerror = () => reject(new Error('Could not read the source image.'));
-    r.readAsDataURL(blob);
-  });
-}
+interface SessionImage { name: string; url?: string; storageKey?: string; mediaId?: string }
 
 export function ImageStudio() {
   const { configured, user } = useAuth();
@@ -369,6 +361,7 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
   const [selected, setSelected] = useState('');
   const [editInstruction, setEditInstruction] = useState('');
   const [editing, setEditing] = useState(false);
+  const [generating, setGenerating] = useState(false);
   const sel = IMAGE_STYLES.find(s => s.name === style) || IMAGE_STYLES[0];
   const enhanced = useMemo(() => `${prompt.trim() || 'Premium marketing visual'} — ${sel.hint}, ${ratio} composition, ultra-detailed, brand palette of obsidian black and royal gold.`, [prompt, sel, ratio]);
   const selectedImage = images.find(i => i.name === selected);
@@ -377,11 +370,20 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
     if (!configured || !workspaceId || !workspaceRole) return;
     let cancelled = false;
     void listMediaAssets(workspaceId, workspaceRole).then(async rows => {
-      const assets = await Promise.all(rows.filter(row => row.kind === 'image').map(async row => ({
-        name: row.prompt || `Workspace image ${row.id.slice(0, 8)}`,
-        url: row.storage_key ? (await signedMediaUrl(row.storage_key)) ?? undefined : undefined,
-        storageKey: row.storage_key ?? undefined,
-      })));
+      const assets = await Promise.all(rows.filter(row => row.kind === 'image').map(async row => {
+        const isWorkspaceMedia = Boolean(row.storage_key && row.storage_key.startsWith(workspaceId + '/' + row.id + '/'));
+        const url = row.storage_key
+          ? isWorkspaceMedia
+            ? await signedWorkspaceMediaUrl(row.id, workspaceId)
+            : await signedMediaUrl(row.storage_key)
+          : null;
+        return {
+          name: row.prompt || 'Workspace image ' + row.id.slice(0, 8),
+          url: url ?? undefined,
+          storageKey: row.storage_key ?? undefined,
+          mediaId: isWorkspaceMedia ? row.id : undefined,
+        };
+      }));
       if (!cancelled) {
         setImages(current => {
           const localEntries = current.filter(item => !item.storageKey);
@@ -418,24 +420,29 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
   };
 
   const onUpload = async (f: File) => {
-    if (configured && !workspaceId) { toast('A verified workspace is required to upload media.', 'err'); return; }
+    if (configured && (!workspaceId || !supabase)) { toast('A verified workspace is required to upload media.', 'err'); return; }
     const v = validateMediaFile(f, 'image');
     if (!v.ok) { toast(v.error as string, 'err'); return; }
-    const url = URL.createObjectURL(f);
-    let storageKey: string | undefined;
-    if (supabase && workspaceId) {
+    if (configured && workspaceId) {
       try {
-        storageKey = (await uploadMediaObject(f, workspaceId, 'images', f.name, f.type)) ?? undefined;
-        await recordMediaAsset(workspaceId, 'image', storageKey ?? null, `Uploaded image: ${f.name}`);
+        const uploaded = await uploadWorkspaceImage(f, workspaceId);
+        const url = await signedWorkspaceMediaUrl(uploaded.mediaId, workspaceId);
+        if (!url) throw new Error('MEDIA_DOWNLOAD_URL_UNAVAILABLE');
+        setImages(prev => [{ name: f.name, url, storageKey: uploaded.storageKey, mediaId: uploaded.mediaId }, ...prev]);
+        setSelected(f.name);
+        toast('“' + f.name + '” uploaded and validated in private workspace storage.');
+        log('Uploaded and validated workspace image: ' + f.name);
       } catch (e) {
-        toast(`Image kept on this device only — private storage upload failed: ${e instanceof Error ? e.message : 'unknown error'}`, 'err');
+        toast('Image upload failed; the file was not added to the workspace library: ' + (e instanceof Error ? e.message : 'unknown error'), 'err');
       }
+      return;
     }
-    setImages(prev => [{ name: f.name, url, storageKey }, ...prev]);
-    if (!storageKey) setMedia(m => [f.name, ...m]);
+    const url = URL.createObjectURL(f);
+    setImages(prev => [{ name: f.name, url }, ...prev]);
+    setMedia(m => [f.name, ...m]);
     setSelected(f.name);
-    toast(storageKey ? `“${f.name}” saved to the selected workspace’s private media storage.` : `“${f.name}” is available in this browser only; private workspace storage was not saved.`, storageKey ? 'ok' : 'info');
-    log(`Uploaded image: ${f.name}`);
+    toast('“' + f.name + '” is available in this browser only; no workspace upload was attempted.', 'info');
+    log('Uploaded local demo image: ' + f.name);
   };
 
   const saveBrief = () => {
@@ -446,29 +453,25 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
   };
 
   const aiEdit = async () => {
-    if (!workspaceId) { toast('Image editing requires a verified workspace. Use local briefs or uploads in demo mode.', 'info'); return; }
+    if (!workspaceId || !configured || !supabase) { toast('Image editing requires a signed-in workspace.', 'err'); return; }
     const src = selectedImage;
     if (!src?.url) { toast('Pick an uploaded image as the edit source first — text briefs have no pixels to edit.', 'err'); return; }
     if (editInstruction.trim().length < 3) { toast('Describe the edit first — e.g. “warmer light, darker background”.', 'err'); return; }
-    if (!serverMediaReady) { setShowSetup(true); return; }
+    if (!config.aiGenerationEnabled) { setShowSetup(true); return; }
     setEditing(true);
     try {
-      const dataUrl = src.url.startsWith('data:') ? src.url : await blobToDataUrl(await (await fetch(src.url)).blob());
-      const out = await editImageRemote(dataUrl, editInstruction.trim(), ratio, undefined, { workspaceId });
-      const name = `Edit of ${src.name} — ${editInstruction.trim().slice(0, 40)}`;
-      let storageKey: string | undefined;
-      if (supabase && out.startsWith('data:')) {
-        try {
-          const blob = await (await fetch(out)).blob();
-          storageKey = (await uploadMediaObject(blob, workspaceId, 'images', `edit-${Date.now()}.png`, 'image/png')) ?? undefined;
-          await recordMediaAsset(workspaceId, 'image', storageKey ?? null, `AI edit: ${editInstruction.trim()}`);
-        } catch { /* edit remains available in this session if private storage fails */ }
+      let sourceMediaId = src.mediaId;
+      if (!sourceMediaId) {
+        const blob = await (await fetch(src.url)).blob();
+        const file = new File([blob], 'source-' + Date.now() + '.png', { type: blob.type || 'image/png' });
+        sourceMediaId = (await uploadWorkspaceImage(file, workspaceId)).mediaId;
       }
-      setImages(prev => [{ name, url: out, storageKey }, ...prev]);
-      if (!storageKey) setMedia(m => [name, ...m]);
+      const out = await generateWorkspaceImage(workspaceId, editInstruction.trim(), ratio, sourceMediaId);
+      const name = 'Edit of ' + src.name + ' — ' + editInstruction.trim().slice(0, 40);
+      setImages(prev => [{ name, url: out.signedUrl, storageKey: out.storageKey, mediaId: out.mediaId }, ...prev]);
       setSelected(name);
-      toast(storageKey ? 'AI edit saved as a new private workspace asset; your source image is unchanged.' : 'AI edit created in this browser only; private workspace storage was not saved.');
-      log('AI image edit created');
+      toast('AI edit generated and saved as a new private workspace asset; your source image is unchanged.');
+      log('AI image edit created and persisted');
     } catch (e) {
       toast(e instanceof Error ? e.message : 'AI edit failed. Your source image was not changed.', 'err');
     } finally {
@@ -476,15 +479,34 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
     }
   };
 
+  const generateImage = async () => {
+    if (!configured || !workspaceId || !supabase) { toast('Live image generation requires a signed-in workspace.', 'err'); return; }
+    if (!config.aiGenerationEnabled) { setShowSetup(true); return; }
+    if (prompt.trim().length < 8) { toast('Add a more detailed image prompt first.', 'err'); return; }
+    setGenerating(true);
+    try {
+      const out = await generateWorkspaceImage(workspaceId, enhanced, ratio);
+      const name = 'AI image · ' + prompt.trim().slice(0, 48);
+      setImages(prev => [{ name, url: out.signedUrl, storageKey: out.storageKey, mediaId: out.mediaId }, ...prev]);
+      setSelected(name);
+      toast('AI image generated and saved to private workspace storage.');
+      log('AI image generated and persisted');
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'AI image generation failed.', 'err');
+    } finally {
+      setGenerating(false);
+    }
+  };
+
   return (
     <div>
-      <PageHead eyebrow="AI Image Studio" title="Visuals worthy of your brand." sub="Prompt, style and format your marketing imagery in all ten production ratios. Uploaded assets are stored in private workspace storage when connected; saved text briefs remain browser-local. AI editing runs through your configured server endpoint." />
+      <PageHead eyebrow="AI Image Studio" title="Visuals worthy of your brand." sub="Prompt, style and format marketing imagery in all ten production ratios. With a verified workspace, validated uploads and generated outputs use private workspace-media storage. Live AI requests stay disabled until explicit opt-in and server-side free-quota verification." />
       <div className="grid xl:grid-cols-[1fr_1.1fr] gap-5 items-start">
         <div className="panel-gold p-6 space-y-4">
           <h3 className="font-display text-2xl font-bold flex items-center gap-2"><ImageIcon size={19} className="text-brand" /> Text-to-image</h3>
           <div className="rounded-xl border border-brand/30 bg-brand/10 px-4 py-3.5 text-sm flex gap-3" role="note">
             <AlertTriangle size={18} className="text-brand shrink-0 mt-0.5" />
-            <p className="leading-relaxed">Image provider not connected. <button className="text-brand font-bold underline underline-offset-2" onClick={() => setShowSetup(true)}>View setup steps</button> — prompts, all 10 aspect ratios, uploads, editing sources and your library work now; rendered images arrive with the API.</p>
+            <p className="leading-relaxed">Live image generation is {config.aiGenerationEnabled ? 'enabled' : 'disabled'}. <button className="text-brand font-bold underline underline-offset-2" onClick={() => setShowSetup(true)}>View setup steps</button> — generation and editing use the server-side AI endpoint; no provider key is exposed in the browser.</p>
           </div>
           <Field label="Prompt"><textarea className="input min-h-[96px]" value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="Describe the image you want…" /></Field>
           <Field label="Enhanced prompt (sent to provider)"><div className="input !cursor-default text-[.82rem] leading-relaxed muted min-h-[64px]">{enhanced}</div></Field>
@@ -495,7 +517,7 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
             <div className="flex gap-2 flex-wrap">{ASPECT_RATIOS.map(r => <button type="button" key={r.label} onClick={() => setRatio(r.label)} className={`chip ${ratio === r.label ? 'active' : ''}`}>{r.label}</button>)}</div>
           </Field>
           <div className="flex flex-wrap gap-2">
-            <button className="btn-gold px-5 py-3 text-sm inline-flex items-center gap-2" onClick={() => { setShowSetup(true); }}><Wand2 size={16} /> Generate Image</button>
+            <button disabled={generating} className="btn-gold px-5 py-3 text-sm inline-flex items-center gap-2 disabled:opacity-60" onClick={() => void generateImage()}><Wand2 size={16} /> {generating ? "Generating…" : "Generate Image"}</button>
             <button className="btn-ghost px-4 py-3 text-sm inline-flex items-center gap-2" onClick={() => { setSeed(s => s + 1); toast('Prompt variation created — same brief, fresh composition seed.'); }}><RefreshCw size={15} /> Regenerate Brief</button>
             <button className="btn-ghost px-4 py-3 text-sm inline-flex items-center gap-2" disabled={configured && (!workspaceId || !workspaceRole)} onClick={() => void attachToPost()}><Check size={15} /> {configured ? 'Create Workspace Post Draft' : 'Add to Demo Post Draft'}</button>
           </div>
@@ -514,14 +536,14 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
                 <div>
                   <p className="font-display text-xl sm:text-2xl text-white/95 max-w-md leading-snug">“{prompt.trim() || 'Your image prompt'}”</p>
                   <p className="text-white/60 text-xs mt-3 tracking-widest uppercase font-bold">{brand.name} · {style}</p>
-                  <p className="text-white/45 text-[.68rem] mt-2">Style preview — rendered image appears here once your image provider is connected.</p>
+                  <p className="text-white/45 text-[.68rem] mt-2">Style preview — the generated image appears here after the server-side AI request succeeds.</p>
                 </div>
               </div>
             )}
             <div className="flex gap-2 mt-4 flex-wrap">
               <label className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2 cursor-pointer">
                 <Upload size={15} /> Upload to Library
-                <input type="file" accept="image/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) void onUpload(f); e.target.value = ''; }} />
+                <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) void onUpload(f); e.target.value = ''; }} />
               </label>
               {selectedImage?.url && (
                 <a href={selectedImage.url} download={selectedImage.name} className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2"><Download size={15} /> Download</a>
@@ -535,7 +557,7 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
             <p className="text-sm muted leading-relaxed">
               Source: <b className="text-white">{selectedImage ? selectedImage.name : 'none selected'}</b>
               {selectedImage && !selectedImage.url ? ' — this library entry is a text brief without an image file. Upload the image to edit it.' : ' — the original is preserved; the edit is saved as a new image.'}
-              {!serverMediaReady && ' AI editing Edge Function is not deployed/configured yet.'}
+              {!config.aiGenerationEnabled && ' Live AI generation is disabled by the application feature flag.'}
             </p>
             <Field label="Edit instruction">
               <input className="input" value={editInstruction} onChange={e => setEditInstruction(e.target.value)} placeholder="e.g. Warmer golden light, darker background, more negative space" />
@@ -558,19 +580,19 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
                     <span className="text-[.65rem] font-bold tracking-widest uppercase shrink-0" style={{ color: 'var(--muted)' }}>{m.url ? 'Image' : 'Brief'}</span>
                   </button>
                 </li>))}</ul>}
-            <p className="text-xs muted mt-3">Click any item to preview it and use it as the AI-edit source. Uploads are size/MIME-validated and, with a backend connected, stored in your workspace’s private storage — external image URLs are never fetched.</p>
+            <p className="text-xs muted mt-3">Click any item to preview it and use it as the AI-edit source. With a verified workspace, uploads are size/MIME-validated and stored in private workspace-media storage — external image URLs are never fetched.</p>
           </div>
         </div>
       </div>
-      <Modal open={showSetup} onClose={() => setShowSetup(false)} title="Connect an image provider">
+      <Modal open={showSetup} onClose={() => setShowSetup(false)} title="Enable server-side AI image generation">
         <div className="space-y-3 text-sm muted leading-relaxed">
-          <p>To render and edit real images, PROMORA needs a server-side image API (keys never in browser code):</p>
+          <p>Live Image Studio calls the server-side ai-image-generate Edge Function. Provider keys never enter browser code:</p>
           <ol className="list-decimal pl-5 space-y-2">
-            <li>Deploy the <code className="text-brand">ai-image-edit</code> Edge Function (<code className="text-brand">supabase functions deploy ai-image-edit</code>) — it validates the source asset against your workspace, charges credits server-side, and stores results as new private assets. Sources are never overwritten and external image URLs are rejected.</li>
-            <li>Store provider credentials only as Edge Function secrets (<code className="text-brand">IMAGE_PROVIDER_BASE_URL / IMAGE_PROVIDER_API_KEY / IMAGE_PROVIDER_MODEL</code>) — never with a <code className="text-brand">VITE_</code> prefix.</li>
-            <li>Apply migrations 001–004 so job tracking, credits and the private <code className="text-brand">media</code> bucket policies are in place. See <code className="text-brand">docs/MEDIA_INFRASTRUCTURE.md</code>.</li>
+            <li>Deploy ai-image-generate and media-storage with JWT verification enabled. Image generation and editing create new validated assets in the private workspace-media bucket; source images are never overwritten.</li>
+            <li>Only after confirming a $0 free quota, store GEMINI_API_KEY as a server-side Edge Function secret and set PROMORA_AI_GENERATION_ENABLED=true. Then opt in with VITE_ENABLE_AI_GENERATION=true. Never expose a provider key through VITE_.</li>
+            <li>Apply migrations 001–007 followed by 20261213190000_ai_backend_foundation_compatibility.sql. The existing ai_credit_transactions ledger and media bucket remain intact; workspace-media is provisioned privately through the Storage API.</li>
           </ol>
-          <p>Until then, text briefs are saved in this browser. Workspace post drafts can be created, but media-to-content attachment is not yet implemented.</p>
+          <p>Until the opt-in flag and server provider configuration are enabled, no AI request is sent. Local briefs remain available; validated uploads can still be stored in the workspace.</p>
           <button className="btn-gold w-full py-3 text-sm mt-2" onClick={() => setShowSetup(false)}>Got it</button>
         </div>
       </Modal>

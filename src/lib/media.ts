@@ -104,7 +104,11 @@ export function mediaId(): string {
     const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
     if (c?.randomUUID) return c.randomUUID();
   } catch { /* fall through */ }
-  return 'id-' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+  const bytes = Array.from({ length: 16 }, () => Math.floor(Math.random() * 256));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = bytes.map(value => value.toString(16).padStart(2, '0')).join('');
+  return hex.slice(0, 8) + '-' + hex.slice(8, 12) + '-' + hex.slice(12, 16) + '-' + hex.slice(16, 20) + '-' + hex.slice(20);
 }
 
 export function clipCountForDuration(totalSeconds: number): number {
@@ -139,7 +143,7 @@ export function createProject(title: string, totalDuration: number, aspectRatio:
     trimStart: 0,
     trimEnd: CLIP_SECONDS,
     status: 'pending',
-    idempotencyKey: `clip-${mediaId()}`,
+    idempotencyKey: idempotencyKey('clip'),
   }));
   return {
     id: mediaId(),
@@ -381,6 +385,8 @@ export function validateAdminAdjustment(delta: number, reason: string): { ok: bo
   return { ok: true };
 }
 
-export function idempotencyKey(prefix: string): string {
-  return `${prefix}-${mediaId()}`;
+export function idempotencyKey(_prefix: string): string {
+  // Edge Function request_id columns are UUIDs; the UUID itself is the stable
+  // idempotency key persisted on each clip/project.
+  return mediaId();
 }
