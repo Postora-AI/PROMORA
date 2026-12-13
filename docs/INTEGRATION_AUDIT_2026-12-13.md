@@ -155,3 +155,17 @@ The PR #41 Content Studio generation flow has been selectively ported into the e
 - No provider request, credit debit, hosted function deployment, or secret change occurred.
 
 The Content Studio still stores the post draft in the existing client-side Store state; persisting the resulting draft into the live `content_items` table remains a separate integration item. The live generation path remains disabled until the user confirms Gemini Free Tier/no paid billing and the operator explicitly enables the server-side gate.
+
+## AI Image Edit and Content Studio persistence integration
+
+The AI Image Edit endpoint has been hardened on this branch rather than copied unchanged from PR #45:
+- Exact-true `PROMORA_AI_GENERATION_ENABLED` and `PROMORA_AI_IMAGE_GENERATION_ENABLED` server gates are mandatory.
+- Request payloads are size-bounded and validate workspace, request, source media IDs, prompt length, supported aspect ratios, and explicit Gemini data-use acknowledgement.
+- Caller authentication and workspace membership are checked before provider secret configuration is inspected.
+- Feature access uses the existing Staging `user_entitlements` / `workspace_entitlements` contract for `ai_image`.
+- The endpoint only edits a source image that belongs to the active workspace and has a `validated` media inspection; generated output is written to private `workspace-media`, inspected, and returned through a short-lived signed URL.
+- Image Studio lists only validated image assets in the selected workspace, requests a signed preview only for the selected source, and passes the workspace, source media ID, prompt, ratio, and privacy acknowledgement to the edit endpoint. Newly generated and edited assets are added to the edit source list.
+
+The live Staging `content_items` table was inspected read-only. Its columns support workspace-scoped title, caption, hashtags, platform, content type, draft/scheduled status, scheduled timestamp, publishing mode, and optional media asset reference. Its RLS policies allow workspace members other than client-role members to insert and update; select is membership/client-access scoped. Content Studio now loads saved items for the active workspace, inserts drafts/schedules into `content_items`, and persists the approval-to-scheduled transition with both item and workspace filters. Approval-required items remain database `draft` records until the user approves them; their publishing mode remains explicit.
+
+No hosted migration, Edge Function deployment, provider call, secret read, or Production change was made. The new Image Edit and Content Studio regression tests are wired into `test:security`, but the full repository suite and browser/Preview verification have not yet been run. The isolated Image Edit payload validation check passed 6/6 cases in a temporary local fixture; this does not substitute for the committed integration tests or full CI.
