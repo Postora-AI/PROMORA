@@ -173,8 +173,9 @@ export function ContentStudio() {
         return;
       }
       setPersistedPosts(prev => [post, ...prev.filter(item => item.id !== post.id)]);
+    } else {
+      setPosts(prev => [post, ...prev.filter(item => item.id !== post.id)]);
     }
-    setPosts(prev => [post, ...prev.filter(item => item.id !== post.id)]);
     toast(status === 'draft' ? 'Saved to the active workspace.' : mode === 'Approval required' ? 'Saved to the workspace approval queue.' : 'Scheduled in the workspace. Publishing activates once accounts are connected.');
     log(`${status === 'draft' ? 'Draft saved' : 'Post queued'}: ${post.title}`);
   };
@@ -189,7 +190,9 @@ export function ContentStudio() {
       if (error) { toast('Could not update the saved workspace item.', 'err'); return; }
       setPersistedPosts(items => items.map(item => item.id === post.id ? { ...item, status: 'scheduled', mode: 'Automatic' } : item));
     }
-    setPosts(prev => prev.map(item => item.id === post.id ? { ...item, status: 'scheduled', mode: 'Automatic' } : item));
+    if (!configured) {
+      setPosts(prev => prev.map(item => item.id === post.id ? { ...item, status: 'scheduled', mode: 'Automatic' } : item));
+    }
     toast('Approved and scheduled in the active workspace.');
   };
 
