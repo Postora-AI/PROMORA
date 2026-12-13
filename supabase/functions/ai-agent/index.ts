@@ -1,8 +1,9 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { checkWorkspaceFeatureEntitlement } from "../_shared/workspace-feature-entitlement.mjs";
 import { isAllowedAgentOrigin, resolveAgentOrigins, validateAgentItems, validateAgentPayload } from "./ai-agent-security.mjs";
 
-const allowed=resolveAgentOrigins(Deno.env.get("PROMORA_ALLOWED_ORIGINS"),["https://promora-preview.pages.dev","http://localhost:5173"]);
+const allowed=resolveAgentOrigins(Deno.env.get("PROMORA_ALLOWED_ORIGINS"),["https://promora-preview.pages.dev","https://promora-preview.jawadazimkhan.workers.dev","http://localhost:5173"]);
 const headers=(origin:string|null)=>{const h:Record<string,string>={"Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Max-Age":"86400","Cache-Control":"no-store","Vary":"Origin","Content-Type":"application/json"};if(origin&&isAllowedAgentOrigin(origin,allowed))h["Access-Control-Allow-Origin"]=origin;return h;};
 const json=(body:Record<string,unknown>,status:number,origin:string|null)=>new Response(JSON.stringify(body),{status,headers:headers(origin)});
 const hash=async(v:string)=>{const d=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(v));return Array.from(new Uint8Array(d),b=>b.toString(16).padStart(2,"0")).join("");};
@@ -34,13 +35,9 @@ Deno.serve(async(req:Request)=>{
  if(memberError||!member)return json({error:"workspace_access_denied"},403,origin);
  if(!["workspace_owner","workspace_admin","workspace_member"].includes(member.role))return json({error:"workspace_ai_permission_denied"},403,origin);
  const admin=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
- const [{data:ue,error:ueError},{data:we,error:weError}]=await Promise.all([
-  admin.from("user_entitlements").select("feature_overrides").eq("user_id",auth.user.id).maybeSingle(),
-  admin.from("workspace_entitlements").select("feature_overrides").eq("workspace_id",v.workspace_id).maybeSingle()
- ]);
- if(ueError||weError)return json({error:"feature_entitlement_check_failed"},503,origin);
- const uf=ue?.feature_overrides?.ai_agent,wf=we?.feature_overrides?.ai_agent;
- if(uf===false||(uf!==true&&wf===false))return json({error:"feature_not_enabled"},403,origin);
+ const entitlement=await checkWorkspaceFeatureEntitlement(admin,v.workspace_id,"ai_agent");
+ if(!entitlement.ok)return json({error:"feature_entitlement_check_failed"},503,origin);
+ if(!entitlement.enabled)return json({error:"feature_not_enabled"},403,origin);
  const promptHash=await hash(JSON.stringify(v));
  const {error:claimError}=await admin.from("ai_generation_requests").insert({workspace_id:v.workspace_id,request_id:v.request_id,actor_id:auth.user.id,prompt_hash:promptHash,status:"pending"});
  if(claimError)return json({error:claimError.code==="23505"?"request_id_already_used":"request_claim_failed"},claimError.code==="23505"?409:503,origin);
