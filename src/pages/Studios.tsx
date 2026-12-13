@@ -340,15 +340,6 @@ const IMAGE_STYLES = [
 
 interface SessionImage { name: string; url?: string; storageKey?: string; mediaId?: string }
 
-function blobToDataUrl(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(String(r.result));
-    r.onerror = () => reject(new Error('Could not read the source image.'));
-    r.readAsDataURL(blob);
-  });
-}
-
 export function ImageStudio() {
   const { configured, user } = useAuth();
   const workspace = useWorkspace();
