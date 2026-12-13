@@ -34,6 +34,8 @@ const aiAgentSource = readFileSync(new URL('../../supabase/functions/ai-agent/in
 const aiImageSource = readFileSync(new URL('../../supabase/functions/ai-image-generate/index.ts', import.meta.url), 'utf8');
 const aiVideoSource = readFileSync(new URL('../../supabase/functions/ai-video-generate/index.ts', import.meta.url), 'utf8');
 const mediaStorageSource = readFileSync(new URL('../../supabase/functions/media-storage/index.ts', import.meta.url), 'utf8');
+const frontendConfigSource = readFileSync(new URL('../../src/lib/supabase.ts', import.meta.url), 'utf8');
+const envExampleSource = readFileSync(new URL('../../.env.example', import.meta.url), 'utf8');
 
 const db = new PGlite();
 const OWNER_A = '11111111-1111-1111-1111-111111111111';
@@ -800,6 +802,24 @@ async function main() {
     allAiSources.every(source => source.includes('PROMORA_AI_GENERATION_ENABLED')
       && source.indexOf('PROMORA_AI_GENERATION_ENABLED') < source.indexOf('consume_workspace_ai_credits')),
     'server-side kill switch precedes every debit');
+
+  record('61. Image and Video endpoints require independent exact-true server kill switches before authentication, storage, or debit',
+    aiImageSource.includes('PROMORA_AI_IMAGE_GENERATION_ENABLED')
+      && aiImageSource.includes('Deno.env.get("PROMORA_AI_IMAGE_GENERATION_ENABLED") !== "true"')
+      && aiImageSource.indexOf('PROMORA_AI_IMAGE_GENERATION_ENABLED') < aiImageSource.indexOf('Authorization')
+      && aiVideoSource.includes('PROMORA_AI_VIDEO_GENERATION_ENABLED')
+      && aiVideoSource.includes('Deno.env.get("PROMORA_AI_VIDEO_GENERATION_ENABLED")!=="true"')
+      && aiVideoSource.indexOf('PROMORA_AI_VIDEO_GENERATION_ENABLED') < aiVideoSource.indexOf('Authorization'),
+    'paid image/video providers cannot be reached unless their separate server flags are exactly true');
+
+  record('62. Image and Video UI gates require both master and feature-specific opt-in and default false in env example',
+    frontendConfigSource.includes("env.VITE_ENABLE_AI_GENERATION === 'true' && env.VITE_ENABLE_AI_IMAGE_GENERATION === 'true'")
+      && frontendConfigSource.includes("env.VITE_ENABLE_AI_GENERATION === 'true' && env.VITE_ENABLE_AI_VIDEO_GENERATION === 'true'")
+      && envExampleSource.includes('PROMORA_AI_IMAGE_GENERATION_ENABLED=false')
+      && envExampleSource.includes('PROMORA_AI_VIDEO_GENERATION_ENABLED=false')
+      && envExampleSource.includes('VITE_ENABLE_AI_IMAGE_GENERATION=false')
+      && envExampleSource.includes('VITE_ENABLE_AI_VIDEO_GENERATION=false'),
+    'all independent Image/Video UI and server switches default false');
 
   const failed = results.filter(r => !r.pass);
   console.log(`\n=== ${results.length - failed.length}/${results.length} security tests passed ===`);
