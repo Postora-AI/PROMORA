@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import {
   getInitialActiveWorkspaceId,
@@ -49,4 +50,18 @@ test('multiple workspaces require explicit selection and stale selections are re
 test('previous account workspace data is hidden until current user lookup resolves', () => {
   assert.equal(isWorkspaceContextCurrent('user-a', 'user-b'), false);
   assert.equal(isWorkspaceContextCurrent('user-b', 'user-b'), true);
+});
+
+
+test('provider derives access from membership rows and fails closed on incomplete context', async () => {
+  const source = await readFile(new URL('../../src/lib/WorkspaceProvider.tsx', import.meta.url), 'utf8');
+  assert.match(source, /from\('workspace_members'\)/);
+  assert.match(source, /\.eq\('user_id', userId\)/);
+  assert.match(source, /WORKSPACE_CONTEXT_INCOMPLETE/);
+  assert.doesNotMatch(source, /profiles\.role|owner_id/);
+});
+
+test('application mounts workspace provider inside authenticated context', async () => {
+  const source = await readFile(new URL('../../src/main.tsx', import.meta.url), 'utf8');
+  assert.match(source, /<AuthProvider>[\\s\\S]*<WorkspaceProvider>[\\s\\S]*<StoreProvider>/);
 });
