@@ -631,9 +631,13 @@ async function main() {
   const clientHelper = await attempt(() => db.query(
     `SELECT public.is_workspace_client($1::uuid) AS is_client`, [WS_A],
   ));
-  record('48. four-role membership accepts clients but blocks AI task creation',
-    clientMembership.ok && !clientTaskInsert.ok && clientHelper.rows[0]?.is_client === true,
-    `membership=${clientMembership.ok} taskInsert=${clientTaskInsert.ok} clientHelper=${clientHelper.rows[0]?.is_client}`);
+  const clientTaskRead = await attempt(() => db.query(
+    `SELECT id FROM public.ai_tasks WHERE workspace_id=$1`, [WS_A],
+  ));
+  record('48. client membership is review-only and cannot read or create AI tasks',
+    clientMembership.ok && !clientTaskInsert.ok && clientHelper.rows[0]?.is_client === true
+      && clientTaskRead.ok && clientTaskRead.rows.length === 0,
+    `membership=${clientMembership.ok} taskInsert=${clientTaskInsert.ok} taskReadRows=${clientTaskRead.rows.length}`);
 
 
   // ---- Edge Function contract and safe media bucket provisioning ----------
