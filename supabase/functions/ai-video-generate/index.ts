@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { isAllowedVideoOrigin, isValidMp4Bytes, resolveVideoOrigins, validateVideoPayload } from "./ai-video-security.mjs";
+import { ensurePrivateWorkspaceMediaBucket } from "../_shared/workspace-media-bucket.mjs";
 
 const allowedOrigins = resolveVideoOrigins(Deno.env.get("PROMORA_ALLOWED_ORIGINS"), ["https://promora-preview.pages.dev", "https://promora-preview.jawadazimkhan.workers.dev", "http://localhost:5173"]);
 const headersFor = (origin: string | null) => {
@@ -37,6 +38,8 @@ Deno.serve(async (request:Request) => {
   if(membershipError||!membership)return json({error:"workspace_access_denied"},403,origin);
   if(!["workspace_owner","workspace_admin","workspace_member"].includes(membership.role))return json({error:"workspace_ai_permission_denied"},403,origin);
   const admin=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
+  const mediaBucketReady=await ensurePrivateWorkspaceMediaBucket(admin.storage);
+  if(!mediaBucketReady)return json({error:"media_storage_unavailable"},503,origin);
   const [{ data: userEntitlement, error: userEntitlementError }, { data: workspaceEntitlement, error: workspaceEntitlementError }] = await Promise.all([
     admin.from("user_entitlements").select("feature_overrides").eq("user_id", authData.user.id).maybeSingle(),
     admin.from("workspace_entitlements").select("feature_overrides").eq("workspace_id", workspaceId).maybeSingle(),
