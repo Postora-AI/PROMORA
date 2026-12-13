@@ -752,6 +752,12 @@ async function main() {
     allAiSources.every(source => source.includes('recover_stale_ai_generation_requests')),
     'Agent/Image/Video all trigger recovery');
 
+
+  record('60. direct AI Edge Function calls remain disabled unless the server kill switch is explicitly true',
+    allAiSources.every(source => source.includes('PROMORA_AI_GENERATION_ENABLED')
+      && source.indexOf('PROMORA_AI_GENERATION_ENABLED') < source.indexOf('consume_workspace_ai_credits')),
+    'server-side kill switch precedes every debit');
+
   const failed = results.filter(r => !r.pass);
   console.log(`\n=== ${results.length - failed.length}/${results.length} security tests passed ===`);
   if (failed.length) { console.log('FAILED:', failed.map(f => f.name).join(' | ')); process.exit(1); }
