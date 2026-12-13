@@ -102,3 +102,15 @@ A first, isolated source port from PR #17 has now been added to this PR #6-deriv
 - `tests/workspace/workspace-context.test.mjs`: regression tests for role allow-listing, missing metadata, duplicate memberships, multi-workspace selection, and account-switch isolation; included in `npm test`.
 
 The pure Node regression suite was run in an isolated local fixture: 4 tests passed. A full repository TypeScript/build run and GitHub Actions result are not yet available for this head; therefore this port is **not complete** and must not be treated as Preview-verified. The provider intentionally performs read-only lookups only; it does not create workspaces or modify membership rows. Workspace auto-provisioning and its trigger/RPC migration remain unported until the live Staging trigger/function contracts are fully reconciled.
+
+
+## Workspace auto-provisioning: live Staging confirmation
+
+A second read-only catalog pass inspected trigger definitions, function bodies, ACLs, and RLS policies:
+- `auth.users` has an enabled `on_auth_user_created` trigger invoking `public.handle_new_user()`.
+- `public.handle_new_user()` is SECURITY DEFINER with an empty search_path; it inserts the profile with platform role `user`, derives a bounded workspace name from signup metadata/email, and creates a free workspace only when the user has no owned workspace.
+- `public.workspaces` has an enabled AFTER INSERT trigger invoking `private.ensure_workspace_owner_membership()`, which inserts the matching `workspace_owner` membership with conflict handling.
+- `workspace_members_guard_last_owner` protects the last owner against removal/demotion.
+- Current RLS policies use `private.*` membership/role helpers and permit self-membership reads; they do not rely on the alternate PR #47 public helper names.
+
+Therefore Staging already has the essential signup → profile → free workspace → owner membership provisioning path. PR #17's numbered auto-provisioning migration must not be replayed onto this database. Future porting should test this existing trigger path and avoid creating a second trigger or replacing the live function without a precise forward-only compatibility reason.
