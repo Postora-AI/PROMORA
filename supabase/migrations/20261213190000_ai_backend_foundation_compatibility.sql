@@ -20,13 +20,13 @@ language sql
 stable
 security definer
 set search_path = public
-as $
+as $func$
   select exists (
     select 1 from public.workspace_members m
     where m.workspace_id = ws and m.user_id = auth.uid()
       and m.role = 'workspace_client'
   );
-$;
+$func$;
 revoke all on function public.is_workspace_client(uuid) from public, anon;
 grant execute on function public.is_workspace_client(uuid) to authenticated;
 
@@ -36,13 +36,13 @@ language sql
 stable
 security definer
 set search_path = public
-as $
+as $func$
   select exists (
     select 1 from public.workspace_members m
     where m.workspace_id = ws and m.user_id = auth.uid()
       and m.role = 'workspace_admin'
   );
-$;
+$func$;
 revoke all on function public.is_workspace_admin(uuid) from public, anon;
 grant execute on function public.is_workspace_admin(uuid) to authenticated;
 
