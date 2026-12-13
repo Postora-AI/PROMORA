@@ -500,7 +500,7 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
 
   return (
     <div>
-      <PageHead eyebrow="AI Image Studio" title="Visuals worthy of your brand." sub="Prompt, style and format your marketing imagery in all ten production ratios. Uploaded assets are stored in private workspace storage when connected; saved text briefs remain browser-local. AI editing runs through your configured server endpoint." />
+      <PageHead eyebrow="AI Image Studio" title="Visuals worthy of your brand." sub="Prompt, style and format marketing imagery in all ten production ratios. Validated uploads and generated outputs use private workspace-media storage. Live AI requests stay disabled until explicit opt-in and server-side free-quota verification." />
       <div className="grid xl:grid-cols-[1fr_1.1fr] gap-5 items-start">
         <div className="panel-gold p-6 space-y-4">
           <h3 className="font-display text-2xl font-bold flex items-center gap-2"><ImageIcon size={19} className="text-brand" /> Text-to-image</h3>
@@ -580,7 +580,7 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
                     <span className="text-[.65rem] font-bold tracking-widest uppercase shrink-0" style={{ color: 'var(--muted)' }}>{m.url ? 'Image' : 'Brief'}</span>
                   </button>
                 </li>))}</ul>}
-            <p className="text-xs muted mt-3">Click any item to preview it and use it as the AI-edit source. Uploads are size/MIME-validated and, with a backend connected, stored in your workspace’s private storage — external image URLs are never fetched.</p>
+            <p className="text-xs muted mt-3">Click any item to preview it and use it as the AI-edit source. Uploads are size/MIME-validated and stored in private workspace-media storage — external image URLs are never fetched.</p>
           </div>
         </div>
       </div>
