@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { checkWorkspaceFeatureEntitlement } from "../_shared/workspace-entitlement.mjs";
 import { isAllowedImageOrigin, isValidImageBytes, resolveImageOrigins, validateImagePayload } from "./ai-image-security.mjs";
 
 const allowedOrigins = resolveImageOrigins(Deno.env.get("PROMORA_ALLOWED_ORIGINS"), [
@@ -26,6 +27,7 @@ Deno.serve(async (request: Request) => {
   if (origin && !isAllowedImageOrigin(origin, allowedOrigins)) return json({ error: "origin_not_allowed" }, 403, null);
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: headersFor(origin) });
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405, origin);
+  if (Deno.env.get("PROMORA_AI_GENERATION_ENABLED") !== "true" || Deno.env.get("PROMORA_AI_IMAGE_GENERATION_ENABLED") !== "true") return json({ error: "ai_image_generation_disabled" }, 503, origin);
   const bearer = request.headers.get("Authorization")?.match(/^Bearer\s+([^\s]+)$/i);
   if (!bearer) return json({ error: "unauthorized" }, 401, origin);
   const declaredLength = Number(request.headers.get("content-length") ?? "0");
@@ -42,7 +44,7 @@ Deno.serve(async (request: Request) => {
   const anon = Deno.env.get("SUPABASE_ANON_KEY");
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   const apiKey = Deno.env.get("GEMINI_API_KEY");
-  if (!url || !anon || !serviceKey || !apiKey) return json({ error: "image_provider_not_configured" }, 503, origin);
+  if (!url || !anon) return json({ error: "ai_backend_not_configured" }, 503, origin);
 
   const userClient = createClient(url, anon, {
     global: { headers: { Authorization: `Bearer ${bearer[1]}` } },
@@ -58,7 +60,11 @@ Deno.serve(async (request: Request) => {
     return json({ error: "workspace_ai_permission_denied" }, 403, origin);
   }
 
+  if (!serviceKey || !apiKey) return json({ error: "image_provider_not_configured" }, 503, origin);
   const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  const entitlement = await checkWorkspaceFeatureEntitlement(admin, authData.user.id, workspaceId, "ai_image");
+  if (!entitlement.ok) return json({ error: "feature_entitlement_check_failed" }, 503, origin);
+  if (!entitlement.enabled) return json({ error: "feature_not_enabled" }, 403, origin);
   const promptHash = await sha256(prompt);
   const { error: claimError } = await admin.from("ai_generation_requests").insert({
     workspace_id: workspaceId, request_id: requestId, actor_id: authData.user.id,
