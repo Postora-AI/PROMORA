@@ -356,23 +356,14 @@ export function ImageStudio() {
     setLoadingAssets(true);
     void (async () => {
       try {
-        const { data: assets, error } = await supabase!.from('media_assets')
-          .select('id')
-          .eq('workspace_id', workspaceId)
-          .eq('kind', 'image')
-          .limit(40);
-        if (error) throw error;
-        const ids = (assets ?? []).map((asset: { id: string }) => asset.id);
-        if (!ids.length) return;
-        const { data: inspections, error: inspectionError } = await supabase!.from('media_asset_inspections')
-          .select('media_id,validation_status')
-          .eq('workspace_id', workspaceId)
-          .in('media_id', ids);
-        if (inspectionError) throw inspectionError;
-        const validatedIds = (inspections ?? [])
-          .filter((item: { validation_status: string }) => item.validation_status === 'validated')
-          .map((item: { media_id: string }) => item.media_id);
-        if (active) setEditableAssets(validatedIds.map(id => ({ id })));
+        const { data, error } = await supabase!.functions.invoke('media-storage', {
+          body: { action: 'list_verified_images', workspace_id: workspaceId },
+        });
+        if (error || !Array.isArray(data?.items)) throw new Error('verified_media_list_unavailable');
+        const verifiedIds = data.items
+          .filter((item: { id?: unknown }) => typeof item?.id === 'string')
+          .map((item: { id: string }) => item.id);
+        if (active) setEditableAssets(verifiedIds.map(id => ({ id })));
       } catch {
         if (active) toast('Could not load verified workspace images for editing.', 'err');
       } finally {
