@@ -236,11 +236,15 @@ all function versions were re-read after deployment to verify the source:
   exact-true flags, so enabling the new Agent/Image switches cannot reopen
   the old endpoints.
 
-No AI provider request was made. The feature and legacy gates were not enabled.
-No database migration, bucket mutation, Production deployment, or payment
-configuration change was made. The active function code remains manually
-authenticated where `verify_jwt=false`; do not change that setting without
-preserving the in-function JWT validation.
+No AI provider request was made and no generation flag was set by this work.
+The connector does not expose current Supabase secret values, so the runtime
+values of existing flags could not be independently confirmed. The deployed
+source requires each relevant flag to equal the exact string `true`; `.env.example`
+defaults all feature and legacy flags to false. No database migration, bucket
+mutation, Production deployment, or payment configuration change was made.
+The active function code remains manually authenticated where
+`verify_jwt=false`; do not change that setting without preserving the
+in-function JWT validation.
 
 ### Remaining staging validation
 
