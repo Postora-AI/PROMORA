@@ -145,7 +145,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
         const mediaId = storageKey.split('/')[1];
         const isWorkspaceMedia = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(mediaId || '');
         const url = isWorkspaceMedia
-          ? await signedWorkspaceMediaUrl(mediaId, workspaceId)
+          ? await signedWorkspaceMediaUrl(mediaId ?? '', workspaceId)
           : await signedMediaUrl(storageKey);
         if (url) updates.set(c.id, url);
       }
