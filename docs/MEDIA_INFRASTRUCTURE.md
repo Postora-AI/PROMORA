@@ -26,9 +26,10 @@ or the `feature_entitlements` table.
   recovery. It is service-role only.
 - **Entitlements:** all three AI endpoints consult the existing
   `feature_entitlements` table. No parallel `user_entitlements` or
-  `workspace_entitlements` tables are introduced. A missing override leaves
-  the workspace's normal plan rules authoritative; an explicit disabled row
-  blocks that feature.
+  `workspace_entitlements` tables are introduced. This foundation has no
+  verified plan-to-feature matrix: generation is allowed only when an explicit
+  row exists with `enabled=true`. Missing rows, disabled rows and lookup errors
+  fail closed; plan defaults are not inferred.
 - **Media:** existing `media_assets` is reused. Server-only
   `media_asset_inspections` records signature/size validation. The old private
   `media` bucket is untouched; a separate private `workspace-media` bucket
@@ -53,17 +54,21 @@ the historical Batch sections below are not the active Studio request
 contract. They are retained as historical/legacy documentation until their
 remaining callers are removed.
 
-## Architecture
+## Current architecture
 
 ```
-Browser (VideoEditor / Image Studio)
-  └─ supabase.functions.invoke ──► Edge Functions (Deno, service role)
-        ├─ ai-video-generate ──► video provider (REST, server env only)
-        ├─ ai-image-edit     ──► image provider (REST multipart)
-        ├─ ai-stt-transcribe ──► Whisper-compatible STT provider
-        └─ ai-render         ──► FFmpeg render service (server/render-service)
-  ◄─ signed URLs to private `media` bucket objects
+Browser (Agent / Image Studio / Video Studio)
+  └─ supabase.functions.invoke ──► Edge Functions (JWT + workspace checks)
+        ├─ ai-agent ──────────────► Gemini Interactions API (server key)
+        ├─ ai-image-generate ─────► Gemini image generation/editing
+        ├─ ai-video-generate ─────► Gemini video generation
+        └─ media-storage ────────► private workspace-media bucket
+  ◄─ short-lived signed URLs; shared credit ledger + request recovery
 ```
+
+Legacy STT, standalone image-edit, and FFmpeg render flows below remain
+separate historical capabilities and are not evidence that the current
+Agent/Image/Video provider path is enabled or deployed.
 
 Shared pieces:
 
@@ -231,23 +236,30 @@ the server.
 
 ## Tests and verification status
 
-The PGlite security harness has been extended to apply migrations 001–007
-plus the compatibility migration and to cover ledger idempotency/refunds,
-stale recovery, task actor ownership, client isolation, media bucket
-provisioning and Edge Function contracts.
+The PGlite security harness applies migrations 001–007 plus the compatibility
+migration and covers ledger idempotency/refunds, stale recovery, task actor
+ownership, client isolation, media bucket provisioning and Edge Function
+contracts.
 
-**These updated tests have not yet been executed.** The active branch has no
-CI run/status, no local repository checkout is available in this environment,
-and no staging project has been positively identified. Do not treat the
-historical test counts elsewhere in this document as a result for this
-branch. Run npm test, npm run typecheck and npm run build before
-opening a Preview PR.
+**Latest CI for branch head `65a9128bd431c3075aaa36faf0d8a8033b81ea97`
+(13 Dec 2026): passed.** Workspace Access Tests passed; Workspace
+Auto-Provisioning passed, including workspace regression, Security/RLS,
+TypeScript and production build. The previously failing refund replay and
+single/bulk stale-recovery cases now pass. This is disposable PGlite/CI
+verification, not hosted Supabase verification.
+
+A Cloudflare `promora-preview` deployment for this commit was reported
+successful by the PR integration. That does not mean Supabase Edge Functions
+or the AI provider were deployed or enabled. No live provider request or
+hosted database migration was performed.
 
 ## Remaining blockers
 
 - No verified non-production Supabase connection; no live migration applied.
-- No Gemini credentials or account-specific free-quota confirmation; AI calls
-  remain disabled by default.
-- No CI run or local typecheck/build result for this branch.
-- No Preview deployment or Production changes have been made.
+- No verified Gemini $0 quota/billing guarantee; AI calls remain disabled by
+  default and no live provider request has been made.
+- Hosted Supabase migration, Edge Function deployment, Storage/RLS smoke tests
+  and authenticated end-to-end checks remain unverified.
+- A Preview Worker build/deployment succeeded; Production changes have not
+  been made.
 - Payments/Stripe remain untouched and on hold.
