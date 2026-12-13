@@ -652,7 +652,7 @@ async function main() {
   record('51. media service has exact Worker Preview CORS and no wildcard origin',
     mediaStorageSource.includes('promora-preview.jawadazimkhan.workers.dev')
       && mediaStorageSource.includes('parsed.origin === origin')
-      && !/Access-Control-Allow-Origin["']?\\s*[:,]\\s*["']\\*["']/.test(mediaStorageSource),
+      && !/Access-Control-Allow-Origin["']?\s*[:,]\s*["']\\*["']/.test(mediaStorageSource),
     'exact origin allowlist only');
 
   let bucket = null;
