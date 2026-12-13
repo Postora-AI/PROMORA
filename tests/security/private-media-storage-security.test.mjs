@@ -85,6 +85,24 @@ const mediaFunction = readFileSync(
   new URL('../../supabase/functions/media-storage/index.ts', import.meta.url),
   'utf8',
 );
+const imageUploadClient = readFileSync(
+  new URL('../../src/lib/aiImageMedia.ts', import.meta.url),
+  'utf8',
+);
+
+test('media upload client uses a signed upload and waits for server-side validation', () => {
+  assert.match(imageUploadClient, /action: 'create_upload'/);
+  assert.match(imageUploadClient, /uploadToSignedUrl/);
+  assert.match(imageUploadClient, /action: 'complete_upload'/);
+  assert.match(imageUploadClient, /validation_status !== 'validated'/);
+});
+
+test('media service permits the exact PROMORA Worker Preview origin without wildcard CORS', () => {
+  assert.match(mediaFunction, /promora-preview\.jawadazimkhan\.workers\.dev/);
+  assert.match(mediaFunction, /parsed\.origin === origin/);
+  assert.match(mediaFunction, /isAllowedOrigin\(origin\)/);
+  assert.doesNotMatch(mediaFunction, /Access-Control-Allow-Origin["']?\s*[:,]\s*["']\*["']/);
+});
 
 test('media Edge Function verifies caller identity and denies Client role', () => {
   assert.match(mediaFunction, /auth\.getUser\(match\[1\]\)/);
