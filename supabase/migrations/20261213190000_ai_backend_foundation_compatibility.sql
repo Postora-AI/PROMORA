@@ -358,6 +358,7 @@ set search_path = public
 as $$
 declare
   v_request record;
+  v_debit_transaction_id uuid;
 begin
   if auth.uid() is not null and not public.is_platform_admin() then
     raise exception 'request recovery requires the service role or a platform administrator'
@@ -375,9 +376,24 @@ begin
     return;
   end if;
 
-  if v_request.credit_transaction_id is not null then
+  -- Recover even if the Edge Function crashed after debit but before it could
+  -- persist credit_transaction_id on the request row. The debit's idempotency
+  -- key is the request UUID in the shared ledger.
+  v_debit_transaction_id := v_request.credit_transaction_id;
+  if v_debit_transaction_id is null then
+    select id into v_debit_transaction_id
+    from public.ai_credit_transactions
+    where workspace_id = p_workspace_id
+      and idempotency_key = p_request_id::text
+      and kind = 'spend'
+      and delta < 0
+    order by created_at desc
+    limit 1;
+  end if;
+
+  if v_debit_transaction_id is not null then
     perform * from public.refund_workspace_ai_credits(
-      v_request.credit_transaction_id,
+      v_debit_transaction_id,
       'stale AI generation request recovery'
     );
   end if;
@@ -385,7 +401,7 @@ begin
   update public.ai_generation_requests
   set status = 'failed',
       error_code = case
-        when v_request.credit_transaction_id is null then 'stale_request_abandoned'
+        when v_debit_transaction_id is null then 'stale_request_abandoned'
         else 'stale_request_refunded'
       end,
       updated_at = now()
