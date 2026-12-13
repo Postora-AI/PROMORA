@@ -182,3 +182,14 @@ The auth/session work from PR #42 was selectively ported without changing Supaba
 - Authenticated public-home/logo navigation now directs users to Dashboard/workspace rather than the public landing page or login/signup controls.
 
 The invalid-restored-user classifier passed 12/12 isolated local cases. The new committed auth tests are included in `test:auth`; they have not yet been run in a full repository checkout. Supabase project configuration, live sessions, SMTP, OAuth provider settings, and Preview browser behavior were not modified or tested in this pass.
+
+## First-signup Welcome route
+
+The current PR #6-derived branch referenced `src/pages/Welcome.tsx` from `App.tsx` but did not contain the page file. Added an authenticated Welcome screen to resolve that missing import and complete the first-signup route:
+- Email confirmation callback carries `firstSignup=1`; Login waits for restored session before routing the new user to Welcome.
+- Direct signup with an immediate session and Google signup route to Welcome.
+- Welcome greets the authenticated user, offers an explicit Continue to Dashboard action, and respects reduced-motion preferences.
+- Completion is stored as the `promora_welcome_completed` Supabase Auth user-metadata flag; no public-table schema change or migration was added.
+- The Welcome route sanitizes its `next` destination before navigation.
+
+This is the first welcome screen only. Birthday details, profile/company setup, avatar upload, and the multi-step onboarding sequence remain pending a separate schema and UX compatibility pass.
