@@ -60,8 +60,6 @@ Deno.serve(async (request: Request) => {
   }
 
   const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-  const mediaBucketReady = await ensurePrivateWorkspaceMediaBucket(admin.storage);
-  if (!mediaBucketReady) return json({ error: "media_storage_unavailable" }, 503, origin);
   const [{ data: userEntitlement, error: userEntitlementError }, { data: workspaceEntitlement, error: workspaceEntitlementError }] = await Promise.all([
     admin.from("user_entitlements").select("feature_overrides").eq("user_id", authData.user.id).maybeSingle(),
     admin.from("workspace_entitlements").select("feature_overrides").eq("workspace_id", workspaceId).maybeSingle(),
@@ -70,6 +68,8 @@ Deno.serve(async (request: Request) => {
   const userFeature = userEntitlement?.feature_overrides?.ai_image;
   const workspaceFeature = workspaceEntitlement?.feature_overrides?.ai_image;
   if (userFeature === false || (userFeature !== true && workspaceFeature === false)) return json({ error: "feature_not_enabled" }, 403, origin);
+  const mediaBucketReady = await ensurePrivateWorkspaceMediaBucket(admin.storage);
+  if (!mediaBucketReady) return json({ error: "media_storage_unavailable" }, 503, origin);
   if (userFeature !== true && workspaceFeature !== true && userFeature !== false && workspaceFeature !== false) {
     // No explicit override: subscription plan defaults remain authoritative.
   }
