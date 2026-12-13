@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { isAllowedVideoOrigin, isValidMp4Bytes, resolveVideoOrigins, validateVideoPayload } from "./ai-video-security.mjs";
+import { isAllowedVideoOrigin, isNativeVideoResolution, isValidMp4Bytes, resolveVideoOrigins, validateVideoPayload } from "./ai-video-security.mjs";
 import { ensurePrivateWorkspaceMediaBucket } from "../_shared/workspace-media-bucket.mjs";
 
 const allowedOrigins = resolveVideoOrigins(Deno.env.get("PROMORA_ALLOWED_ORIGINS"), ["https://promora-preview.pages.dev", "https://promora-preview.jawadazimkhan.workers.dev", "http://localhost:5173"]);
@@ -34,6 +34,11 @@ Deno.serve(async (request:Request) => {
   const {data:authData,error:authError}=await userClient.auth.getUser(bearer[1]);
   if(authError||!authData.user)return json({error:"unauthorized"},401,origin);
   const {workspace_id:workspaceId,request_id:requestId,prompt,aspect_ratio:aspectRatio,duration_seconds:durationSeconds,resolution}=validated.value;
+  // Gemini Omni natively supports 720p and 1080p. Reject 240p/480p before
+  // claiming an idempotency key or charging credits; do not mislabel output.
+  if (!isNativeVideoResolution(resolution)) {
+    return json({error:"resolution_requires_transcoding",supported_resolutions:["720p","1080p"]},422,origin);
+  }
   const {data:membership,error:membershipError}=await userClient.from("workspace_members").select("role").eq("workspace_id",workspaceId).eq("user_id",authData.user.id).maybeSingle();
   if(membershipError||!membership)return json({error:"workspace_access_denied"},403,origin);
   if(!["workspace_owner","workspace_admin","workspace_member"].includes(membership.role))return json({error:"workspace_ai_permission_denied"},403,origin);
