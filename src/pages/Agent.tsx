@@ -31,7 +31,13 @@ export default function Agent() {
   const [canManageTasks, setCanManageTasks] = useState(false);
 
   useEffect(() => {
-    if (!configured || !user || !workspaceId || !supabase) { setCanManageTasks(false); return; }
+    if (!configured || !user || !workspaceId || !supabase) {
+      if (configured) setTasks(() => []);
+      setCanManageTasks(false);
+      return;
+    }
+    // Clear the previous workspace immediately so account/workspace switches cannot flash stale tasks.
+    setTasks(() => []);
     let active = true;
     setCanManageTasks(workspaceRole === 'workspace_owner' || workspaceRole === 'workspace_admin');
     void supabase.from('ai_tasks').select('*').eq('workspace_id', workspaceId).order('created_at', { ascending: false }).limit(50)
