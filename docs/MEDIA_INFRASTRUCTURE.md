@@ -8,6 +8,50 @@ Supabase Storage, and fails closed with a clear configuration error when
 a provider is not configured. Nothing is faked: an unconfigured provider
 returns `503 provider_not_configured`, never demo output.
 
+## Current AI backend contract — 13 December 2026
+
+The current Agent, Image Studio and Video Studio integration uses the existing
+001–007 workspace foundation. The additive migration
+`20261213190000_ai_backend_foundation_compatibility.sql` extends that schema;
+it does not replace the legacy `generation_jobs` table, the `media` bucket,
+or the `feature_entitlements` table.
+
+- **One credit ledger:** `ai_credit_transactions` remains the only source of
+  truth. `consume_workspace_ai_credits` wraps the existing atomic
+  `spend_credits` path and returns the debit transaction id. Refunds use
+  `reverses_transaction_id` plus a unique index so a debit can be refunded
+  only once.
+- **Request tracking:** `ai_generation_requests` provides workspace-scoped
+  request idempotency, actor ownership, result metadata and stale-request
+  recovery. It is service-role only.
+- **Entitlements:** all three AI endpoints consult the existing
+  `feature_entitlements` table. No parallel `user_entitlements` or
+  `workspace_entitlements` tables are introduced. A missing override leaves
+  the workspace's normal plan rules authoritative; an explicit disabled row
+  blocks that feature.
+- **Media:** existing `media_assets` is reused. Server-only
+  `media_asset_inspections` records signature/size validation. The old private
+  `media` bucket is untouched; a separate private `workspace-media` bucket
+  is provisioned and verified through the Supabase Storage API, never by
+  inserting directly into Storage system tables. Browser uploads/downloads
+  use short-lived signed URLs issued after workspace membership checks.
+- **AI Agent:** `ai_tasks` is extended with `actor_id`, JSON `plan`,
+  `error_code`, `updated_at` and `completed_at`. Legacy task rows remain
+  readable; new task writes are actor-scoped and client-role writes are denied.
+- **Provider:** current Agent/Image/Video Edge Functions use the server-only
+  `GEMINI_API_KEY` and optional model variables. The frontend only has the
+  opt-in `VITE_ENABLE_AI_GENERATION` flag; it never receives a provider key.
+  This flag defaults to false. It must remain false until the provider's
+  account-specific free quota/pricing has been confirmed.
+- **Video quality:** native generation accepts 720p and 1080p. 240p/480p are
+  rejected before request claim or credit debit until a real transcoding stage
+  is available; the service must not mislabel a 720p result as lower quality.
+
+The old `ai-video-generate`/ `ai-image-edit` provider contracts described in
+the historical Batch sections below are not the active Studio request
+contract. They are retained as historical/legacy documentation until their
+remaining callers are removed.
+
 ## Architecture
 
 ```
@@ -35,7 +79,7 @@ Shared pieces:
   resolve to the same job. Members can SELECT their workspace's jobs;
   writes are service-role only.
 
-## Batch 1 — Real AI video generation (`ai-video-generate`)
+## Legacy Batch 1 — Earlier AI video generation contract (`ai-video-generate`)
 
 - Body: `{workspace_id, client_request_id, prompt, duration_sec: 10|15,
   aspect_ratio, resolution}`. 60/75/90s projects generate sequential
@@ -74,7 +118,7 @@ Shared pieces:
   invented** (browser SpeechRecognition and manual cues remain the
   explicitly-labelled alternatives).
 
-## Batch 3 — AI image editing (`ai-image-edit`)
+## Legacy Batch 3 — Earlier standalone image editing contract (`ai-image-edit`)
 
 - Source is an existing workspace asset (`source_asset_id`, DB-validated
   against workspace + `media_assets` row) or a base64 PNG/JPEG upload
@@ -117,8 +161,7 @@ Shared pieces:
 
 ## Batch 5 — Hosted Supabase: what is verified where
 
-Verified **locally against real PostgreSQL semantics** (PGlite harness,
-`npm run test:security`, 34/34):
+Historical verification note: the earlier 34/34 PGlite result applied only to the then-current 001–004 test set. It is not a verification result for the new AI compatibility migration. The updated disposable PGlite suite now includes migrations 001–007 plus the compatibility migration and must pass in CI before any Preview deployment.
 
 - Migrations 001–004 apply cleanly; RLS on every workspace-scoped table
   including `generation_jobs`; cross-workspace reads denied both
