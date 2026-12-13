@@ -659,6 +659,16 @@ async function main() {
       && !/Access-Control-Allow-Origin["']?\s*[:,]\s*["']\\*["']/.test(mediaStorageSource),
     'exact origin allowlist only');
 
+  record('55. unconfigured AI providers fail before any credit debit',
+    allAiSources.every(source => source.indexOf('GEMINI_API_KEY') >= 0
+      && source.indexOf('GEMINI_API_KEY') < source.indexOf('consume_workspace_ai_credits')),
+    'provider configuration is checked before debit');
+
+  record('56. unsupported video resolutions are rejected before request claim and debit',
+    aiVideoSource.includes('isNativeVideoResolution(resolution)')
+      && aiVideoSource.indexOf('resolution_requires_transcoding') < aiVideoSource.indexOf('consume_workspace_ai_credits'),
+    '240p/480p fail closed before credits');
+
   let bucket = null;
   let bucketCreateCalls = 0;
   const mockStorage = {
