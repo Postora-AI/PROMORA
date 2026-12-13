@@ -707,6 +707,39 @@ async function main() {
       && legacySchema.rows[0]?.has_shared_ledger === true,
     JSON.stringify(legacySchema.rows[0]));
 
+
+  // ---- Bulk stale recovery also finds a debit whose link was never saved ---
+  const ORPHAN_REQUEST = '99999999-9999-4999-8999-999999999998';
+  await asUser(MEMBER_A);
+  const orphanDebit = await attempt(() => db.query(
+    `SELECT transaction_id FROM public.consume_workspace_ai_credits($1::uuid, 10, $2::uuid, 'orphaned video generation')`,
+    [WS_A, ORPHAN_REQUEST],
+  ));
+  await asService();
+  const orphanDebitId = orphanDebit.rows[0]?.transaction_id;
+  const orphanInsert = await attempt(() => db.query(
+    `INSERT INTO public.ai_generation_requests(workspace_id,request_id,actor_id,prompt_hash,updated_at) VALUES ($1,$2,$3,$4,now()-interval '11 minutes')`,
+    [WS_A, ORPHAN_REQUEST, MEMBER_A, '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'],
+  ));
+  const bulkRecovery = await attempt(() => db.query(
+    `SELECT public.recover_stale_ai_generation_requests($1::uuid) AS recovered`,
+    [WS_A],
+  ));
+  const orphanState = await db.query(
+    `SELECT status,error_code FROM public.ai_generation_requests WHERE workspace_id=$1 AND request_id=$2`,
+    [WS_A, ORPHAN_REQUEST],
+  );
+  const orphanRefunds = await db.query(
+    `SELECT count(*)::int AS count FROM public.ai_credit_transactions WHERE reverses_transaction_id=$1::uuid`,
+    [orphanDebitId],
+  );
+  record('57. bulk stale recovery finds orphaned debits by request id and refunds once',
+    orphanInsert.ok && bulkRecovery.ok && bulkRecovery.rows[0]?.recovered >= 1
+      && orphanState.rows[0]?.status === 'failed'
+      && orphanState.rows[0]?.error_code === 'stale_request_refunded'
+      && orphanRefunds.rows[0]?.count === 1,
+    `insert=${orphanInsert.ok} recovered=${bulkRecovery.rows[0]?.recovered} state=${orphanState.rows[0]?.status} refunds=${orphanRefunds.rows[0]?.count}`);
+
   const failed = results.filter(r => !r.pass);
   console.log(`\n=== ${results.length - failed.length}/${results.length} security tests passed ===`);
   if (failed.length) { console.log('FAILED:', failed.map(f => f.name).join(' | ')); process.exit(1); }
