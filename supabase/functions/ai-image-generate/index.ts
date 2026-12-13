@@ -3,7 +3,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { isAllowedImageOrigin, isValidImageBytes, resolveImageOrigins, validateImagePayload } from "./ai-image-security.mjs";
 
 const allowedOrigins = resolveImageOrigins(Deno.env.get("PROMORA_ALLOWED_ORIGINS"), [
-  "https://promora-preview.pages.dev", "http://localhost:5173",
+  "https://promora-preview.pages.dev", "https://promora-preview.jawadazimkhan.workers.dev", "http://localhost:5173",
 ]);
 const headersFor = (origin: string | null) => {
   const headers: Record<string, string> = {
@@ -74,6 +74,11 @@ Deno.serve(async (request: Request) => {
   if (sourceMediaId) {
     const { data: source, error: sourceError } = await admin.from("media_assets").select("id,workspace_id,kind,storage_key").eq("id", sourceMediaId).eq("workspace_id", workspaceId).eq("kind", "image").maybeSingle();
     if (sourceError || !source?.storage_key) return json({ error: "source_image_not_found" }, 404, origin);
+    const { data: sourceInspection, error: sourceInspectionError } = await admin.from("media_asset_inspections")
+      .select("validation_status").eq("media_id", sourceMediaId).eq("workspace_id", workspaceId).maybeSingle();
+    if (sourceInspectionError || sourceInspection?.validation_status !== "validated") {
+      return json({ error: "source_image_not_validated" }, 409, origin);
+    }
     const { data: sourceFile, error: sourceFileError } = await admin.storage.from("workspace-media").download(source.storage_key);
     if (sourceFileError || !sourceFile) return json({ error: "source_image_unavailable" }, 404, origin);
     const sourceBytes = new Uint8Array(await sourceFile.arrayBuffer());
@@ -124,10 +129,8 @@ Deno.serve(async (request: Request) => {
       headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify({
         contents: [{ role: "user", parts: [
-          { text: sourceMediaId
-            ? `Edit the supplied reference image according to this instruction. Preserve the main subject and composition unless the instruction asks to change them. Do not add logos, watermarks, prices, discounts or unsupported factual claims.\n\n${prompt}`
-            : `Create one polished, original marketing image for this brand brief. Do not add logos, watermarks, text, prices, discounts or factual claims unless explicitly present in the prompt.\n\n${prompt}` },
           ...(referencePart ? [referencePart] : []),
+          { text: `${referencePart ? "Edit the supplied source image according to this instruction. Preserve the core subject and identity unless the instruction explicitly requests a change. " : "Create one polished, original marketing image for this brand brief. "}Do not add logos, watermarks, text, prices, discounts or factual claims unless explicitly present in the prompt.\\n\\n${prompt}` },
         ] }],
         generationConfig: { responseModalities: ["TEXT", "IMAGE"], imageConfig: { aspectRatio, imageSize: "1K" } },
       }),
