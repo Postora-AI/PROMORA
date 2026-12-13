@@ -19,3 +19,8 @@ test("Content Studio persists draft and schedule fields using the active workspa
 test("Content Studio approval transition is workspace-scoped and persisted", () => {
   assert.match(contentStudio, /from\('content_items'\)[\s\S]*?update\(\{ status: 'scheduled', publishing_mode: 'automatic' \}\)[\s\S]*?eq\('id', post\.id\)[\s\S]*?eq\('workspace_id', workspaceId\)/);
 });
+
+test('authenticated Content Studio does not display browser-global posts or media from another workspace', () => {
+  assert.match(contentStudio, /const studioPosts = configured \? persistedPosts : posts/);
+  assert.match(contentStudio, /configured \? \[\] : media/);
+});
