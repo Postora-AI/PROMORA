@@ -973,7 +973,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
           <p>Sequential clip generation runs on a server you control (your provider key never enters browser code). To enable it:</p>
           <ol className="list-decimal pl-5 space-y-1.5">
             <li>Apply migrations 001–007 followed by 20261213190000_ai_backend_foundation_compatibility.sql. Deploy ai-video-generate and media-storage with JWT verification enabled. The endpoint uses the shared credit ledger, idempotent refunds, media inspection and private workspace-media signed URLs.</li>
-            <li>Only after confirming a $0 free quota, set GEMINI_API_KEY as a server-side Edge Function secret and set VITE_ENABLE_AI_GENERATION=true as a frontend opt-in. Never expose a provider key with a VITE_ prefix.</li>
+            <li>Only after confirming a $0 free quota, set GEMINI_API_KEY as a server-side Edge Function secret, set PROMORA_AI_GENERATION_ENABLED=true, then set VITE_ENABLE_AI_GENERATION=true as a frontend opt-in. Never expose a provider key with a VITE_ prefix.</li>
             <li>For server MP4/WebM export, also deploy <code className="text-brand">server/render-service</code> and set <code className="text-brand">RENDER_SERVICE_URL</code> + <code className="text-brand">RENDER_SHARED_SECRET</code>, then deploy <code className="text-brand">ai-render</code>. See <code className="text-brand">docs/MEDIA_INFRASTRUCTURE.md</code>.</li>
           </ol>
           <p>Until then, upload your own footage to any clip — trimming, captions, audio and export all work for real.</p>
