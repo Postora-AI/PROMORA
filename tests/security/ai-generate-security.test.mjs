@@ -34,6 +34,7 @@ test('AI generation payload accepts normalized UUIDs and prompt text', () => {
     workspace_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
     request_id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
     prompt: 'Write a launch caption for our new menu.',
+    privacy_acknowledged: true,
   });
   assert.equal(result.ok, true);
   assert.equal(result.value.prompt, 'Write a launch caption for our new menu.');
@@ -44,6 +45,7 @@ test('AI generation payload rejects malformed IDs, short prompts and extra field
     workspace_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
     request_id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
     prompt: 'Write a launch caption.',
+    privacy_acknowledged: true,
   };
   assert.equal(validateGeneratePayload({ ...base, workspace_id: 'not-a-uuid' }).reason, 'invalid_workspace_id');
   assert.equal(validateGeneratePayload({ ...base, request_id: 'not-a-uuid' }).reason, 'invalid_request_id');
@@ -76,4 +78,22 @@ test('stale AI request recovery is locked, time-bounded, refund-safe and backend
   assert.match(migration, /status = 'pending'/i);
   assert.match(migration, /revoke all[\s\S]*from public, anon, authenticated/i);
   assert.match(migration, /grant execute[\s\S]*to service_role/i);
+});
+
+test('AI generation requires explicit Gemini data-use acknowledgement', () => {
+  const base = {
+    workspace_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    request_id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    prompt: 'Write a launch caption.',
+  };
+  assert.equal(validateGeneratePayload({ ...base, privacy_acknowledged: true }).ok, true);
+  assert.equal(validateGeneratePayload(base).reason, 'privacy_acknowledgement_required');
+  assert.equal(validateGeneratePayload({ ...base, privacy_acknowledged: false }).reason, 'privacy_acknowledgement_required');
+});
+
+test('AI generation endpoint is server-gated and checks provider configuration after workspace authorization', () => {
+  const source = readFileSync(new URL('../../supabase/functions/ai-generate/index.ts', import.meta.url), 'utf8');
+  assert.match(source, /PROMORA_AI_GENERATION_ENABLED.*!==.*true/);
+  assert.ok(source.indexOf('userClient.auth.getUser') < source.indexOf('if (!serviceRoleKey || !geminiApiKey)'));
+  assert.ok(source.indexOf('if (membershipError || !membership)') < source.indexOf('if (!serviceRoleKey || !geminiApiKey)'));
 });
