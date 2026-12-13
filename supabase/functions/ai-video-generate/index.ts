@@ -49,6 +49,8 @@ Deno.serve(async (request:Request) => {
   if (!entitlement.enabled) return json({ error: "feature_not_enabled" }, 403, origin);
   const mediaBucketReady = await ensurePrivateWorkspaceMediaBucket(admin.storage);
   if (!mediaBucketReady) return json({ error: "media_storage_unavailable" }, 503, origin);
+  const { error: bulkRecoveryError } = await admin.rpc("recover_stale_ai_generation_requests", { p_workspace_id: workspaceId });
+  if (bulkRecoveryError) return json({ error: "stale_request_recovery_unavailable" }, 503, origin);
   const promptHash=await sha256(`${prompt}:${aspectRatio}:${durationSeconds}:${resolution}`);
   const {error:claimError}=await admin.from("ai_generation_requests").insert({workspace_id:workspaceId,request_id:requestId,actor_id:authData.user.id,prompt_hash:promptHash,status:"pending"});
   if(claimError){
@@ -72,6 +74,20 @@ Deno.serve(async (request:Request) => {
     await admin.from("ai_generation_requests").update({status:"failed",error_code:"credit_debit_failed",updated_at:new Date().toISOString()}).eq("workspace_id",workspaceId).eq("request_id",requestId);
     const insufficient=debitError?.message?.includes("insufficient_ai_credits");
     return json({error:insufficient?"insufficient_credits":"credit_debit_failed"},insufficient?402:403,origin);
+  }
+  const { data: linkedRequest, error: linkError } = await admin.from("ai_generation_requests")
+    .update({ credit_transaction_id: debit.transaction_id, updated_at: new Date().toISOString() })
+    .eq("workspace_id", workspaceId).eq("request_id", requestId)
+    .select("request_id").maybeSingle();
+  if (linkError || !linkedRequest) {
+    const refund = await admin.rpc("refund_workspace_ai_credits", {
+      p_debit_transaction_id: debit.transaction_id, p_reason: "ai_video_debit_tracking_failure",
+    });
+    if (refund.error) return json({ error: "credit_refund_pending" }, 503, origin);
+    await admin.from("ai_generation_requests").update({
+      status: "failed", error_code: "debit_tracking_failed_refunded", updated_at: new Date().toISOString(),
+    }).eq("workspace_id", workspaceId).eq("request_id", requestId);
+    return json({ error: "credit_debit_tracking_failed_refunded" }, 503, origin);
   }
   const model=Deno.env.get("GEMINI_VIDEO_MODEL")||"gemini-omni-1.2-flash";
   let uploadedStorageKey:string|null=null;
