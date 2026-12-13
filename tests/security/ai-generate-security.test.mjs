@@ -97,3 +97,12 @@ test('AI generation endpoint is server-gated and checks provider configuration a
   assert.ok(source.indexOf('userClient.auth.getUser') < source.indexOf('if (!serviceRoleKey || !geminiApiKey)'));
   assert.ok(source.indexOf('if (membershipError || !membership)') < source.indexOf('if (!serviceRoleKey || !geminiApiKey)'));
 });
+
+test('Content Studio uses the shared workspace context and sends privacy acknowledgement', () => {
+  const source = readFileSync(new URL('../../src/pages/Studios.tsx', import.meta.url), 'utf8');
+  const contentStudio = source.slice(source.indexOf('export function ContentStudio()'), source.indexOf('export function ImageStudio()'));
+  assert.match(contentStudio, /useWorkspace\(\)/);
+  assert.match(contentStudio, /supabase\.functions\.invoke\('ai-generate'/);
+  assert.match(contentStudio, /privacy_acknowledged: privacyAcknowledged/);
+  assert.match(contentStudio, /Select a workspace/);
+});
