@@ -75,10 +75,12 @@ create policy ai_tasks_update on public.ai_tasks
   for update
   using (
     public.is_workspace_member(workspace_id)
+    and not public.is_workspace_client(workspace_id)
     and actor_id = (select auth.uid())
   )
   with check (
     public.is_workspace_member(workspace_id)
+    and not public.is_workspace_client(workspace_id)
     and actor_id = (select auth.uid())
   );
 
