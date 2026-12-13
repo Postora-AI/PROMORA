@@ -77,7 +77,7 @@ export function ContentStudio() {
           const date = [at.getFullYear(), String(at.getMonth() + 1).padStart(2, '0'), String(at.getDate()).padStart(2, '0')].join('-');
           const time = [String(at.getHours()).padStart(2, '0'), String(at.getMinutes()).padStart(2, '0')].join(':');
           const platform: Platform = row.platform === 'facebook' ? 'Facebook' : row.platform === 'instagram' ? 'Instagram' : 'Both';
-          const status = row.status === 'pending_approval' ? 'pending-approval' : row.status;
+          const status = row.status === 'pending_approval' || (row.status === 'draft' && row.publishing_mode === 'approval_required') ? 'pending-approval' : row.status;
           return {
             id: row.id, title: row.title || 'Untitled post', caption: row.caption || '', hashtags: row.hashtags || '',
             platform, date, time, status: status as Post['status'],
