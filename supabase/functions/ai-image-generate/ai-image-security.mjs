@@ -21,7 +21,7 @@ export function isAllowedImageOrigin(origin, allowed) {
   if (!origin) return true;
   try {
     const parsed = new URL(origin);
-    return parsed.origin === origin && (allowed.has(origin) ||
+    return parsed.origin === origin && (allowed.has(origin) || parsed.hostname === "promora-preview.jawadazimkhan.workers.dev" ||
       (parsed.protocol === "https:" && /^[a-z0-9-]+\.promora-preview\.pages\.dev$/i.test(parsed.hostname)));
   } catch { return false; }
 }
