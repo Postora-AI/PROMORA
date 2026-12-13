@@ -169,3 +169,16 @@ The AI Image Edit endpoint has been hardened on this branch rather than copied u
 The live Staging `content_items` table was inspected read-only. Its columns support workspace-scoped title, caption, hashtags, platform, content type, draft/scheduled status, scheduled timestamp, publishing mode, and optional media asset reference. Its RLS policies allow workspace members other than client-role members to insert and update; select is membership/client-access scoped. Content Studio now loads saved items for the active workspace, inserts drafts/schedules into `content_items`, and persists the approval-to-scheduled transition with both item and workspace filters. Approval-required items remain database `draft` records until the user approves them; their publishing mode remains explicit.
 
 No hosted migration, Edge Function deployment, provider call, secret read, or Production change was made. The new Image Edit and Content Studio regression tests are wired into `test:security`, but the full repository suite and browser/Preview verification have not yet been run. The isolated Image Edit payload validation check passed 6/6 cases in a temporary local fixture; this does not substitute for the committed integration tests or full CI.
+
+## Session restoration and Remember me hardening
+
+The auth/session work from PR #42 was selectively ported without changing Supabase project settings:
+- Restored cached sessions are checked with Supabase Auth before protected routes unlock. Explicitly invalid/deleted credentials clear only this browser's local session; transient network/server failures preserve the cached session rather than forcing a false logout.
+- The auth-event sequence guard still prevents a delayed `getSession()` snapshot from resurrecting a previous or signed-out account.
+- The Supabase auth listener no longer restarts on React Router navigation; password login and immediate-session signup publish their returned session before navigating.
+- Login and signup now expose Remember me. Supabase's single auth storage adapter selects localStorage or sessionStorage and migrates the existing token when the preference changes; passwords are never stored by this UI.
+- Auth callback URLs use the current browser origin so Preview/Worker callbacks do not drift to a build-time hostname.
+- Email-confirmation callbacks carry first-signup intent and route verified new users to the existing Welcome route; returning users continue to their sanitized destination.
+- Authenticated public-home/logo navigation now directs users to Dashboard/workspace rather than the public landing page or login/signup controls.
+
+The invalid-restored-user classifier passed 12/12 isolated local cases. The new committed auth tests are included in `test:auth`; they have not yet been run in a full repository checkout. Supabase project configuration, live sessions, SMTP, OAuth provider settings, and Preview browser behavior were not modified or tested in this pass.
