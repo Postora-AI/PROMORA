@@ -81,6 +81,20 @@ Deno.serve(async (req: Request) => {
 
   const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
 
+  if (action === "list_verified_images") {
+    const { data: assets, error: assetsError } = await admin.from("media_assets")
+      .select("id").eq("workspace_id", workspaceId).eq("kind", "image").limit(40);
+    if (assetsError) return response({ error: "media_list_failed" }, 503, origin);
+    const ids = (assets ?? []).map((asset) => asset.id);
+    if (!ids.length) return response({ items: [] }, 200, origin);
+    const { data: inspections, error: inspectionError } = await admin.from("media_asset_inspections")
+      .select("media_id,validation_status").eq("workspace_id", workspaceId).in("media_id", ids);
+    if (inspectionError) return response({ error: "media_validation_lookup_failed" }, 503, origin);
+    const verified = new Set((inspections ?? [])
+      .filter((item) => item.validation_status === "validated").map((item) => item.media_id));
+    return response({ items: ids.filter((id) => verified.has(id)).map((id) => ({ id })) }, 200, origin);
+  }
+
   if (action === "create_upload") {
     const bucketOptions = {
       public: false,
