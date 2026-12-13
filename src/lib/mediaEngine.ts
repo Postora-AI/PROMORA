@@ -419,8 +419,9 @@ async function invokeMediaFunction(name: string, body: unknown, signal?: AbortSi
     const ctx = (error as { context?: Response }).context;
     if (ctx) {
       try {
-        const j = await ctx.clone().json() as { message?: string; code?: string };
-        if (j?.message) message = j.message;
+        const j = await ctx.clone().json() as { message?: string; error?: string; code?: string };
+        if (j?.error) message = j.error;
+        else if (j?.message) message = j.message;
         code = j?.code || '';
       } catch { /* keep generic message */ }
     }
@@ -454,24 +455,22 @@ export async function generateClipRemote(
   workspaceId: string | null,
   opts: { creditCost?: number; signal?: AbortSignal; aspectRatio?: string; resolution?: string } = {},
 ): Promise<{ url: string; storageKey?: string }> {
-  // Credits are charged/refunded server-side by ai-video-generate using
-  // the clip's idempotency key; opts.creditCost is accepted for call-site
-  // compatibility and displayed prices come from server env.
+  // The current endpoint is request-idempotent and returns a signed URL only
+  // after a validated MP4 has been stored in the private workspace-media bucket.
   if (!supabase || !workspaceId) throw new ProviderNotConfiguredError('Video generation');
-  const data = await pollMediaFunction('ai-video-generate', {
+  const data = await invokeMediaFunction('ai-video-generate', {
     workspace_id: workspaceId,
-    client_request_id: clip.idempotencyKey,
+    request_id: clip.idempotencyKey,
     prompt: clip.prompt,
-    duration_sec: 15,
+    duration_seconds: 15,
     aspect_ratio: opts.aspectRatio || '9:16',
     resolution: opts.resolution || '720p',
-  }, opts.signal, 30);
-  if (data.status === 'failed') throw failedJobError('Video generation', data);
-  if (data.status !== 'succeeded' || !data.storage_key) {
-    throw new Error('Generation is still running at the provider — reopen this project to resume the same job. No fake clip was created.');
+  }, opts.signal);
+  if (typeof data.error === 'string') throw new Error(data.error);
+  if (typeof data.signed_url !== 'string' || typeof data.storage_key !== 'string') {
+    throw new Error('Video generation returned no validated private media URL.');
   }
-  const url = await signedMediaUrl(data.storage_key);
-  return { url: url || '', storageKey: data.storage_key };
+  return { url: data.signed_url, storageKey: data.storage_key };
 }
 
 function blobToDataUrl(blob: Blob): Promise<string> {
