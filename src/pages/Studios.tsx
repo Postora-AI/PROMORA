@@ -179,6 +179,20 @@ export function ContentStudio() {
     log(`${status === 'draft' ? 'Draft saved' : 'Post queued'}: ${post.title}`);
   };
 
+  const approveAndSchedule = async (post: Post) => {
+    const isPersisted = persistedPosts.some(item => item.id === post.id);
+    if (isPersisted && supabase && workspaceId) {
+      const { error } = await supabase.from('content_items')
+        .update({ status: 'scheduled', publishing_mode: 'automatic' })
+        .eq('id', post.id)
+        .eq('workspace_id', workspaceId);
+      if (error) { toast('Could not update the saved workspace item.', 'err'); return; }
+      setPersistedPosts(items => items.map(item => item.id === post.id ? { ...item, status: 'scheduled', mode: 'Automatic' } : item));
+    }
+    setPosts(prev => prev.map(item => item.id === post.id ? { ...item, status: 'scheduled', mode: 'Automatic' } : item));
+    toast('Approved and scheduled in the active workspace.');
+  };
+
   const studioPosts = [...persistedPosts, ...posts.filter(post => !persistedPosts.some(saved => saved.id === post.id))];
   const drafts = studioPosts.filter(p => p.status === 'draft');
   const previewFor = (p: Platform) => p === platform || platform === 'Both';
@@ -256,13 +270,15 @@ export function ContentStudio() {
 
           <div className="panel overflow-hidden">
             <h3 className="font-display text-2xl font-bold px-6 pt-6 pb-3">Drafts & approval queue</h3>
-            {drafts.length === 0 && studioPosts.filter(p => p.status === 'pending-approval').length === 0
+            {loadingPersistedPosts
+              ? <p className="px-6 pb-6 muted text-sm">Loading saved workspace drafts…</p>
+              : drafts.length === 0 && studioPosts.filter(p => p.status === 'pending-approval').length === 0
               ? <p className="px-6 pb-6 muted text-sm">No drafts yet. Generate a caption above and save it as a draft.</p>
               : studioPosts.filter(p => ['draft', 'pending-approval'].includes(p.status)).map(p => (
                 <div key={p.id} className="flex flex-wrap items-center gap-3 px-6 py-3.5 border-t" style={{ borderColor: 'var(--line2)' }}>
                   <div className="flex-1 min-w-[160px]"><p className="text-sm font-semibold">{p.title}</p><p className="text-xs muted mt-0.5">{p.date} · {p.platform} · {p.mode}</p></div>
                   <StatusBadge status={p.status} />
-                  <button className="btn-gold px-3 py-2 text-xs" onClick={() => { setPosts(prev => prev.map(x => x.id === p.id ? { ...x, status: 'scheduled' } : x)); toast('Approved and scheduled.'); }}>Approve & Schedule</button>
+                  <button className="btn-gold px-3 py-2 text-xs" onClick={() => { void approveAndSchedule(p); }}>Approve & Schedule</button>
                 </div>
               ))}
           </div>
