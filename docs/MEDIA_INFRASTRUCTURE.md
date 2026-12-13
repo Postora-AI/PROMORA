@@ -40,11 +40,13 @@ or the `feature_entitlements` table.
   `error_code`, `updated_at` and `completed_at`. Legacy task rows remain
   readable; new task writes are actor-scoped and client-role writes are denied.
 - **Provider:** current Agent/Image/Video Edge Functions use the server-only
-  `GEMINI_API_KEY` and optional model variables. The frontend has the opt-in VITE_ENABLE_AI_GENERATION flag, and the Edge
-  Functions also require the server-side PROMORA_AI_GENERATION_ENABLED=true
-  kill switch. Both default to false; the server-side flag prevents direct API
-  calls from bypassing the UI gate. Neither should be enabled until the
-  provider's account-specific free quota/pricing has been confirmed.
+  `GEMINI_API_KEY` and optional model variables. Text Agent uses the shared
+  `PROMORA_AI_GENERATION_ENABLED` / `VITE_ENABLE_AI_GENERATION` gates. Image
+  and Video additionally require independent server and frontend flags, all
+  default false. Google's current pricing lists Gemini 3.1 Flash Image and
+  Gemini Omni video generation as unavailable on the free tier; keep those
+  feature flags false under PROMORA's $0-only policy. Only the text Agent
+  model may be considered for a free-tier path after quota limits are verified.
 - **Video quality:** native generation accepts 720p and 1080p. 240p/480p are
   rejected before request claim or credit debit until a real transcoding stage
   is available; the service must not mislabel a 720p result as lower quality.
@@ -60,8 +62,8 @@ remaining callers are removed.
 Browser (Agent / Image Studio / Video Studio)
   └─ supabase.functions.invoke ──► Edge Functions (JWT + workspace checks)
         ├─ ai-agent ──────────────► Gemini Interactions API (server key)
-        ├─ ai-image-generate ─────► Gemini image generation/editing
-        ├─ ai-video-generate ─────► Gemini video generation
+        ├─ ai-image-generate ─────► Gemini image generation/editing (paid-only; gated off)
+        ├─ ai-video-generate ─────► Gemini video generation (paid-only; gated off)
         └─ media-storage ────────► private workspace-media bucket
   ◄─ short-lived signed URLs; shared credit ledger + request recovery
 ```
@@ -207,9 +209,13 @@ run against staging with real test accounts.
 6. Deploy ai-agent, ai-image-generate, ai-video-generate and media-storage
    with JWT verification enabled. Set only server-side Gemini secrets after
    the account-specific $0 quota has been confirmed.
-7. Keep VITE_ENABLE_AI_GENERATION=false until the provider's free quota
-   and billing behaviour are confirmed. No live provider smoke test is
-   permitted before that confirmation.
+7. Keep VITE_ENABLE_AI_IMAGE_GENERATION, VITE_ENABLE_AI_VIDEO_GENERATION,
+   PROMORA_AI_IMAGE_GENERATION_ENABLED and PROMORA_AI_VIDEO_GENERATION_ENABLED
+   false: the current Gemini image/video generation models have no free tier.
+   No live image/video provider smoke test is permitted under the $0-only policy.
+8. The text Agent's Gemini model is listed with a free tier, but enable it only
+   after account-specific limits and billing controls are verified; no call is
+   made by default.
 8. Test image generation/editing, 15-second video clips, native 720p/1080p,
    and verify that 240p/480p are rejected before any credit debit.
 
@@ -220,8 +226,8 @@ run against staging with real test accounts.
 | SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY | Edge Functions | Supabase runtime secrets |
 | GEMINI_API_KEY | AI Agent/Image/Video | Server-side only; do not set until free quota is verified |
 | GEMINI_AGENT_MODEL, GEMINI_MODEL | AI Agent | Optional text model overrides |
-| GEMINI_IMAGE_MODEL | AI Image Studio | Optional image model override |
-| GEMINI_VIDEO_MODEL | AI Video Studio | Optional video model override |
+| GEMINI_IMAGE_MODEL | AI Image Studio | Paid-only current model; keep image feature gate off |
+| GEMINI_VIDEO_MODEL | AI Video Studio | Paid-only current model; keep video feature gate off |
 | PROMORA_ALLOWED_ORIGINS | Agent/Image/Video/Media | Exact Preview/Worker origins; no wildcard CORS |
 | STT_PROVIDER_BASE_URL/API_KEY/MODEL | legacy STT function | Whisper-compatible provider |
 | STT_CREDITS_PER_MINUTE | legacy STT function | Default 0 |
@@ -230,8 +236,8 @@ run against staging with real test accounts.
 | FFMPEG_PATH, FFPROBE_PATH, RENDER_FONT_PATH | render service | Binary/font overrides |
 
 Frontend .env keeps only Supabase public values, site URL, pricing
-placeholders, demo opt-in, and VITE_ENABLE_AI_GENERATION. The latter is a
-UI gate only; it is not a provider credential. All provider keys remain on
+placeholders, demo opt-in, and the three VITE AI UI gates. Image/Video also
+require independent server-side kill switches. All provider keys remain on
 the server.
 
 ## Tests and verification status
@@ -256,8 +262,9 @@ hosted database migration was performed.
 ## Remaining blockers
 
 - No verified non-production Supabase connection; no live migration applied.
-- No verified Gemini $0 quota/billing guarantee; AI calls remain disabled by
-  default and no live provider request has been made.
+- Gemini text has a listed free tier, subject to account-specific limits.
+  Current Gemini image/video generation models are paid-only; their independent
+  server/UI gates remain false. No live provider request has been made.
 - Hosted Supabase migration, Edge Function deployment, Storage/RLS smoke tests
   and authenticated end-to-end checks remain unverified.
 - A Preview Worker build/deployment succeeded; Production changes have not
