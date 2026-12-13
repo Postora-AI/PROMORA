@@ -580,7 +580,7 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
                     <span className="text-[.65rem] font-bold tracking-widest uppercase shrink-0" style={{ color: 'var(--muted)' }}>{m.url ? 'Image' : 'Brief'}</span>
                   </button>
                 </li>))}</ul>}
-            <p className="text-xs muted mt-3">Click any item to preview it and use it as the AI-edit source. Uploads are size/MIME-validated and stored in private workspace-media storage — external image URLs are never fetched.</p>
+            <p className="text-xs muted mt-3">Click any item to preview it and use it as the AI-edit source. With a verified workspace, uploads are size/MIME-validated and stored in private workspace-media storage — external image URLs are never fetched.</p>
           </div>
         </div>
       </div>
