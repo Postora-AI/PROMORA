@@ -38,9 +38,47 @@ export async function uploadWorkspaceImage(file: File, workspaceId: string): Pro
   return { mediaId: created.media_id, storageKey: created.storage_key };
 }
 
-export async function signedWorkspaceMediaUrl(storageKey: string, expiresInSeconds = 3600): Promise<string | null> {
+export interface WorkspaceImageGeneration {
+  mediaId: string;
+  storageKey: string;
+  signedUrl: string;
+  mimeType: string;
+  creditsBalance: number | null;
+}
+
+export async function generateWorkspaceImage(
+  workspaceId: string,
+  prompt: string,
+  aspectRatio: string,
+  sourceMediaId?: string,
+): Promise<WorkspaceImageGeneration> {
+  if (!supabase) throw new Error('SUPABASE_NOT_CONFIGURED');
+  const { data, error } = await supabase.functions.invoke('ai-image-generate', {
+    body: {
+      workspace_id: workspaceId,
+      request_id: crypto.randomUUID(),
+      prompt,
+      aspect_ratio: aspectRatio,
+      ...(sourceMediaId ? { source_media_id: sourceMediaId } : {}),
+    },
+  });
+  if (error || typeof data?.media_id !== 'string' || typeof data?.storage_key !== 'string' || typeof data?.signed_url !== 'string') {
+    throw new Error(typeof data?.error === 'string' ? data.error : error?.message || 'AI_IMAGE_GENERATION_FAILED');
+  }
+  return {
+    mediaId: data.media_id,
+    storageKey: data.storage_key,
+    signedUrl: data.signed_url,
+    mimeType: typeof data.mime_type === 'string' ? data.mime_type : 'image/png',
+    creditsBalance: typeof data.credits_balance === 'number' ? data.credits_balance : null,
+  };
+}
+
+export async function signedWorkspaceMediaUrl(mediaId: string, workspaceId: string): Promise<string | null> {
   if (!supabase) return null;
-  const { data, error } = await supabase.storage.from('workspace-media').createSignedUrl(storageKey, expiresInSeconds);
-  if (error || !data?.signedUrl) return null;
-  return data.signedUrl;
+  const { data, error } = await supabase.functions.invoke('media-storage', {
+    body: { workspace_id: workspaceId, action: 'create_download', media_id: mediaId },
+  });
+  if (error || typeof data?.signed_url !== 'string') return null;
+  return data.signed_url;
 }
