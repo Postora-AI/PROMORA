@@ -28,6 +28,7 @@ Deno.serve(async (request: Request) => {
   if (origin && !isAllowedImageOrigin(origin, allowedOrigins)) return json({ error: "origin_not_allowed" }, 403, null);
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: headersFor(origin) });
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405, origin);
+  if (Deno.env.get("PROMORA_AI_GENERATION_ENABLED") !== "true") return json({ error: "ai_generation_disabled" }, 503, origin);
   const bearer = request.headers.get("Authorization")?.match(/^Bearer\s+([^\s]+)$/i);
   if (!bearer) return json({ error: "unauthorized" }, 401, origin);
   const declaredLength = Number(request.headers.get("content-length") ?? "0");
