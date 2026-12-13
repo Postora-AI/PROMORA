@@ -6,6 +6,30 @@
 
 begin;
 
+-- Bring the existing workspace membership table into line with the four roles
+-- already used by the workspace UI. Platform-level profiles.role is untouched.
+alter table public.workspace_members
+  drop constraint if exists workspace_members_role_check;
+alter table public.workspace_members
+  add constraint workspace_members_role_check
+  check (role = any (array['workspace_owner','workspace_admin','workspace_member','workspace_client']::text[]));
+
+create or replace function public.is_workspace_client(ws uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $
+  select exists (
+    select 1 from public.workspace_members m
+    where m.workspace_id = ws and m.user_id = auth.uid()
+      and m.role = 'workspace_client'
+  );
+$;
+revoke all on function public.is_workspace_client(uuid) from public, anon;
+grant execute on function public.is_workspace_client(uuid) to authenticated;
+
 -- ---------------------------------------------------------------------------
 -- AI Agent task persistence: extend the existing ai_tasks table.
 -- ---------------------------------------------------------------------------
@@ -42,6 +66,7 @@ drop policy if exists ai_tasks_insert on public.ai_tasks;
 create policy ai_tasks_insert on public.ai_tasks
   for insert with check (
     public.is_workspace_member(workspace_id)
+    and not public.is_workspace_client(workspace_id)
     and actor_id = (select auth.uid())
   );
 
