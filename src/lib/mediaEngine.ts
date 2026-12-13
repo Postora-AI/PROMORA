@@ -453,7 +453,7 @@ function failedJobError(what: string, data: MediaFunctionResult): Error {
 export async function generateClipRemote(
   clip: VideoClip,
   workspaceId: string | null,
-  opts: { creditCost?: number; signal?: AbortSignal; aspectRatio?: string; resolution?: string } = {},
+  opts: { signal?: AbortSignal; aspectRatio?: string; resolution?: string } = {},
 ): Promise<{ url: string; storageKey?: string }> {
   // The current endpoint is request-idempotent and returns a signed URL only
   // after a validated MP4 has been stored in the private workspace-media bucket.
