@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { PenSquare, Image as ImageIcon, Video, Sparkles, Save, CalendarDays, Check, Upload, RefreshCw, Download, Play, Pause, Wand2, Facebook, Instagram, Clock3, AlertTriangle } from 'lucide-react';
 import { PageHead, StatusBadge, DemoBadge, Field, Modal, EmptyState } from '../components/ui';
@@ -212,6 +212,7 @@ const IMAGE_STYLES = [
 ];
 
 interface SessionImage { name: string; url?: string; storageKey?: string }
+interface EditableMediaAsset { id: string; previewUrl: string }
 
 function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -233,7 +234,56 @@ export function ImageStudio() {
   const [generating, setGenerating] = useState(false);
   const [generatedImage, setGeneratedImage] = useState('');
   const [privacyAcknowledged, setPrivacyAcknowledged] = useState(false);
+  const [editableAssets, setEditableAssets] = useState<EditableMediaAsset[]>([]);
+  const [selectedSourceId, setSelectedSourceId] = useState('');
+  const [editPrompt, setEditPrompt] = useState('Improve the lighting and background while preserving the main subject.');
+  const [loadingAssets, setLoadingAssets] = useState(false);
+  const [editingImage, setEditingImage] = useState(false);
+  const [editedImage, setEditedImage] = useState('');
   const sel = IMAGE_STYLES.find(s => s.name === style) || IMAGE_STYLES[0];
+
+  useEffect(() => {
+    let active = true;
+    setEditableAssets([]);
+    setSelectedSourceId('');
+    setEditedImage('');
+    if (!supabase || !workspaceId) return () => { active = false; };
+    setLoadingAssets(true);
+    void (async () => {
+      try {
+        const { data: assets, error } = await supabase!.from('media_assets')
+          .select('id')
+          .eq('workspace_id', workspaceId)
+          .eq('kind', 'image')
+          .limit(40);
+        if (error) throw error;
+        const ids = (assets ?? []).map((asset: { id: string }) => asset.id);
+        if (!ids.length) return;
+        const { data: inspections, error: inspectionError } = await supabase!.from('media_asset_inspections')
+          .select('media_id,validation_status')
+          .eq('workspace_id', workspaceId)
+          .in('media_id', ids);
+        if (inspectionError) throw inspectionError;
+        const validatedIds = (inspections ?? [])
+          .filter((item: { validation_status: string }) => item.validation_status === 'validated')
+          .map((item: { media_id: string }) => item.media_id);
+        const options: EditableMediaAsset[] = [];
+        for (const mediaId of validatedIds) {
+          const { data, error: signedError } = await supabase!.functions.invoke('media-storage', {
+            body: { action: 'create_download', workspace_id: workspaceId, media_id: mediaId },
+          });
+          if (!active) return;
+          if (!signedError && typeof data?.signed_url === 'string') options.push({ id: mediaId, previewUrl: data.signed_url });
+        }
+        if (active) setEditableAssets(options);
+      } catch {
+        if (active) toast('Could not load verified workspace images for editing.', 'err');
+      } finally {
+        if (active) setLoadingAssets(false);
+      }
+    })();
+    return () => { active = false; };
+  }, [workspaceId]);
   const enhanced = useMemo(() => `${prompt.trim() || 'Premium marketing visual'} — ${sel.hint}, ${ratio} composition, ultra-detailed, brand palette of obsidian black and royal gold.`, [prompt, sel, ratio]);
 
   const generateImage = () => {
@@ -275,6 +325,38 @@ export function ImageStudio() {
     })();
   };
 
+  const editSelectedImage = async () => {
+    if (!supabase || !workspaceId) { toast('Sign in and select a workspace before editing.', 'err'); return; }
+    if (!selectedSourceId) { toast('Choose a verified image from this workspace first.', 'err'); return; }
+    if (!privacyAcknowledged) { toast('Please acknowledge the Gemini Free Tier data-use notice before editing.', 'err'); return; }
+    if (editPrompt.trim().length < 8) { toast('Describe the edit in at least 8 characters.', 'err'); return; }
+    setEditingImage(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('ai-image-edit', {
+        body: {
+          workspace_id: workspaceId,
+          request_id: crypto.randomUUID(),
+          source_media_id: selectedSourceId,
+          prompt: editPrompt.trim(),
+          aspect_ratio: ratio === '4:5' ? '3:4' : ratio,
+          privacy_acknowledged: privacyAcknowledged,
+        },
+      });
+      if (error || typeof data?.signed_url !== 'string' || typeof data?.media_id !== 'string') {
+        throw new Error(typeof data?.error === 'string' ? data.error : 'image_edit_failed');
+      }
+      setEditedImage(data.signed_url);
+      setGeneratedImage(data.signed_url);
+      setEditableAssets(items => [{ id: data.media_id, previewUrl: data.signed_url }, ...items.filter(item => item.id !== data.media_id)]);
+      setSelectedSourceId(data.media_id);
+      toast('Edited image saved to private Workspace Storage.');
+      log('AI image edited and saved');
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : 'image_edit_failed';
+      toast(reason.includes('insufficient_credits') ? 'Not enough AI credits to edit this image.' : 'Image edit failed. Check the security gates and Preview deployment.', 'err');
+    } finally { setEditingImage(false); }
+  };
+
   const downloadImage = () => {
     if (!generatedImage) return;
     const link = document.createElement('a');
@@ -310,6 +392,19 @@ export function ImageStudio() {
           <Field label="Aspect ratio">
             <div className="flex gap-2 flex-wrap">{['1:1', '4:5', '16:9', '9:16'].map(r => <button type="button" key={r} onClick={() => setRatio(r)} className={`chip ${ratio === r ? 'active' : ''}`}>{r}</button>)}</div>
           </Field>
+          <div className="rounded-xl border p-4 space-y-3" style={{ borderColor: 'var(--line2)', background: 'var(--bg2)' }}>
+            <div><h4 className="font-semibold">Edit a saved image</h4><p className="text-xs muted mt-1">Only validated images already stored in this active workspace can be edited.</p></div>
+            <Field label="Source image">
+              <select className="input" value={selectedSourceId} onChange={e => setSelectedSourceId(e.target.value)} disabled={loadingAssets || editableAssets.length === 0}>
+                <option value="">{loadingAssets ? 'Loading verified images…' : editableAssets.length ? 'Choose a workspace image' : 'No verified workspace images found'}</option>
+                {editableAssets.map((asset, index) => <option key={asset.id} value={asset.id}>Workspace image {index + 1} · {asset.id.slice(0, 8)}</option>)}
+              </select>
+            </Field>
+            {selectedSourceId && editableAssets.find(asset => asset.id === selectedSourceId) && <img src={editableAssets.find(asset => asset.id === selectedSourceId)!.previewUrl} alt="Selected workspace source image" className="max-h-48 w-full rounded-lg object-contain" />}
+            <Field label="Describe the edit"><textarea className="input min-h-[76px]" value={editPrompt} onChange={e => setEditPrompt(e.target.value)} placeholder="Describe how the selected image should change…" /></Field>
+            <button type="button" disabled={editingImage || !privacyAcknowledged || !selectedSourceId} className="btn-ghost w-full py-3 text-sm inline-flex items-center justify-center gap-2 disabled:opacity-50" onClick={editSelectedImage}><Wand2 size={15} /> {editingImage ? 'Editing image…' : 'Edit Selected Image · 20 credits'}</button>
+            {editedImage && <p className="text-xs text-emerald-300">Edited version saved. It is now available as a source image.</p>}
+          </div>
           <label className="flex items-start gap-2.5 text-xs muted leading-relaxed"><input type="checkbox" className="mt-0.5" checked={privacyAcknowledged} onChange={e => setPrivacyAcknowledged(e.target.checked)} required /><span>I understand my image prompt and brand details will be sent to Google Gemini Free Tier, where submitted content may be used to improve Google products. I will not include sensitive personal data, passwords, or confidential client information. <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noreferrer" className="underline">Google Gemini API terms</a>.</span></label>
           <div className="flex flex-wrap gap-2">
             <button disabled={generating || !privacyAcknowledged} className="btn-gold px-5 py-3 text-sm inline-flex items-center gap-2 disabled:opacity-60" onClick={generateImage}><Wand2 size={16} /> {generating ? "Generating…" : "Generate Image"}</button>
