@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { checkWorkspaceFeatureEntitlement } from "../_shared/workspace-feature-entitlement.mjs";
 import { isAllowedImageOrigin, isValidImageBytes, resolveImageOrigins, validateImagePayload } from "./ai-image-security.mjs";
 import { ensurePrivateWorkspaceMediaBucket } from "../_shared/workspace-media-bucket.mjs";
 
@@ -60,19 +61,9 @@ Deno.serve(async (request: Request) => {
   }
 
   const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-  const [{ data: userEntitlement, error: userEntitlementError }, { data: workspaceEntitlement, error: workspaceEntitlementError }] = await Promise.all([
-    admin.from("user_entitlements").select("feature_overrides").eq("user_id", authData.user.id).maybeSingle(),
-    admin.from("workspace_entitlements").select("feature_overrides").eq("workspace_id", workspaceId).maybeSingle(),
-  ]);
-  if (userEntitlementError || workspaceEntitlementError) return json({ error: "feature_entitlement_check_failed" }, 503, origin);
-  const userFeature = userEntitlement?.feature_overrides?.ai_image;
-  const workspaceFeature = workspaceEntitlement?.feature_overrides?.ai_image;
-  if (userFeature === false || (userFeature !== true && workspaceFeature === false)) return json({ error: "feature_not_enabled" }, 403, origin);
-  const mediaBucketReady = await ensurePrivateWorkspaceMediaBucket(admin.storage);
-  if (!mediaBucketReady) return json({ error: "media_storage_unavailable" }, 503, origin);
-  if (userFeature !== true && workspaceFeature !== true && userFeature !== false && workspaceFeature !== false) {
-    // No explicit override: subscription plan defaults remain authoritative.
-  }
+  const entitlement = await checkWorkspaceFeatureEntitlement(admin, workspaceId, "ai_image");
+  if (!entitlement.ok) return json({ error: "feature_entitlement_check_failed" }, 503, origin);
+  if (!entitlement.enabled) return json({ error: "feature_not_enabled" }, 403, origin);
   let referencePart: Record<string, unknown> | null = null;
   if (sourceMediaId) {
     const { data: source, error: sourceError } = await admin.from("media_assets").select("id,workspace_id,kind,storage_key").eq("id", sourceMediaId).eq("workspace_id", workspaceId).eq("kind", "image").maybeSingle();
