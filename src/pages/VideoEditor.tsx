@@ -589,7 +589,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
         {!config.aiGenerationEnabled && (
           <p className="text-xs muted mt-3 flex items-center gap-2">
             <AlertTriangle size={14} className="text-brand shrink-0" />
-            AI clip generation needs the deployed ai-video-generate Edge Function with provider credentials configured server-side. Uploading your own clips works now — nothing is faked.
+            Live AI clip generation is disabled by default. Enable it only after confirming the server provider's $0 free quota; uploading your own clips works independently.
             <button className="text-brand font-bold underline underline-offset-2" onClick={() => setShowSetup(true)}>Setup steps</button>
           </p>
         )}
@@ -973,8 +973,8 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
         <div className="space-y-3 text-sm muted leading-relaxed">
           <p>Sequential clip generation runs on a server you control (your provider key never enters browser code). To enable it:</p>
           <ol className="list-decimal pl-5 space-y-1.5">
-            <li>Apply migrations 001–004, then deploy the <code className="text-brand">ai-video-generate</code> Edge Function (<code className="text-brand">supabase functions deploy ai-video-generate</code>). It charges credits server-side via <code className="text-brand">spend_credits</code> before calling your provider, validates the returned MP4/WebM, stores it privately, and refunds exactly once on failure.</li>
-            <li>Set server secrets only: <code className="text-brand">VIDEO_PROVIDER_BASE_URL</code>, <code className="text-brand">VIDEO_PROVIDER_API_KEY</code>, <code className="text-brand">VIDEO_PROVIDER_MODEL</code> (plus optional <code className="text-brand">VIDEO_PROVIDER_RESOLUTIONS</code> / <code className="text-brand">VIDEO_CLIP_CREDITS</code>) via <code className="text-brand">supabase secrets set</code> — never as <code className="text-brand">VITE_</code> variables.</li>
+            <li>Apply migrations 001–007 followed by 20261213190000_ai_backend_foundation_compatibility.sql. Deploy ai-video-generate and media-storage with JWT verification enabled. The endpoint uses the shared credit ledger, idempotent refunds, media inspection and private workspace-media signed URLs.</li>
+            <li>Only after confirming a $0 free quota, set GEMINI_API_KEY as a server-side Edge Function secret and set VITE_ENABLE_AI_GENERATION=true as a frontend opt-in. Never expose a provider key with a VITE_ prefix.</li>
             <li>For server MP4/WebM export, also deploy <code className="text-brand">server/render-service</code> and set <code className="text-brand">RENDER_SERVICE_URL</code> + <code className="text-brand">RENDER_SHARED_SECRET</code>, then deploy <code className="text-brand">ai-render</code>. See <code className="text-brand">docs/MEDIA_INFRASTRUCTURE.md</code>.</li>
           </ol>
           <p>Until then, upload your own footage to any clip — trimming, captions, audio and export all work for real.</p>
