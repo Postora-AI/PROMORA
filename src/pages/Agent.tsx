@@ -12,7 +12,7 @@ const PIPELINE = ['Validate campaign brief', 'Generate campaign strategy', 'Crea
 
 export default function Agent() {
   const { tasks, setTasks, brand, toast, log, creditsUsed, creditsTotal, notifs } = useStore();
-  const { activeWorkspaceId: workspaceId, workspaceRole } = useWorkspace();
+  const { status: workspaceStatus, workspaces, activeWorkspace, activeWorkspaceId: workspaceId, workspaceRole, selectWorkspace } = useWorkspace();
   const { configured, user } = useAuth();
   const [instruction, setInstruction] = useState('From December 1 to December 30, create one image post and two short videos every day about my restaurant, its food, promotions, and special offers. Publish the content on Facebook and Instagram at the best available times.');
   const [start, setStart] = useState(addDays(1)); const [end, setEnd] = useState(addDays(20));
@@ -157,6 +157,11 @@ export default function Agent() {
         {/* TASK BUILDER */}
         <form className="panel-gold p-6 space-y-4" onSubmit={e => { e.preventDefault(); createTask(instruction); }}>
           <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Sparkles size={19} className="text-gold" /> Task builder</h3>
+          {configured && workspaces.length > 1 && <Field label="Active workspace"><select className="input" value={workspaceId ?? ''} onChange={e => selectWorkspace(e.target.value)}><option value="">Select a workspace</option>{workspaces.map(w => <option key={w.id} value={w.id}>{w.name} · {w.role.replace('workspace_', '')}</option>)}</select></Field>}
+          {configured && workspaceStatus === 'loading' && <p className="text-xs muted">Loading your workspace access…</p>}
+          {configured && workspaceStatus === 'no-workspace' && <p className="text-xs text-rose-300">No workspace membership was found. Campaign creation is unavailable until your workspace is provisioned.</p>}
+          {configured && workspaceStatus === 'error' && <p className="text-xs text-rose-300">Workspace access could not be verified. Refresh your session before creating a campaign.</p>}
+          {configured && activeWorkspace && workspaces.length === 1 && <p className="text-xs muted">Workspace: {activeWorkspace.name}</p>}
           <Field label="Your instruction"><textarea className="input min-h-[96px]" value={instruction} onChange={e => setInstruction(e.target.value)} required /></Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Start date"><input type="date" className="input" value={start} onChange={e => setStart(e.target.value)} required /></Field>
