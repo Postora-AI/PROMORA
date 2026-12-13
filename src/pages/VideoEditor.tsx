@@ -7,10 +7,11 @@ import { DemoBadge, Field, Modal, PageHead, StatusBadge } from '../components/ui
 import { useStore, uid, addDays, generateCaption, hashtagsFor } from '../lib/store';
 import { useAuth } from '../lib/auth';
 import { useWorkspace } from '../lib/WorkspaceProvider';
-import { supabase } from '../lib/supabase';
+import { supabase, config } from '../lib/supabase';
 import { getWorkspaceStorageKey, getWorkspaceStoreMountKey, resolveWorkspaceStorageNamespace } from '../lib/workspaceStorage';
 import { createWorkspaceContent } from '../lib/workspaceData';
 import { canUseVideoStudio } from '../lib/workspaceDataPolicy';
+import { signedWorkspaceMediaUrl } from '../lib/aiImageMedia';
 import type { WorkspaceRole } from '../lib/workspaceContext';
 import {
   ASPECT_RATIOS, CAPTION_FONTS, FILTER_PRESETS, OVERLAY_POSITIONS, PROJECT_DURATIONS, TRANSITIONS,
@@ -140,7 +141,12 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
       if (!needs.length) return;
       const updates = new Map<string, string>();
       for (const c of needs) {
-        const url = await signedMediaUrl(c.storageKey as string);
+        const storageKey = c.storageKey as string;
+        const mediaId = storageKey.split('/')[1];
+        const isWorkspaceMedia = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(mediaId || '');
+        const url = isWorkspaceMedia
+          ? await signedWorkspaceMediaUrl(mediaId, workspaceId)
+          : await signedMediaUrl(storageKey);
         if (url) updates.set(c.id, url);
       }
       if (live && updates.size) {
@@ -247,7 +253,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
   // ---- sequential generation ----
   const generateAll = async () => {
     if (!workspaceId) { setShowSetup(true); return; }
-    if (!serverMediaReady) { setShowSetup(true); return; }
+    if (!config.aiGenerationEnabled) { setShowSetup(true); return; }
     setGenerating(true);
     const res = await runSequentialGeneration(clips, async (clip) => {
       const r = await generateClipRemote(clip, workspaceId, { creditCost: CLIP_COST, aspectRatio: project.aspectRatio });
@@ -265,7 +271,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
 
   const regenClip = async (clip: VideoClip) => {
     if (!workspaceId) { setShowSetup(true); return; }
-    if (!serverMediaReady) { setShowSetup(true); return; }
+    if (!config.aiGenerationEnabled) { setShowSetup(true); return; }
     setGenerating(true);
     // Fresh idempotency key: regeneration must never resolve to the cached
     // previous generation (e.g. after the prompt was edited).
@@ -577,10 +583,10 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
           <button className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2" disabled={configured && (!workspaceId || !workspaceRole)} onClick={() => void saveAsPost()}><Save size={15} /> {configured ? 'Save workspace Reel draft' : 'Save as Reel draft'}</button>
           <span className="text-xs muted ml-auto">
             {readyCount}/{clips.length} clips ready · {fmt(totalPlanned)} planned{savedAt ? ` · saved locally ${savedAt}` : ''}
-            {!serverMediaReady ? ' · generation functions not deployed' : ''}
+            {!config.aiGenerationEnabled ? ' · live AI generation disabled' : ''}
           </span>
         </div>
-        {!serverMediaReady && (
+        {!config.aiGenerationEnabled && (
           <p className="text-xs muted mt-3 flex items-center gap-2">
             <AlertTriangle size={14} className="text-brand shrink-0" />
             AI clip generation needs the deployed ai-video-generate Edge Function with provider credentials configured server-side. Uploading your own clips works now — nothing is faked.
