@@ -30,6 +30,22 @@ $;
 revoke all on function public.is_workspace_client(uuid) from public, anon;
 grant execute on function public.is_workspace_client(uuid) to authenticated;
 
+create or replace function public.is_workspace_admin(ws uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $
+  select exists (
+    select 1 from public.workspace_members m
+    where m.workspace_id = ws and m.user_id = auth.uid()
+      and m.role = 'workspace_admin'
+  );
+$;
+revoke all on function public.is_workspace_admin(uuid) from public, anon;
+grant execute on function public.is_workspace_admin(uuid) to authenticated;
+
 -- ---------------------------------------------------------------------------
 -- AI Agent task persistence: extend the existing ai_tasks table.
 -- ---------------------------------------------------------------------------
@@ -68,6 +84,13 @@ create policy ai_tasks_insert on public.ai_tasks
     public.is_workspace_member(workspace_id)
     and not public.is_workspace_client(workspace_id)
     and actor_id = (select auth.uid())
+  );
+
+drop policy if exists ai_tasks_delete on public.ai_tasks;
+create policy ai_tasks_delete on public.ai_tasks
+  for delete using (
+    public.is_workspace_owner(workspace_id)
+    or public.is_workspace_admin(workspace_id)
   );
 
 drop policy if exists ai_tasks_update on public.ai_tasks;
