@@ -24,13 +24,14 @@ export function isAllowedVideoOrigin(origin, allowed) {
 export function validateVideoPayload(payload) {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) return { ok: false, reason: "invalid_payload" };
   const body = payload;
-  if (Object.keys(body).some(key => !["workspace_id", "request_id", "prompt", "aspect_ratio"].includes(key))) return { ok: false, reason: "invalid_payload" };
+  if (Object.keys(body).some(key => !["workspace_id", "request_id", "prompt", "aspect_ratio", "privacy_acknowledged"].includes(key))) return { ok: false, reason: "invalid_payload" };
+  if (body.privacy_acknowledged !== true) return { ok: false, reason: "privacy_acknowledgement_required" };
   if (typeof body.workspace_id !== "string" || !UUID_RE.test(body.workspace_id.trim())) return { ok: false, reason: "invalid_workspace_id" };
   if (typeof body.request_id !== "string" || !UUID_RE.test(body.request_id.trim())) return { ok: false, reason: "invalid_request_id" };
   if (typeof body.prompt !== "string" || body.prompt.trim().length < 8 || body.prompt.trim().length > 4000) return { ok: false, reason: "invalid_prompt" };
   const ratio = typeof body.aspect_ratio === "string" ? body.aspect_ratio.trim() : "9:16";
   if (!RATIOS.has(ratio)) return { ok: false, reason: "invalid_aspect_ratio" };
-  return { ok: true, value: { workspace_id: body.workspace_id.trim(), request_id: body.request_id.trim(), prompt: body.prompt.trim(), aspect_ratio: ratio } };
+  return { ok: true, value: { workspace_id: body.workspace_id.trim(), request_id: body.request_id.trim(), prompt: body.prompt.trim(), aspect_ratio: ratio, privacy_acknowledged: true } };
 }
 export function isValidMp4Bytes(bytes) {
   return bytes instanceof Uint8Array && bytes.length >= 1024 &&

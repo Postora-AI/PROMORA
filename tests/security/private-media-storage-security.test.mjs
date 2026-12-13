@@ -154,3 +154,9 @@ test('media validation migration is complete SQL and has no truncated policy fra
   assert.doesNotMatch(validationMigration, /commit;\s+and\s+(?:storage\.|private\.)/i);
   assert.doesNotMatch(validationMigration, /\(\(storage\.foldername\(name\)\)\[2\] ~\*/);
 });
+
+test('media endpoint allows only the exact PROMORA Worker Preview hostname pattern', () => {
+  assert.match(mediaFunction, /promora-preview\.jawadazimkhan\.workers\.dev/);
+  assert.match(mediaFunction, /\[a-f0-9\]\{8\}-promora-preview\\\.jawadazimkhan\\\.workers\\\.dev/);
+  assert.match(mediaFunction, /isAllowedOrigin\(origin\)/);
+});

@@ -1,8 +1,10 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { PenSquare, Image as ImageIcon, Video, Sparkles, Save, CalendarDays, Check, Upload, RefreshCw, Download, Play, Pause, Wand2, Facebook, Instagram, Clock3, AlertTriangle } from 'lucide-react';
 import { PageHead, StatusBadge, DemoBadge, Field, Modal, EmptyState } from '../components/ui';
 import { useStore, uid, addDays, generateCaption, hashtagsFor, cap, type Platform, type Post } from '../lib/store';
+import { useAuth } from '../lib/auth';
+import { useWorkspace } from '../lib/WorkspaceProvider';
 import { supabase, config } from '../lib/supabase';
 
 const PLATFORM_CHIPS: Platform[] = ['Facebook', 'Instagram', 'Both'];
@@ -37,83 +39,185 @@ function PlatformChips({ value, onChange }: { value: Platform; onChange: (p: Pla
 }
 
 export function ContentStudio() {
-  const { brand, posts, setPosts, toast, log, media, workspaceId } = useStore();
+  const { brand, posts, setPosts, toast, log, media } = useStore();
+  const { configured, user } = useAuth();
+  const { status: workspaceStatus, workspaces, activeWorkspace, activeWorkspaceId: workspaceId, selectWorkspace } = useWorkspace();
   const [topic, setTopic] = useState('Our new seasonal menu is here');
   const [platform, setPlatform] = useState<Platform>('Both');
-  const [caption, setCaption] = useState(() => generateCaption('Our new seasonal menu is here', brand, 'Both'));
-  const [tags, setTags] = useState(() => hashtagsFor('Our new seasonal menu is here', brand));
+  const [caption, setCaption] = useState('');
+  const [tags, setTags] = useState('');
   const [mode, setMode] = useState<Post['mode']>('Automatic');
   const [date, setDate] = useState(addDays(2)); const [time, setTime] = useState('18:00');
   const [attach, setAttach] = useState('');
   const [busy, setBusy] = useState(false);
+  const [privacyAcknowledged, setPrivacyAcknowledged] = useState(false);
+  const [persistedPosts, setPersistedPosts] = useState<Post[]>([]);
+  const [loadingPersistedPosts, setLoadingPersistedPosts] = useState(false);
 
-  const generate = (e: FormEvent) => {
+  useEffect(() => {
+    let active = true;
+    setPersistedPosts([]);
+    if (!supabase || !workspaceId) return () => { active = false; };
+    setLoadingPersistedPosts(true);
+    void (async () => {
+      try {
+        const { data, error } = await supabase!.from('content_items')
+          .select('id,title,caption,hashtags,platform,content_type,status,scheduled_at,publishing_mode')
+          .eq('workspace_id', workspaceId)
+          .order('created_at', { ascending: false })
+          .limit(100);
+        if (error) throw error;
+        const rows = (data ?? []) as Array<{
+          id: string; title: string | null; caption: string | null; hashtags: string | null;
+          platform: string; content_type: string; status: string; scheduled_at: string | null;
+          publishing_mode: string;
+        }>;
+        const mapped: Post[] = rows.map(row => {
+          const at = row.scheduled_at ? new Date(row.scheduled_at) : new Date();
+          const date = [at.getFullYear(), String(at.getMonth() + 1).padStart(2, '0'), String(at.getDate()).padStart(2, '0')].join('-');
+          const time = [String(at.getHours()).padStart(2, '0'), String(at.getMinutes()).padStart(2, '0')].join(':');
+          const platform: Platform = row.platform === 'facebook' ? 'Facebook' : row.platform === 'instagram' ? 'Instagram' : 'Both';
+          const status = row.status === 'pending_approval' || (row.status === 'draft' && row.publishing_mode === 'approval_required') ? 'pending-approval' : row.status;
+          return {
+            id: row.id, title: row.title || 'Untitled post', caption: row.caption || '', hashtags: row.hashtags || '',
+            platform, date, time, status: status as Post['status'],
+            type: row.content_type === 'video' ? 'Video' : row.content_type === 'reel' ? 'Reel' : 'Post',
+            mode: row.publishing_mode === 'approval_required' ? 'Approval required' : 'Automatic',
+            media: 'Workspace content',
+          };
+        });
+        if (active) setPersistedPosts(mapped);
+      } catch {
+        if (active) toast('Could not load saved workspace content.', 'err');
+      } finally {
+        if (active) setLoadingPersistedPosts(false);
+      }
+    })();
+    return () => { active = false; };
+  }, [workspaceId]);
+
+  const generate = async (e: FormEvent) => {
     e.preventDefault();
     if (topic.trim().length < 4) { toast('Add a topic first — e.g. “Weekend special” or “New menu launch”.', 'err'); return; }
-    if (!config.aiGenerationEnabled || !supabase || !workspaceId) {
-      toast('Live AI is not enabled for this Preview workspace yet. Configure the Preview AI flag, Supabase workspace and Gemini secret first.', 'info');
+    if (!configured || !user || !supabase || !workspaceId || !config.aiGenerationEnabled || !privacyAcknowledged) {
+      toast('Live Gemini generation is unavailable: sign in to a workspace and ensure Preview AI is enabled.', 'err');
       return;
     }
     setBusy(true);
-    void (async () => {
-      try {
-        const { data, error } = await supabase!.functions.invoke('ai-generate', {
-          body: {
-            workspace_id: workspaceId,
-            request_id: crypto.randomUUID(),
-            prompt: [
-              'Create a ready-to-publish social media post for the selected platform(s).',
-              'Return exactly two sections: CAPTION: followed by the caption, then HASHTAGS: followed by 5-10 relevant hashtags.',
-              'Do not invent prices, discounts, addresses, product claims or business facts.',
-              `Brand: ${brand.name}. Industry: ${brand.industry}. Brand voice: ${brand.tone}.`,
-              `Audience: ${brand.audience}. Products: ${brand.products}. Location: ${brand.location}.`,
-              `Platform: ${platform}. Topic: ${topic.trim()}.`,
-            ].join('\n'),
-          },
-        });
-        if (error || !data || typeof data.text !== 'string') throw new Error('AI generation failed');
-        const generated = data.text as string;
-        const captionPart = generated.match(/CAPTION:\s*([\s\S]*?)(?=HASHTAGS:|$)/i)?.[1]?.trim();
-        const hashtagPart = generated.match(/HASHTAGS:\s*([\s\S]*)$/i)?.[1]?.trim();
-        if (!captionPart) throw new Error('AI returned an invalid content format');
-        setCaption(captionPart);
-        setTags(hashtagPart || hashtagsFor(topic, brand));
-        toast('AI caption and hashtags generated successfully.');
-        log(`AI content generated for ${platform}`);
-      } catch {
-        toast('AI generation failed. No demo content was substituted; check provider setup and available credits.', 'err');
-      } finally {
-        setBusy(false);
+    try {
+      const { data, error } = await supabase.functions.invoke('ai-generate', {
+        body: {
+          workspace_id: workspaceId,
+          request_id: crypto.randomUUID(),
+          privacy_acknowledged: privacyAcknowledged,
+          prompt: [
+            'Create a ready-to-publish social media caption and hashtags.',
+            'Return exactly two sections: CAPTION: followed by the caption, then HASHTAGS: followed by 5-10 relevant hashtags.',
+            'Do not invent prices, discounts, addresses, opening hours, testimonials, awards, or business facts.',
+            'Write naturally in the brand language and tone.',
+            'Brand: ' + brand.name + '. Industry: ' + brand.industry + '. Brand voice: ' + brand.tone + '.',
+            'Audience: ' + brand.audience + '. Products/services: ' + brand.products + '. Location: ' + brand.location + '.',
+            'Business description: ' + brand.description + '. Language: ' + brand.language + '. Objectives: ' + brand.objectives + '.',
+            'Platform: ' + platform + '. Topic: ' + topic.trim() + '.',
+          ].join('\n'),
+        },
+      });
+      if (error || !data || typeof data.text !== 'string') {
+        const message = (data as { error?: string } | null)?.error || error?.message || 'AI generation failed';
+        throw new Error(message);
       }
-    })();
+      const generated = data.text as string;
+      const captionPart = generated.match(/CAPTION:\s*([\s\S]*?)(?=HASHTAGS:|$)/i)?.[1]?.trim();
+      const hashtagPart = generated.match(/HASHTAGS:\s*([\s\S]*)$/i)?.[1]?.trim();
+      if (!captionPart || !hashtagPart || !/#\w+/.test(hashtagPart)) {
+        throw new Error('Gemini returned an invalid caption/hashtag format. Please generate again.');
+      }
+      setCaption(captionPart);
+      setTags(hashtagPart);
+      toast('Live Gemini caption and hashtags generated successfully.');
+      log('Gemini content generated for ' + platform);
+    } catch (error) {
+      toast('Gemini generation failed: ' + (error instanceof Error ? error.message : 'unknown error') + '. No local template was substituted.', 'err');
+    } finally {
+      setBusy(false);
+    }
   };
-  const save = (status: Post['status']) => {
+  const save = async (status: Post['status']) => {
+    const postId = crypto.randomUUID();
+    const requiresApproval = status === 'scheduled' && mode === 'Approval required';
     const post: Post = {
-      id: uid(), title: cap(topic.trim()) || 'Untitled post', caption, hashtags: tags, platform,
-      date, time, status: status === 'scheduled' && mode === 'Approval required' ? 'pending-approval' : status,
+      id: postId, title: cap(topic.trim()) || 'Untitled post', caption, hashtags: tags, platform,
+      date, time, status: requiresApproval ? 'pending-approval' : status,
       type: 'Post', mode, media: attach || 'Image brief',
     };
-    setPosts(prev => [post, ...prev]);
-    toast(status === 'draft' ? 'Saved as draft.' : mode === 'Approval required' ? 'Sent to approval queue.' : 'Scheduled. (Publishing activates once accounts are connected.)');
+    if (configured && (!supabase || !workspaceId)) {
+      toast('Select an accessible workspace before saving content.', 'err');
+      return;
+    }
+    if (supabase && workspaceId) {
+      const scheduledAt = status === 'scheduled' ? new Date(`${date}T${time}:00`).toISOString() : null;
+      const { error } = await supabase.from('content_items').insert({
+        id: postId,
+        workspace_id: workspaceId,
+        title: post.title,
+        caption: post.caption,
+        hashtags: post.hashtags,
+        platform: platform.toLowerCase(),
+        content_type: 'post',
+        status: requiresApproval ? 'draft' : status,
+        scheduled_at: scheduledAt,
+        publishing_mode: mode === 'Approval required' ? 'approval_required' : 'automatic',
+      });
+      if (error) {
+        toast('Could not save this item to the active workspace. No local copy was created.', 'err');
+        return;
+      }
+      setPersistedPosts(prev => [post, ...prev.filter(item => item.id !== post.id)]);
+    } else {
+      setPosts(prev => [post, ...prev.filter(item => item.id !== post.id)]);
+    }
+    toast(status === 'draft' ? 'Saved to the active workspace.' : mode === 'Approval required' ? 'Saved to the workspace approval queue.' : 'Scheduled in the workspace. Publishing activates once accounts are connected.');
     log(`${status === 'draft' ? 'Draft saved' : 'Post queued'}: ${post.title}`);
   };
 
-  const drafts = posts.filter(p => p.status === 'draft');
+  const approveAndSchedule = async (post: Post) => {
+    const isPersisted = persistedPosts.some(item => item.id === post.id);
+    if (isPersisted && supabase && workspaceId) {
+      const { error } = await supabase.from('content_items')
+        .update({ status: 'scheduled', publishing_mode: 'automatic' })
+        .eq('id', post.id)
+        .eq('workspace_id', workspaceId);
+      if (error) { toast('Could not update the saved workspace item.', 'err'); return; }
+      setPersistedPosts(items => items.map(item => item.id === post.id ? { ...item, status: 'scheduled', mode: 'Automatic' } : item));
+    }
+    if (!configured) {
+      setPosts(prev => prev.map(item => item.id === post.id ? { ...item, status: 'scheduled', mode: 'Automatic' } : item));
+    }
+    toast('Approved and scheduled in the active workspace.');
+  };
+
+  const studioPosts = configured ? persistedPosts : posts;
+  const drafts = studioPosts.filter(p => p.status === 'draft');
   const previewFor = (p: Platform) => p === platform || platform === 'Both';
 
   return (
     <div>
-      <PageHead eyebrow="Content Studio" title="Write once. Publish everywhere." sub={`Brand voice: ${brand.tone} · ${brand.name}. Live Gemini generation is available only when the Preview AI integration is enabled and configured.`} />
+      <PageHead eyebrow="Content Studio" title="Write once. Publish everywhere." sub={`Brand voice: ${brand.tone} · ${brand.name}. Generate original captions and hashtags with Gemini through the authenticated Staging AI service.`}><DemoBadge /></PageHead>
       <div className="grid xl:grid-cols-[1fr_1.15fr] gap-5 items-start">
         <div className="space-y-5">
           <form className="panel-gold p-6 space-y-4" onSubmit={generate}>
-            <h3 className="font-display text-2xl font-bold flex items-center gap-2"><PenSquare size={19} className="text-gold" /> AI post generator</h3>
+            <h3 className="font-display text-2xl font-bold flex items-center gap-2"><PenSquare size={19} className="text-brand" /> AI post generator</h3>
+            {configured && workspaces.length > 1 && <Field label="Active workspace"><select className="input" value={workspaceId ?? ''} onChange={e => selectWorkspace(e.target.value)}><option value="">Select a workspace</option>{workspaces.map(w => <option key={w.id} value={w.id}>{w.name} · {w.role.replace('workspace_', '')}</option>)}</select></Field>}
+            {configured && workspaceStatus === 'loading' && <p className="text-xs muted">Loading workspace access…</p>}
+            {configured && workspaceStatus === 'error' && <p className="text-xs text-rose-300">Workspace access could not be verified. Live generation is unavailable.</p>}
+            {configured && workspaceStatus === 'no-workspace' && <p className="text-xs text-rose-300">No workspace membership found. Live generation is unavailable.</p>}
+            {configured && activeWorkspace && workspaces.length === 1 && <p className="text-xs muted">Workspace: {activeWorkspace.name}</p>}
             <Field label="Topic / idea"><input className="input" value={topic} onChange={e => setTopic(e.target.value)} placeholder="e.g. Weekend special — two-for-one desserts" /></Field>
             <Field label="Platforms"><PlatformChips value={platform} onChange={setPlatform} /></Field>
             <Field label="Publishing mode">
               <div className="grid grid-cols-2 gap-2">
                 {(['Automatic', 'Approval required'] as const).map(m => (
-                  <button type="button" key={m} onClick={() => setMode(m)} className={`py-2.5 rounded-xl text-sm font-semibold border ${mode === m ? 'gold-grad text-obsidian border-transparent' : 'btn-ghost'}`}>{m === 'Automatic' ? 'Fully Automatic' : 'Approval Required'}</button>
+                  <button type="button" key={m} onClick={() => setMode(m)} className={`py-2.5 rounded-xl text-sm font-semibold border ${mode === m ? 'gold-grad text-white border-transparent' : 'btn-ghost'}`}>{m === 'Automatic' ? 'Fully Automatic' : 'Approval Required'}</button>
                 ))}
               </div>
             </Field>
@@ -124,11 +228,12 @@ export function ContentStudio() {
             <Field label="Attach media" hint="Choose from your media library or add an image brief in the Image Studio.">
               <select className="input" value={attach} onChange={e => setAttach(e.target.value)}>
                 <option value="">No attachment — image brief only</option>
-                {media.map((m, i) => <option key={i} value={`Library media ${i + 1}`}>Library media {i + 1}</option>)}
+                {(configured ? [] : media).map((m, i) => <option key={i} value={`Library media ${i + 1}`}>Library media {i + 1}</option>)}
                 <option>Product photography brief</option><option>Luxury advertising brief</option><option>Food photography brief</option>
               </select>
             </Field>
-            <button disabled={busy} className="btn-gold w-full py-3.5 text-sm disabled:opacity-60 flex items-center justify-center gap-2">{busy ? <><RefreshCw size={16} className="animate-spin" /> Writing…</> : <><Sparkles size={16} /> Generate Caption & Hashtags</>}</button>
+            <label className="flex items-start gap-2.5 text-xs muted leading-relaxed"><input type="checkbox" className="mt-0.5" checked={privacyAcknowledged} onChange={e => setPrivacyAcknowledged(e.target.checked)} required /><span>I understand my campaign prompt and brand details will be sent to Google Gemini Free Tier, where submitted content may be used to improve Google products. I will not include sensitive personal data, passwords, or confidential client information. <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noreferrer" className="underline">Google Gemini API terms</a>.</span></label>
+            <button disabled={busy || !privacyAcknowledged} className="btn-gold w-full py-3.5 text-sm disabled:opacity-60 flex items-center justify-center gap-2">{busy ? <><RefreshCw size={16} className="animate-spin" /> Writing…</> : <><Sparkles size={16} /> Generate Caption & Hashtags</>}</button>
           </form>
 
           <div className="panel p-6 space-y-4">
@@ -148,18 +253,18 @@ export function ContentStudio() {
             <div className="grid sm:grid-cols-2 gap-4">
               {previewFor('Facebook') && (
                 <div className="rounded-xl overflow-hidden border" style={{ borderColor: 'var(--line2)', background: 'var(--bg2)' }}>
-                  <div className="px-4 py-3 flex items-center gap-2.5"><span className="w-9 h-9 rounded-full gold-grad text-obsidian font-display font-bold flex items-center justify-center">{brand.name.charAt(0)}</span><div><p className="text-sm font-semibold leading-none">{brand.name}</p><p className="text-[.68rem] muted mt-1">Sponsored · {time}</p></div><Facebook size={16} className="ml-auto text-sky-300" /></div>
-                  <div className="mx-4 mb-3 rounded-xl h-28 gold-grad flex items-center justify-center text-obsidian/70 font-display text-lg px-4 text-center">{attach || 'Your media preview'}</div>
+                  <div className="px-4 py-3 flex items-center gap-2.5"><span className="w-9 h-9 rounded-full gold-grad text-white font-display font-bold flex items-center justify-center">{brand.name.charAt(0)}</span><div><p className="text-sm font-semibold leading-none">{brand.name}</p><p className="text-[.68rem] muted mt-1">Sponsored · {time}</p></div><Facebook size={16} className="ml-auto text-[#FF8FA3]" /></div>
+                  <div className="mx-4 mb-3 rounded-xl h-28 gold-grad flex items-center justify-center text-white/70 font-display text-lg px-4 text-center">{attach || 'Your media preview'}</div>
                   <p className="px-4 text-sm leading-relaxed whitespace-pre-line">{caption}</p>
-                  <p className="px-4 pb-4 pt-2 text-sm text-sky-300">{tags}</p>
+                  <p className="px-4 pb-4 pt-2 text-sm text-[#FF8FA3]">{tags}</p>
                 </div>
               )}
               {previewFor('Instagram') && (
                 <div className="rounded-xl overflow-hidden border" style={{ borderColor: 'var(--line2)', background: 'var(--bg2)' }}>
-                  <div className="px-4 py-3 flex items-center gap-2.5"><span className="w-9 h-9 rounded-full gold-grad text-obsidian font-display font-bold flex items-center justify-center">{brand.name.charAt(0)}</span><div><p className="text-sm font-semibold leading-none">{brand.name.toLowerCase().replace(/\s/g, '')}</p><p className="text-[.68rem] muted mt-1">Original audio · {time}</p></div><Instagram size={16} className="ml-auto text-pink-300" /></div>
-                  <div className="mx-4 mb-3 rounded-xl aspect-square gold-grad flex items-center justify-center text-obsidian/70 font-display text-lg px-4 text-center" style={{ background: 'linear-gradient(150deg,#521D2A,#101D36 60%,#08090C)' }}><span className="text-gold">{attach || 'Your media preview'}</span></div>
-                  <p className="px-4 text-sm leading-relaxed whitespace-pre-line"><b>{brand.name.toLowerCase().replace(/\s/g, '')}</b> {caption}</p>
-                  <p className="px-4 pb-4 pt-2 text-sm text-sky-300">{tags}</p>
+                  <div className="px-4 py-3 flex items-center gap-2.5"><span className="w-9 h-9 rounded-full gold-grad text-white font-display font-bold flex items-center justify-center">{brand.name.charAt(0)}</span><div><p className="text-sm font-semibold leading-none">{brand.name.toLowerCase().replace(/[\\s\\S]/g, '')}</p><p className="text-[.68rem] muted mt-1">Original audio · {time}</p></div><Instagram size={16} className="ml-auto text-pink-300" /></div>
+                  <div className="mx-4 mb-3 rounded-xl aspect-square gold-grad flex items-center justify-center text-white/70 font-display text-lg px-4 text-center" style={{ background: 'linear-gradient(150deg,#521D2A,#141416 60%,#08090C)' }}><span className="text-brand">{attach || 'Your media preview'}</span></div>
+                  <p className="px-4 text-sm leading-relaxed whitespace-pre-line"><b>{brand.name.toLowerCase().replace(/[\\s\\S]/g, '')}</b> {caption}</p>
+                  <p className="px-4 pb-4 pt-2 text-sm text-[#FF8FA3]">{tags}</p>
                 </div>
               )}
               {!previewFor('Facebook') && !previewFor('Instagram') && <p className="muted text-sm">Select a platform to preview.</p>}
@@ -168,13 +273,15 @@ export function ContentStudio() {
 
           <div className="panel overflow-hidden">
             <h3 className="font-display text-2xl font-bold px-6 pt-6 pb-3">Drafts & approval queue</h3>
-            {drafts.length === 0 && posts.filter(p => p.status === 'pending-approval').length === 0
+            {loadingPersistedPosts
+              ? <p className="px-6 pb-6 muted text-sm">Loading saved workspace drafts…</p>
+              : drafts.length === 0 && studioPosts.filter(p => p.status === 'pending-approval').length === 0
               ? <p className="px-6 pb-6 muted text-sm">No drafts yet. Generate a caption above and save it as a draft.</p>
-              : posts.filter(p => ['draft', 'pending-approval'].includes(p.status)).map(p => (
+              : studioPosts.filter(p => ['draft', 'pending-approval'].includes(p.status)).map(p => (
                 <div key={p.id} className="flex flex-wrap items-center gap-3 px-6 py-3.5 border-t" style={{ borderColor: 'var(--line2)' }}>
                   <div className="flex-1 min-w-[160px]"><p className="text-sm font-semibold">{p.title}</p><p className="text-xs muted mt-0.5">{p.date} · {p.platform} · {p.mode}</p></div>
                   <StatusBadge status={p.status} />
-                  <button className="btn-gold px-3 py-2 text-xs" onClick={() => { setPosts(prev => prev.map(x => x.id === p.id ? { ...x, status: 'scheduled' } : x)); toast('Approved and scheduled.'); }}>Approve & Schedule</button>
+                  <button className="btn-gold px-3 py-2 text-xs" onClick={() => { void approveAndSchedule(p); }}>Approve & Schedule</button>
                 </div>
               ))}
           </div>
@@ -185,17 +292,31 @@ export function ContentStudio() {
 }
 
 const IMAGE_STYLES = [
-  { name: 'Luxury advertising', grad: 'linear-gradient(150deg,#C9A961,#521D2A)', hint: 'cinematic light, obsidian backdrop, gold rim lighting' },
+  { name: 'Luxury advertising', grad: 'linear-gradient(150deg,#FF1738,#521D2A)', hint: 'cinematic light, obsidian backdrop, gold rim lighting' },
   { name: 'Food photography', grad: 'linear-gradient(150deg,#8A4B2A,#521D2A)', hint: 'overhead styling, steam, rich texture, natural light' },
-  { name: 'Product photography', grad: 'linear-gradient(150deg,#101D36,#08090C)', hint: 'studio product shot, soft shadows, premium reflections' },
-  { name: 'Minimalist design', grad: 'linear-gradient(150deg,#F7F5F0,#C9A961)', hint: 'clean composition, generous negative space, ivory tones' },
-  { name: 'Business promotion', grad: 'linear-gradient(150deg,#101D36,#C9A961)', hint: 'confident corporate composition, navy and gold palette' },
-  { name: 'Lifestyle marketing', grad: 'linear-gradient(150deg,#521D2A,#101D36)', hint: 'warm lifestyle scene, authentic moments, golden hour' },
-  { name: 'Seasonal campaigns', grad: 'linear-gradient(150deg,#521D2A,#C9A961)', hint: 'seasonal props, festive warmth, premium styling' },
+  { name: 'Product photography', grad: 'linear-gradient(150deg,#141416,#08090C)', hint: 'studio product shot, soft shadows, premium reflections' },
+  { name: 'Minimalist design', grad: 'linear-gradient(150deg,#F7F5F0,#FF1738)', hint: 'clean composition, generous negative space, ivory tones' },
+  { name: 'Business promotion', grad: 'linear-gradient(150deg,#141416,#FF1738)', hint: 'confident corporate composition, crimson and black palette' },
+  { name: 'Lifestyle marketing', grad: 'linear-gradient(150deg,#521D2A,#141416)', hint: 'warm lifestyle scene, authentic moments, golden hour' },
+  { name: 'Seasonal campaigns', grad: 'linear-gradient(150deg,#521D2A,#FF1738)', hint: 'seasonal props, festive warmth, premium styling' },
 ];
 
+interface SessionImage { name: string; url?: string; storageKey?: string }
+interface EditableMediaAsset { id: string }
+
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.onerror = () => reject(new Error('Could not read the source image.'));
+    r.readAsDataURL(blob);
+  });
+}
+
 export function ImageStudio() {
-  const { toast, log, media, setMedia, brand, setPosts, workspaceId } = useStore();
+  const { toast, log, media, setMedia, brand, setPosts } = useStore();
+  const { configured } = useAuth();
+  const { activeWorkspaceId: workspaceId } = useWorkspace();
   const [prompt, setPrompt] = useState(`Signature dish on a dark slate plate, ${brand.name}, cinematic`);
   const [style, setStyle] = useState(IMAGE_STYLES[1].name);
   const [ratio, setRatio] = useState('4:5');
@@ -203,7 +324,57 @@ export function ImageStudio() {
   const [seed, setSeed] = useState(1);
   const [generating, setGenerating] = useState(false);
   const [generatedImage, setGeneratedImage] = useState('');
+  const [privacyAcknowledged, setPrivacyAcknowledged] = useState(false);
+  const [editableAssets, setEditableAssets] = useState<EditableMediaAsset[]>([]);
+  const [selectedSourceId, setSelectedSourceId] = useState('');
+  const [selectedSourcePreview, setSelectedSourcePreview] = useState('');
+  const [editPrompt, setEditPrompt] = useState('Improve the lighting and background while preserving the main subject.');
+  const [loadingAssets, setLoadingAssets] = useState(false);
+  const [editingImage, setEditingImage] = useState(false);
+  const [editedImage, setEditedImage] = useState('');
   const sel = IMAGE_STYLES.find(s => s.name === style) || IMAGE_STYLES[0];
+  const mediaEntries = configured ? editableAssets.map((asset, index) => `Workspace image ${index + 1} · ${asset.id.slice(0, 8)}`) : media;
+
+  useEffect(() => {
+    let active = true;
+    setSelectedSourcePreview('');
+    if (!supabase || !workspaceId || !selectedSourceId) return () => { active = false; };
+    void supabase.functions.invoke('media-storage', {
+      body: { action: 'create_download', workspace_id: workspaceId, media_id: selectedSourceId },
+    }).then(({ data, error }) => {
+      if (active && !error && typeof data?.signed_url === 'string') setSelectedSourcePreview(data.signed_url);
+    }).catch(() => {
+      if (active) toast('Could not preview the selected workspace image.', 'err');
+    });
+    return () => { active = false; };
+  }, [workspaceId, selectedSourceId]);
+
+  useEffect(() => {
+    let active = true;
+    setEditableAssets([]);
+    setSelectedSourceId('');
+    setSelectedSourcePreview('');
+    setEditedImage('');
+    if (!supabase || !workspaceId) return () => { active = false; };
+    setLoadingAssets(true);
+    void (async () => {
+      try {
+        const { data, error } = await supabase!.functions.invoke('media-storage', {
+          body: { action: 'list_verified_images', workspace_id: workspaceId },
+        });
+        if (error || !Array.isArray(data?.items)) throw new Error('verified_media_list_unavailable');
+        const verifiedIds = data.items
+          .filter((item: { id?: unknown }) => typeof item?.id === 'string')
+          .map((item: { id: string }) => item.id);
+        if (active) setEditableAssets(verifiedIds.map(id => ({ id })));
+      } catch {
+        if (active) toast('Could not load verified workspace images for editing.', 'err');
+      } finally {
+        if (active) setLoadingAssets(false);
+      }
+    })();
+    return () => { active = false; };
+  }, [workspaceId]);
   const enhanced = useMemo(() => `${prompt.trim() || 'Premium marketing visual'} — ${sel.hint}, ${ratio} composition, ultra-detailed, brand palette of obsidian black and royal gold.`, [prompt, sel, ratio]);
 
   const generateImage = () => {
@@ -211,6 +382,7 @@ export function ImageStudio() {
       setShowSetup(true);
       return;
     }
+    if (!privacyAcknowledged) { toast('Please acknowledge the Gemini Free Tier data-use notice before generation.', 'err'); return; }
     if (prompt.trim().length < 8) { toast('Describe the image in at least 8 characters.', 'err'); return; }
     setGenerating(true);
     void (async () => {
@@ -219,6 +391,7 @@ export function ImageStudio() {
           body: {
             workspace_id: workspaceId,
             request_id: crypto.randomUUID(),
+            privacy_acknowledged: privacyAcknowledged,
             prompt: enhanced,
             aspect_ratio: ratio === '4:5' ? '3:4' : ratio,
           },
@@ -231,6 +404,8 @@ export function ImageStudio() {
         try {
           const mediaId = await persistGeneratedMedia('image', data.image_data, data.mime_type, workspaceId!);
           setMedia(items => [`Saved image · ${mediaId.slice(0, 8)}`, ...items]);
+          setEditableAssets(items => [{ id: mediaId }, ...items.filter(item => item.id !== mediaId)]);
+          setSelectedSourceId(mediaId);
           toast('AI image generated and saved to private Workspace Storage.');
         } catch {
           toast('Image generated, but Workspace Storage could not save it. Download a local copy.', 'err');
@@ -243,6 +418,39 @@ export function ImageStudio() {
     })();
   };
 
+  const editSelectedImage = async () => {
+    if (!supabase || !workspaceId) { toast('Sign in and select a workspace before editing.', 'err'); return; }
+    if (!selectedSourceId) { toast('Choose a verified image from this workspace first.', 'err'); return; }
+    if (!privacyAcknowledged) { toast('Please acknowledge the Gemini Free Tier data-use notice before editing.', 'err'); return; }
+    if (editPrompt.trim().length < 8) { toast('Describe the edit in at least 8 characters.', 'err'); return; }
+    setEditingImage(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('ai-image-edit', {
+        body: {
+          workspace_id: workspaceId,
+          request_id: crypto.randomUUID(),
+          source_media_id: selectedSourceId,
+          prompt: editPrompt.trim(),
+          aspect_ratio: ratio === '4:5' ? '3:4' : ratio,
+          privacy_acknowledged: privacyAcknowledged,
+        },
+      });
+      if (error || typeof data?.signed_url !== 'string' || typeof data?.media_id !== 'string') {
+        throw new Error(typeof data?.error === 'string' ? data.error : 'image_edit_failed');
+      }
+      setEditedImage(data.signed_url);
+      setGeneratedImage(data.signed_url);
+      setEditableAssets(items => [{ id: data.media_id }, ...items.filter(item => item.id !== data.media_id)]);
+      setSelectedSourcePreview(data.signed_url);
+      setSelectedSourceId(data.media_id);
+      toast('Edited image saved to private Workspace Storage.');
+      log('AI image edited and saved');
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : 'image_edit_failed';
+      toast(reason.includes('insufficient_credits') ? 'Not enough AI credits to edit this image.' : 'Image edit failed. Check the security gates and Preview deployment.', 'err');
+    } finally { setEditingImage(false); }
+  };
+
   const downloadImage = () => {
     if (!generatedImage) return;
     const link = document.createElement('a');
@@ -251,12 +459,26 @@ export function ImageStudio() {
     link.click();
   };
 
-  const attachToPost = () => {
-    setPosts(prev => [{
-      id: uid(), title: `Image post — ${prompt.slice(0, 36) || 'Untitled'}`, caption: generateCaption(prompt, brand, 'Both'), hashtags: hashtagsFor(prompt, brand),
-      platform: 'Both', date: addDays(1), time: '18:00', status: 'draft', type: 'Post', mode: 'Automatic', media: `${style} · ${ratio}`,
-    }, ...prev]);
-    toast('Image brief attached to a new draft post. Find it in Content Studio drafts.');
+  const attachToPost = async () => {
+    const postId = crypto.randomUUID();
+    const post: Post = {
+      id: postId, title: `Image post — ${prompt.slice(0, 36) || 'Untitled'}`,
+      caption: generateCaption(prompt, brand, 'Both'), hashtags: hashtagsFor(prompt, brand),
+      platform: 'Both', date: addDays(1), time: '18:00', status: 'draft',
+      type: 'Post', mode: 'Automatic', media: `${style} · ${ratio}`,
+    };
+    if (configured) {
+      if (!supabase || !workspaceId) { toast('Select an accessible workspace before creating a post draft.', 'err'); return; }
+      const { error } = await supabase.from('content_items').insert({
+        id: postId, workspace_id: workspaceId, title: post.title, caption: post.caption,
+        hashtags: post.hashtags, platform: 'both', content_type: 'post', status: 'draft',
+        scheduled_at: null, publishing_mode: 'automatic',
+      });
+      if (error) { toast('Could not save the image post draft to this workspace.', 'err'); return; }
+    } else {
+      setPosts(prev => [post, ...prev]);
+    }
+    toast('Image brief attached to a saved workspace draft. Find it in Content Studio.');
     log(`Image attached to post: ${style}`);
   };
 
@@ -278,8 +500,22 @@ export function ImageStudio() {
           <Field label="Aspect ratio">
             <div className="flex gap-2 flex-wrap">{['1:1', '4:5', '16:9', '9:16'].map(r => <button type="button" key={r} onClick={() => setRatio(r)} className={`chip ${ratio === r ? 'active' : ''}`}>{r}</button>)}</div>
           </Field>
+          <div className="rounded-xl border p-4 space-y-3" style={{ borderColor: 'var(--line2)', background: 'var(--bg2)' }}>
+            <div><h4 className="font-semibold">Edit a saved image</h4><p className="text-xs muted mt-1">Only validated images already stored in this active workspace can be edited.</p></div>
+            <Field label="Source image">
+              <select className="input" value={selectedSourceId} onChange={e => setSelectedSourceId(e.target.value)} disabled={loadingAssets || editableAssets.length === 0}>
+                <option value="">{loadingAssets ? 'Loading verified images…' : editableAssets.length ? 'Choose a workspace image' : 'No verified workspace images found'}</option>
+                {editableAssets.map((asset, index) => <option key={asset.id} value={asset.id}>Workspace image {index + 1} · {asset.id.slice(0, 8)}</option>)}
+              </select>
+            </Field>
+            {selectedSourceId && selectedSourcePreview && <img src={selectedSourcePreview} alt="Selected workspace source image" className="max-h-48 w-full rounded-lg object-contain" />}
+            <Field label="Describe the edit"><textarea className="input min-h-[76px]" value={editPrompt} onChange={e => setEditPrompt(e.target.value)} placeholder="Describe how the selected image should change…" /></Field>
+            <button type="button" disabled={editingImage || !privacyAcknowledged || !selectedSourceId} className="btn-ghost w-full py-3 text-sm inline-flex items-center justify-center gap-2 disabled:opacity-50" onClick={editSelectedImage}><Wand2 size={15} /> {editingImage ? 'Editing image…' : 'Edit Selected Image · 20 credits'}</button>
+            {editedImage && <p className="text-xs text-emerald-300">Edited version saved. It is now available as a source image.</p>}
+          </div>
+          <label className="flex items-start gap-2.5 text-xs muted leading-relaxed"><input type="checkbox" className="mt-0.5" checked={privacyAcknowledged} onChange={e => setPrivacyAcknowledged(e.target.checked)} required /><span>I understand my image prompt and brand details will be sent to Google Gemini Free Tier, where submitted content may be used to improve Google products. I will not include sensitive personal data, passwords, or confidential client information. <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noreferrer" className="underline">Google Gemini API terms</a>.</span></label>
           <div className="flex flex-wrap gap-2">
-            <button disabled={generating} className="btn-gold px-5 py-3 text-sm inline-flex items-center gap-2 disabled:opacity-60" onClick={generateImage}><Wand2 size={16} /> {generating ? "Generating…" : "Generate Image"}</button>
+            <button disabled={generating || !privacyAcknowledged} className="btn-gold px-5 py-3 text-sm inline-flex items-center gap-2 disabled:opacity-60" onClick={generateImage}><Wand2 size={16} /> {generating ? "Generating…" : "Generate Image"}</button>
             {generatedImage && <button className="btn-ghost px-4 py-3 text-sm inline-flex items-center gap-2" onClick={downloadImage}><Download size={15} /> Download Image</button>}
             <button className="btn-ghost px-4 py-3 text-sm inline-flex items-center gap-2" onClick={() => { setSeed(s => s + 1); toast('Prompt variation created — same brief, fresh composition seed.'); }}><RefreshCw size={15} /> Regenerate Brief</button>
             <button className="btn-ghost px-4 py-3 text-sm inline-flex items-center gap-2" onClick={attachToPost}><Check size={15} /> Attach to Post Draft</button>
@@ -311,9 +547,9 @@ export function ImageStudio() {
           </div>
           <div className="panel p-6">
             <h3 className="font-display text-2xl font-bold mb-4">Media library</h3>
-            {media.length === 0
-              ? <p className="muted text-sm">Nothing saved yet. Save a brief or upload an image above.</p>
-              : <ul className="space-y-2.5">{media.map((m, i) => <li key={i} className="flex items-center gap-3 rounded-xl px-4 py-3 text-sm" style={{ background: 'var(--bg2)', border: '1px solid var(--line2)' }}><ImageIcon size={16} className="text-gold shrink-0" /><span className="flex-1 line-clamp-1">{m}</span><button className="text-gold font-semibold text-xs shrink-0" onClick={attachToPost}>Attach to post</button></li>)}</ul>}
+            {mediaEntries.length === 0
+              ? <p className="muted text-sm">Nothing saved in this workspace yet. Generate an image or upload a verified workspace asset.</p>
+              : <ul className="space-y-2.5">{mediaEntries.map((m, i) => <li key={i} className="flex items-center gap-3 rounded-xl px-4 py-3 text-sm" style={{ background: 'var(--bg2)', border: '1px solid var(--line2)' }}><ImageIcon size={16} className="text-gold shrink-0" /><span className="flex-1 line-clamp-1">{m}</span><button className="text-gold font-semibold text-xs shrink-0" onClick={attachToPost}>Attach to post</button></li>)}</ul>}
           </div>
         </div>
       </div>
@@ -336,7 +572,8 @@ export function ImageStudio() {
 interface Scene { time: string; visual: string; vo: string; subtitle: string }
 
 export function VideoStudio() {
-  const { brand, toast, log, setPosts, workspaceId } = useStore();
+  const { brand, toast, log, setPosts } = useStore();
+  const { activeWorkspaceId: workspaceId } = useWorkspace();
   const [topic, setTopic] = useState('Inside our kitchen — from prep to plate in 15 seconds');
   const [goal, setGoal] = useState('Bookings & visits');
   const [ideas, setIdeas] = useState<string[]>([]);
@@ -346,14 +583,16 @@ export function VideoStudio() {
   const [busy, setBusy] = useState(false);
   const [rendering, setRendering] = useState(false);
   const [renderedVideo, setRenderedVideo] = useState('');
+  const [privacyAcknowledged, setPrivacyAcknowledged] = useState(false);
 
   const invokeTextAI = async (prompt: string) => {
+    if (!privacyAcknowledged) { toast('Please acknowledge the Gemini Free Tier data-use notice before generation.', 'err'); return null; }
     if (!config.aiGenerationEnabled || !supabase || !workspaceId) {
       toast('Live Gemini AI is not enabled for this Preview workspace. Configure the Preview AI flag, workspace and Gemini secret.', 'info');
       return null;
     }
     const { data, error } = await supabase.functions.invoke('ai-generate', {
-      body: { workspace_id: workspaceId, request_id: crypto.randomUUID(), prompt },
+      body: { workspace_id: workspaceId, request_id: crypto.randomUUID(), prompt, privacy_acknowledged: privacyAcknowledged },
     });
     if (error || typeof data?.text !== 'string' || !data.text.trim()) throw new Error('AI generation failed');
     return data.text as string;
@@ -417,6 +656,7 @@ export function VideoStudio() {
       } finally { setBusy(false); }
     })();
   };  const renderVideo = () => {
+    if (!privacyAcknowledged) { toast('Please acknowledge the Gemini Free Tier data-use notice before generation.', 'err'); return; }
     if (!config.aiGenerationEnabled || !supabase || !workspaceId) {
       toast('Live Gemini generation is not enabled for this Preview workspace.', 'info');
       return;
@@ -434,7 +674,7 @@ export function VideoStudio() {
           scenes.map((scene, index) => 'Scene ' + (index + 1) + ': ' + scene.visual + '. Voiceover intent: ' + scene.vo).join('\\n'),
         ].join('\\n');
         const { data, error } = await supabase!.functions.invoke('ai-video-generate', {
-          body: { workspace_id: workspaceId, request_id: crypto.randomUUID(), prompt, aspect_ratio: '9:16' },
+          body: { workspace_id: workspaceId, request_id: crypto.randomUUID(), prompt, aspect_ratio: '9:16', privacy_acknowledged: privacyAcknowledged },
         });
         if (error || typeof data?.video_data !== 'string' || data?.mime_type !== 'video/mp4') {
           const reason = typeof data?.error === 'string' ? data.error : 'video_generation_failed';
@@ -489,7 +729,8 @@ export function VideoStudio() {
             <Field label="Goal">
               <select className="input" value={goal} onChange={e => setGoal(e.target.value)}><option>Bookings & visits</option><option>Product sales</option><option>Followers & reach</option><option>Event RSVPs</option></select>
             </Field>
-            <button disabled={busy} className="btn-gold w-full py-3.5 text-sm inline-flex items-center justify-center gap-2 disabled:opacity-60" onClick={makeIdeas}><Sparkles size={16} /> {busy ? "Generating…" : "Generate AI Ideas"}</button>
+            <label className="flex items-start gap-2.5 text-xs muted leading-relaxed"><input type="checkbox" className="mt-0.5" checked={privacyAcknowledged} onChange={e => setPrivacyAcknowledged(e.target.checked)} required /><span>I understand my video brief and brand details will be sent to Google Gemini Free Tier, where submitted content may be used to improve Google products. I will not include sensitive personal data, passwords, or confidential client information. <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noreferrer" className="underline">Google Gemini API terms</a>.</span></label>
+            <button disabled={busy || !privacyAcknowledged} className="btn-gold w-full py-3.5 text-sm inline-flex items-center justify-center gap-2 disabled:opacity-60" onClick={makeIdeas}><Sparkles size={16} /> {busy ? "Generating…" : "Generate AI Ideas"}</button>
             {ideas.length > 0 && (
               <div className="space-y-2.5">
                 {ideas.map((idea, i) => (

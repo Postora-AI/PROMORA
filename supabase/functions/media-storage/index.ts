@@ -12,9 +12,11 @@ const MIME_BY_KIND: Record<string, string[]> = {
   brief: ["application/pdf"],
 };
 const allowedOrigins = new Set(
-  (Deno.env.get("PROMORA_ALLOWED_ORIGINS") ?? "https://promora-preview.pages.dev,http://localhost:5173")
+  (Deno.env.get("PROMORA_ALLOWED_ORIGINS") ?? "https://promora-preview.pages.dev,https://promora-preview.jawadazimkhan.workers.dev,http://localhost:5173")
     .split(",").map((value) => value.trim()).filter(Boolean),
 );
+const isAllowedOrigin = (origin: string) => allowedOrigins.has(origin)
+  || /^https:\/\/[a-f0-9]{8}-promora-preview\.jawadazimkhan\.workers\.dev$/i.test(origin);
 
 function response(body: Record<string, unknown>, status: number, origin: string | null) {
   const headers = new Headers({
@@ -25,17 +27,17 @@ function response(body: Record<string, unknown>, status: number, origin: string 
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Access-Control-Max-Age": "86400",
   });
-  if (origin && allowedOrigins.has(origin)) headers.set("Access-Control-Allow-Origin", origin);
+  if (origin && isAllowedOrigin(origin)) headers.set("Access-Control-Allow-Origin", origin);
   return new Response(JSON.stringify(body), { status, headers });
 }
 
 Deno.serve(async (req: Request) => {
   const origin = req.headers.get("origin");
-  if (origin && !allowedOrigins.has(origin)) return response({ error: "origin_not_allowed" }, 403, null);
+  if (origin && !isAllowedOrigin(origin)) return response({ error: "origin_not_allowed" }, 403, null);
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: {
     "Access-Control-Allow-Headers": "authorization, apikey, x-client-info, content-type",
     "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Max-Age": "86400",
-    ...(origin ? { "Access-Control-Allow-Origin": origin } : {}), "Vary": "Origin",
+    ...(origin && isAllowedOrigin(origin) ? { "Access-Control-Allow-Origin": origin } : {}), "Vary": "Origin",
   }});
   if (req.method !== "POST") return response({ error: "method_not_allowed" }, 405, origin);
 
@@ -62,7 +64,7 @@ Deno.serve(async (req: Request) => {
   const workspaceId = body.workspace_id;
   const action = body.action;
   if (typeof workspaceId !== "string" || !UUID.test(workspaceId)) return response({ error: "invalid_workspace_id" }, 400, origin);
-  if (action !== "create_upload" && action !== "complete_upload" && action !== "create_download") return response({ error: "invalid_action" }, 400, origin);
+  if (action !== "create_upload" && action !== "complete_upload" && action !== "create_download" && action !== "list_verified_images") return response({ error: "invalid_action" }, 400, origin);
 
   const userClient = createClient(url, anon, {
     global: { headers: { Authorization: auth } },
@@ -80,6 +82,20 @@ Deno.serve(async (req: Request) => {
   }
 
   const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+
+  if (action === "list_verified_images") {
+    const { data: assets, error: assetsError } = await admin.from("media_assets")
+      .select("id").eq("workspace_id", workspaceId).eq("kind", "image").limit(40);
+    if (assetsError) return response({ error: "media_list_failed" }, 503, origin);
+    const ids = (assets ?? []).map((asset) => asset.id);
+    if (!ids.length) return response({ items: [] }, 200, origin);
+    const { data: inspections, error: inspectionError } = await admin.from("media_asset_inspections")
+      .select("media_id,validation_status").eq("workspace_id", workspaceId).in("media_id", ids);
+    if (inspectionError) return response({ error: "media_validation_lookup_failed" }, 503, origin);
+    const verified = new Set((inspections ?? [])
+      .filter((item) => item.validation_status === "validated").map((item) => item.media_id));
+    return response({ items: ids.filter((id) => verified.has(id)).map((id) => ({ id })) }, 200, origin);
+  }
 
   if (action === "create_upload") {
     const bucketOptions = {

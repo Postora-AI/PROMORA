@@ -1,10 +1,11 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Eye, EyeOff, Lock, Mail, User, Loader2, AlertTriangle, ArrowRight, ShieldCheck, CheckCircle2, Chrome } from 'lucide-react';
 import { Logo } from '../components/ui';
 import { useAuth } from '../lib/auth';
 import { sanitizeNextPath } from '../lib/pure';
 import { useStore } from '../lib/store';
+import { getRememberSessionPreference, setRememberSession } from '../lib/supabase';
 
 function AuthShell({ title, sub, children, foot }: { title: string; sub: string; children: ReactNode; foot: ReactNode }) {
   return (
@@ -82,23 +83,29 @@ function useFormState() {
 }
 
 export function Login() {
-  const [email, setEmail] = useState(''); const [pw, setPw] = useState('');
+  const [email, setEmail] = useState(''); const [pw, setPw] = useState(''); const [remember, setRemember] = useState(() => getRememberSessionPreference());
   const f = useFormState();
   const auth = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const next = sanitizeNextPath(params.get('next'));
+  useEffect(() => {
+    if (auth.loading || !auth.session?.user) return;
+    const firstSignup = params.get('firstSignup') === '1';
+    navigate(firstSignup ? `/welcome?next=${encodeURIComponent(next)}` : next, { replace: true });
+  }, [auth.loading, auth.session, navigate, next, params]);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!emailOk(email)) return f.setError('Please enter a valid email address.');
     if (pw.length < 6) return f.setError('Password must be at least 6 characters.');
     f.setError(''); f.setBusy(true);
-    const { error } = await auth.signIn(email, pw);
+    setRememberSession(remember);
+    const { error } = await auth.signIn(email.trim().toLowerCase(), pw);
     f.setBusy(false);
     if (error) return f.setError(error);
     navigate(next, { replace: true });
   };
-  const google = async () => { const { error } = await auth.signInWithGoogle(next); if (error) f.setError(error); };
+  const google = async () => { setRememberSession(remember); const { error } = await auth.signInWithGoogle(next); if (error) f.setError(error); };
   return (
     <AuthShell title="Welcome back" sub="Log in to your workspace and let your AI agent get back to work." foot={<>New to PROMORA? <Link to="/signup" className="text-gold font-bold">Create an account</Link></>}>
       <ErrBox error={f.error} />
@@ -108,7 +115,7 @@ export function Login() {
         <label className="block"><span className="label">Email</span>
           <span className="relative block"><Mail size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 muted" /><input type="email" className="input !pl-10" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@business.com" autoComplete="email" /></span></label>
         <label className="block"><span className="label">Password</span><PasswordField value={pw} onChange={(v) => setPw(v)} autoComplete="current-password" /></label>
-        <div className="flex justify-end"><Link to="/forgot-password" className="text-sm text-gold font-semibold">Forgot password?</Link></div>
+        <div className="flex items-center justify-between gap-3 flex-wrap"><label className="flex items-center gap-2.5 text-sm muted cursor-pointer"><input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} className="w-4 h-4 accent-[#FF1738]" />Remember me on this device</label><Link to="/forgot-password" className="text-sm text-gold font-semibold">Forgot password?</Link></div>
         <button disabled={f.busy} className="btn-gold w-full py-3.5 text-sm flex items-center justify-center gap-2 disabled:opacity-60">{f.busy && <Loader2 size={17} className="animate-spin" />} Log In</button>
       </form>
       <p className="flex items-center justify-center gap-2 text-xs muted mt-5"><ShieldCheck size={14} className="text-gold" /> Sessions are issued and refreshed by Supabase Auth.</p>
@@ -117,7 +124,7 @@ export function Login() {
 }
 
 export function Signup() {
-  const [name, setName] = useState(''); const [email, setEmail] = useState(''); const [pw, setPw] = useState(''); const [agree, setAgree] = useState(false);
+  const [name, setName] = useState(''); const [email, setEmail] = useState(''); const [pw, setPw] = useState(''); const [agree, setAgree] = useState(false); const [remember, setRemember] = useState(() => getRememberSessionPreference());
   const f = useFormState();
   const auth = useAuth();
   const navigate = useNavigate();
@@ -130,13 +137,14 @@ export function Signup() {
     if (pw.length < 8) return f.setError('Password must be at least 8 characters.');
     if (!agree) return f.setError('Please accept the Terms of Service to continue.');
     f.setError(''); f.setBusy(true);
-    const { error, needsEmailConfirm } = await auth.signUp(name.trim(), email, pw);
+    setRememberSession(remember);
+    const { error, needsEmailConfirm } = await auth.signUp(name.trim(), email.trim().toLowerCase(), pw);
     f.setBusy(false);
     if (error) return f.setError(error);
-    if (needsEmailConfirm) { f.setNotice('Account created. Please check your inbox to verify your email, then log in.'); return; }
-    navigate(next, { replace: true });
+    if (needsEmailConfirm) { f.setNotice('Account created. Please verify your email. Your PROMORA welcome screen will open automatically after confirmation.'); return; }
+    navigate(`/welcome?next=${encodeURIComponent(next)}`, { replace: true });
   };
-  const google = async () => { const { error } = await auth.signInWithGoogle(next); if (error) f.setError(error); };
+  const google = async () => { setRememberSession(remember); const { error } = await auth.signInWithGoogle(`/welcome?next=${encodeURIComponent(next)}`); if (error) f.setError(error); };
   return (
     <AuthShell title="Create your workspace" sub="Start free — basic AI content workspace, calendar and scheduling included. No card required." foot={<>Already have an account? <Link to="/login" className="text-gold font-bold">Log in</Link></>}>
       <ErrBox error={f.error} /><NoticeBox notice={f.notice} />
@@ -148,6 +156,7 @@ export function Signup() {
         <label className="block"><span className="label">Work email</span>
           <span className="relative block"><Mail size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 muted" /><input type="email" className="input !pl-10" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@business.com" autoComplete="email" /></span></label>
         <label className="block"><span className="label">Password</span><PasswordField value={pw} onChange={setPw} autoComplete="new-password" /><span className="block text-xs muted mt-1.5">At least 8 characters. Use a unique password.</span></label>
+        <label className="flex items-center gap-2.5 text-sm muted cursor-pointer"><input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} className="w-4 h-4 accent-[#FF1738]" />Remember me on this device</label>
         <label className="flex gap-3 text-sm muted leading-relaxed cursor-pointer"><input type="checkbox" checked={agree} onChange={e => setAgree(e.target.checked)} className="mt-0.5 accent-[#C9A961] w-4 h-4 shrink-0" />I agree to the <Link to="/terms" className="text-gold font-semibold">Terms of Service</Link> and <Link to="/privacy" className="text-gold font-semibold">Privacy Policy</Link>.</label>
         <button disabled={f.busy} className="btn-gold w-full py-3.5 text-sm flex items-center justify-center gap-2 disabled:opacity-60">{f.busy && <Loader2 size={17} className="animate-spin" />} Create Free Account</button>
       </form>
