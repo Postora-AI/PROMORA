@@ -321,6 +321,8 @@ export function ImageStudio() {
         try {
           const mediaId = await persistGeneratedMedia('image', data.image_data, data.mime_type, workspaceId!);
           setMedia(items => [`Saved image · ${mediaId.slice(0, 8)}`, ...items]);
+          setEditableAssets(items => [{ id: mediaId }, ...items.filter(item => item.id !== mediaId)]);
+          setSelectedSourceId(mediaId);
           toast('AI image generated and saved to private Workspace Storage.');
         } catch {
           toast('Image generated, but Workspace Storage could not save it. Download a local copy.', 'err');
