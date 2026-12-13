@@ -8,7 +8,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useNavigate } from 'react-router-dom';
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase, supabaseConfigured, config } from './supabase';
-import { isAdminRole, sanitizeNextPath, shouldApplyRoleResponse, shouldApplyRestoredSession, signOutSafely } from './pure';
+import { isAdminRole, sanitizeNextPath, shouldApplyRoleResponse, shouldApplyRestoredSession, signOutSafely, isDefinitelyInvalidRestoredUser } from './pure';
 
 interface AuthCtx {
   configured: boolean;
@@ -36,6 +36,8 @@ const errMsg = (e: unknown) => (e instanceof Error ? e.message : 'Something went
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(supabaseConfigured);
   const [role, setRole] = useState<string | null>(null);
@@ -71,63 +73,109 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!supabase) { setLoading(false); return; }
+    const client = supabase;
+    if (!client) { setLoading(false); return; }
     let active = true;
-    // Session-restoration race guard: capture the auth-event sequence now.
-    // If any onAuthStateChange event arrives while getSession() is in flight,
-    // that event is newer and wins — the delayed snapshot must be discarded
-    // so it can never resurrect a signed-out or previous-account session.
-    const restoreSeq = authSeqRef.current;
-    (async () => {
+
+    const verifyRestoredSession = async (candidate: Session, sequence: number) => {
       try {
-        const { data } = await supabase.auth.getSession();
-        if (!active || !mounted.current) return;
-        if (!shouldApplyRestoredSession(restoreSeq, authSeqRef.current)) return; // stale — an event already won
-        setSession(data.session);
-        if (data.session?.user) void loadRole(data.session.user.id);
+        const { data, error } = await client.auth.getUser();
+        if (!active || !mounted.current || !shouldApplyRestoredSession(sequence, authSeqRef.current)) return;
+        const definitelyInvalid = isDefinitelyInvalidRestoredUser({
+          errorStatus: error?.status ?? null,
+          errorCode: error?.code ?? null,
+          returnedUserId: data.user?.id ?? null,
+          expectedUserId: candidate.user.id,
+        });
+        if (definitelyInvalid) {
+          await client.auth.signOut({ scope: 'local' }).catch(() => undefined);
+          if (active && mounted.current && shouldApplyRestoredSession(sequence, authSeqRef.current)) {
+            setSession(null);
+            roleSeqRef.current++;
+            currentUserRef.current = null;
+            setRole(null);
+            setRoleLoading(false);
+          }
+          return;
+        }
+        setSession(candidate);
+        void loadRole(candidate.user.id);
       } catch {
-        // getSession rejected (network/storage failure): treat as signed out,
-        // never leave the app stuck in a loading state.
+        if (active && mounted.current && shouldApplyRestoredSession(sequence, authSeqRef.current)) {
+          setSession(candidate);
+          void loadRole(candidate.user.id);
+        }
+      } finally {
+        if (active && mounted.current && shouldApplyRestoredSession(sequence, authSeqRef.current)) setLoading(false);
+      }
+    };
+
+    const restoreSeq = authSeqRef.current;
+    void (async () => {
+      try {
+        const { data } = await client.auth.getSession();
+        if (!active || !mounted.current || !shouldApplyRestoredSession(restoreSeq, authSeqRef.current)) return;
+        if (data.session?.user) await verifyRestoredSession(data.session, restoreSeq);
+        else setSession(null);
+      } catch {
         if (active && mounted.current && shouldApplyRestoredSession(restoreSeq, authSeqRef.current)) setSession(null);
       } finally {
         if (active && mounted.current && shouldApplyRestoredSession(restoreSeq, authSeqRef.current)) setLoading(false);
       }
     })();
-    const { data: sub } = supabase.auth.onAuthStateChange((event, sess) => {
+
+    const { data: sub } = client.auth.onAuthStateChange((event, sess) => {
       if (!active || !mounted.current) return;
       authSeqRef.current++;
+      const eventSeq = authSeqRef.current;
+      if (event === 'INITIAL_SESSION' && sess?.user) {
+        setLoading(true);
+        queueMicrotask(() => { void verifyRestoredSession(sess, eventSeq); });
+        return;
+      }
       setSession(sess);
       setLoading(false);
       if (event === 'PASSWORD_RECOVERY') {
         setIsRecovery(true);
-        navigate('/reset-password', { replace: true });
+        navigateRef.current('/reset-password', { replace: true });
       }
       if (sess?.user) void loadRole(sess.user.id);
       else {
-        roleSeqRef.current++; // invalidate any in-flight role request
+        roleSeqRef.current++;
         currentUserRef.current = null;
-        setRole(null); setRoleLoading(false);
+        setRole(null);
+        setRoleLoading(false);
       }
     });
     return () => { active = false; sub.subscription.unsubscribe(); };
-  }, [loadRole, navigate]);
+  }, [loadRole]);
 
   const signIn = useCallback(async (email: string, password: string) => {
     if (!supabase) return { error: 'BACKEND_NOT_CONFIGURED' };
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    if (!error && data.session) {
+      setSession(data.session);
+      setLoading(false);
+      void loadRole(data.session.user.id);
+    }
     return { error: error ? error.message : null };
-  }, []);
+  }, [loadRole]);
 
   const signUp = useCallback(async (name: string, email: string, password: string) => {
     if (!supabase) return { error: 'BACKEND_NOT_CONFIGURED', needsEmailConfirm: false };
     const { data, error } = await supabase.auth.signUp({
       email, password,
-      options: { data: { full_name: name }, emailRedirectTo: `${config.siteUrl}/login` },
+      options: { data: { full_name: name }, emailRedirectTo: `${config.siteUrl}/login?firstSignup=1` },
     });
     if (error) return { error: error.message, needsEmailConfirm: false };
+    if (data.session) {
+      setSession(data.session);
+      setLoading(false);
+      void loadRole(data.session.user.id);
+    }
     // No session returned => email confirmation required before first login.
     return { error: null, needsEmailConfirm: !data.session };
-  }, []);
+  }, [loadRole]);
 
   const signOut = useCallback(async (): Promise<{ error: string | null }> => {
     // Local state is ALWAYS cleared (finally), even if the remote revocation
@@ -163,7 +211,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const resendVerification = useCallback(async (email: string) => {
     if (!supabase) return { error: 'BACKEND_NOT_CONFIGURED' };
-    const { error } = await supabase.auth.resend({ type: 'signup', email, options: { emailRedirectTo: `${config.siteUrl}/login` } });
+    const { error } = await supabase.auth.resend({ type: 'signup', email, options: { emailRedirectTo: `${config.siteUrl}/login?firstSignup=1` } });
     return { error: error ? error.message : null };
   }, []);
 
