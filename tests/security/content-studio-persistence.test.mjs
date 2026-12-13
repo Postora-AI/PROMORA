@@ -24,3 +24,8 @@ test('authenticated Content Studio does not display browser-global posts or medi
   assert.match(contentStudio, /const studioPosts = configured \? persistedPosts : posts/);
   assert.match(contentStudio, /configured \? \[\] : media/);
 });
+
+test('approval-required workspace drafts reappear in the approval queue after reload', () => {
+  assert.match(contentStudio, /row\.status === 'draft' && row\.publishing_mode === 'approval_required'/);
+  assert.match(contentStudio, /status: status as Post\['status'\]/);
+});
