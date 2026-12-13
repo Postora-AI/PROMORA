@@ -21,6 +21,7 @@ Deno.serve(async(req:Request)=>{
  if(origin&&!isAllowedAgentOrigin(origin,allowed))return json({error:"origin_not_allowed"},403,null);
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers:headers(origin)});
  if(req.method!=="POST")return json({error:"method_not_allowed"},405,origin);
+ if(Deno.env.get("PROMORA_AI_GENERATION_ENABLED")!=="true")return json({error:"ai_generation_disabled"},503,origin);
  const token=req.headers.get("Authorization")?.match(/^Bearer\s+([^\s]+)$/i)?.[1];if(!token)return json({error:"unauthorized"},401,origin);
  let raw="";try{raw=await req.text();}catch{return json({error:"invalid_json"},400,origin);}
  if(new TextEncoder().encode(raw).length>16384)return json({error:"payload_too_large"},413,origin);
