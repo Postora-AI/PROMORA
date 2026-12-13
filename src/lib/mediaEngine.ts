@@ -458,6 +458,8 @@ export async function generateClipRemote(
   // The current endpoint is request-idempotent and returns a signed URL only
   // after a validated MP4 has been stored in the private workspace-media bucket.
   if (!supabase || !workspaceId) throw new ProviderNotConfiguredError('Video generation');
+  const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  if (!uuidPattern.test(clip.idempotencyKey)) clip.idempotencyKey = crypto.randomUUID();
   const data = await invokeMediaFunction('ai-video-generate', {
     workspace_id: workspaceId,
     request_id: clip.idempotencyKey,
