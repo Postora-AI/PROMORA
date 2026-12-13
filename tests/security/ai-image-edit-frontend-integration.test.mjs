@@ -25,3 +25,8 @@ test("newly generated and edited images are added to the workspace edit source l
   assert.match(imageStudio, /persistGeneratedMedia\('image'[\s\S]*?setEditableAssets\(items => \[\{ id: mediaId \}/);
   assert.match(imageStudio, /Edited image saved to private Workspace Storage/);
 });
+
+test("authenticated Image Studio post drafts are saved to the active workspace, not global Store", () => {
+  assert.match(imageStudio, /if \(configured\)[\s\S]*?from\('content_items'\)\.insert\([\s\S]*?workspace_id: workspaceId/);
+  assert.match(imageStudio, /else \{\s*setPosts\(prev => \[post, \.\.\.prev\]\)/);
+});
