@@ -276,7 +276,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
     // previous generation (e.g. after the prompt was edited).
     const target: VideoClip = { ...clip, status: 'pending', srcUrl: undefined, storageKey: undefined, error: undefined, idempotencyKey: idempotencyKey('clip') };
     const res = await runSequentialGeneration([target], async (c) => {
-      const r = await generateClipRemote(c, workspaceId, { creditCost: CLIP_COST, aspectRatio: project.aspectRatio });
+      const r = await generateClipRemote(c, workspaceId, { aspectRatio: project.aspectRatio });
       return { ...c, srcUrl: r.url, storageKey: r.storageKey ?? c.storageKey };
     });
     setProject(p => ({ ...p, clips: p.clips.map(x => (x.id === clip.id ? (res.clips[0] as VideoClip) : x)) }));
