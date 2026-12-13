@@ -4,6 +4,7 @@ import { PenSquare, Image as ImageIcon, Video, Film, Sparkles, Save, CalendarDay
 import { PageHead, StatusBadge, DemoBadge, Field, Modal, EmptyState } from '../components/ui';
 import { useStore, uid, addDays, generateCaption, hashtagsFor, cap, type Platform, type Post } from '../lib/store';
 import { supabase, config } from '../lib/supabase';
+import { uploadWorkspaceImage } from '../lib/aiImageMedia';
 
 const PLATFORM_CHIPS: Platform[] = ['Facebook', 'Instagram', 'Both'];
 
@@ -179,6 +180,8 @@ export function ImageStudio() {
   const [generating, setGenerating] = useState(false);
   const [generatedImage, setGeneratedImage] = useState('');
   const [generatedMediaId, setGeneratedMediaId] = useState<string | null>(null);
+  const [uploadedMediaId, setUploadedMediaId] = useState<string | null>(null);
+  const [uploadingImage, setUploadingImage] = useState(false);
   const [editPrompt, setEditPrompt] = useState('Improve lighting, refine details and keep the main subject unchanged.');
   const sel = IMAGE_STYLES.find(s => s.name === style) || IMAGE_STYLES[0];
   const enhanced = useMemo(() => `${prompt.trim() || 'Premium marketing visual'} — ${sel.hint}, ${ratio} composition, ultra-detailed, brand palette of obsidian black and royal gold.`, [prompt, sel, ratio]);
@@ -220,6 +223,26 @@ export function ImageStudio() {
     })();
   };
 
+  const uploadSourceImage = (file: File) => {
+    if (!supabase || !workspaceId) { toast('Workspace access is not ready. Sign in and select a workspace first.', 'err'); return; }
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size < 128 || file.size > 6_000_000) {
+      toast('Choose a PNG, JPEG or WebP image up to 6 MB.', 'err');
+      return;
+    }
+    setUploadingImage(true);
+    void (async () => {
+      try {
+        const uploaded = await uploadWorkspaceImage(file, workspaceId);
+        setUploadedMediaId(uploaded.mediaId);
+        setMedia(items => [`Uploaded image · ${file.name}`, ...items]);
+        toast('Your image was uploaded and validated in private Workspace Storage.');
+        log(`Uploaded image for AI editing: ${file.name}`);
+      } catch {
+        toast('Image upload or server-side validation failed. The file was not added to your library.', 'err');
+      } finally { setUploadingImage(false); }
+    })();
+  };
+
   const downloadImage = () => {
     if (!generatedImage) return;
     const link = document.createElement('a');
@@ -258,7 +281,7 @@ export function ImageStudio() {
           <div className="flex flex-wrap gap-2">
             <button disabled={generating} className="btn-gold px-5 py-3 text-sm inline-flex items-center gap-2 disabled:opacity-60" onClick={() => generateImage()}><Wand2 size={16} /> {generating ? "Generating…" : "Generate Image"}</button>
             {generatedImage && <button className="btn-ghost px-4 py-3 text-sm inline-flex items-center gap-2" onClick={downloadImage}><Download size={15} /> Download Image</button>}
-            {generatedMediaId && <div className="w-full space-y-2"><Field label="Edit generated image"><textarea className="input min-h-[72px]" value={editPrompt} onChange={e => setEditPrompt(e.target.value)} /></Field><button disabled={generating || !editPrompt.trim()} className="btn-ghost w-full py-3 text-sm inline-flex items-center justify-center gap-2 disabled:opacity-60" onClick={() => generateImage(generatedMediaId)}><Wand2 size={15} /> {generating ? 'Editing…' : 'Edit This Image'}</button></div>}
+            {(generatedMediaId || uploadedMediaId) && <div className="w-full space-y-2"><Field label="Edit image"><textarea className="input min-h-[72px]" value={editPrompt} onChange={e => setEditPrompt(e.target.value)} /></Field>{generatedMediaId && <button disabled={generating || !editPrompt.trim()} className="btn-ghost w-full py-3 text-sm inline-flex items-center justify-center gap-2 disabled:opacity-60" onClick={() => generateImage(generatedMediaId)}><Wand2 size={15} /> {generating ? 'Editing…' : 'Edit Generated Image'}</button>}{uploadedMediaId && <button disabled={generating || !editPrompt.trim()} className="btn-ghost w-full py-3 text-sm inline-flex items-center justify-center gap-2 disabled:opacity-60" onClick={() => generateImage(uploadedMediaId)}><Wand2 size={15} /> {generating ? 'Editing…' : 'Edit Uploaded Image'}</button>}</div>}
             <button className="btn-ghost px-4 py-3 text-sm inline-flex items-center gap-2" onClick={() => { setSeed(s => s + 1); toast('Prompt variation created — same brief, fresh composition seed.'); }}><RefreshCw size={15} /> Regenerate Brief</button>
             <button className="btn-ghost px-4 py-3 text-sm inline-flex items-center gap-2" onClick={attachToPost}><Check size={15} /> Attach to Post Draft</button>
           </div>
@@ -281,8 +304,8 @@ export function ImageStudio() {
             )}
             <div className="flex gap-2 mt-4 flex-wrap">
               <label className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2 cursor-pointer">
-                <Upload size={15} /> Upload to Library
-                <input type="file" accept="image/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) { setMedia(m => [f.name, ...m]); toast(`“${f.name}” added to your media library.`); log(`Uploaded media: ${f.name}`); } }} />
+                <Upload size={15} /> {uploadingImage ? 'Uploading…' : 'Upload to Library'}
+                <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" disabled={uploadingImage} onChange={e => { const f = e.target.files?.[0]; if (f) uploadSourceImage(f); e.currentTarget.value = ''; }} />
               </label>
               <Link to="/app/content" className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2"><PenSquare size={15} /> Open in Content Studio</Link>
             </div>
