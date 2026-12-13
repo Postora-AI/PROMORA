@@ -51,6 +51,50 @@ export function ContentStudio() {
   const [attach, setAttach] = useState('');
   const [busy, setBusy] = useState(false);
   const [privacyAcknowledged, setPrivacyAcknowledged] = useState(false);
+  const [persistedPosts, setPersistedPosts] = useState<Post[]>([]);
+  const [loadingPersistedPosts, setLoadingPersistedPosts] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setPersistedPosts([]);
+    if (!supabase || !workspaceId) return () => { active = false; };
+    setLoadingPersistedPosts(true);
+    void (async () => {
+      try {
+        const { data, error } = await supabase!.from('content_items')
+          .select('id,title,caption,hashtags,platform,content_type,status,scheduled_at,publishing_mode')
+          .eq('workspace_id', workspaceId)
+          .order('created_at', { ascending: false })
+          .limit(100);
+        if (error) throw error;
+        const rows = (data ?? []) as Array<{
+          id: string; title: string | null; caption: string | null; hashtags: string | null;
+          platform: string; content_type: string; status: string; scheduled_at: string | null;
+          publishing_mode: string;
+        }>;
+        const mapped: Post[] = rows.map(row => {
+          const at = row.scheduled_at ? new Date(row.scheduled_at) : new Date();
+          const date = [at.getFullYear(), String(at.getMonth() + 1).padStart(2, '0'), String(at.getDate()).padStart(2, '0')].join('-');
+          const time = [String(at.getHours()).padStart(2, '0'), String(at.getMinutes()).padStart(2, '0')].join(':');
+          const platform: Platform = row.platform === 'facebook' ? 'Facebook' : row.platform === 'instagram' ? 'Instagram' : 'Both';
+          const status = row.status === 'pending_approval' ? 'pending-approval' : row.status;
+          return {
+            id: row.id, title: row.title || 'Untitled post', caption: row.caption || '', hashtags: row.hashtags || '',
+            platform, date, time, status: status as Post['status'],
+            type: row.content_type === 'video' ? 'Video' : row.content_type === 'reel' ? 'Reel' : 'Post',
+            mode: row.publishing_mode === 'approval_required' ? 'Approval required' : 'Automatic',
+            media: 'Workspace content',
+          };
+        });
+        if (active) setPersistedPosts(mapped);
+      } catch {
+        if (active) toast('Could not load saved workspace content.', 'err');
+      } finally {
+        if (active) setLoadingPersistedPosts(false);
+      }
+    })();
+    return () => { active = false; };
+  }, [workspaceId]);
 
   const generate = async (e: FormEvent) => {
     e.preventDefault();
@@ -98,18 +142,45 @@ export function ContentStudio() {
       setBusy(false);
     }
   };
-  const save = (status: Post['status']) => {
+  const save = async (status: Post['status']) => {
+    const postId = crypto.randomUUID();
+    const requiresApproval = status === 'scheduled' && mode === 'Approval required';
     const post: Post = {
-      id: uid(), title: cap(topic.trim()) || 'Untitled post', caption, hashtags: tags, platform,
-      date, time, status: status === 'scheduled' && mode === 'Approval required' ? 'pending-approval' : status,
+      id: postId, title: cap(topic.trim()) || 'Untitled post', caption, hashtags: tags, platform,
+      date, time, status: requiresApproval ? 'pending-approval' : status,
       type: 'Post', mode, media: attach || 'Image brief',
     };
-    setPosts(prev => [post, ...prev]);
-    toast(status === 'draft' ? 'Saved as draft.' : mode === 'Approval required' ? 'Sent to approval queue.' : 'Scheduled. (Publishing activates once accounts are connected.)');
+    if (configured && (!supabase || !workspaceId)) {
+      toast('Select an accessible workspace before saving content.', 'err');
+      return;
+    }
+    if (supabase && workspaceId) {
+      const scheduledAt = status === 'scheduled' ? new Date(`${date}T${time}:00`).toISOString() : null;
+      const { error } = await supabase.from('content_items').insert({
+        id: postId,
+        workspace_id: workspaceId,
+        title: post.title,
+        caption: post.caption,
+        hashtags: post.hashtags,
+        platform: platform.toLowerCase(),
+        content_type: 'post',
+        status: requiresApproval ? 'draft' : status,
+        scheduled_at: scheduledAt,
+        publishing_mode: mode === 'Approval required' ? 'approval_required' : 'automatic',
+      });
+      if (error) {
+        toast('Could not save this item to the active workspace. No local copy was created.', 'err');
+        return;
+      }
+      setPersistedPosts(prev => [post, ...prev.filter(item => item.id !== post.id)]);
+    }
+    setPosts(prev => [post, ...prev.filter(item => item.id !== post.id)]);
+    toast(status === 'draft' ? 'Saved to the active workspace.' : mode === 'Approval required' ? 'Saved to the workspace approval queue.' : 'Scheduled in the workspace. Publishing activates once accounts are connected.');
     log(`${status === 'draft' ? 'Draft saved' : 'Post queued'}: ${post.title}`);
   };
 
-  const drafts = posts.filter(p => p.status === 'draft');
+  const studioPosts = [...persistedPosts, ...posts.filter(post => !persistedPosts.some(saved => saved.id === post.id))];
+  const drafts = studioPosts.filter(p => p.status === 'draft');
   const previewFor = (p: Platform) => p === platform || platform === 'Both';
 
   return (
@@ -185,9 +256,9 @@ export function ContentStudio() {
 
           <div className="panel overflow-hidden">
             <h3 className="font-display text-2xl font-bold px-6 pt-6 pb-3">Drafts & approval queue</h3>
-            {drafts.length === 0 && posts.filter(p => p.status === 'pending-approval').length === 0
+            {drafts.length === 0 && studioPosts.filter(p => p.status === 'pending-approval').length === 0
               ? <p className="px-6 pb-6 muted text-sm">No drafts yet. Generate a caption above and save it as a draft.</p>
-              : posts.filter(p => ['draft', 'pending-approval'].includes(p.status)).map(p => (
+              : studioPosts.filter(p => ['draft', 'pending-approval'].includes(p.status)).map(p => (
                 <div key={p.id} className="flex flex-wrap items-center gap-3 px-6 py-3.5 border-t" style={{ borderColor: 'var(--line2)' }}>
                   <div className="flex-1 min-w-[160px]"><p className="text-sm font-semibold">{p.title}</p><p className="text-xs muted mt-0.5">{p.date} · {p.platform} · {p.mode}</p></div>
                   <StatusBadge status={p.status} />
