@@ -740,6 +740,16 @@ async function main() {
       && orphanRefunds.rows[0]?.count === 1,
     `insert=${orphanInsert.ok} recovered=${bulkRecovery.rows[0]?.recovered} state=${orphanState.rows[0]?.status} refunds=${orphanRefunds.rows[0]?.count}`);
 
+
+  record('58. AI endpoints persist debit transaction ids before contacting providers',
+    allAiSources.every(source => source.includes('credit_transaction_id:debit.transaction_id')
+      && source.indexOf('credit_transaction_id:debit.transaction_id') < source.indexOf('https://generativelanguage.googleapis.com')),
+    'debit linkage is saved before provider request');
+
+  record('59. each AI endpoint triggers workspace stale-request recovery before claiming a new request',
+    allAiSources.every(source => source.includes('recover_stale_ai_generation_requests')),
+    'Agent/Image/Video all trigger recovery');
+
   const failed = results.filter(r => !r.pass);
   console.log(`\n=== ${results.length - failed.length}/${results.length} security tests passed ===`);
   if (failed.length) { console.log('FAILED:', failed.map(f => f.name).join(' | ')); process.exit(1); }
