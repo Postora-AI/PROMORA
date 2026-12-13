@@ -547,7 +547,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
       <PageHead
         eyebrow="Long Video Editor"
         title="60–90 second videos, clip by clip."
-        sub={`Build ${project.totalDuration}s films from sequential 15-second clips. Upload your own footage or generate with your provider, then trim, caption, score and export WebM/MP4.${configured ? ' Project settings are saved in this browser, isolated to your signed-in user and selected workspace; uploaded media can be stored privately.' : ' Running in local demo mode — projects save on this device.'}`}
+        sub={`Build ${project.totalDuration}s films from sequential 15-second clips. Upload your own footage or generate with server-side AI when explicitly enabled, then trim, caption, score and export WebM/MP4.${configured ? ' Project settings are saved in this browser, isolated to your signed-in user and selected workspace; uploaded media can be stored privately.' : ' Running in local demo mode — projects save on this device.'}`}
       >{!configured && demoEnabled ? <DemoBadge /> : undefined}</PageHead>
 
       {/* project bar */}
