@@ -742,8 +742,10 @@ async function main() {
 
 
   record('58. AI endpoints persist debit transaction ids before contacting providers',
-    allAiSources.every(source => source.includes('credit_transaction_id:debit.transaction_id')
-      && source.indexOf('credit_transaction_id:debit.transaction_id') < source.indexOf('https://generativelanguage.googleapis.com')),
+    allAiSources.every(source => {
+      const debitLink = source.search(/credit_transaction_id\\s*:\\s*debit\\.transaction_id/);
+      return debitLink >= 0 && debitLink < source.indexOf('https://generativelanguage.googleapis.com');
+    }),
     'debit linkage is saved before provider request');
 
   record('59. each AI endpoint triggers workspace stale-request recovery before claiming a new request',
