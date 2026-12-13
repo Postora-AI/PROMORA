@@ -13,6 +13,7 @@
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
 import { ensurePrivateWorkspaceMediaBucket } from '../../supabase/functions/_shared/workspace-media-bucket.mjs';
+import { checkWorkspaceFeatureEntitlement } from '../../supabase/functions/_shared/workspace-feature-entitlement.mjs';
 
 const results = [];
 function record(name, pass, detail = '') {
@@ -668,6 +669,26 @@ async function main() {
     allAiSources.every(source => source.includes('checkWorkspaceFeatureEntitlement'))
       && allAiSources.every(source => !source.includes('user_entitlements') && !source.includes('workspace_entitlements')),
     'agent/image/video all use feature_entitlements');
+
+  const entitlementAdmin = (row, error = null) => ({
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          eq: () => ({ maybeSingle: async () => ({ data: row, error }) }),
+        }),
+      }),
+    }),
+  });
+  const missingEntitlement = await checkWorkspaceFeatureEntitlement(entitlementAdmin(null), WS_A, 'ai_image');
+  const enabledEntitlement = await checkWorkspaceFeatureEntitlement(entitlementAdmin({ enabled: true, limit_value: 5 }), WS_A, 'ai_image');
+  const disabledEntitlement = await checkWorkspaceFeatureEntitlement(entitlementAdmin({ enabled: false, limit_value: null }), WS_A, 'ai_image');
+  const erroredEntitlement = await checkWorkspaceFeatureEntitlement(entitlementAdmin(null, new Error('lookup failed')), WS_A, 'ai_image');
+  record('49b. AI feature entitlement fails closed unless an explicit enabled row exists',
+    missingEntitlement.ok && missingEntitlement.enabled === false
+      && enabledEntitlement.ok && enabledEntitlement.enabled === true && enabledEntitlement.limit === 5
+      && disabledEntitlement.ok && disabledEntitlement.enabled === false
+      && !erroredEntitlement.ok && erroredEntitlement.enabled === false,
+    `missing=${missingEntitlement.enabled} enabled=${enabledEntitlement.enabled} disabled=${disabledEntitlement.enabled} errorFailsClosed=${!erroredEntitlement.ok}`);
 
   record('50. generation endpoints provision private storage before credit debit',
     [aiImageSource, aiVideoSource].every(source =>
