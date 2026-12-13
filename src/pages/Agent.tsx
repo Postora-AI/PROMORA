@@ -32,7 +32,6 @@ export default function Agent() {
   useEffect(() => {
     if (!configured || !user || !workspaceId || !supabase) return;
     let active = true;
-    void supabase.from('workspace_members').select('role').eq('workspace_id', workspaceId).eq('user_id', user.id).maybeSingle()
     setCanManageTasks(workspaceRole === 'workspace_owner' || workspaceRole === 'workspace_admin');
     void supabase.from('ai_tasks').select('*').eq('workspace_id', workspaceId).order('created_at', { ascending: false }).limit(50)
       .then(({ data, error }) => {
