@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { isAllowedVideoOrigin, isNativeVideoResolution, isValidMp4Bytes, resolveVideoOrigins, validateVideoPayload } from "../../supabase/functions/ai-video-generate/ai-video-security.mjs";
 const base={workspace_id:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",request_id:"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",prompt:"Create a cinematic product video clip.",aspect_ratio:"9:16",duration_seconds:15,resolution:"720p"};
+const endpoint = readFileSync(new URL("../../supabase/functions/ai-video-generate/index.ts", import.meta.url), "utf8");
 test("video endpoint restricts origins to configured and exact Preview hosts",()=>{
  const allowed=resolveVideoOrigins("https://preview.example.test");
  assert.equal(isAllowedVideoOrigin("https://preview.example.test",allowed),true);
@@ -31,4 +33,12 @@ test("MP4 validation requires the ISO base media file signature",()=>{
  const bytes=new Uint8Array(1024);bytes.set(new TextEncoder().encode("ftyp"),4);
  assert.equal(isValidMp4Bytes(bytes),true);
  assert.equal(isValidMp4Bytes(new TextEncoder().encode("<html>")),false);
+});
+
+test("unsupported 240p and 480p requests are rejected before request claim or credit debit", () => {
+  const guard = endpoint.indexOf("resolution_requires_transcoding");
+  const claim = endpoint.indexOf('from("ai_generation_requests").insert');
+  const debit = endpoint.indexOf("consume_workspace_ai_credits");
+  assert.ok(guard >= 0 && guard < claim && guard < debit);
+  assert.match(endpoint, /supported_resolutions:\s*\["720p","1080p"\]/);
 });
