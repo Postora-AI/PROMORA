@@ -681,6 +681,18 @@ async function main() {
     badBucketReady === false,
     `ready=${badBucketReady}`);
 
+
+  const legacySchema = await db.query(
+    `SELECT to_regclass('public.generation_jobs') IS NOT NULL AS has_generation_jobs,
+            to_regclass('public.feature_entitlements') IS NOT NULL AS has_feature_entitlements,
+            to_regclass('public.ai_credit_transactions') IS NOT NULL AS has_shared_ledger`,
+  );
+  record('54. compatibility migration preserves legacy jobs, entitlements and the single credit ledger',
+    legacySchema.rows[0]?.has_generation_jobs === true
+      && legacySchema.rows[0]?.has_feature_entitlements === true
+      && legacySchema.rows[0]?.has_shared_ledger === true,
+    JSON.stringify(legacySchema.rows[0]));
+
   const failed = results.filter(r => !r.pass);
   console.log(`\n=== ${results.length - failed.length}/${results.length} security tests passed ===`);
   if (failed.length) { console.log('FAILED:', failed.map(f => f.name).join(' | ')); process.exit(1); }
