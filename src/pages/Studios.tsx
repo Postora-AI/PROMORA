@@ -223,7 +223,8 @@ function blobToDataUrl(blob: Blob): Promise<string> {
 }
 
 export function ImageStudio() {
-  const { toast, log, media, setMedia, brand, setPosts, workspaceId } = useStore();
+  const { toast, log, media, setMedia, brand, setPosts } = useStore();
+  const { activeWorkspaceId: workspaceId } = useWorkspace();
   const [prompt, setPrompt] = useState(`Signature dish on a dark slate plate, ${brand.name}, cinematic`);
   const [style, setStyle] = useState(IMAGE_STYLES[1].name);
   const [ratio, setRatio] = useState('4:5');
@@ -231,6 +232,7 @@ export function ImageStudio() {
   const [seed, setSeed] = useState(1);
   const [generating, setGenerating] = useState(false);
   const [generatedImage, setGeneratedImage] = useState('');
+  const [privacyAcknowledged, setPrivacyAcknowledged] = useState(false);
   const sel = IMAGE_STYLES.find(s => s.name === style) || IMAGE_STYLES[0];
   const enhanced = useMemo(() => `${prompt.trim() || 'Premium marketing visual'} — ${sel.hint}, ${ratio} composition, ultra-detailed, brand palette of obsidian black and royal gold.`, [prompt, sel, ratio]);
 
@@ -239,6 +241,7 @@ export function ImageStudio() {
       setShowSetup(true);
       return;
     }
+    if (!privacyAcknowledged) { toast('Please acknowledge the Gemini Free Tier data-use notice before generation.', 'err'); return; }
     if (prompt.trim().length < 8) { toast('Describe the image in at least 8 characters.', 'err'); return; }
     setGenerating(true);
     void (async () => {
@@ -247,6 +250,7 @@ export function ImageStudio() {
           body: {
             workspace_id: workspaceId,
             request_id: crypto.randomUUID(),
+            privacy_acknowledged: privacyAcknowledged,
             prompt: enhanced,
             aspect_ratio: ratio === '4:5' ? '3:4' : ratio,
           },
@@ -306,8 +310,9 @@ export function ImageStudio() {
           <Field label="Aspect ratio">
             <div className="flex gap-2 flex-wrap">{['1:1', '4:5', '16:9', '9:16'].map(r => <button type="button" key={r} onClick={() => setRatio(r)} className={`chip ${ratio === r ? 'active' : ''}`}>{r}</button>)}</div>
           </Field>
+          <label className="flex items-start gap-2.5 text-xs muted leading-relaxed"><input type="checkbox" className="mt-0.5" checked={privacyAcknowledged} onChange={e => setPrivacyAcknowledged(e.target.checked)} required /><span>I understand my image prompt and brand details will be sent to Google Gemini Free Tier, where submitted content may be used to improve Google products. I will not include sensitive personal data, passwords, or confidential client information. <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noreferrer" className="underline">Google Gemini API terms</a>.</span></label>
           <div className="flex flex-wrap gap-2">
-            <button disabled={generating} className="btn-gold px-5 py-3 text-sm inline-flex items-center gap-2 disabled:opacity-60" onClick={generateImage}><Wand2 size={16} /> {generating ? "Generating…" : "Generate Image"}</button>
+            <button disabled={generating || !privacyAcknowledged} className="btn-gold px-5 py-3 text-sm inline-flex items-center gap-2 disabled:opacity-60" onClick={generateImage}><Wand2 size={16} /> {generating ? "Generating…" : "Generate Image"}</button>
             {generatedImage && <button className="btn-ghost px-4 py-3 text-sm inline-flex items-center gap-2" onClick={downloadImage}><Download size={15} /> Download Image</button>}
             <button className="btn-ghost px-4 py-3 text-sm inline-flex items-center gap-2" onClick={() => { setSeed(s => s + 1); toast('Prompt variation created — same brief, fresh composition seed.'); }}><RefreshCw size={15} /> Regenerate Brief</button>
             <button className="btn-ghost px-4 py-3 text-sm inline-flex items-center gap-2" onClick={attachToPost}><Check size={15} /> Attach to Post Draft</button>
@@ -364,7 +369,8 @@ export function ImageStudio() {
 interface Scene { time: string; visual: string; vo: string; subtitle: string }
 
 export function VideoStudio() {
-  const { brand, toast, log, setPosts, workspaceId } = useStore();
+  const { brand, toast, log, setPosts } = useStore();
+  const { activeWorkspaceId: workspaceId } = useWorkspace();
   const [topic, setTopic] = useState('Inside our kitchen — from prep to plate in 15 seconds');
   const [goal, setGoal] = useState('Bookings & visits');
   const [ideas, setIdeas] = useState<string[]>([]);
@@ -374,14 +380,16 @@ export function VideoStudio() {
   const [busy, setBusy] = useState(false);
   const [rendering, setRendering] = useState(false);
   const [renderedVideo, setRenderedVideo] = useState('');
+  const [privacyAcknowledged, setPrivacyAcknowledged] = useState(false);
 
   const invokeTextAI = async (prompt: string) => {
+    if (!privacyAcknowledged) { toast('Please acknowledge the Gemini Free Tier data-use notice before generation.', 'err'); return null; }
     if (!config.aiGenerationEnabled || !supabase || !workspaceId) {
       toast('Live Gemini AI is not enabled for this Preview workspace. Configure the Preview AI flag, workspace and Gemini secret.', 'info');
       return null;
     }
     const { data, error } = await supabase.functions.invoke('ai-generate', {
-      body: { workspace_id: workspaceId, request_id: crypto.randomUUID(), prompt },
+      body: { workspace_id: workspaceId, request_id: crypto.randomUUID(), prompt, privacy_acknowledged: privacyAcknowledged },
     });
     if (error || typeof data?.text !== 'string' || !data.text.trim()) throw new Error('AI generation failed');
     return data.text as string;
@@ -445,6 +453,7 @@ export function VideoStudio() {
       } finally { setBusy(false); }
     })();
   };  const renderVideo = () => {
+    if (!privacyAcknowledged) { toast('Please acknowledge the Gemini Free Tier data-use notice before generation.', 'err'); return; }
     if (!config.aiGenerationEnabled || !supabase || !workspaceId) {
       toast('Live Gemini generation is not enabled for this Preview workspace.', 'info');
       return;
@@ -462,7 +471,7 @@ export function VideoStudio() {
           scenes.map((scene, index) => 'Scene ' + (index + 1) + ': ' + scene.visual + '. Voiceover intent: ' + scene.vo).join('\\n'),
         ].join('\\n');
         const { data, error } = await supabase!.functions.invoke('ai-video-generate', {
-          body: { workspace_id: workspaceId, request_id: crypto.randomUUID(), prompt, aspect_ratio: '9:16' },
+          body: { workspace_id: workspaceId, request_id: crypto.randomUUID(), prompt, aspect_ratio: '9:16', privacy_acknowledged: privacyAcknowledged },
         });
         if (error || typeof data?.video_data !== 'string' || data?.mime_type !== 'video/mp4') {
           const reason = typeof data?.error === 'string' ? data.error : 'video_generation_failed';
@@ -517,7 +526,8 @@ export function VideoStudio() {
             <Field label="Goal">
               <select className="input" value={goal} onChange={e => setGoal(e.target.value)}><option>Bookings & visits</option><option>Product sales</option><option>Followers & reach</option><option>Event RSVPs</option></select>
             </Field>
-            <button disabled={busy} className="btn-gold w-full py-3.5 text-sm inline-flex items-center justify-center gap-2 disabled:opacity-60" onClick={makeIdeas}><Sparkles size={16} /> {busy ? "Generating…" : "Generate AI Ideas"}</button>
+            <label className="flex items-start gap-2.5 text-xs muted leading-relaxed"><input type="checkbox" className="mt-0.5" checked={privacyAcknowledged} onChange={e => setPrivacyAcknowledged(e.target.checked)} required /><span>I understand my video brief and brand details will be sent to Google Gemini Free Tier, where submitted content may be used to improve Google products. I will not include sensitive personal data, passwords, or confidential client information. <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noreferrer" className="underline">Google Gemini API terms</a>.</span></label>
+            <button disabled={busy || !privacyAcknowledged} className="btn-gold w-full py-3.5 text-sm inline-flex items-center justify-center gap-2 disabled:opacity-60" onClick={makeIdeas}><Sparkles size={16} /> {busy ? "Generating…" : "Generate AI Ideas"}</button>
             {ideas.length > 0 && (
               <div className="space-y-2.5">
                 {ideas.map((idea, i) => (
