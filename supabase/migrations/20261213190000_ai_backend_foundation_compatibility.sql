@@ -309,7 +309,7 @@ begin
      coalesce(nullif(btrim(p_reason), ''), 'AI generation refund'),
      v_new_balance, 'refund', 'refund:' || p_debit_transaction_id::text,
      p_debit_transaction_id)
-  returning id, balance_after
+  returning ai_credit_transactions.id, ai_credit_transactions.balance_after
     into v_transaction_id, v_balance_after;
 
   return query select v_transaction_id, v_balance_after;
