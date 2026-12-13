@@ -743,7 +743,7 @@ async function main() {
 
   record('58. AI endpoints persist debit transaction ids before contacting providers',
     allAiSources.every(source => {
-      const debitLink = source.search(/credit_transaction_id\\s*:\\s*debit\\.transaction_id/);
+      const debitLink = source.search(/credit_transaction_id\s*:\s*debit\.transaction_id/);
       return debitLink >= 0 && debitLink < source.indexOf('https://generativelanguage.googleapis.com');
     }),
     'debit linkage is saved before provider request');
