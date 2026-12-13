@@ -91,3 +91,14 @@ The exact PR #47 head is not independently tied to the current Cloudflare Previe
 - Safe porting into a PR #6-derived integration branch: pending.
 - Live AI provider test and Google AI Studio billing/tier confirmation: pending user-side verification.
 - Hosted migrations, deployments, merge, Production, and payments: unchanged.
+
+
+## Selective Workspace Context port (audit branch)
+
+A first, isolated source port from PR #17 has now been added to this PR #6-derived branch:
+- `src/lib/workspaceContext.mjs` + `workspaceContext.d.mts`: pure membership-role resolution, safe initial workspace selection, explicit multi-workspace selection, and stale-account context guard.
+- `src/lib/WorkspaceProvider.tsx`: authenticated membership lookup through `workspace_members`, then workspace metadata lookup; never uses `profiles.role` or `workspaces.owner_id` as workspace authorization.
+- `src/main.tsx`: mounts the provider inside `AuthProvider` so the authenticated user is established before workspace lookup.
+- `tests/workspace/workspace-context.test.mjs`: regression tests for role allow-listing, missing metadata, duplicate memberships, multi-workspace selection, and account-switch isolation; included in `npm test`.
+
+The pure Node regression suite was run in an isolated local fixture: 4 tests passed. A full repository TypeScript/build run and GitHub Actions result are not yet available for this head; therefore this port is **not complete** and must not be treated as Preview-verified. The provider intentionally performs read-only lookups only; it does not create workspaces or modify membership rows. Workspace auto-provisioning and its trigger/RPC migration remain unported until the live Staging trigger/function contracts are fully reconciled.
