@@ -217,3 +217,5 @@ Additional review notes:
 - Disconnect deletes the stored Vault refresh token but the reviewed handler does not call Dropbox's provider-side token revocation endpoint.
 
 Decision: keep PR #46 out of PR #48 for now. Do not apply its migration or deploy its handler. A future integration should use a unique timestamped forward-only migration only if Staging schema proves it is required, align the client contract with the server endpoint, keep refresh tokens server-side, add actual-byte download/upload caps, and verify secret configuration without exposing secret values.
+
+Image Edit source listing was adjusted after checking the live `deny_client_media_inspection_access` migration: the browser must not query `media_asset_inspections` directly. The branch now adds a `list_verified_images` action to `media-storage`; it runs only after bearer authentication and workspace membership checks, uses the service role to filter to `validated` inspections, and returns IDs only. The browser requests a short-lived signed URL only for the chosen asset. This updated Edge Function source is not deployed to Staging or Preview.
