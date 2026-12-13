@@ -414,6 +414,45 @@ revoke all on function public.recover_stale_ai_generation_request(uuid, uuid)
 grant execute on function public.recover_stale_ai_generation_request(uuid, uuid)
   to service_role;
 
+create or replace function public.recover_stale_ai_generation_requests(
+  p_workspace_id uuid
+)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $
+declare
+  v_request_id uuid;
+  v_recovered integer := 0;
+begin
+  if auth.uid() is not null and not public.is_platform_admin() then
+    raise exception 'request recovery requires the service role or a platform administrator'
+      using errcode = '42501';
+  end if;
+
+  for v_request_id in
+    select request_id
+    from public.ai_generation_requests
+    where workspace_id = p_workspace_id
+      and status = 'pending'
+      and updated_at <= now() - interval '10 minutes'
+    order by updated_at
+    limit 100
+  loop
+    perform public.recover_stale_ai_generation_request(p_workspace_id, v_request_id);
+    v_recovered := v_recovered + 1;
+  end loop;
+
+  return v_recovered;
+end;
+$;
+
+revoke all on function public.recover_stale_ai_generation_requests(uuid)
+  from public, anon, authenticated;
+grant execute on function public.recover_stale_ai_generation_requests(uuid)
+  to service_role;
+
 -- ---------------------------------------------------------------------------
 -- Server-only media inspection metadata. The existing private "media" bucket
 -- and its policies are intentionally untouched; workspace-media is a separate
