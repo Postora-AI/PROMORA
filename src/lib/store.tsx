@@ -10,7 +10,7 @@ export interface Post {
   mode: 'Automatic' | 'Approval required'; reach?: number; engagement?: number; media?: string;
 }
 export interface AgentTask {
-  id: string; instruction: string; start: string; end: string; dailyPosts: number; dailyVideos: number;
+  id: string; actorId?: string; instruction: string; start: string; end: string; dailyPosts: number; dailyVideos: number;
   platforms: Platform; mode: 'Automatic' | 'Approval required'; status: 'Planning' | 'Running' | 'Paused' | 'Completed' | 'Needs attention';
   progress: number; createdAt: string; creditsUsed: number;
 }
