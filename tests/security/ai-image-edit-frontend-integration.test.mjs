@@ -4,10 +4,14 @@ import { readFileSync } from "node:fs";
 
 const source = readFileSync(new URL("../../src/pages/Studios.tsx", import.meta.url), "utf8");
 const imageStudio = source.slice(source.indexOf("export function ImageStudio"), source.indexOf("interface Scene"));
+const mediaStorage = readFileSync(new URL("../../supabase/functions/media-storage/index.ts", import.meta.url), "utf8");
 
-test("Image Studio only offers validated images from the active workspace for editing", () => {
-  assert.match(imageStudio, /from\('media_assets'\)[\s\S]*?eq\('workspace_id', workspaceId\)[\s\S]*?eq\('kind', 'image'\)/);
-  assert.match(imageStudio, /from\('media_asset_inspections'\)[\s\S]*?eq\('workspace_id', workspaceId\)[\s\S]*?validation_status === 'validated'/);
+test("Image Studio requests verified source IDs through the membership-checked media service", () => {
+  assert.match(imageStudio, /action: 'list_verified_images',[\s\S]*?workspace_id: workspaceId/);
+  assert.doesNotMatch(imageStudio, /from\('media_asset_inspections'\)/);
+  assert.ok(mediaStorage.indexOf("userClient.auth.getUser") < mediaStorage.indexOf('if (action === "list_verified_images")'));
+  assert.ok(mediaStorage.indexOf('if (membershipError || !membership)') < mediaStorage.indexOf('if (action === "list_verified_images")'));
+  assert.match(mediaStorage, /from\("media_asset_inspections"\)[\s\S]*?validation_status === "validated"/);
   assert.match(imageStudio, /action: 'create_download',[\s\S]*?workspace_id: workspaceId,[\s\S]*?media_id: selectedSourceId/);
 });
 
