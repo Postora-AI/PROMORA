@@ -609,9 +609,20 @@ async function main() {
     `UPDATE public.ai_tasks SET status='failed',error_code='provider_failure' WHERE id=$1 RETURNING status`,
     [taskId],
   ));
+  await asService();
+  const otherActorTask = await attempt(() => db.query(
+    `INSERT INTO public.ai_tasks(workspace_id,actor_id,instruction,plan,status) VALUES ($1,$2,'Another actor task','{}'::jsonb,'planning') RETURNING id`,
+    [WS_A, OWNER_A],
+  ));
+  await asUser(MEMBER_A);
+  const crossActorUpdate = await attempt(() => db.query(
+    `UPDATE public.ai_tasks SET status='failed' WHERE id=$1 RETURNING id`,
+    [otherActorTask.rows[0]?.id],
+  ));
   record('47. AI Agent task records enforce actor ownership and allow failed state',
-    taskOwnInsert.ok && !taskSpoofInsert.ok && failedTask.rows[0]?.status === 'failed',
-    `own=${taskOwnInsert.ok} spoof=${taskSpoofInsert.ok} failedState=${failedTask.rows[0]?.status || '-'}`);
+    taskOwnInsert.ok && !taskSpoofInsert.ok && failedTask.rows[0]?.status === 'failed'
+      && otherActorTask.ok && crossActorUpdate.ok && crossActorUpdate.rows.length === 0,
+    `own=${taskOwnInsert.ok} spoof=${taskSpoofInsert.ok} failedState=${failedTask.rows[0]?.status || '-'} crossActorRows=${crossActorUpdate.rows.length}`);
 
 
   // ---- Four-role workspace contract: clients are review-only ---------------
