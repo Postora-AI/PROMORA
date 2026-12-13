@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { detectMediaContentType, isMediaContentTypeAllowed } from '../../supabase/functions/media-storage/media-validation.mjs';
+import { ensurePrivateWorkspaceMediaBucket } from '../../supabase/functions/_shared/workspace-media-bucket.mjs';
 
 const migration = readFileSync(
   new URL('../../supabase/migrations/20261207230000_private_workspace_media_storage.sql', import.meta.url),
@@ -19,6 +20,47 @@ const integration = readFileSync(
   new URL('../integration/supabase-storage-rls.mjs', import.meta.url),
   'utf8',
 );
+
+test('AI image and video endpoints verify the private bucket before claiming or debiting a request', () => {
+  for (const source of [imageGenerationFunction, videoGenerationFunction]) {
+    assert.match(source, /ensurePrivateWorkspaceMediaBucket\(admin\.storage\)/);
+    assert.ok(source.indexOf('ensurePrivateWorkspaceMediaBucket') < source.indexOf('consume_workspace_ai_credits'));
+  }
+});
+
+test('bucket helper creates only on not-found and verifies exact private settings', async () => {
+  let bucket = null;
+  let createCalls = 0;
+  const storage = {
+    getBucket: async () => bucket
+      ? { data: bucket, error: null }
+      : { data: null, error: { status: 404 } },
+    createBucket: async (name, options) => {
+      createCalls += 1;
+      bucket = {
+        name,
+        public: options.public,
+        file_size_limit: options.fileSizeLimit,
+        allowed_mime_types: [...options.allowedMimeTypes],
+      };
+      return { data: bucket, error: null };
+    },
+  };
+  assert.equal(await ensurePrivateWorkspaceMediaBucket(storage), true);
+  assert.equal(createCalls, 1);
+  assert.equal(bucket.public, false);
+  assert.equal(bucket.file_size_limit, 52_428_800);
+});
+
+test('bucket helper refuses to overwrite a pre-existing public or misconfigured bucket', async () => {
+  let createCalls = 0;
+  const storage = {
+    getBucket: async () => ({ data: { public: true, file_size_limit: 52_428_800, allowed_mime_types: [] }, error: null }),
+    createBucket: async () => { createCalls += 1; return { error: null }; },
+  };
+  assert.equal(await ensurePrivateWorkspaceMediaBucket(storage), false);
+  assert.equal(createCalls, 0);
+});
 
 test('private bucket is provisioned only through the Storage API with bounded restrictions', () => {
   assert.match(bucketScript, /storage\.createBucket\(bucketName, bucketOptions\)/);
@@ -83,6 +125,14 @@ const mediaValidator = readFileSync(
 );
 const mediaFunction = readFileSync(
   new URL('../../supabase/functions/media-storage/index.ts', import.meta.url),
+  'utf8',
+);
+const imageGenerationFunction = readFileSync(
+  new URL('../../supabase/functions/ai-image-generate/index.ts', import.meta.url),
+  'utf8',
+);
+const videoGenerationFunction = readFileSync(
+  new URL('../../supabase/functions/ai-video-generate/index.ts', import.meta.url),
   'utf8',
 );
 const imageUploadClient = readFileSync(
