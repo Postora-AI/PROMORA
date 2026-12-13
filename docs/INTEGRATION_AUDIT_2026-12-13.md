@@ -143,3 +143,15 @@ A read-only comparison of PR #39, PR #40, and PR #45 against live Staging found:
 - PR #45's `ai-image-edit` Edge Function source currently has no explicit `PROMORA_AI_GENERATION_ENABLED` / Image-specific exact-true kill-switch check. Do not port or deploy it until both gates are enforced before any provider request, credit debit, or media mutation.
 
 The Image/Video schema contract is substantially closer to live Staging than PR #47's alternate Foundation migration. This is not a deployment approval: provider free-tier eligibility, model billing, exact runtime secret gate values, full function tests, and Preview verification remain unverified. All media generation and editing remain disabled under the zero-cost policy until the user's billing confirmation is available.
+
+
+## Content Studio / ai-generate compatibility hardening
+
+The PR #41 Content Studio generation flow has been selectively ported into the existing PR #6 Studio page while preserving its separate Image/Video Studio implementation:
+- Content Studio now uses the shared `WorkspaceProvider` and explicit workspace selection for multi-workspace users.
+- The Gemini request includes `privacy_acknowledged: true` only after the user checks the data-use notice; the server validator requires the acknowledgement and rejects missing/false values.
+- The existing `ai-generate` Edge Function now requires the exact-true `PROMORA_AI_GENERATION_ENABLED` server gate before accepting work.
+- The function now checks only base Supabase URL/anon configuration before authenticating; service-role/Gemini provider configuration is checked only after the caller and workspace membership are verified.
+- No provider request, credit debit, hosted function deployment, or secret change occurred.
+
+The Content Studio still stores the post draft in the existing client-side Store state; persisting the resulting draft into the live `content_items` table remains a separate integration item. The live generation path remains disabled until the user confirms Gemini Free Tier/no paid billing and the operator explicitly enables the server-side gate.
