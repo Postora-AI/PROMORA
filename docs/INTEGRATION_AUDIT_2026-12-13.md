@@ -114,3 +114,20 @@ A second read-only catalog pass inspected trigger definitions, function bodies, 
 - Current RLS policies use `private.*` membership/role helpers and permit self-membership reads; they do not rely on the alternate PR #47 public helper names.
 
 Therefore Staging already has the essential signup → profile → free workspace → owner membership provisioning path. PR #17's numbered auto-provisioning migration must not be replayed onto this database. Future porting should test this existing trigger path and avoid creating a second trigger or replacing the live function without a precise forward-only compatibility reason.
+
+
+## AI Agent selective port — Staging contract reconciliation
+
+The PR #38 / PR #47 Agent implementation has now been selectively ported into this branch without importing their numbered foundation migrations:
+- `src/pages/Agent.tsx` now uses the shared `WorkspaceProvider`, offers explicit selection when a user belongs to multiple workspaces, and clears task state immediately on account/workspace changes.
+- `ai-agent/index.ts` and its validator retain bearer-token verification, workspace membership checks, strict `PROMORA_AI_GENERATION_ENABLED === "true"` kill switch, privacy acknowledgement, bounded request validation, structured Gemini output, durable task/content persistence, and refund handling.
+- The AI Agent role allow-list was corrected to the live values `workspace_owner`, `workspace_admin`, and `workspace_member`. PR #38's literal `member` is not a valid Staging role.
+- The PR #47 reference to `recover_stale_ai_generation_requests(uuid)` was removed: Staging exposes only `recover_stale_ai_generation_request(uuid, uuid)` with `TABLE(recovered boolean, outcome text)`. No unsupported RPC is called by the port.
+- The PR #47 `feature_entitlements` helper was replaced with a local adapter reading the existing `user_entitlements.feature_overrides` and `workspace_entitlements.feature_overrides` JSONB columns. Lookup errors fail closed; an explicit user denial wins, otherwise workspace denial applies.
+- Provider configuration checks now occur only after the caller's bearer token and workspace membership have been verified, avoiding disclosure of Gemini/service-role configuration to unauthorized callers.
+
+The connected Staging catalog already contains the AI Agent persistence schema: `ai_tasks.actor_id`, `plan`, `error_code`, `updated_at`, and `completed_at`; actor-scoped insert/update policies; and the required `ai_generation_requests` fields. Its `content_items` table contains the fields used for generated draft insertion. Therefore no new Agent migration is included in this port.
+
+No Gemini request was made and no Edge Function was deployed. The server-side kill switch remains a required exact-true gate; this branch does not change any secret or runtime gate value. The privacy acknowledgement is mandatory in both the UI and request validator. The UI copy describes Gemini Free Tier data handling; the user's Free Tier and billing status remains unverified, so live generation remains blocked pending that confirmation.
+
+Regression coverage now includes request validation, privacy acknowledgement, role/gate contracts, workspace-scoped frontend behavior, entitlement precedence, and provider-config disclosure ordering. Full TypeScript/build, complete repository test suite, CI, and exact-commit Preview verification remain pending.
