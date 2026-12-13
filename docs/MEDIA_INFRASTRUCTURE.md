@@ -39,10 +39,11 @@ or the `feature_entitlements` table.
   `error_code`, `updated_at` and `completed_at`. Legacy task rows remain
   readable; new task writes are actor-scoped and client-role writes are denied.
 - **Provider:** current Agent/Image/Video Edge Functions use the server-only
-  `GEMINI_API_KEY` and optional model variables. The frontend only has the
-  opt-in `VITE_ENABLE_AI_GENERATION` flag; it never receives a provider key.
-  This flag defaults to false. It must remain false until the provider's
-  account-specific free quota/pricing has been confirmed.
+  `GEMINI_API_KEY` and optional model variables. The frontend has the opt-in VITE_ENABLE_AI_GENERATION flag, and the Edge
+  Functions also require the server-side PROMORA_AI_GENERATION_ENABLED=true
+  kill switch. Both default to false; the server-side flag prevents direct API
+  calls from bypassing the UI gate. Neither should be enabled until the
+  provider's account-specific free quota/pricing has been confirmed.
 - **Video quality:** native generation accepts 720p and 1080p. 240p/480p are
   rejected before request claim or credit debit until a real transcoding stage
   is available; the service must not mislabel a 720p result as lower quality.
