@@ -459,12 +459,26 @@ export function ImageStudio() {
     link.click();
   };
 
-  const attachToPost = () => {
-    setPosts(prev => [{
-      id: uid(), title: `Image post — ${prompt.slice(0, 36) || 'Untitled'}`, caption: generateCaption(prompt, brand, 'Both'), hashtags: hashtagsFor(prompt, brand),
-      platform: 'Both', date: addDays(1), time: '18:00', status: 'draft', type: 'Post', mode: 'Automatic', media: `${style} · ${ratio}`,
-    }, ...prev]);
-    toast('Image brief attached to a new draft post. Find it in Content Studio drafts.');
+  const attachToPost = async () => {
+    const postId = crypto.randomUUID();
+    const post: Post = {
+      id: postId, title: `Image post — ${prompt.slice(0, 36) || 'Untitled'}`,
+      caption: generateCaption(prompt, brand, 'Both'), hashtags: hashtagsFor(prompt, brand),
+      platform: 'Both', date: addDays(1), time: '18:00', status: 'draft',
+      type: 'Post', mode: 'Automatic', media: `${style} · ${ratio}`,
+    };
+    if (configured) {
+      if (!supabase || !workspaceId) { toast('Select an accessible workspace before creating a post draft.', 'err'); return; }
+      const { error } = await supabase.from('content_items').insert({
+        id: postId, workspace_id: workspaceId, title: post.title, caption: post.caption,
+        hashtags: post.hashtags, platform: 'both', content_type: 'post', status: 'draft',
+        scheduled_at: null, publishing_mode: 'automatic',
+      });
+      if (error) { toast('Could not save the image post draft to this workspace.', 'err'); return; }
+    } else {
+      setPosts(prev => [post, ...prev]);
+    }
+    toast('Image brief attached to a saved workspace draft. Find it in Content Studio.');
     log(`Image attached to post: ${style}`);
   };
 
