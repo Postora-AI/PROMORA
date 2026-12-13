@@ -12,6 +12,7 @@
 
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
+import { ensurePrivateWorkspaceMediaBucket } from '../../supabase/functions/_shared/workspace-media-bucket.mjs';
 
 const results = [];
 function record(name, pass, detail = '') {
@@ -28,6 +29,10 @@ const sql005 = readFileSync(new URL('../../supabase/migrations/005_media_storage
 const sql006 = readFileSync(new URL('../../supabase/migrations/006_notifications_recipient_isolation.sql', import.meta.url), 'utf8');
 const sql007 = readFileSync(new URL('../../supabase/migrations/007_workspace_auto_provisioning.sql', import.meta.url), 'utf8');
 const sqlAICompatibility = readFileSync(new URL('../../supabase/migrations/20261213190000_ai_backend_foundation_compatibility.sql', import.meta.url), 'utf8');
+const aiAgentSource = readFileSync(new URL('../../supabase/functions/ai-agent/index.ts', import.meta.url), 'utf8');
+const aiImageSource = readFileSync(new URL('../../supabase/functions/ai-image-generate/index.ts', import.meta.url), 'utf8');
+const aiVideoSource = readFileSync(new URL('../../supabase/functions/ai-video-generate/index.ts', import.meta.url), 'utf8');
+const mediaStorageSource = readFileSync(new URL('../../supabase/functions/media-storage/index.ts', import.meta.url), 'utf8');
 
 const db = new PGlite();
 const OWNER_A = '11111111-1111-1111-1111-111111111111';
@@ -533,13 +538,45 @@ async function main() {
       && restoredBalance === baseA + 500,
     `refund1=${aiRefund1.rows[0]?.transaction_id} refund2=${aiRefund2.rows[0]?.transaction_id} rows=${refundRows.rows[0]?.count} balance=${restoredBalance}`);
 
+
+  // ---- Stale AI request recovery: refund exactly once ----------------------
+  const STALE_REQUEST = '88888888-8888-4888-8888-888888888888';
+  await asUser(MEMBER_A);
+  const staleDebit = await attempt(() => db.query(
+    `SELECT transaction_id FROM public.consume_workspace_ai_credits($1::uuid, 10, $2::uuid, 'stale video generation')`,
+    [WS_A, STALE_REQUEST],
+  ));
+  await asService();
+  const staleDebitId = staleDebit.rows[0]?.transaction_id;
+  const staleInsert = await attempt(() => db.query(
+    `INSERT INTO public.ai_generation_requests(workspace_id,request_id,actor_id,prompt_hash,credit_transaction_id,updated_at) VALUES ($1,$2,$3,$4,$5,now()-interval '11 minutes')`,
+    [WS_A, STALE_REQUEST, MEMBER_A, 'abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789', staleDebitId],
+  ));
+  const staleRecovery = await attempt(() => db.query(
+    `SELECT public.recover_stale_ai_generation_request($1::uuid,$2::uuid)`,
+    [WS_A, STALE_REQUEST],
+  ));
+  const staleState = await db.query(
+    `SELECT status,error_code FROM public.ai_generation_requests WHERE workspace_id=$1 AND request_id=$2`,
+    [WS_A, STALE_REQUEST],
+  );
+  const staleRefunds = await db.query(
+    `SELECT count(*)::int AS count FROM public.ai_credit_transactions WHERE reverses_transaction_id=$1::uuid`,
+    [staleDebitId],
+  );
+  record('43. stale AI requests are marked failed and refunded exactly once',
+    staleInsert.ok && staleRecovery.ok && staleState.rows[0]?.status === 'failed'
+      && staleState.rows[0]?.error_code === 'stale_request_refunded'
+      && staleRefunds.rows[0]?.count === 1,
+    `insert=${staleInsert.ok} recovery=${staleRecovery.ok} state=${staleState.rows[0]?.status} refunds=${staleRefunds.rows[0]?.count}`);
+
   // ---- Server-only request and inspection records -------------------------
   await asUser(MEMBER_A);
   const requestClientInsert = await attempt(() => db.query(
     `INSERT INTO public.ai_generation_requests(workspace_id,request_id,actor_id,prompt_hash) VALUES ($1,$2,$3,$4)`,
     [WS_A, 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', MEMBER_A, '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'],
   ));
-  record('43. browser role cannot write AI generation request records', !requestClientInsert.ok,
+  record('44. browser role cannot write AI generation request records', !requestClientInsert.ok,
     `ok=${requestClientInsert.ok} error=${requestClientInsert.error || '-'}`);
 
   await asService();
@@ -547,7 +584,7 @@ async function main() {
     `INSERT INTO public.ai_generation_requests(workspace_id,request_id,actor_id,prompt_hash) VALUES ($1,$2,$3,$4) RETURNING id`,
     [WS_A, 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', MEMBER_A, '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'],
   ));
-  record('44. service role can persist an AI generation request', requestServiceInsert.ok,
+  record('45. service role can persist an AI generation request', requestServiceInsert.ok,
     `ok=${requestServiceInsert.ok} error=${requestServiceInsert.error || '-'}`);
 
   await asUser(MEMBER_A);
@@ -555,7 +592,7 @@ async function main() {
     `INSERT INTO public.media_asset_inspections(media_id,workspace_id,expected_content_type,expected_size_bytes) VALUES ($1,$2,'image/png',1024)`,
     ['aaaaaaaa-cccc-4ccc-8ccc-aaaaaaaaaaaa', WS_A],
   ));
-  record('45. browser role cannot write media inspection records', !inspectionClientInsert.ok,
+  record('46. browser role cannot write media inspection records', !inspectionClientInsert.ok,
     `ok=${inspectionClientInsert.ok} error=${inspectionClientInsert.error || '-'}`);
 
   // ---- Agent task ownership and failure state -----------------------------
@@ -572,7 +609,7 @@ async function main() {
     `UPDATE public.ai_tasks SET status='failed',error_code='provider_failure' WHERE id=$1 RETURNING status`,
     [taskId],
   ));
-  record('46. AI Agent task records enforce actor ownership and allow failed state',
+  record('47. AI Agent task records enforce actor ownership and allow failed state',
     taskOwnInsert.ok && !taskSpoofInsert.ok && failedTask.rows[0]?.status === 'failed',
     `own=${taskOwnInsert.ok} spoof=${taskSpoofInsert.ok} failedState=${failedTask.rows[0]?.status || '-'}`);
 
@@ -594,9 +631,55 @@ async function main() {
   const clientHelper = await attempt(() => db.query(
     `SELECT public.is_workspace_client($1::uuid) AS is_client`, [WS_A],
   ));
-  record('47. four-role membership accepts clients but blocks AI task creation',
+  record('48. four-role membership accepts clients but blocks AI task creation',
     clientMembership.ok && !clientTaskInsert.ok && clientHelper.rows[0]?.is_client === true,
     `membership=${clientMembership.ok} taskInsert=${clientTaskInsert.ok} clientHelper=${clientHelper.rows[0]?.is_client}`);
+
+
+  // ---- Edge Function contract and safe media bucket provisioning ----------
+  const allAiSources = [aiAgentSource, aiImageSource, aiVideoSource];
+  record('49. AI endpoints use the existing feature_entitlements contract',
+    allAiSources.every(source => source.includes('checkWorkspaceFeatureEntitlement'))
+      && allAiSources.every(source => !source.includes('user_entitlements') && !source.includes('workspace_entitlements')),
+    'agent/image/video all use feature_entitlements');
+
+  record('50. generation endpoints provision private storage before credit debit',
+    [aiImageSource, aiVideoSource].every(source =>
+      source.includes('ensurePrivateWorkspaceMediaBucket(admin.storage)')
+      && source.indexOf('ensurePrivateWorkspaceMediaBucket(admin.storage)') < source.indexOf('consume_workspace_ai_credits')),
+    'bucket verification precedes credit consumption');
+
+  record('51. media service has exact Worker Preview CORS and no wildcard origin',
+    mediaStorageSource.includes('promora-preview.jawadazimkhan.workers.dev')
+      && mediaStorageSource.includes('parsed.origin === origin')
+      && !/Access-Control-Allow-Origin["']?\\s*[:,]\\s*["']\\*["']/.test(mediaStorageSource),
+    'exact origin allowlist only');
+
+  let bucket = null;
+  let bucketCreateCalls = 0;
+  const mockStorage = {
+    getBucket: async () => bucket
+      ? { data: bucket, error: null }
+      : { data: null, error: { status: 404 } },
+    createBucket: async (name, options) => {
+      bucketCreateCalls += 1;
+      bucket = { name, public: options.public, file_size_limit: options.fileSizeLimit, allowed_mime_types: [...options.allowedMimeTypes] };
+      return { data: bucket, error: null };
+    },
+  };
+  const bucketReady = await ensurePrivateWorkspaceMediaBucket(mockStorage);
+  record('52. media bucket helper creates and verifies a private 50 MB bucket',
+    bucketReady && bucketCreateCalls === 1 && bucket.public === false && bucket.file_size_limit === 52428800,
+    `ready=${bucketReady} creates=${bucketCreateCalls} public=${bucket?.public}`);
+
+  const badStorage = {
+    getBucket: async () => ({ data: { public: true, file_size_limit: 52428800, allowed_mime_types: [] }, error: null }),
+    createBucket: async () => { throw new Error('must not mutate an existing bucket'); },
+  };
+  const badBucketReady = await ensurePrivateWorkspaceMediaBucket(badStorage);
+  record('53. media bucket helper refuses public or mismatched existing bucket',
+    badBucketReady === false,
+    `ready=${badBucketReady}`);
 
   const failed = results.filter(r => !r.pass);
   console.log(`\n=== ${results.length - failed.length}/${results.length} security tests passed ===`);
