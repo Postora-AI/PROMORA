@@ -833,6 +833,11 @@ async function main() {
       && validateAgentPayload({ ...validAgentPayload, privacy_acknowledged: true }).ok === true,
     'server requires an explicit true acknowledgement; missing/false values are rejected');
 
+  record('64. Legacy AI provider endpoints remain disabled by separate opt-in flags',
+    envExampleSource.includes('PROMORA_LEGACY_AI_GENERATE_ENABLED=false')
+      && envExampleSource.includes('PROMORA_LEGACY_AI_IMAGE_EDIT_ENABLED=false'),
+    'legacy text/image-edit endpoints cannot be enabled accidentally by the main Agent/Image switches');
+
   const failed = results.filter(r => !r.pass);
   console.log(`\n=== ${results.length - failed.length}/${results.length} security tests passed ===`);
   if (failed.length) { console.log('FAILED:', failed.map(f => f.name).join(' | ')); process.exit(1); }
