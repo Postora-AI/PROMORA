@@ -193,7 +193,7 @@ export function ContentStudio() {
     toast('Approved and scheduled in the active workspace.');
   };
 
-  const studioPosts = [...persistedPosts, ...posts.filter(post => !persistedPosts.some(saved => saved.id === post.id))];
+  const studioPosts = configured ? persistedPosts : posts;
   const drafts = studioPosts.filter(p => p.status === 'draft');
   const previewFor = (p: Platform) => p === platform || platform === 'Both';
 
@@ -225,7 +225,7 @@ export function ContentStudio() {
             <Field label="Attach media" hint="Choose from your media library or add an image brief in the Image Studio.">
               <select className="input" value={attach} onChange={e => setAttach(e.target.value)}>
                 <option value="">No attachment — image brief only</option>
-                {media.map((m, i) => <option key={i} value={`Library media ${i + 1}`}>Library media {i + 1}</option>)}
+                {(configured ? [] : media).map((m, i) => <option key={i} value={`Library media ${i + 1}`}>Library media {i + 1}</option>)}
                 <option>Product photography brief</option><option>Luxury advertising brief</option><option>Food photography brief</option>
               </select>
             </Field>
@@ -312,6 +312,7 @@ function blobToDataUrl(blob: Blob): Promise<string> {
 
 export function ImageStudio() {
   const { toast, log, media, setMedia, brand, setPosts } = useStore();
+  const { configured } = useAuth();
   const { activeWorkspaceId: workspaceId } = useWorkspace();
   const [prompt, setPrompt] = useState(`Signature dish on a dark slate plate, ${brand.name}, cinematic`);
   const [style, setStyle] = useState(IMAGE_STYLES[1].name);
@@ -329,6 +330,7 @@ export function ImageStudio() {
   const [editingImage, setEditingImage] = useState(false);
   const [editedImage, setEditedImage] = useState('');
   const sel = IMAGE_STYLES.find(s => s.name === style) || IMAGE_STYLES[0];
+  const mediaEntries = configured ? editableAssets.map((asset, index) => `Workspace image ${index + 1} · ${asset.id.slice(0, 8)}`) : media;
 
   useEffect(() => {
     let active = true;
@@ -537,9 +539,9 @@ export function ImageStudio() {
           </div>
           <div className="panel p-6">
             <h3 className="font-display text-2xl font-bold mb-4">Media library</h3>
-            {media.length === 0
-              ? <p className="muted text-sm">Nothing saved yet. Save a brief or upload an image above.</p>
-              : <ul className="space-y-2.5">{media.map((m, i) => <li key={i} className="flex items-center gap-3 rounded-xl px-4 py-3 text-sm" style={{ background: 'var(--bg2)', border: '1px solid var(--line2)' }}><ImageIcon size={16} className="text-gold shrink-0" /><span className="flex-1 line-clamp-1">{m}</span><button className="text-gold font-semibold text-xs shrink-0" onClick={attachToPost}>Attach to post</button></li>)}</ul>}
+            {mediaEntries.length === 0
+              ? <p className="muted text-sm">Nothing saved in this workspace yet. Generate an image or upload a verified workspace asset.</p>
+              : <ul className="space-y-2.5">{mediaEntries.map((m, i) => <li key={i} className="flex items-center gap-3 rounded-xl px-4 py-3 text-sm" style={{ background: 'var(--bg2)', border: '1px solid var(--line2)' }}><ImageIcon size={16} className="text-gold shrink-0" /><span className="flex-1 line-clamp-1">{m}</span><button className="text-gold font-semibold text-xs shrink-0" onClick={attachToPost}>Attach to post</button></li>)}</ul>}
           </div>
         </div>
       </div>
