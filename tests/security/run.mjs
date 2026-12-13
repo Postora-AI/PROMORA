@@ -1,4 +1,4 @@
-// PROMORA security test suite — runs migrations 001 through 006 against a disposable
+// PROMORA security test suite — runs migrations 001 through 007 plus AI compatibility against a disposable
 // embedded Postgres (PGlite/WASM) with a stubbed Supabase `auth` schema.
 // This executes REAL PostgreSQL RLS/trigger/grant enforcement. It does NOT touch
 // any hosted Supabase project. Exit code 0 = all tests passed, 1 = failures.
@@ -26,6 +26,8 @@ const sql003 = readFileSync(new URL('../../supabase/migrations/003_admin_credits
 const sql004 = readFileSync(new URL('../../supabase/migrations/004_generation_jobs.sql', import.meta.url), 'utf8');
 const sql005 = readFileSync(new URL('../../supabase/migrations/005_media_storage_tenant_isolation.sql', import.meta.url), 'utf8');
 const sql006 = readFileSync(new URL('../../supabase/migrations/006_notifications_recipient_isolation.sql', import.meta.url), 'utf8');
+const sql007 = readFileSync(new URL('../../supabase/migrations/007_workspace_auto_provisioning.sql', import.meta.url), 'utf8');
+const sqlAICompatibility = readFileSync(new URL('../../supabase/migrations/20261213190000_ai_backend_foundation_compatibility.sql', import.meta.url), 'utf8');
 
 const db = new PGlite();
 const OWNER_A = '11111111-1111-1111-1111-111111111111';
@@ -59,6 +61,7 @@ async function main() {
     CREATE ROLE anon NOLOGIN;
     CREATE ROLE authenticated NOLOGIN;
     CREATE ROLE service_role NOLOGIN BYPASSRLS;
+    CREATE ROLE supabase_auth_admin NOLOGIN;
   `);
   await db.exec(sql001);
 
@@ -103,6 +106,8 @@ async function main() {
   await db.exec(sql004);
   await db.exec(sql005);
   await db.exec(sql006);
+  await db.exec(sql007);
+  await db.exec(sqlAICompatibility);
   await db.exec(`GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;`); // harness only
   await db.exec(`GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;`); // (003 tables) harness only
 
@@ -477,6 +482,99 @@ async function main() {
   record('39. workspace member cannot forge notifications through client insert',
     !t39selfInsert.ok && t39selfInsert.rows.length === 0,
     `insertOk=${t39selfInsert.ok} rows=${t39selfInsert.rows.length}`);
+
+
+  // ---- AI backend compatibility: shared ledger, idempotent refunds --------
+  const AI_REQUEST = '99999999-9999-4999-8999-999999999999';
+  await asUser(MEMBER_A);
+  const aiDebit1 = await attempt(() => db.query(
+    `SELECT transaction_id, balance_after FROM public.consume_workspace_ai_credits($1::uuid, 20, $2::uuid, 'image generation')`,
+    [WS_A, AI_REQUEST],
+  ));
+  const aiDebit2 = await attempt(() => db.query(
+    `SELECT transaction_id, balance_after FROM public.consume_workspace_ai_credits($1::uuid, 20, $2::uuid, 'image generation')`,
+    [WS_A, AI_REQUEST],
+  ));
+  const aiDebitBalance = await balanceOf(WS_A);
+  record('40. AI debit uses the existing ledger and is idempotent',
+    aiDebit1.ok && aiDebit2.ok
+      && aiDebit1.rows[0]?.transaction_id === aiDebit2.rows[0]?.transaction_id
+      && aiDebit1.rows[0]?.balance_after === aiDebit2.rows[0]?.balance_after
+      && aiDebitBalance === baseA + 480,
+    `first=${aiDebit1.rows[0]?.transaction_id} replay=${aiDebit2.rows[0]?.transaction_id} balance=${aiDebitBalance}`);
+
+  const aiConflict = await attempt(() => db.query(
+    `SELECT * FROM public.consume_workspace_ai_credits($1::uuid, 21, $2::uuid, 'changed request')`,
+    [WS_A, AI_REQUEST],
+  ));
+  record('41. AI debit rejects idempotency-key reuse with a different amount',
+    !aiConflict.ok && /idempotency/i.test(aiConflict.error || ''),
+    `ok=${aiConflict.ok} error=${aiConflict.error || '-'}`);
+
+  const debitId = aiDebit1.rows[0]?.transaction_id;
+  await asService();
+  const aiRefund1 = await attempt(() => db.query(
+    `SELECT transaction_id, balance_after FROM public.refund_workspace_ai_credits($1::uuid, 'provider failure')`,
+    [debitId],
+  ));
+  const aiRefund2 = await attempt(() => db.query(
+    `SELECT transaction_id, balance_after FROM public.refund_workspace_ai_credits($1::uuid, 'provider failure retry')`,
+    [debitId],
+  ));
+  const refundRows = await db.query(
+    `SELECT count(*)::int AS count FROM public.ai_credit_transactions WHERE reverses_transaction_id = $1::uuid`,
+    [debitId],
+  );
+  const restoredBalance = await balanceOf(WS_A);
+  record('42. AI refund links to one debit and repeated refunds restore credits once',
+    aiRefund1.ok && aiRefund2.ok
+      && aiRefund1.rows[0]?.transaction_id === aiRefund2.rows[0]?.transaction_id
+      && refundRows.rows[0]?.count === 1
+      && restoredBalance === baseA + 500,
+    `refund1=${aiRefund1.rows[0]?.transaction_id} refund2=${aiRefund2.rows[0]?.transaction_id} rows=${refundRows.rows[0]?.count} balance=${restoredBalance}`);
+
+  // ---- Server-only request and inspection records -------------------------
+  await asUser(MEMBER_A);
+  const requestClientInsert = await attempt(() => db.query(
+    `INSERT INTO public.ai_generation_requests(workspace_id,request_id,actor_id,prompt_hash) VALUES ($1,$2,$3,$4)`,
+    [WS_A, 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', MEMBER_A, '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'],
+  ));
+  record('43. browser role cannot write AI generation request records', !requestClientInsert.ok,
+    `ok=${requestClientInsert.ok} error=${requestClientInsert.error || '-'}`);
+
+  await asService();
+  const requestServiceInsert = await attempt(() => db.query(
+    `INSERT INTO public.ai_generation_requests(workspace_id,request_id,actor_id,prompt_hash) VALUES ($1,$2,$3,$4) RETURNING id`,
+    [WS_A, 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', MEMBER_A, '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'],
+  ));
+  record('44. service role can persist an AI generation request', requestServiceInsert.ok,
+    `ok=${requestServiceInsert.ok} error=${requestServiceInsert.error || '-'}`);
+
+  await asUser(MEMBER_A);
+  const inspectionClientInsert = await attempt(() => db.query(
+    `INSERT INTO public.media_asset_inspections(media_id,workspace_id,expected_content_type,expected_size_bytes) VALUES ($1,$2,'image/png',1024)`,
+    ['aaaaaaaa-cccc-4ccc-8ccc-aaaaaaaaaaaa', WS_A],
+  ));
+  record('45. browser role cannot write media inspection records', !inspectionClientInsert.ok,
+    `ok=${inspectionClientInsert.ok} error=${inspectionClientInsert.error || '-'}`);
+
+  // ---- Agent task ownership and failure state -----------------------------
+  const taskId = 'bbbbbbbb-cccc-4ccc-8ccc-bbbbbbbbbbbb';
+  const taskOwnInsert = await attempt(() => db.query(
+    `INSERT INTO public.ai_tasks(id,workspace_id,actor_id,instruction,plan,status) VALUES ($1,$2,$3,'Make a campaign','{}'::jsonb,'planning') RETURNING id`,
+    [taskId, WS_A, MEMBER_A],
+  ));
+  const taskSpoofInsert = await attempt(() => db.query(
+    `INSERT INTO public.ai_tasks(workspace_id,actor_id,instruction,plan,status) VALUES ($1,$2,'Spoof actor','{}'::jsonb,'planning') RETURNING id`,
+    [WS_A, OWNER_B],
+  ));
+  const failedTask = await attempt(() => db.query(
+    `UPDATE public.ai_tasks SET status='failed',error_code='provider_failure' WHERE id=$1 RETURNING status`,
+    [taskId],
+  ));
+  record('46. AI Agent task records enforce actor ownership and allow failed state',
+    taskOwnInsert.ok && !taskSpoofInsert.ok && failedTask.rows[0]?.status === 'failed',
+    `own=${taskOwnInsert.ok} spoof=${taskSpoofInsert.ok} failedState=${failedTask.rows[0]?.status || '-'}`);
 
   const failed = results.filter(r => !r.pass);
   console.log(`\n=== ${results.length - failed.length}/${results.length} security tests passed ===`);
