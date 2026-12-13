@@ -26,7 +26,6 @@ import {
   transcribeWithServer, uploadMediaObject, type ExportResult,
 } from '../lib/mediaEngine';
 
-const CLIP_COST = Number((import.meta.env.VITE_VIDEO_CLIP_CREDITS as string) || 0);
 
 function fmt(t: number): string {
   const s = Math.max(0, Math.floor(t));
@@ -256,7 +255,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
     if (!config.aiGenerationEnabled) { setShowSetup(true); return; }
     setGenerating(true);
     const res = await runSequentialGeneration(clips, async (clip) => {
-      const r = await generateClipRemote(clip, workspaceId, { creditCost: CLIP_COST, aspectRatio: project.aspectRatio });
+      const r = await generateClipRemote(clip, workspaceId, { aspectRatio: project.aspectRatio });
       return { ...clip, srcUrl: r.url, storageKey: r.storageKey ?? clip.storageKey };
     }, (next) => setProject(p => ({ ...p, clips: next })));
     setGenerating(false);
