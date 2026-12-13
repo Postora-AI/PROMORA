@@ -457,7 +457,7 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
     const src = selectedImage;
     if (!src?.url) { toast('Pick an uploaded image as the edit source first — text briefs have no pixels to edit.', 'err'); return; }
     if (editInstruction.trim().length < 3) { toast('Describe the edit first — e.g. “warmer light, darker background”.', 'err'); return; }
-    if (!config.aiGenerationEnabled) { setShowSetup(true); return; }
+    if (!config.aiImageGenerationEnabled) { setShowSetup(true); return; }
     setEditing(true);
     try {
       let sourceMediaId = src.mediaId;
@@ -481,7 +481,7 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
 
   const generateImage = async () => {
     if (!configured || !workspaceId || !supabase) { toast('Live image generation requires a signed-in workspace.', 'err'); return; }
-    if (!config.aiGenerationEnabled) { setShowSetup(true); return; }
+    if (!config.aiImageGenerationEnabled) { setShowSetup(true); return; }
     if (prompt.trim().length < 8) { toast('Add a more detailed image prompt first.', 'err'); return; }
     setGenerating(true);
     try {
@@ -506,7 +506,7 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
           <h3 className="font-display text-2xl font-bold flex items-center gap-2"><ImageIcon size={19} className="text-brand" /> Text-to-image</h3>
           <div className="rounded-xl border border-brand/30 bg-brand/10 px-4 py-3.5 text-sm flex gap-3" role="note">
             <AlertTriangle size={18} className="text-brand shrink-0 mt-0.5" />
-            <p className="leading-relaxed">Live image generation is {config.aiGenerationEnabled ? 'enabled' : 'disabled'}. <button className="text-brand font-bold underline underline-offset-2" onClick={() => setShowSetup(true)}>View setup steps</button> — generation and editing use the server-side AI endpoint; no provider key is exposed in the browser.</p>
+            <p className="leading-relaxed">Live image generation is {config.aiImageGenerationEnabled ? 'enabled' : 'disabled'}. <button className="text-brand font-bold underline underline-offset-2" onClick={() => setShowSetup(true)}>View setup steps</button> — generation and editing use the server-side AI endpoint; no provider key is exposed in the browser.</p>
           </div>
           <Field label="Prompt"><textarea className="input min-h-[96px]" value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="Describe the image you want…" /></Field>
           <Field label="Enhanced prompt (sent to provider)"><div className="input !cursor-default text-[.82rem] leading-relaxed muted min-h-[64px]">{enhanced}</div></Field>
@@ -557,7 +557,7 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
             <p className="text-sm muted leading-relaxed">
               Source: <b className="text-white">{selectedImage ? selectedImage.name : 'none selected'}</b>
               {selectedImage && !selectedImage.url ? ' — this library entry is a text brief without an image file. Upload the image to edit it.' : ' — the original is preserved; the edit is saved as a new image.'}
-              {!config.aiGenerationEnabled && ' Live AI generation is disabled by the application feature flag.'}
+              {!config.aiImageGenerationEnabled && ' Live AI generation is disabled by the application feature flag.'}
             </p>
             <Field label="Edit instruction">
               <input className="input" value={editInstruction} onChange={e => setEditInstruction(e.target.value)} placeholder="e.g. Warmer golden light, darker background, more negative space" />
@@ -589,7 +589,7 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
           <p>Live Image Studio calls the server-side ai-image-generate Edge Function. Provider keys never enter browser code:</p>
           <ol className="list-decimal pl-5 space-y-2">
             <li>Deploy ai-image-generate and media-storage with JWT verification enabled. Image generation and editing create new validated assets in the private workspace-media bucket; source images are never overwritten.</li>
-            <li>Only after confirming a $0 free quota, store GEMINI_API_KEY as a server-side Edge Function secret and set PROMORA_AI_GENERATION_ENABLED=true. Then opt in with VITE_ENABLE_AI_GENERATION=true. Never expose a provider key through VITE_.</li>
+            <li>The current default Gemini image model has no free-tier generation quota. Keep PROMORA_AI_IMAGE_GENERATION_ENABLED and VITE_ENABLE_AI_IMAGE_GENERATION false; do not enable this endpoint under the $0-only policy. Never expose a provider key through VITE_.</li>
             <li>Apply migrations 001–007 followed by 20261213190000_ai_backend_foundation_compatibility.sql. The existing ai_credit_transactions ledger and media bucket remain intact; workspace-media is provisioned privately through the Storage API.</li>
           </ol>
           <p>Until the opt-in flag and server provider configuration are enabled, no AI request is sent. Local briefs remain available; validated uploads can still be stored in the workspace.</p>
