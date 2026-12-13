@@ -28,31 +28,36 @@ export function ThemeBtn() {
 export function PublicLayout() {
   const [open, setOpen] = useState(false);
   const loc = useLocation();
+  const auth = useAuth();
+  const workspaceHome = auth.session || auth.loading ? '/app' : '/';
   return (
     <div className="min-h-screen flex flex-col" style={{ background: 'var(--bg)' }}>
       <header className="sticky top-0 z-50 border-b" style={{ borderColor: 'var(--line2)', background: 'color-mix(in srgb, var(--bg) 86%, transparent)', backdropFilter: 'blur(16px)' }}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <Link to="/" aria-label="PROMORA home"><Logo /></Link>
+          <Link to={workspaceHome} aria-label={workspaceHome === '/app' ? 'Open PROMORA workspace' : 'PROMORA home'}><Logo /></Link>
           <nav className="hidden lg:flex items-center gap-7 text-sm font-medium" aria-label="Primary">
             {PUBLIC_NAV.map(([label, to]) => (
-              <NavLink key={to} to={to} className={({ isActive }) => `navlink ${isActive ? 'text-gold' : ''}`} style={{ color: 'inherit' }}>{label}</NavLink>
+              <NavLink key={to} to={to === '/' ? workspaceHome : to} className={({ isActive }) => `navlink ${isActive ? 'text-gold' : ''}`} style={{ color: 'inherit' }}>{label}</NavLink>
             ))}
           </nav>
           <div className="flex items-center gap-2.5">
             <ThemeBtn />
-            <Link to="/login" className="hidden sm:inline-flex btn-ghost px-4 py-2.5 text-sm">Log in</Link>
-            <Link to="/signup" className="hidden sm:inline-flex btn-gold px-4 py-2.5 text-sm">Start Free</Link>
+            {(auth.session || auth.loading)
+              ? <Link to="/app" className="hidden sm:inline-flex btn-gold px-4 py-2.5 text-sm">Dashboard</Link>
+              : <><Link to="/login" className="hidden sm:inline-flex btn-ghost px-4 py-2.5 text-sm">Log in</Link><Link to="/signup" className="hidden sm:inline-flex btn-gold px-4 py-2.5 text-sm">Start Free</Link></>}
             <button className="lg:hidden btn-ghost p-2.5" aria-label="Open menu" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? <X size={19} /> : <Menu size={19} />}</button>
           </div>
         </div>
         {open && (
           <nav className="lg:hidden border-t px-4 py-4 flex flex-col gap-1 fade-up" style={{ borderColor: 'var(--line2)', background: 'var(--bg2)' }} aria-label="Mobile">
-            {PUBLIC_NAV.map(([label, to]) => (
-              <Link key={to} to={to} onClick={() => setOpen(false)} className={`flex justify-between items-center px-3 py-3 rounded-xl text-[.95rem] font-medium ${loc.pathname === to ? 'text-gold bg-gold/10' : ''}`}>{label}<ChevronRight size={16} className="muted" /></Link>
-            ))}
+            {PUBLIC_NAV.map(([label, to]) => {
+              const target = to === '/' ? workspaceHome : to;
+              return <Link key={to} to={target} onClick={() => setOpen(false)} className={`flex justify-between items-center px-3 py-3 rounded-xl text-[.95rem] font-medium ${loc.pathname === to ? 'text-gold bg-gold/10' : ''}`}>{label}<ChevronRight size={16} className="muted" /></Link>;
+            })}
             <div className="flex gap-2 mt-3">
-              <Link to="/login" onClick={() => setOpen(false)} className="btn-ghost flex-1 py-3 text-sm text-center">Log in</Link>
-              <Link to="/signup" onClick={() => setOpen(false)} className="btn-gold flex-1 py-3 text-sm text-center">Start Free</Link>
+              {(auth.session || auth.loading)
+                ? <Link to="/app" onClick={() => setOpen(false)} className="btn-gold flex-1 py-3 text-sm text-center">Dashboard</Link>
+                : <><Link to="/login" onClick={() => setOpen(false)} className="btn-ghost flex-1 py-3 text-sm text-center">Log in</Link><Link to="/signup" onClick={() => setOpen(false)} className="btn-gold flex-1 py-3 text-sm text-center">Start Free</Link></>}
             </div>
           </nav>
         )}
@@ -118,7 +123,7 @@ function Shell({ nav, base, title, admin = false }: { nav: NavItem[]; base: stri
   const sidebar = (
     <div className="flex flex-col h-full">
       <div className="px-5 pt-6 pb-5 border-b" style={{ borderColor: 'var(--line2)' }}>
-        <Link to="/" onClick={() => setOpen(false)}><Logo size={38} /></Link>
+        <Link to={admin ? "/admin" : "/app"} onClick={() => setOpen(false)} aria-label={admin ? "PROMORA Admin home" : "PROMORA workspace home"}><Logo size={38} /></Link>
         <p className="text-[.65rem] tracking-[.25em] uppercase muted mt-4 font-bold">{admin ? 'Administration' : 'Workspace'}</p>
         <p className="font-semibold text-sm mt-1 truncate">{admin ? 'PROMORA Admin' : brand.name}</p>
         <span className="inline-flex mt-2 text-[.62rem] font-bold tracking-widest uppercase px-2 py-1 rounded-full border border-gold/40 text-gold bg-gold/10">Demo workspace</span>
