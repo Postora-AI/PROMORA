@@ -43,17 +43,18 @@ async function start(r:Request,p:unknown) {
   const v=validateMetaStartPayload(p); if(!v.ok)return response({error:v.reason},400,r.headers.get("origin"));
   const actor=await authUser(token); if(!actor)return response({error:"unauthorized"},401,r.headers.get("origin"));
   if(!await canManage(token,v.value.workspace_id,actor.id))return response({error:"workspace_admin_permission_required"},403,r.headers.get("origin"));
+  const instagramConfigId=env("META_INSTAGRAM_LOGIN_CONFIG_ID");
+  if(v.value.platform==="instagram" && !isValidMetaConfigId(instagramConfigId))
+    return response({error:"instagram_unified_login_not_configured"},503,r.headers.get("origin"));
   const state=generateOAuthState(), stateHash=await hashOAuthState(state);
   const {error}=await admin().from("meta_oauth_sessions").insert({state_hash:stateHash,actor_id:actor.id,workspace_id:v.value.workspace_id,platform:v.value.platform,expires_at:new Date(Date.now()+600000).toISOString()});
   if(error)return response({error:"oauth_session_create_failed"},503,r.headers.get("origin"));
   const u=new URL("https://www.facebook.com/"+env("META_GRAPH_API_VERSION")+"/dialog/oauth");
   u.searchParams.set("client_id",env("META_APP_ID"));u.searchParams.set("redirect_uri",env("META_REDIRECT_URI"));u.searchParams.set("state",state);u.searchParams.set("response_type","code");
   if(v.value.platform==="instagram") {
-    const configId=env("META_INSTAGRAM_LOGIN_CONFIG_ID");
-    if(!isValidMetaConfigId(configId))return response({error:"instagram_unified_login_not_configured"},503,r.headers.get("origin"));
     // Unified Login configuration owns the exact permission and asset grant.
     // Do not send legacy scope parameters or request unrelated Meta products.
-    u.searchParams.set("config_id",configId);
+    u.searchParams.set("config_id",instagramConfigId);
   } else {
     const scopes=["pages_show_list","pages_read_engagement","pages_manage_posts"];
     u.searchParams.set("scope",scopes.join(","));
