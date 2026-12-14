@@ -154,3 +154,25 @@ This remains a source and read-only staging audit only. No Cron activation, migr
 - The one-minute `promora-publishing-worker` Cron remains inactive and has 0 recorded runs. The private bucket configuration and active function versions do not constitute an end-to-end media upload or publishing test.
 
 No files were uploaded, no rows were inserted, no function was deployed, and no scheduler or secret was changed during this inspection.
+
+
+## 15 December 2026 — Cloudflare build and media source drift follow-up
+
+Read-only Cloudflare build-log inspection identified two independent build configuration failures for commit `3eaf00f37ce617519e4cb85a71d7980ac5ee5a1e`:
+
+- A Workers build using `npx wrangler preview` failed because the Wrangler configuration used by that build has no `previews` block. The log explicitly recommends adding an empty `previews: {}` block. The application dependency install and Vite production build completed before this deploy-command failure.
+- A separate Worker build failed because its configured Build API token belongs to a user who has left the Cloudflare organization. Cloudflare says the token is invalid and must be replaced by an organization member with access to that Worker.
+
+These are deployment configuration/ownership failures, not evidence of a TypeScript or Vite application build failure. No Wrangler configuration or Cloudflare token was changed in this audit. The repository root on the PR #49 branch has no `wrangler.toml`, `wrangler.json`, or `wrangler.jsonc` file, so the exact dashboard/build configuration source for the missing preview block still needs to be located before changing it.
+
+### Staging media-storage source comparison
+
+The active Staging `media-storage` v5 source was compared with PR #49's checked-in `supabase/functions/media-storage/index.ts`:
+
+- Both implement authenticated workspace membership checks, private `workspace-media` bucket verification, signed upload URL creation, server-side size/signature inspection, and short-lived signed downloads.
+- The deployed Staging version includes an origin helper that additionally accepts the configured Preview Worker hostname and matching `*.promora-preview.pages.dev` hostnames. The checked-in PR #49 source uses only the configured allowlist (defaulting to the Pages preview hostname and localhost).
+- Staging function configuration is `verify_jwt = true`; this matches the expected user-authenticated media API boundary.
+
+This is a concrete source/config drift, not a confirmed vulnerability. Reconcile the intended CORS origin policy and preserve the current deployed behavior deliberately before any future deployment. Do not blindly replace the deployed function with the narrower source allowlist.
+
+The Staging publishing worker remains v5 with the older five-job/180-second lease constants; the one-job/600-second correction is still source-only. The scheduler remains inactive with no recorded Cron runs. No function deployment, Cloudflare setting/token change, migration, Cron activation, secret access/change, or live publish occurred.
