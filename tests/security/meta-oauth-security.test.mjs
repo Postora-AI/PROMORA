@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
-import {decryptMetaToken,encryptMetaToken,extractMetaCandidates,generateOAuthState,hashOAuthState,isSafeMetaCallbackUri,isSafeMetaRedirectUri,isValidCandidateSelection,isValidMetaDisconnectPayload,isValidMetaGraphVersion,resolveMetaReturnUrl,validateMetaStartPayload} from "../../supabase/functions/meta-oauth/meta-security.mjs";
+import {decryptMetaToken,encryptMetaToken,extractMetaCandidates,extractUnifiedInstagramCandidates,generateOAuthState,hashOAuthState,isSafeMetaCallbackUri,isSafeMetaRedirectUri,isValidCandidateSelection,isValidMetaConfigId,isValidMetaDisconnectPayload,isValidMetaGraphVersion,resolveMetaReturnUrl,validateMetaStartPayload} from "../../supabase/functions/meta-oauth/meta-security.mjs";
 const key=Buffer.alloc(32,7).toString("base64");
 test("OAuth state is random and SHA-256 hashed",async()=>{const s=generateOAuthState(webcrypto);assert.match(s,/^[A-Za-z0-9_-]{43}$/);assert.equal(await hashOAuthState(s,webcrypto),await hashOAuthState(s,webcrypto));await assert.rejects(()=>hashOAuthState("weak",webcrypto));});
 test("AES-256-GCM round-trips and randomizes IV",async()=>{const a=await encryptMetaToken("token",key,webcrypto),b=await encryptMetaToken("token",key,webcrypto);assert.notEqual(a,b);assert.equal(await decryptMetaToken(a,key,webcrypto),"token");});
@@ -45,4 +45,48 @@ test("Meta disconnect remains available when OAuth provider settings are unavail
   assert.match(source, /action===\"candidates\"\) \{\s*if\(!tokenCryptoConfigured\(\)\)/);
   assert.match(source, /action===\"start\"\) \{\s*if\(!configured\(\)\)/);
   assert.doesNotMatch(source, /if\(!configured\(\)\)return response\(\{error:\"meta_oauth_not_configured\"\},503,origin\);\s*const len=/);
+});
+
+
+test("Instagram Unified Login accepts only numeric configuration identifiers",()=>{
+  assert.equal(isValidMetaConfigId("1514770900751933"),true);
+  assert.equal(isValidMetaConfigId("12345"),true);
+  assert.equal(isValidMetaConfigId("1514770900751933x"),false);
+  assert.equal(isValidMetaConfigId(""),false);
+  assert.equal(isValidMetaConfigId(null),false);
+});
+
+test("Unified Login discovers only assigned Instagram assets and retains the system-user token",()=>{
+  const token="system-user-token-".padEnd(32,"x");
+  const payload={data:[
+    {id:"987654321",username:"promora"},
+    {id:"bad-id",username:"invalid"},
+    {id:"123456789",username:"@brand"},
+  ]};
+  const result=extractUnifiedInstagramCandidates(payload,token);
+  assert.deepEqual(result.map(x=>x.candidate_id),["instagram:987654321","instagram:123456789"]);
+  assert.equal(result[0].display_name,"@promora");
+  assert.equal(result[1].display_name,"@brand");
+  assert.equal(result[0].access_token,token);
+  assert.equal(result[0].page_id,undefined);
+  assert.deepEqual(extractUnifiedInstagramCandidates({data:[{id:"123"}]},"short"),[]);
+  assert.deepEqual(extractUnifiedInstagramCandidates({data:"invalid"},token),[]);
+});
+
+test("Instagram OAuth uses config_id without legacy scopes and discovers assigned assets",()=>{
+  const source=readFileSync(new URL("../../supabase/functions/meta-oauth/index.ts",import.meta.url),"utf8");
+  assert.match(source,/META_INSTAGRAM_LOGIN_CONFIG_ID/);
+  assert.match(source,/u\.searchParams\.set\("config_id",instagramConfigId\)/);
+  assert.match(source,/me\/assigned_instagram_accounts/);
+  assert.match(source,/extractUnifiedInstagramCandidates\(assigned,exchanged\.access_token\)/);
+  assert.match(source,/if\(s\.platform==="instagram"\)/);
+  assert.match(source,/if\(v\.value\.platform==="instagram"\)/);
+});
+
+test("Instagram publishing consumes the encrypted account token reference, not a Page token",()=>{
+  const source=readFileSync(new URL("../../supabase/functions/publishing-worker/index.ts",import.meta.url),"utf8");
+  assert.match(source,/from\("social_token_vault"\)/);
+  assert.match(source,/decryptMetaToken\(data\.encrypted_token/);
+  assert.match(source,/publishInstagram\(account, token, content, media\)/);
+  assert.doesNotMatch(source,/account\.page_access_token/);
 });
