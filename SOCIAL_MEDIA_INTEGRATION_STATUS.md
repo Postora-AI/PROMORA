@@ -76,5 +76,6 @@ Do not represent a connected account or a published post as real until the corre
 
 - `META_APP_ID`: confirmed App ID.
 - `META_INSTAGRAM_LOGIN_CONFIG_ID`: confirmed Unified Login Configuration ID.
+- The Instagram Unified Login configuration should grant only `instagram_basic` and `instagram_content_publish` for this organic publishing scope; do not add ads, comments, messages, or insights permissions.
 - `META_APP_SECRET`, `META_TOKEN_ENCRYPTION_KEY`, Supabase credentials, Graph API version and callback/return URLs remain server-side Supabase Edge Function secrets.
 - Never expose App Secret, system-user access tokens, or encrypted token material to the browser or chat.
