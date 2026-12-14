@@ -77,6 +77,7 @@ test("Instagram OAuth uses config_id without legacy scopes and discovers assigne
   const source=readFileSync(new URL("../../supabase/functions/meta-oauth/index.ts",import.meta.url),"utf8");
   assert.match(source,/META_INSTAGRAM_LOGIN_CONFIG_ID/);
   assert.match(source,/u\.searchParams\.set\("config_id",instagramConfigId\)/);
+  assert.match(source,/u\.searchParams\.set\("override_default_response_type","true"\)/);
   assert.match(source,/me\/assigned_instagram_accounts/);
   assert.match(source,/extractUnifiedInstagramCandidates\(assigned,exchanged\.access_token\)/);
   assert.match(source,/if\(s\.platform==="instagram"\)/);
