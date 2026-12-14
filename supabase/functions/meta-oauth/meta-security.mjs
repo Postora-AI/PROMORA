@@ -103,7 +103,7 @@ export function isValidMetaDisconnectPayload(p) {
 
 /** Validate the numeric Facebook Login for Business configuration identifier. */
 export function isValidMetaConfigId(value) {
-  return typeof value === "string" && /^\\d{5,32}$/.test(value);
+  return typeof value === "string" && /^\d{5,32}$/.test(value);
 }
 
 /**
@@ -118,7 +118,7 @@ export function extractUnifiedInstagramCandidates(payload, accessToken) {
   const out = [];
   for (const account of payload.data.slice(0, 100)) {
     if (!account || typeof account.id !== "string" ||
-        !/^\\d{1,32}$/.test(account.id)) continue;
+        !/^\d{1,32}$/.test(account.id)) continue;
     const username = typeof account.username === "string"
       ? account.username.trim().replace(/^@/, "").slice(0, 120)
       : "";
