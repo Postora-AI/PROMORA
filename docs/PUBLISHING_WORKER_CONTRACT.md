@@ -1,6 +1,6 @@
 # PROMORA Publishing Worker — implementation contract
 
-Status: design/contract only; no publishing worker is deployed and no live post has been published.
+Status: source implementation exists; Staging has an ACTIVE `publishing-worker` (v5, `verify_jwt=false`) and an ACTIVE `media-storage` (v5, `verify_jwt=true`). The checked-in PR #49 worker lease correction is not deployed. The scheduled Cron remains inactive, and no live post has been verified or published in this audit.
 
 ## Verified staging schema constraints
 - `publishing_jobs` has queued/running/succeeded/failed states, attempt count, run_at and workspace/content/account foreign keys.
@@ -8,7 +8,7 @@ Status: design/contract only; no publishing worker is deployed and no live post 
 - `content_reviews.decision` is approved or changes_requested.
 - Meta OAuth saves connected accounts with `publishing_mode='approval_required'`.
 - Tokens are stored in `social_token_vault.encrypted_token`; browser roles must never read this table.
-- The staging project has no Storage buckets and currently contains no fixture rows.
+- Staging has a private `workspace-media` bucket (50 MiB limit). At the latest read-only inspection, `media_assets`, `media_asset_inspections`, `publishing_jobs`, and scheduled content counts were all zero; no hosted upload/validation/publishing fixture has been exercised.
 
 ## Worker execution contract
 1. Run only from a private scheduled/cron invocation protected by a dedicated worker secret or platform service identity. Never expose a public unauthenticated publish endpoint.
@@ -39,3 +39,15 @@ The current verified OAuth backend supports Facebook Pages and Instagram candida
 - The claim lease is set to the database-supported maximum of 600 seconds. This is a conservative recovery window and exceeds the configured Supabase Edge Function execution window; if a worker exits unexpectedly, another invocation may reclaim the job only after the lease expires.
 - Throughput is intentionally limited to one job per invocation until a separately tested heartbeat/concurrency design is introduced. Do not increase the batch size without lease renewal or equivalent proof.
 - This source change does not apply the migration, activate Cron, deploy the worker, or authorize live provider publishing.
+
+
+## Current hosted verification boundary — 15 December 2026
+
+- Staging `publishing-worker`: ACTIVE v5, `verify_jwt=false`; deployed source still claims up to five jobs with a 180-second lease. PR #49's single-job/600-second source correction has passed its configured GitHub Actions checks but has not been deployed.
+- Staging `media-storage`: ACTIVE v5, `verify_jwt=true`; its deployed origin-allowlist behavior differs from the checked-in source and must be reconciled before a replacement deployment.
+- Staging Cron `promora-publishing-worker`: every minute but inactive; zero recorded executions. Its two exact migration source files remain unresolved.
+- The private `workspace-media` bucket exists, but no hosted media or publishing fixture rows were present during the inspection.
+- GitHub CI success is not proof of hosted Supabase integration, Meta OAuth/token validity, media fetch, or successful provider publishing.
+- Cloudflare build diagnostics found a missing Wrangler `previews` configuration block in one build and an invalid Build API token owned by a former organization member in another. These deployment settings were not changed.
+
+Do not deploy, activate Cron, or publish until the source/deployment differences and the isolated provider test gates above are resolved.
