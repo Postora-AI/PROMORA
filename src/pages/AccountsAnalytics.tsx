@@ -42,7 +42,7 @@ export function SocialAccounts() {
         denied: 'Meta authorisation was cancelled.',
         not_configured: 'Meta server credentials are not configured yet.',
         invalid_state: 'Meta security state was invalid or expired. Please restart.',
-        no_accounts: 'No authorised Page or linked Professional Instagram account was found.',
+        no_accounts: 'No Instagram account or Facebook Page was shared with this PROMORA connection. Check the assets selected in your Meta login configuration.',
         provider_error: 'Meta could not complete account discovery. Please check app permissions.',
       };
       toast(messages[status || ''] || 'Meta connection could not be completed.', 'err');
@@ -77,9 +77,11 @@ export function SocialAccounts() {
         body: { action: 'start', workspace_id: workspaceId, platform: platform.toLowerCase() },
       });
       if (error || typeof data?.authorization_url !== 'string') {
-        toast(data?.error === 'meta_oauth_not_configured'
-          ? 'Meta server credentials are not configured. No connection was made.'
-          : 'Could not start secure Meta connection. No account was connected.', 'err');
+        toast(data?.error === 'instagram_unified_login_not_configured'
+          ? 'Instagram Unified Login Configuration ID is missing from the server settings. No connection was made.'
+          : data?.error === 'meta_oauth_not_configured'
+            ? 'Meta server credentials are not configured. No connection was made.'
+            : 'Could not start secure Meta connection. No account was connected.', 'err');
         return;
       }
       window.location.assign(data.authorization_url);
@@ -192,7 +194,7 @@ export function SocialAccounts() {
 
       <Modal open={!!platform} onClose={() => setPlatform(null)} title={`Connect ${platform || ''}`}>
         <div className="space-y-4 text-sm">
-          <p className="muted leading-relaxed">You’ll be redirected to Meta to sign in and choose exactly which {platform === 'Facebook' ? 'Pages' : 'Professional account'} PROMORA may manage. We request only the permissions listed on the account card.</p>
+          <p className="muted leading-relaxed">You’ll be redirected to Meta to sign in and choose exactly which {platform === 'Facebook' ? 'Pages' : 'Instagram Professional accounts shared with your business portfolio'} PROMORA may manage. Instagram permissions are controlled by the saved Unified Login configuration; Facebook uses the listed Page permissions.</p>
           <ol className="space-y-2 muted leading-relaxed list-decimal pl-5">
             <li>Configure Meta App ID, App Secret, Graph API version, callback URL, Preview return URL and encryption key as Supabase Edge Function secrets. For Instagram, also set META_INSTAGRAM_LOGIN_CONFIG_ID.</li>
             <li>Register the exact Supabase Edge Function callback URL in the Meta developer dashboard and request approval for the permissions required by your use case.</li>
