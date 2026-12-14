@@ -91,3 +91,20 @@ test("Instagram publishing consumes the encrypted account token reference, not a
   assert.match(source,/publishInstagram\(account, token, content, media\)/);
   assert.doesNotMatch(source,/account\.page_access_token/);
 });
+
+
+test("Instagram candidate API returns metadata only and never returns the access token",()=>{
+  const source=readFileSync(new URL("../../supabase/functions/meta-oauth/index.ts",import.meta.url),"utf8");
+  assert.match(source,/candidates:list\.map\(\(x:Record<string,string>\)=>\(\{candidate_id:x\.candidate_id,platform:x\.platform,external_account_id:x\.external_account_id,display_name:x\.display_name,page_id:x\.page_id\}\)\)/);
+  assert.match(source,/encryptMetaToken\(item\.access_token,env\("META_TOKEN_ENCRYPTION_KEY"\)\)/);
+  assert.match(source,/p_encrypted_token:encrypted/);
+});
+
+test("Instagram Unified Login config is checked before creating an OAuth session",()=>{
+  const source=readFileSync(new URL("../../supabase/functions/meta-oauth/index.ts",import.meta.url),"utf8");
+  const start=source.slice(source.indexOf("async function start"),source.indexOf("async function callback"));
+  assert.ok(start.indexOf("isValidMetaConfigId(instagramConfigId)") < start.indexOf("from(\"meta_oauth_sessions\").insert"));
+  const instagramBranch=start.slice(start.indexOf('if(v.value.platform==="instagram")'),start.indexOf("} else {"));
+  assert.match(instagramBranch,/config_id/);
+  assert.doesNotMatch(instagramBranch,/searchParams\.set\("scope"/);
+});
