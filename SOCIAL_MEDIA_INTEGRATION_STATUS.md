@@ -65,7 +65,7 @@ Do not represent a connected account or a published post as real until the corre
 ## 15 December 2026 — Instagram Unified Login implementation (feature branch)
 
 - Added an Instagram-only Unified Login authorization path using the server-side `META_INSTAGRAM_LOGIN_CONFIG_ID` setting and the supplied Meta Configuration ID.
-- Instagram authorization sends `config_id`; it does not send a legacy `scope` list. The Facebook Page connection path retains its existing scope-based flow.
+- Instagram authorization sends `config_id`, `response_type=code` and `override_default_response_type=true`; it does not send a legacy `scope` list. The Facebook Page connection path retains its existing scope-based flow.
 - Instagram callback exchanges the authorization code once, then discovers only assets returned by `/me/assigned_instagram_accounts`.
 - The encrypted candidate record stores the Business Integration System User token for the selected Instagram asset. The publishing worker continues to decrypt the selected account token server-side from `social_token_vault`; it does not require a Page access token for this path.
 - Added unit/security coverage for numeric configuration IDs, assigned-account parsing, no Page-token assumption, and OAuth routing.
