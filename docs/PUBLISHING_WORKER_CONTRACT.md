@@ -31,3 +31,11 @@ The current verified OAuth backend supports Facebook Pages and Instagram candida
 - Lease-token stale completion test passes.
 - Provider contract tests cover success, permanent error, retryable error, timeout/ambiguous outcome and reconciliation.
 - No real posting until Meta credentials and dedicated test account are configured and the end-to-end test is explicitly approved.
+
+
+## Lease safety correction — 15 December 2026
+
+- The worker claims at most one job per invocation (`p_limit = 1`) instead of reserving a five-job batch and processing later jobs after their leases have aged.
+- The claim lease is set to the database-supported maximum of 600 seconds. This is a conservative recovery window and exceeds the configured Supabase Edge Function execution window; if a worker exits unexpectedly, another invocation may reclaim the job only after the lease expires.
+- Throughput is intentionally limited to one job per invocation until a separately tested heartbeat/concurrency design is introduced. Do not increase the batch size without lease renewal or equivalent proof.
+- This source change does not apply the migration, activate Cron, deploy the worker, or authorize live provider publishing.
