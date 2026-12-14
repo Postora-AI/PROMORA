@@ -4,8 +4,10 @@ import { decryptMetaToken } from "./token-crypto.mjs";
 
 const env = (name: string) => Deno.env.get(name) ?? "";
 const GRAPH_VERSION = env("META_GRAPH_API_VERSION");
-const MAX_JOBS = 5;
-const LEASE_SECONDS = 180;
+// Process one job per invocation so every claimed lease starts work immediately.
+// 600s is the maximum DB lease and safely exceeds the Edge Function execution window.
+const MAX_JOBS = 1;
+const LEASE_SECONDS = 600;
 const ALLOWED_ORIGINS = new Set((env("PROMORA_ALLOWED_ORIGINS") || "https://promora-preview.pages.dev").split(",").map(v => v.trim()).filter(Boolean));
 
 function secretMatches(actual: string | null, expected: string) {
