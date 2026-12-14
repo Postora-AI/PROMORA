@@ -99,3 +99,36 @@ export function isValidMetaDisconnectPayload(p) {
     typeof p.social_account_id === "string" &&
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(p.social_account_id);
 }
+
+
+/** Validate the numeric Facebook Login for Business configuration identifier. */
+export function isValidMetaConfigId(value) {
+  return typeof value === "string" && /^\\d{5,32}$/.test(value);
+}
+
+/**
+ * Unified Login returns Instagram professional assets assigned to the
+ * Business Integration System User. The system-user token is shared by each
+ * selected account; never substitute a Page token or infer a Page relation.
+ */
+export function extractUnifiedInstagramCandidates(payload, accessToken) {
+  if (!payload || !Array.isArray(payload.data) ||
+      typeof accessToken !== "string" || accessToken.length < 20 ||
+      accessToken.length > 8192) return [];
+  const out = [];
+  for (const account of payload.data.slice(0, 100)) {
+    if (!account || typeof account.id !== "string" ||
+        !/^\\d{1,32}$/.test(account.id)) continue;
+    const username = typeof account.username === "string"
+      ? account.username.trim().replace(/^@/, "").slice(0, 120)
+      : "";
+    out.push({
+      candidate_id: "instagram:" + account.id,
+      platform: "instagram",
+      external_account_id: account.id,
+      display_name: username ? "@" + username : "Instagram account",
+      access_token: accessToken,
+    });
+  }
+  return out;
+}
