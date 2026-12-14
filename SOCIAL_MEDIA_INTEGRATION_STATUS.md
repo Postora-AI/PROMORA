@@ -89,3 +89,35 @@ Do not represent a connected account or a published post as real until the corre
 - No Supabase Edge Function deployment, Preview deployment confirmation, Meta OAuth connection, or real Instagram test post is claimed by this CI result.
 
 - Staging deployment completed: Supabase project `postora-ai-rls-test` now serves `meta-oauth` Edge Function v12 with the Unified Login handler and `meta-security.mjs`. Project health is `ACTIVE_HEALTHY`; the existing one-time selection migration is present. The function has not yet been exercised with a real authenticated Meta account. Secret values are not readable through the connected management tools, so their presence and correctness remain unverified.
+
+
+### 15 December 2026 — Publishing / media / scheduler deep audit
+
+This is a source-level audit of the stacked PR #6 → PR #49 implementation. It is not a hosted integration or provider test.
+
+#### What is present in PR #6 source
+
+- The private media lifecycle is implemented in code: `media-storage` creates a workspace-scoped media row and inspection record, issues a short-lived signed upload URL, then downloads the uploaded object server-side and checks the actual file size and detected content signature before marking it validated.
+- The storage bucket is private and the worker reads only media assets from the same workspace. The worker creates a 300-second signed URL from the validated private object and asks Meta to fetch that URL for Instagram images/Reels or Facebook media. This is URL-based provider ingestion, not a direct byte-stream upload to Meta.
+- Instagram image publishing creates a media container and publishes it. Reels additionally polls container status before calling `media_publish`.
+- The worker reads the encrypted account token from `social_token_vault` and decrypts it server-side. It does not send token material to the browser.
+- The queue has an atomic `SKIP LOCKED` claim RPC, lease token/expiry columns, and lease-guarded completion/failure RPCs in the PR #6 migration set.
+
+#### Blocking gaps found in source
+
+1. **Scheduler source is not included in PR #6's changed-file list.** The PR description and historical Staging audit refer to a one-minute Cron job that exists but is inactive. The exact applied Cron/Vault migration source was not recovered in the earlier migration-lineage audit. Therefore this PR cannot yet be treated as a reproducible scheduler installation. Verify the actual Staging `cron.job` row, command/URL, secret reference and active flag read-only; recover the exact migration source before proposing any DDL. Do not activate it.
+2. **Lease duration is not proven safe for a batch.** The worker claims up to 5 jobs with a 180-second lease, then processes them sequentially. A Reels job can wait up to 30 seconds for processing, in addition to network calls; the worker has no lease heartbeat/extension. A slow batch can outlive the lease, allowing another invocation to reclaim a job while the first worker is still active. Add bounded per-job claiming or a lease heartbeat and concurrency tests before enabling the trigger.
+3. **Ambiguous publish outcomes need reconciliation.** The worker maps timeouts/5xx to `provider_timeout_ambiguous` and the SQL failure RPC makes that terminal rather than automatically retrying, which avoids blind duplicate posts. However, there is no provider-side reconciliation path in this implementation. Add a distinct reconciliation state/flow before treating ambiguous failures as recoverable.
+4. **Token expiry has no refresh path.** Meta error code 190 becomes `token_expired`; it is not refreshed or automatically retried. Token refresh, expiry metadata/monitoring and reauthorization UX remain release blockers.
+5. **Media compatibility is not fully certified.** The upload service accepts up to 50 MiB and validates file signatures, but source-level checks do not prove Instagram's current per-format dimensions, duration, codec, aspect-ratio or account-specific limits. The worker's Reels path requires MP4, and image/Reels provider fetch depends on a 5-minute signed URL remaining fetchable by Meta. Run provider contract and real test-account tests for each supported media format.
+6. **The worker has no live-provider evidence.** Static security tests and CI do not prove that the selected Unified Login system-user token has the required publishing permission, that Meta can fetch the private-storage signed URL, or that container processing and publication succeed.
+
+#### Required next gates
+
+- Recover and compare the exact Staging Cron/Vault migration provenance; inspect scheduler state read-only and keep it inactive.
+- Resolve lease/batch safety with bounded claims or lease renewal, plus concurrent invocation and stale-worker tests.
+- Add a provider reconciliation design for ambiguous results and a token-expiry/reauthorization path.
+- Verify the media-to-Meta URL fetch and all supported media constraints against a dedicated test Instagram Professional account.
+- Run an explicitly approved end-to-end test: upload → server validation → schedule/claim → Meta container → publish → provider post ID/permalink persisted. Until then, media upload, scheduling and publishing remain implemented in code but not verified end-to-end.
+
+No code was deployed, no migration was applied, no Cron was activated, no secrets were read or changed, and no live post was created by this audit.
