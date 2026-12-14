@@ -143,3 +143,14 @@ The connected Staging project `postora-ai-rls-test` (`nppeoxaamraysxxrgiak`) was
 - This CI run does not verify a deployed worker, Cron invocation, Meta media fetch, OAuth, or real publishing.
 
 This remains a source and read-only staging audit only. No Cron activation, migration application, Edge Function deployment, real post, Production change, merge, or payment/secret change occurred.
+
+
+## 15 December 2026 — deployed Staging media/worker state (read-only)
+
+- Staging `media-storage` Edge Function is ACTIVE at version 5 with `verify_jwt = true`. Its deployed `index.ts` is not byte-for-byte identical to the PR #6 base-branch source; deployment/source drift must be reconciled before any replacement deployment.
+- The `workspace-media` Storage bucket exists and is private (`public = false)); its configured limit is 52,428,800 bytes (50 MiB), with JPEG/PNG/WebP/GIF, MP4/QuickTime and PDF MIME allowlist.
+- Staging currently has 0 `media_assets`, 0 `media_asset_inspections`, 0 `publishing_jobs`, and 0 scheduled content items. Therefore the durable upload/validation path has no hosted fixture or successful object-level evidence in this project.
+- Staging `publishing-worker` is ACTIVE at version 5 with `verify_jwt = false`. Its deployed source still has `MAX_JOBS = 5` and `LEASE_SECONDS = 180`; the PR #49 single-job/600-second correction is source-only and has not been deployed.
+- The one-minute `promora-publishing-worker` Cron remains inactive and has 0 recorded runs. The private bucket configuration and active function versions do not constitute an end-to-end media upload or publishing test.
+
+No files were uploaded, no rows were inserted, no function was deployed, and no scheduler or secret was changed during this inspection.
