@@ -55,6 +55,7 @@ async function start(r:Request,p:unknown) {
     // Unified Login configuration owns the exact permission and asset grant.
     // Do not send legacy scope parameters or request unrelated Meta products.
     u.searchParams.set("config_id",instagramConfigId);
+    u.searchParams.set("override_default_response_type","true");
   } else {
     const scopes=["pages_show_list","pages_read_engagement","pages_manage_posts"];
     u.searchParams.set("scope",scopes.join(","));
