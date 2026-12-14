@@ -87,3 +87,5 @@ Do not represent a connected account or a published post as real until the corre
 - Instagram Unified Login security tests passed: 17/17, including configuration ID validation, assigned-asset parsing, OAuth parameter routing, candidate-token redaction, and configuration validation before session creation.
 - Hosted Supabase integration tests were explicitly skipped because isolated staging test secrets/fixtures were not configured. This is not a live Supabase verification.
 - No Supabase Edge Function deployment, Preview deployment confirmation, Meta OAuth connection, or real Instagram test post is claimed by this CI result.
+
+- Staging deployment completed: Supabase project `postora-ai-rls-test` now serves `meta-oauth` Edge Function v12 with the Unified Login handler and `meta-security.mjs`. Project health is `ACTIVE_HEALTHY`; the existing one-time selection migration is present. The function has not yet been exercised with a real authenticated Meta account. Secret values are not readable through the connected management tools, so their presence and correctness remain unverified.
