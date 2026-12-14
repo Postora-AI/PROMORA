@@ -60,3 +60,21 @@ Do not represent a connected account or a published post as real until the corre
 - Meta OAuth start/callback/account selection/disconnect remain implemented in the staging backend, but live account connection still requires configured Meta secrets and approved app permissions.
 - Neither generated image/video is persisted to the workspace media library yet. Storage bucket/migration rollout and real media upload validation remain pending.
 - No automatic Facebook/Instagram publishing, token refresh, provider webhook, or real Insights ingestion is claimed.
+
+
+## 15 December 2026 — Instagram Unified Login implementation (feature branch)
+
+- Added an Instagram-only Unified Login authorization path using the server-side `META_INSTAGRAM_LOGIN_CONFIG_ID` setting and the supplied Meta Configuration ID.
+- Instagram authorization sends `config_id`; it does not send a legacy `scope` list. The Facebook Page connection path retains its existing scope-based flow.
+- Instagram callback exchanges the authorization code once, then discovers only assets returned by `/me/assigned_instagram_accounts`.
+- The encrypted candidate record stores the Business Integration System User token for the selected Instagram asset. The publishing worker continues to decrypt the selected account token server-side from `social_token_vault`; it does not require a Page access token for this path.
+- Added unit/security coverage for numeric configuration IDs, assigned-account parsing, no Page-token assumption, and OAuth routing.
+- No comments, messages, insights, ads, or analytics permissions are requested by this implementation. The exact permissions remain controlled by the Meta Configuration selected in the Meta dashboard.
+- This is a feature-branch implementation only. It has not been deployed to Supabase or Preview and has not passed a live Meta OAuth/publishing test. Do not claim an account is connected or a post published until those tests pass.
+
+### Required server-side configuration
+
+- `META_APP_ID`: confirmed App ID.
+- `META_INSTAGRAM_LOGIN_CONFIG_ID`: confirmed Unified Login Configuration ID.
+- `META_APP_SECRET`, `META_TOKEN_ENCRYPTION_KEY`, Supabase credentials, Graph API version and callback/return URLs remain server-side Supabase Edge Function secrets.
+- Never expose App Secret, system-user access tokens, or encrypted token material to the browser or chat.
