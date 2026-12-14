@@ -121,3 +121,25 @@ This is a source-level audit of the stacked PR #6 → PR #49 implementation. It 
 - Run an explicitly approved end-to-end test: upload → server validation → schedule/claim → Meta container → publish → provider post ID/permalink persisted. Until then, media upload, scheduling and publishing remain implemented in code but not verified end-to-end.
 
 No code was deployed, no migration was applied, no Cron was activated, no secrets were read or changed, and no live post was created by this audit.
+
+
+## 15 December 2026 — read-only Staging scheduler reconciliation
+
+The connected Staging project `postora-ai-rls-test` (`nppeoxaamraysxxrgiak`) was inspected using read-only catalog queries. No DDL, secrets, function deployment, or scheduler state was changed.
+
+- Installed extensions: `pg_cron 1.6.4`, `pg_net 0.20.4`, `supabase_vault 0.3.2`.
+- The `cron.job` catalog contains `promora-publishing-worker`, scheduled `* * * * *` (every minute), with `active = false`.
+- Boolean inspection confirms the command targets `/functions/v1/publishing-worker`, uses `net.http_post`, reads from `vault.decrypted_secrets`, references the expected `publishing_worker_secret` name, and sends the worker's expected `x-publishing-worker-secret` header. The command text and all secret values were deliberately not retrieved.
+- Vault secret-name presence is confirmed for `publishing_worker_secret`; its value was not read.
+- `cron.job_run_details` has zero recorded executions for this job, consistent with the inactive flag.
+- Applied Staging migration history includes `publishing_scheduler_extensions` (version `20261207191859`) and `publishing_worker_vault_and_inactive_cron` (version `20261207191919`). Their exact SQL source files are still absent from the PR #6 base branch and PR #49 head tree; migration provenance therefore remains unresolved. PR #15's prior lineage report independently records the same two missing sources.
+- Do not activate the job or recreate/replay either migration until the exact source and current deployed worker version are reconciled.
+
+### Worker lease correction CI — run #49384356651
+
+- The single-job claim / 600-second lease source correction passed TypeScript check, production build, and the configured security/authentication regression suite.
+- The GitHub Actions workflow concluded SUCCESS.
+- Hosted Supabase Auth/RLS/Storage integration did **not** run: `SUPABASE_INTEGRATION_TESTS=false` and the required isolated staging test variables were absent. Those steps reported SKIP, not a live pass.
+- This CI run does not verify a deployed worker, Cron invocation, Meta media fetch, OAuth, or real publishing.
+
+This remains a source and read-only staging audit only. No Cron activation, migration application, Edge Function deployment, real post, Production change, merge, or payment/secret change occurred.
