@@ -7,8 +7,8 @@
 | Capability | Current status | Evidence / boundary |
 |---|---|---|
 | Meta OAuth start | Implemented in backend | `supabase/functions/meta-oauth` validates the caller, requires Owner/Admin membership, creates expiring hashed state, and returns the Meta authorization URL. |
-| OAuth callback and code exchange | Implemented in backend; live provider flow unverified | Callback atomically consumes state, exchanges the code, obtains Page candidates, and encrypts the candidate set. Requires Meta app credentials and approved permissions. |
-| Facebook Page / Instagram candidate selection | Implemented in backend; live provider flow unverified | Candidate list is actor/workspace scoped. Selection is one-time and atomically claimed; replay returns 409. |
+| OAuth callback and code exchange | Implemented in backend; live provider flow unverified | Callback atomically consumes state and exchanges the code. Facebook discovers Page candidates; Instagram Unified Login discovers assigned Instagram assets and encrypts the candidate set. Requires Meta app credentials and approved permissions. |
+| Facebook Page / Instagram candidate selection | Implemented in backend; live provider flow unverified | Candidate list is actor/workspace scoped. Facebook uses Page assets; Instagram uses Unified Login assigned assets. Selection is one-time and atomically claimed; replay returns 409. |
 | Token encryption and storage | Implemented in backend | Selected access token is encrypted before the service-role-only save RPC stores it in `social_token_vault`; authenticated clients cannot query the vault. |
 | Disconnect | Local PROMORA disconnect implemented | Marks the account revoked, clears token reference, and deletes the local vault row. This does **not** call Meta's provider-side token revocation endpoint. |
 | Workspace access control | Implemented in code and migration tests | Meta start/select/disconnect require Owner/Admin membership. Live provider and tenant tests still require staging credentials/fixtures. |
@@ -17,8 +17,8 @@
 
 | Capability | Status |
 |---|---|
-| Automatic Facebook / Instagram post publishing | Not implemented; current publish actions remain demo/local state. |
-| Scheduled publishing worker / queue execution | Not implemented; no verified worker/cron consuming `publishing_jobs`. |
+| Automatic Facebook / Instagram post publishing | Worker implemented in code; live provider publishing not verified. |
+| Scheduled publishing worker / queue execution | Queue worker code exists; scheduled trigger and hosted execution are not verified for this rollout. |
 | Media upload to Meta / durable object storage | Not implemented end-to-end. |
 | Token refresh, expiry monitoring, provider-side revocation | Not implemented. |
 | Meta webhook subscription and signature-verified event receiver | Not implemented. |
@@ -79,3 +79,11 @@ Do not represent a connected account or a published post as real until the corre
 - The Instagram Unified Login configuration should grant only `instagram_basic` and `instagram_content_publish` for this organic publishing scope; do not add ads, comments, messages, or insights permissions.
 - `META_APP_SECRET`, `META_TOKEN_ENCRYPTION_KEY`, Supabase credentials, Graph API version and callback/return URLs remain server-side Supabase Edge Function secrets.
 - Never expose App Secret, system-user access tokens, or encrypted token material to the browser or chat.
+
+
+### 15 December 2026 — CI verification update
+
+- GitHub Actions run #349 for the current feature-branch head completed successfully: TypeScript check, production build, and the full configured security/authentication test suite passed.
+- Instagram Unified Login security tests passed: 17/17, including configuration ID validation, assigned-asset parsing, OAuth parameter routing, candidate-token redaction, and configuration validation before session creation.
+- Hosted Supabase integration tests were explicitly skipped because isolated staging test secrets/fixtures were not configured. This is not a live Supabase verification.
+- No Supabase Edge Function deployment, Preview deployment confirmation, Meta OAuth connection, or real Instagram test post is claimed by this CI result.
