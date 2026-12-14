@@ -126,7 +126,7 @@ export function SocialAccounts() {
 
   const cards = [
     { name: 'Facebook' as const, icon: <Facebook size={24} />, title: 'Facebook Pages', desc: 'Publish posts and videos to the Pages you authorise. PROMORA selects only Pages you pick — never your personal password.', perms: ['pages_show_list', 'pages_manage_posts', 'publish_video'] },
-    { name: 'Instagram' as const, icon: <Instagram size={24} />, title: 'Instagram Professional Accounts', desc: 'Connect a Professional (Business/Creator) account linked to your Facebook Page to publish feed posts and Reels.', perms: ['instagram_basic', 'instagram_content_publish'] },
+    { name: 'Instagram' as const, icon: <Instagram size={24} />, title: 'Instagram Professional Accounts', desc: 'Connect a Professional (Business/Creator) account shared with your Meta business portfolio to publish feed posts and Reels using Instagram Unified Login.', perms: ['instagram_basic', 'instagram_content_publish'] },
   ];
 
   return (
@@ -194,9 +194,9 @@ export function SocialAccounts() {
         <div className="space-y-4 text-sm">
           <p className="muted leading-relaxed">You’ll be redirected to Meta to sign in and choose exactly which {platform === 'Facebook' ? 'Pages' : 'Professional account'} PROMORA may manage. We request only the permissions listed on the account card.</p>
           <ol className="space-y-2 muted leading-relaxed list-decimal pl-5">
-            <li>Configure Meta App ID, App Secret, Graph API version, callback URL, Preview return URL and encryption key as Supabase Edge Function secrets.</li>
+            <li>Configure Meta App ID, App Secret, Graph API version, callback URL, Preview return URL and encryption key as Supabase Edge Function secrets. For Instagram, also set META_INSTAGRAM_LOGIN_CONFIG_ID.</li>
             <li>Register the exact Supabase Edge Function callback URL in the Meta developer dashboard and request approval for the permissions required by your use case.</li>
-            <li>After Meta authorises access, choose a Page or linked Professional Instagram account. The server encrypts the selected token before saving it.</li>
+            <li>After Meta authorises access, choose an authorised Page or assigned Instagram Professional account. Instagram Unified Login does not require a Facebook Page link. The server encrypts the selected token before saving it.</li>
           </ol>
           <div className="flex gap-2 pt-1">
             <button className="btn-gold flex-1 py-3 text-sm inline-flex items-center justify-center gap-2" onClick={() => void attemptOAuth()} disabled={connecting}><KeyRound size={15} /> {connecting ? 'Starting…' : 'Continue with Meta'}</button>
