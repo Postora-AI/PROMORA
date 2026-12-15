@@ -197,3 +197,11 @@ Added `tests/security/publishing-token-expiry-security.test.mjs` to lock down th
 4. Validate both paths against a dedicated test Page and Instagram Professional account before any real publishing.
 
 No OAuth exchange was performed, no token or secret was read, no migration was applied, and no provider publish was attempted during this review.
+
+## 15 December 2026 — token-expiry reauthorization UX correction
+
+- When the publishing worker receives Meta's explicit OAuth error code 190, it now marks the affected workspace-scoped social_accounts row as `expired` before terminally failing that publishing job. The account's encrypted token remains server-side; it is not automatically refreshed or retried.
+- The Accounts page now distinguishes expired connections, keeps them visible, explains that publishing is paused, and offers a Reconnect action that starts the existing Meta OAuth flow. Successful account selection updates the existing account row back to `connected` through the existing atomic save function.
+- The status values `expired` and `revoked` are already allowed by the initial schema. This change requires no new migration.
+- Added regression assertions for the worker's workspace-scoped expiry update and the Accounts page's reconnect path.
+- This is a feature-branch source change only. The worker is not deployed to Staging, no token was refreshed, and no live OAuth or publishing test was performed.
