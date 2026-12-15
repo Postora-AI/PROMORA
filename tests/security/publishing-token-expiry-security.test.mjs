@@ -9,6 +9,8 @@ const failureMigration = readFileSync(new URL("../../supabase/migrations/2026120
 
 test("expired Meta tokens fail closed and are never automatically retried", () => {
   assert.match(worker, /if \(code === 190\) throw new Error\("token_expired"\)/);
+  const graphGet = worker.slice(worker.indexOf("async function graphGet"), worker.indexOf("async function loadToken"));
+  assert.match(graphGet, /if \(code === 190\) throw new Error\("token_expired"\)/);
   assert.match(worker, /const retry = safeCode === "provider_rate_limited" \? 120 : safeCode === "provider_temporary" \? 60 : null/);
   assert.match(failureMigration, /'token_expired'/);
   assert.doesNotMatch(failureMigration, /v_safe_error in \([^)]*token_expired/);
