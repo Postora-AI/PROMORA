@@ -24,4 +24,14 @@ test("publishing worker does not contain an automatic Meta token refresh flow", 
   assert.doesNotMatch(worker, /grant_type\s*:\s*["']fb_exchange_token["']/);
   assert.doesNotMatch(worker, /refresh_access_token|refreshMetaToken/i);
   assert.match(worker, /token_expired/);
+  assert.match(worker, /db\.from\("social_accounts"\)\.update\(\{ status: "expired" \}\)/);
+  assert.match(worker, /eq\("id", job\.social_account_id\)\.eq\("workspace_id", workspaceId\)/);
+});
+
+test("Accounts UI surfaces expired connections and offers reauthorization", () => {
+  const ui = readFileSync(new URL("../../src/pages/AccountsAnalytics.tsx", import.meta.url), "utf8");
+  assert.match(ui, /Reconnect required/);
+  assert.match(ui, /Token expired — publishing paused until you reconnect/);
+  assert.match(ui, /account\.status === 'expired' && <button[^>]*Reconnect/);
+  assert.match(ui, /a\.status !== 'revoked'/);
 });
