@@ -51,3 +51,8 @@ The current verified OAuth backend supports Facebook Pages and Instagram candida
 - Cloudflare build diagnostics found a missing Wrangler `previews` configuration block in one build and an invalid Build API token owned by a former organization member in another. These deployment settings were not changed.
 
 Do not deploy, activate Cron, or publish until the source/deployment differences and the isolated provider test gates above are resolved.
+
+## Provider response ambiguity guard
+
+- A Meta POST that returns HTTP 2xx without a valid provider object ID is treated as `provider_timeout_ambiguous`, not a permanent failure. The provider may have accepted the request even when its response body is missing or malformed; the job is terminal until a reviewed reconciliation path exists, and it is never blindly retried.
+- Explicit Meta OAuth error code 190 from either POST or GET operations marks the connection expired; the worker does not refresh tokens automatically.
