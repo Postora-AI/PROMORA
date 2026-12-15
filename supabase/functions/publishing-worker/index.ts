@@ -47,6 +47,9 @@ async function graphPost(path: string, values: Record<string, string>) {
   }
   const data = await response.json().catch(() => null);
   if (!response.ok || !data || data.error || typeof data.id !== "string") {
+    // A 2xx response without a usable provider ID may still mean the POST
+    // was accepted. Never classify it as a safe-to-retry permanent failure.
+    if (response.ok) throw new Error("provider_timeout_ambiguous");
     const code = Number(data?.error?.code);
     if (code === 190) throw new Error("token_expired");
     if (code === 4 || code === 17 || code === 32 || response.status === 429) throw new Error("provider_rate_limited");
