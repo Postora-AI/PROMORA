@@ -157,6 +157,12 @@ async function processJob(db: ReturnType<typeof createClient>, job: Record<strin
     const code = error instanceof Error ? error.message : "provider_error";
     const safeCode = ["token_expired","token_missing","media_missing","media_not_validated","media_url_unavailable","media_rejected","approval_revoked","content_unavailable","account_unavailable","platform_mismatch","platform_unsupported","provider_rate_limited","provider_temporary","provider_permanent","provider_timeout_ambiguous"].includes(code) ? code : "provider_error";
     const retry = safeCode === "provider_rate_limited" ? 120 : safeCode === "provider_temporary" ? 60 : null;
+    if (safeCode === "token_expired" && typeof job.social_account_id === "string") {
+      // Persist the provider's explicit invalid-token signal so the Accounts UI
+      // stops presenting this connection as healthy and offers reauthorization.
+      await db.from("social_accounts").update({ status: "expired" })
+        .eq("id", job.social_account_id).eq("workspace_id", workspaceId);
+    }
     await db.rpc("fail_publishing_job", {
       p_job_id: jobId, p_workspace_id: workspaceId, p_lease_token: leaseToken,
       p_error_code: safeCode, p_retry_after_seconds: retry,
