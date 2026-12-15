@@ -4,12 +4,12 @@ Status: design/audit only. No token refresh, database migration, Edge Function d
 
 ## Verified current state
 
-- PR #49 head: `feature/instagram-unified-login-organic` at `36acd62fbc942a895624268028ea654844d666a8`; PR #49 remains Draft and is stacked on PR #6's `feature/preview-auth-browser-smoke` base.
+- PR #49 head: `feature/instagram-unified-login-organic` (latest audited head `e984746da0a76980627540f1ca5b0670e68c4a64`); PR #49 remains Draft and is stacked on PR #6's `feature/preview-auth-browser-smoke` base.
 - Staging project `postora-ai-rls-test` has `public.social_accounts.token_expires_at timestamptz NULL`.
 - Staging migration ledger contains `20261207162841 / meta_oauth_selection_once`. This corrects the earlier statement that the ledger entry itself was missing.
-- The source migration file could not be found at either `supabase/migrations/20261207162841_meta_oauth_selection_once.sql` or the previously cited `20261207180000_meta_oauth_selection_once.sql` in the PR #49 head tree. The database ledger entry is therefore confirmed, but source-file provenance is still unresolved.
-- The PR #49 OAuth callback currently does not persist `expires_in` or `token_expires_at`.
-- `save_meta_social_account` currently inserts and updates `token_expires_at = NULL`, so reconnect also clears any known expiry.
+- The PR #49 head tree contains `supabase/migrations/20261207180000_meta_oauth_selection_once.sql` (adds `selection_claimed_at`, its partial index, and a column comment), but the Staging migration ledger records the same migration name at version `20261207162841`. The exact timestamp/version does not match the checked-in filename, so semantic source is located but ledger-to-file provenance remains unresolved. Do not replay or rename either migration until commit history / deployment provenance confirms why the timestamps differ.
+- The PR #49 OAuth callback currently does not persist `expires_in` or `token_expires_at`. The deployed Staging `meta-oauth` v12 source has the same gap: both Facebook Page and Instagram Unified Login flows save encrypted candidates without token expiry metadata.
+- Staging `save_meta_social_account(uuid,text,text,text,text)` currently inserts `token_expires_at = NULL` and sets it to `NULL` on conflict. Its checked-in migration `20261207045006_atomic_meta_social_account_save.sql` matches the deployed function, confirming reconnect clears any previously known expiry. The current RPC has no expiry/lifecycle parameters.
 - The publishing worker treats Meta error code 190 as `token_expired`, marks the account expired, and does not automatically retry. No token refresh implementation exists.
 
 ## Token types must not be conflated
