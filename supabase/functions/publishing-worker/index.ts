@@ -60,7 +60,12 @@ async function graphGet(path: string, params: Record<string, string>) {
   for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
   const response = await fetch(url, { signal: AbortSignal.timeout(15_000) });
   const data = await response.json().catch(() => null);
-  if (!response.ok || !data || data.error) throw new Error("provider_temporary");
+  if (!response.ok || !data || data.error) {
+    const code = Number(data?.error?.code);
+    if (code === 190) throw new Error("token_expired");
+    if (code === 4 || code === 17 || code === 32 || response.status === 429) throw new Error("provider_rate_limited");
+    throw new Error("provider_temporary");
+  }
   return data as Record<string, unknown>;
 }
 async function loadToken(db: ReturnType<typeof createClient>, account: Record<string, unknown>) {
