@@ -139,9 +139,11 @@ export function SocialAccounts() {
           <div key={c.name} className="panel-gold p-7">
             <div className="flex items-start justify-between gap-3 mb-4">
               <span className="w-13 h-13 min-w-[52px] min-h-[52px] rounded-xl border border-gold/30 bg-gold/10 text-gold flex items-center justify-center">{c.icon}</span>
-              {connectedAccounts.some(a => a.platform === c.name.toLowerCase() && a.status === 'connected')
-                ? <span className="inline-flex items-center gap-1.5 text-[.68rem] font-bold tracking-widest uppercase px-2.5 py-1.5 rounded-full border border-emerald-400/30 text-emerald-300"><span className="w-1.5 h-1.5 rounded-full bg-emerald-400" /> Connected</span>
-                : <span className="inline-flex items-center gap-1.5 text-[.68rem] font-bold tracking-widest uppercase px-2.5 py-1.5 rounded-full border border-white/15 muted"><span className="w-1.5 h-1.5 rounded-full bg-zinc-400" /> Not connected</span>}
+              {connectedAccounts.some(a => a.platform === c.name.toLowerCase() && a.status === 'expired')
+                ? <span className="inline-flex items-center gap-1.5 text-[.68rem] font-bold tracking-widest uppercase px-2.5 py-1.5 rounded-full border border-amber-400/30 text-amber-300"><span className="w-1.5 h-1.5 rounded-full bg-amber-400" /> Reconnect required</span>
+                : connectedAccounts.some(a => a.platform === c.name.toLowerCase() && a.status === 'connected')
+                  ? <span className="inline-flex items-center gap-1.5 text-[.68rem] font-bold tracking-widest uppercase px-2.5 py-1.5 rounded-full border border-emerald-400/30 text-emerald-300"><span className="w-1.5 h-1.5 rounded-full bg-emerald-400" /> Connected</span>
+                  : <span className="inline-flex items-center gap-1.5 text-[.68rem] font-bold tracking-widest uppercase px-2.5 py-1.5 rounded-full border border-white/15 muted"><span className="w-1.5 h-1.5 rounded-full bg-zinc-400" /> Not connected</span>}
             </div>
             <h3 className="font-display text-2xl font-bold mb-2">{c.title}</h3>
             <p className="muted text-sm leading-relaxed mb-4">{c.desc}</p>
@@ -150,14 +152,22 @@ export function SocialAccounts() {
               <button className="btn-gold px-5 py-2.5 text-sm inline-flex items-center gap-2" onClick={() => connectClick(c.name)}><KeyRound size={15} /> Connect {c.name}</button>
 
             </div>
-            {connectedAccounts.filter(a => a.platform === c.name.toLowerCase() && a.status === 'connected').length > 0 && (
+            {connectedAccounts.filter(a => a.platform === c.name.toLowerCase() && a.status !== 'revoked').length > 0 && (
               <div className="mt-4 space-y-2">
-                {connectedAccounts.filter(a => a.platform === c.name.toLowerCase() && a.status === 'connected').map(account => (
+                {connectedAccounts.filter(a => a.platform === c.name.toLowerCase() && a.status !== 'revoked').map(account => (
                   <div key={account.id} className="flex items-center justify-between gap-3 rounded-lg px-3 py-2" style={{ background: 'var(--bg2)' }}>
-                    <span className="text-sm font-medium truncate">{account.display_name}</span>
-                    <button className="btn-ghost px-3 py-1.5 text-xs inline-flex items-center gap-1.5" disabled={!!disconnecting} onClick={() => void disconnectMetaAccount(account.id, account.display_name)}>
-                      <Unplug size={13} /> {disconnecting === account.id ? 'Removing…' : 'Disconnect'}
-                    </button>
+                    <div className="min-w-0">
+                      <span className="block text-sm font-medium truncate">{account.display_name}</span>
+                      {account.status === 'expired'
+                        ? <span className="text-xs text-amber-300">Token expired — publishing paused until you reconnect.</span>
+                        : account.status !== 'connected' && <span className="text-xs text-red-300">Connection needs attention.</span>}
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {account.status === 'expired' && <button className="btn-gold px-3 py-1.5 text-xs" onClick={() => connectClick(c.name)}>Reconnect</button>}
+                      <button className="btn-ghost px-3 py-1.5 text-xs inline-flex items-center gap-1.5" disabled={!!disconnecting} onClick={() => void disconnectMetaAccount(account.id, account.display_name)}>
+                        <Unplug size={13} /> {disconnecting === account.id ? 'Removing…' : 'Disconnect'}
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
