@@ -1,9 +1,9 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { decryptMetaToken, encryptMetaToken, extractMetaCandidates, generateOAuthState, hashOAuthState, isSafeMetaCallbackUri, isSafeMetaRedirectUri, isValidCandidateSelection, isValidMetaDisconnectPayload, isValidMetaGraphVersion, resolveMetaReturnUrl, validateMetaStartPayload } from "./meta-security.mjs";
+import { decryptMetaToken, encryptMetaToken, extractMetaCandidates, extractUnifiedInstagramCandidates, generateOAuthState, hashOAuthState, isSafeMetaCallbackUri, isSafeMetaRedirectUri, isValidCandidateSelection, isValidMetaConfigId, isValidMetaDisconnectPayload, isValidMetaGraphVersion, resolveMetaReturnUrl, validateMetaStartPayload } from "./meta-security.mjs";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
-const origins = new Set((env("PROMORA_ALLOWED_ORIGINS") || "https://promora-preview.pages.dev").split(",").map(v=>v.trim()).filter(Boolean));
+const origins = new Set([...(env("PROMORA_ALLOWED_ORIGINS") || "https://promora-preview.pages.dev").split(",").map(v=>v.trim()).filter(Boolean), "https://promora-preview.jawadazimkhan.workers.dev"]);
 const response = (body: unknown, status: number, origin: string | null) => {
   const h: Record<string,string> = {"Content-Type":"application/json","Cache-Control":"no-store","Pragma":"no-cache","Referrer-Policy":"no-referrer","Vary":"Origin","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS"};
   if (origin && (origins.has(origin) || /^https:\/\/[a-z0-9-]+\.promora-preview\.pages\.dev$/i.test(origin))) h["Access-Control-Allow-Origin"] = origin;
@@ -43,12 +43,23 @@ async function start(r:Request,p:unknown) {
   const v=validateMetaStartPayload(p); if(!v.ok)return response({error:v.reason},400,r.headers.get("origin"));
   const actor=await authUser(token); if(!actor)return response({error:"unauthorized"},401,r.headers.get("origin"));
   if(!await canManage(token,v.value.workspace_id,actor.id))return response({error:"workspace_admin_permission_required"},403,r.headers.get("origin"));
+  const instagramConfigId=env("META_INSTAGRAM_LOGIN_CONFIG_ID");
+  if(v.value.platform==="instagram" && !isValidMetaConfigId(instagramConfigId))
+    return response({error:"instagram_unified_login_not_configured"},503,r.headers.get("origin"));
   const state=generateOAuthState(), stateHash=await hashOAuthState(state);
   const {error}=await admin().from("meta_oauth_sessions").insert({state_hash:stateHash,actor_id:actor.id,workspace_id:v.value.workspace_id,platform:v.value.platform,expires_at:new Date(Date.now()+600000).toISOString()});
   if(error)return response({error:"oauth_session_create_failed"},503,r.headers.get("origin"));
-  const scopes=v.value.platform==="instagram"?["pages_show_list","pages_read_engagement","instagram_basic","instagram_content_publish"]:["pages_show_list","pages_read_engagement","pages_manage_posts"];
   const u=new URL("https://www.facebook.com/"+env("META_GRAPH_API_VERSION")+"/dialog/oauth");
-  u.searchParams.set("client_id",env("META_APP_ID"));u.searchParams.set("redirect_uri",env("META_REDIRECT_URI"));u.searchParams.set("state",state);u.searchParams.set("response_type","code");u.searchParams.set("scope",scopes.join(","));
+  u.searchParams.set("client_id",env("META_APP_ID"));u.searchParams.set("redirect_uri",env("META_REDIRECT_URI"));u.searchParams.set("state",state);u.searchParams.set("response_type","code");
+  if(v.value.platform==="instagram") {
+    // Unified Login configuration owns the exact permission and asset grant.
+    // Do not send legacy scope parameters or request unrelated Meta products.
+    u.searchParams.set("config_id",instagramConfigId);
+    u.searchParams.set("override_default_response_type","true");
+  } else {
+    const scopes=["pages_show_list","pages_read_engagement","pages_manage_posts"];
+    u.searchParams.set("scope",scopes.join(","));
+  }
   return response({authorization_url:u.toString()},200,r.headers.get("origin"));
 }
 async function callback(r:Request) {
@@ -62,12 +73,20 @@ async function callback(r:Request) {
   const {data:claimed,error:claimError}=await db.from("meta_oauth_sessions").update({consumed_at:new Date().toISOString(),expires_at:new Date(Date.now()+600000).toISOString()}).eq("id",s.id).is("consumed_at",null).gt("expires_at",new Date().toISOString()).select("id").maybeSingle();
   if(claimError || !claimed)return redirect("invalid_state");
   try {
-    const short=await graph("oauth/access_token",{client_id:env("META_APP_ID"),client_secret:env("META_APP_SECRET"),redirect_uri:env("META_REDIRECT_URI"),code});
-    if(typeof short.access_token!=="string")throw new Error("bad_token");
-    const long=await graph("oauth/access_token",{grant_type:"fb_exchange_token",client_id:env("META_APP_ID"),client_secret:env("META_APP_SECRET"),fb_exchange_token:short.access_token});
-    const userToken=typeof long.access_token==="string"?long.access_token:short.access_token;
-    const pages=await graph("me/accounts",{fields:"id,name,access_token,instagram_business_account{id,username}",access_token:userToken,limit:"100"});
-    const candidates=extractMetaCandidates(pages,s.platform);
+    const exchanged=await graph("oauth/access_token",{client_id:env("META_APP_ID"),client_secret:env("META_APP_SECRET"),redirect_uri:env("META_REDIRECT_URI"),code});
+    if(typeof exchanged.access_token!=="string")throw new Error("bad_token");
+    let candidates:Record<string,string>[];
+    if(s.platform==="instagram") {
+      // Unified Login code exchange returns the Business Integration System
+      // User token. Discover only Instagram assets explicitly assigned to it.
+      const assigned=await graph("me/assigned_instagram_accounts",{fields:"id,username",access_token:exchanged.access_token,limit:"100"});
+      candidates=extractUnifiedInstagramCandidates(assigned,exchanged.access_token);
+    } else {
+      const long=await graph("oauth/access_token",{grant_type:"fb_exchange_token",client_id:env("META_APP_ID"),client_secret:env("META_APP_SECRET"),fb_exchange_token:exchanged.access_token});
+      const userToken=typeof long.access_token==="string"?long.access_token:exchanged.access_token;
+      const pages=await graph("me/accounts",{fields:"id,name,access_token,instagram_business_account{id,username}",access_token:userToken,limit:"100"});
+      candidates=extractMetaCandidates(pages,s.platform);
+    }
     if(!candidates.length)return redirect("no_accounts");
     const ciphertext=await encryptMetaToken(JSON.stringify(candidates),env("META_TOKEN_ENCRYPTION_KEY"));
     const {error}=await db.from("meta_oauth_sessions").update({candidates_ciphertext:ciphertext}).eq("id",s.id);

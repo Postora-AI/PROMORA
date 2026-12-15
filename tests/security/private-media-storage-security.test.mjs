@@ -154,3 +154,13 @@ test('media validation migration is complete SQL and has no truncated policy fra
   assert.doesNotMatch(validationMigration, /commit;\s+and\s+(?:storage\.|private\.)/i);
   assert.doesNotMatch(validationMigration, /\(\(storage\.foldername\(name\)\)\[2\] ~\*/);
 });
+
+
+test('media CORS origin rules match the deployed Staging preview allowlist without broad wildcard access', () => {
+  assert.match(mediaFunction, /function isAllowedOrigin\(origin: string\)/);
+  assert.match(mediaFunction, /parsed\.origin === origin/);
+  assert.match(mediaFunction, /parsed\.hostname === "promora-preview\.jawadazimkhan\.workers\.dev"/);
+  assert.ok(mediaFunction.includes(String.raw`/^[a-z0-9-]+\.promora-preview\.pages\.dev$/i`));
+  assert.match(mediaFunction, /configuredOrigins\.has\(origin\)/);
+  assert.doesNotMatch(mediaFunction, /Access-Control-Allow-Origin["']?,?\s*["']?\*|headers\.set\(["']Access-Control-Allow-Origin["'],\s*["']\*["']\)/i);
+});

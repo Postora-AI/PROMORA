@@ -42,7 +42,7 @@ export function SocialAccounts() {
         denied: 'Meta authorisation was cancelled.',
         not_configured: 'Meta server credentials are not configured yet.',
         invalid_state: 'Meta security state was invalid or expired. Please restart.',
-        no_accounts: 'No authorised Page or linked Professional Instagram account was found.',
+        no_accounts: 'No Instagram account or Facebook Page was shared with this PROMORA connection. Check the assets selected in your Meta login configuration.',
         provider_error: 'Meta could not complete account discovery. Please check app permissions.',
       };
       toast(messages[status || ''] || 'Meta connection could not be completed.', 'err');
@@ -77,9 +77,11 @@ export function SocialAccounts() {
         body: { action: 'start', workspace_id: workspaceId, platform: platform.toLowerCase() },
       });
       if (error || typeof data?.authorization_url !== 'string') {
-        toast(data?.error === 'meta_oauth_not_configured'
-          ? 'Meta server credentials are not configured. No connection was made.'
-          : 'Could not start secure Meta connection. No account was connected.', 'err');
+        toast(data?.error === 'instagram_unified_login_not_configured'
+          ? 'Instagram Unified Login Configuration ID is missing from the server settings. No connection was made.'
+          : data?.error === 'meta_oauth_not_configured'
+            ? 'Meta server credentials are not configured. No connection was made.'
+            : 'Could not start secure Meta connection. No account was connected.', 'err');
         return;
       }
       window.location.assign(data.authorization_url);
@@ -126,7 +128,7 @@ export function SocialAccounts() {
 
   const cards = [
     { name: 'Facebook' as const, icon: <Facebook size={24} />, title: 'Facebook Pages', desc: 'Publish posts and videos to the Pages you authorise. PROMORA selects only Pages you pick — never your personal password.', perms: ['pages_show_list', 'pages_manage_posts', 'publish_video'] },
-    { name: 'Instagram' as const, icon: <Instagram size={24} />, title: 'Instagram Professional Accounts', desc: 'Connect a Professional (Business/Creator) account linked to your Facebook Page to publish feed posts and Reels.', perms: ['instagram_basic', 'instagram_content_publish'] },
+    { name: 'Instagram' as const, icon: <Instagram size={24} />, title: 'Instagram Professional Accounts', desc: 'Connect a Professional (Business/Creator) account shared with your Meta business portfolio to publish feed posts and Reels using Instagram Unified Login.', perms: ['instagram_basic', 'instagram_content_publish'] },
   ];
 
   return (
@@ -137,9 +139,11 @@ export function SocialAccounts() {
           <div key={c.name} className="panel-gold p-7">
             <div className="flex items-start justify-between gap-3 mb-4">
               <span className="w-13 h-13 min-w-[52px] min-h-[52px] rounded-xl border border-gold/30 bg-gold/10 text-gold flex items-center justify-center">{c.icon}</span>
-              {connectedAccounts.some(a => a.platform === c.name.toLowerCase() && a.status === 'connected')
-                ? <span className="inline-flex items-center gap-1.5 text-[.68rem] font-bold tracking-widest uppercase px-2.5 py-1.5 rounded-full border border-emerald-400/30 text-emerald-300"><span className="w-1.5 h-1.5 rounded-full bg-emerald-400" /> Connected</span>
-                : <span className="inline-flex items-center gap-1.5 text-[.68rem] font-bold tracking-widest uppercase px-2.5 py-1.5 rounded-full border border-white/15 muted"><span className="w-1.5 h-1.5 rounded-full bg-zinc-400" /> Not connected</span>}
+              {connectedAccounts.some(a => a.platform === c.name.toLowerCase() && a.status === 'expired')
+                ? <span className="inline-flex items-center gap-1.5 text-[.68rem] font-bold tracking-widest uppercase px-2.5 py-1.5 rounded-full border border-amber-400/30 text-amber-300"><span className="w-1.5 h-1.5 rounded-full bg-amber-400" /> Reconnect required</span>
+                : connectedAccounts.some(a => a.platform === c.name.toLowerCase() && a.status === 'connected')
+                  ? <span className="inline-flex items-center gap-1.5 text-[.68rem] font-bold tracking-widest uppercase px-2.5 py-1.5 rounded-full border border-emerald-400/30 text-emerald-300"><span className="w-1.5 h-1.5 rounded-full bg-emerald-400" /> Connected</span>
+                  : <span className="inline-flex items-center gap-1.5 text-[.68rem] font-bold tracking-widest uppercase px-2.5 py-1.5 rounded-full border border-white/15 muted"><span className="w-1.5 h-1.5 rounded-full bg-zinc-400" /> Not connected</span>}
             </div>
             <h3 className="font-display text-2xl font-bold mb-2">{c.title}</h3>
             <p className="muted text-sm leading-relaxed mb-4">{c.desc}</p>
@@ -148,14 +152,22 @@ export function SocialAccounts() {
               <button className="btn-gold px-5 py-2.5 text-sm inline-flex items-center gap-2" onClick={() => connectClick(c.name)}><KeyRound size={15} /> Connect {c.name}</button>
 
             </div>
-            {connectedAccounts.filter(a => a.platform === c.name.toLowerCase() && a.status === 'connected').length > 0 && (
+            {connectedAccounts.filter(a => a.platform === c.name.toLowerCase() && a.status !== 'revoked').length > 0 && (
               <div className="mt-4 space-y-2">
-                {connectedAccounts.filter(a => a.platform === c.name.toLowerCase() && a.status === 'connected').map(account => (
+                {connectedAccounts.filter(a => a.platform === c.name.toLowerCase() && a.status !== 'revoked').map(account => (
                   <div key={account.id} className="flex items-center justify-between gap-3 rounded-lg px-3 py-2" style={{ background: 'var(--bg2)' }}>
-                    <span className="text-sm font-medium truncate">{account.display_name}</span>
-                    <button className="btn-ghost px-3 py-1.5 text-xs inline-flex items-center gap-1.5" disabled={!!disconnecting} onClick={() => void disconnectMetaAccount(account.id, account.display_name)}>
-                      <Unplug size={13} /> {disconnecting === account.id ? 'Removing…' : 'Disconnect'}
-                    </button>
+                    <div className="min-w-0">
+                      <span className="block text-sm font-medium truncate">{account.display_name}</span>
+                      {account.status === 'expired'
+                        ? <span className="text-xs text-amber-300">Token expired — publishing paused until you reconnect.</span>
+                        : account.status !== 'connected' && <span className="text-xs text-red-300">Connection needs attention.</span>}
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {account.status === 'expired' && <button className="btn-gold px-3 py-1.5 text-xs" onClick={() => connectClick(c.name)}>Reconnect</button>}
+                      <button className="btn-ghost px-3 py-1.5 text-xs inline-flex items-center gap-1.5" disabled={!!disconnecting} onClick={() => void disconnectMetaAccount(account.id, account.display_name)}>
+                        <Unplug size={13} /> {disconnecting === account.id ? 'Removing…' : 'Disconnect'}
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -192,11 +204,11 @@ export function SocialAccounts() {
 
       <Modal open={!!platform} onClose={() => setPlatform(null)} title={`Connect ${platform || ''}`}>
         <div className="space-y-4 text-sm">
-          <p className="muted leading-relaxed">You’ll be redirected to Meta to sign in and choose exactly which {platform === 'Facebook' ? 'Pages' : 'Professional account'} PROMORA may manage. We request only the permissions listed on the account card.</p>
+          <p className="muted leading-relaxed">You’ll be redirected to Meta to sign in and choose exactly which {platform === 'Facebook' ? 'Pages' : 'Instagram Professional accounts shared with your business portfolio'} PROMORA may manage. Instagram permissions are controlled by the saved Unified Login configuration; Facebook uses the listed Page permissions.</p>
           <ol className="space-y-2 muted leading-relaxed list-decimal pl-5">
-            <li>Configure Meta App ID, App Secret, Graph API version, callback URL, Preview return URL and encryption key as Supabase Edge Function secrets.</li>
+            <li>Configure Meta App ID, App Secret, Graph API version, callback URL, Preview return URL and encryption key as Supabase Edge Function secrets. For Instagram, also set META_INSTAGRAM_LOGIN_CONFIG_ID.</li>
             <li>Register the exact Supabase Edge Function callback URL in the Meta developer dashboard and request approval for the permissions required by your use case.</li>
-            <li>After Meta authorises access, choose a Page or linked Professional Instagram account. The server encrypts the selected token before saving it.</li>
+            <li>After Meta authorises access, choose an authorised Page or assigned Instagram Professional account. Instagram Unified Login does not require a Facebook Page link. The server encrypts the selected token before saving it.</li>
           </ol>
           <div className="flex gap-2 pt-1">
             <button className="btn-gold flex-1 py-3 text-sm inline-flex items-center justify-center gap-2" onClick={() => void attemptOAuth()} disabled={connecting}><KeyRound size={15} /> {connecting ? 'Starting…' : 'Continue with Meta'}</button>

@@ -14,6 +14,11 @@ describe("publishing worker safety contract", () => {
     assert.match(source, /complete_publishing_job/);
     assert.match(source, /fail_publishing_job/);
   });
+  it("claims one job per invocation with a bounded long lease", () => {
+    assert.ok(source.includes("const MAX_JOBS = 1;"));
+    assert.ok(source.includes("const LEASE_SECONDS = 600;"));
+    assert.ok(source.includes("p_limit: MAX_JOBS, p_lease_seconds: LEASE_SECONDS"));
+  });
   it("checks current approval and workspace scope before publishing", () => {
     assert.match(source, /content_reviews/);
     assert.match(source, /eq\("workspace_id", workspaceId\)/);

@@ -4,8 +4,10 @@ import { decryptMetaToken } from "./token-crypto.mjs";
 
 const env = (name: string) => Deno.env.get(name) ?? "";
 const GRAPH_VERSION = env("META_GRAPH_API_VERSION");
-const MAX_JOBS = 5;
-const LEASE_SECONDS = 180;
+// Process one job per invocation so every claimed lease starts work immediately.
+// 600s is the maximum DB lease and safely exceeds the Edge Function execution window.
+const MAX_JOBS = 1;
+const LEASE_SECONDS = 600;
 const ALLOWED_ORIGINS = new Set((env("PROMORA_ALLOWED_ORIGINS") || "https://promora-preview.pages.dev").split(",").map(v => v.trim()).filter(Boolean));
 
 function secretMatches(actual: string | null, expected: string) {
@@ -45,6 +47,9 @@ async function graphPost(path: string, values: Record<string, string>) {
   }
   const data = await response.json().catch(() => null);
   if (!response.ok || !data || data.error || typeof data.id !== "string") {
+    // A 2xx response without a usable provider ID may still mean the POST
+    // was accepted. Never classify it as a safe-to-retry permanent failure.
+    if (response.ok) throw new Error("provider_timeout_ambiguous");
     const code = Number(data?.error?.code);
     if (code === 190) throw new Error("token_expired");
     if (code === 4 || code === 17 || code === 32 || response.status === 429) throw new Error("provider_rate_limited");
@@ -58,7 +63,12 @@ async function graphGet(path: string, params: Record<string, string>) {
   for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
   const response = await fetch(url, { signal: AbortSignal.timeout(15_000) });
   const data = await response.json().catch(() => null);
-  if (!response.ok || !data || data.error) throw new Error("provider_temporary");
+  if (!response.ok || !data || data.error) {
+    const code = Number(data?.error?.code);
+    if (code === 190) throw new Error("token_expired");
+    if (code === 4 || code === 17 || code === 32 || response.status === 429) throw new Error("provider_rate_limited");
+    throw new Error("provider_temporary");
+  }
   return data as Record<string, unknown>;
 }
 async function loadToken(db: ReturnType<typeof createClient>, account: Record<string, unknown>) {
@@ -97,11 +107,19 @@ async function publishInstagram(account: Record<string, unknown>, token: string,
     let ready = false;
     for (let attempt = 0; attempt < 12; attempt++) {
       await new Promise(resolve => setTimeout(resolve, 2500));
-      const status = await graphGet(containerId, { fields: "status_code", access_token: token });
+      let status: Record<string, unknown>;
+      try {
+        status = await graphGet(containerId, { fields: "status_code", access_token: token });
+      } catch (error) {
+        // A container already exists. Retrying the whole job after a transient
+        // status lookup could create another container; keep the outcome terminal.
+        if (error instanceof Error && error.message === "token_expired") throw error;
+        throw new Error("provider_timeout_ambiguous");
+      }
       if (status.status_code === "FINISHED") { ready = true; break; }
       if (status.status_code === "ERROR" || status.status_code === "EXPIRED") throw new Error("media_rejected");
     }
-    if (!ready) throw new Error("provider_temporary");
+    if (!ready) throw new Error("provider_timeout_ambiguous");
   }
   const published = await graphPost(`${id}/media_publish`, { creation_id: containerId, access_token: token });
   let permalink: string | null = null;
@@ -155,6 +173,12 @@ async function processJob(db: ReturnType<typeof createClient>, job: Record<strin
     const code = error instanceof Error ? error.message : "provider_error";
     const safeCode = ["token_expired","token_missing","media_missing","media_not_validated","media_url_unavailable","media_rejected","approval_revoked","content_unavailable","account_unavailable","platform_mismatch","platform_unsupported","provider_rate_limited","provider_temporary","provider_permanent","provider_timeout_ambiguous"].includes(code) ? code : "provider_error";
     const retry = safeCode === "provider_rate_limited" ? 120 : safeCode === "provider_temporary" ? 60 : null;
+    if (safeCode === "token_expired" && typeof job.social_account_id === "string") {
+      // Persist the provider's explicit invalid-token signal so the Accounts UI
+      // stops presenting this connection as healthy and offers reauthorization.
+      await db.from("social_accounts").update({ status: "expired" })
+        .eq("id", job.social_account_id).eq("workspace_id", workspaceId);
+    }
     await db.rpc("fail_publishing_job", {
       p_job_id: jobId, p_workspace_id: workspaceId, p_lease_token: leaseToken,
       p_error_code: safeCode, p_retry_after_seconds: retry,
