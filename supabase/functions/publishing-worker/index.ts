@@ -107,11 +107,19 @@ async function publishInstagram(account: Record<string, unknown>, token: string,
     let ready = false;
     for (let attempt = 0; attempt < 12; attempt++) {
       await new Promise(resolve => setTimeout(resolve, 2500));
-      const status = await graphGet(containerId, { fields: "status_code", access_token: token });
+      let status: Record<string, unknown>;
+      try {
+        status = await graphGet(containerId, { fields: "status_code", access_token: token });
+      } catch (error) {
+        // A container already exists. Retrying the whole job after a transient
+        // status lookup could create another container; keep the outcome terminal.
+        if (error instanceof Error && error.message === "token_expired") throw error;
+        throw new Error("provider_timeout_ambiguous");
+      }
       if (status.status_code === "FINISHED") { ready = true; break; }
       if (status.status_code === "ERROR" || status.status_code === "EXPIRED") throw new Error("media_rejected");
     }
-    if (!ready) throw new Error("provider_temporary");
+    if (!ready) throw new Error("provider_timeout_ambiguous");
   }
   const published = await graphPost(`${id}/media_publish`, { creation_id: containerId, access_token: token });
   let permalink: string | null = null;
