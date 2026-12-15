@@ -42,3 +42,11 @@ test("Meta POST success without a provider ID is treated as ambiguous", () => {
   const worker = readFileSync(new URL("../../supabase/functions/publishing-worker/index.ts", import.meta.url), "utf8");
   assert.match(worker, /if \(response\.ok\) throw new Error\("provider_timeout_ambiguous"\)/);
 });
+
+
+test("Instagram container polling failures never retry the whole publish job", () => {
+  const poll = worker.slice(worker.indexOf("for (let attempt = 0; attempt < 12"), worker.indexOf('const published = await graphPost'));
+  assert.match(poll, /throw new Error\("provider_timeout_ambiguous"\)/);
+  assert.match(poll, /if \(error instanceof Error && error\.message === "token_expired"\) throw error/);
+  assert.match(poll, /if \(!ready\) throw new Error\("provider_timeout_ambiguous"\)/);
+});
