@@ -176,3 +176,24 @@ The active Staging `media-storage` v5 source was compared with PR #49's checked-
 This is a concrete source/config drift, not a confirmed vulnerability. Reconcile the intended CORS origin policy and preserve the current deployed behavior deliberately before any future deployment. Do not blindly replace the deployed function with the narrower source allowlist.
 
 The Staging publishing worker remains v5 with the older five-job/180-second lease constants; the one-job/600-second correction is still source-only. The scheduler remains inactive with no recorded Cron runs. No function deployment, Cloudflare setting/token change, migration, Cron activation, secret access/change, or live publish occurred.
+
+
+## 15 December 2026 — token-expiry and ambiguous-outcome source review
+
+A focused review of the OAuth save RPC, publishing worker and job transition migrations confirms:
+
+- Meta OAuth currently saves `social_accounts.token_expires_at = NULL` for both platform connection paths. The OAuth callback does not persist an `expires_in` value or a derived expiry timestamp.
+- The worker detects Meta error code 190 as `token_expired`. It does not refresh the token or automatically retry; the job becomes terminally failed and requires a reconnect/recovery path.
+- The worker maps request timeouts, Meta 5xx outcomes and a failed post-success completion RPC to `provider_timeout_ambiguous`. The SQL transition keeps that outcome terminal rather than re-queuing it, preventing blind duplicate publication.
+- Provider post ID, permalink and publication timestamp are persisted through the lease-guarded completion RPC, with a unique index on (social account, provider post ID). However, there is no job-level provider reconciliation process to determine whether a timed-out publish actually succeeded.
+
+Added `tests/security/publishing-token-expiry-security.test.mjs` to lock down the current safety boundary: token expiry remains fail-closed/non-retryable, and the test explicitly records that expiry metadata and refresh are not yet implemented. This is a regression guard and gap declaration, not a token-refresh implementation.
+
+### Remaining implementation gates
+
+1. Persist provider expiry metadata only after confirming the exact expiry semantics for both Facebook Login and Instagram Unified Login responses; do not infer token lifetime.
+2. Add a secure refresh/reconnect workflow with server-side encrypted token replacement and account state/UX that does not leave expired accounts looking healthy.
+3. Add a durable ambiguous-publish reconciliation state and operator/user recovery flow. Do not retry a publish request whose provider outcome is unknown.
+4. Validate both paths against a dedicated test Page and Instagram Professional account before any real publishing.
+
+No OAuth exchange was performed, no token or secret was read, no migration was applied, and no provider publish was attempted during this review.
