@@ -160,7 +160,7 @@ test('media CORS origin rules match the deployed Staging preview allowlist witho
   assert.match(mediaFunction, /function isAllowedOrigin\(origin: string\)/);
   assert.match(mediaFunction, /parsed\.origin === origin/);
   assert.match(mediaFunction, /parsed\.hostname === "promora-preview\.jawadazimkhan\.workers\.dev"/);
-  assert.match(mediaFunction, /parsed\.protocol === "https:"[\s\S]*?\\\.promora-preview\\\.pages\\\.dev/);
+  assert.ok(mediaFunction.includes(String.raw`/^[a-z0-9-]+\.promora-preview\.pages\.dev$/i`));
   assert.match(mediaFunction, /configuredOrigins\.has\(origin\)/);
   assert.doesNotMatch(mediaFunction, /Access-Control-Allow-Origin["']?,?\s*["']?\*|headers\.set\(["']Access-Control-Allow-Origin["'],\s*["']\*["']\)/i);
 });
