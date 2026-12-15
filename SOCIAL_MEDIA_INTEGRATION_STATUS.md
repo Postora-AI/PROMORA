@@ -205,3 +205,10 @@ No OAuth exchange was performed, no token or secret was read, no migration was a
 - The status values `expired` and `revoked` are already allowed by the initial schema. This change requires no new migration.
 - Added regression assertions for the worker's workspace-scoped expiry update and the Accounts page's reconnect path.
 - This is a feature-branch source change only. The worker is not deployed to Staging, no token was refreshed, and no live OAuth or publishing test was performed.
+
+
+### Media CORS deployment-parity reconciliation
+
+- Read-only comparison of Staging `media-storage` v5 with the PR #6 source found that deployed Staging explicitly allows the Preview Worker hostname and HTTPS `*.promora-preview.pages.dev` origins in addition to configured exact origins.
+- The feature-branch source now mirrors that narrow rule: exact configured origins, one exact Worker hostname, and HTTPS-only single-label Pages preview subdomains. It validates parsed origin equality and does not use a global wildcard.
+- Added a regression assertion for the allowlist shape. This is a source-only reconciliation; no Edge Function deployment or CORS runtime test was performed.
