@@ -37,3 +37,8 @@ test("Accounts UI surfaces expired connections and offers reauthorization", () =
   assert.match(ui, /account\.status === 'expired' && <button[^>]*Reconnect/);
   assert.match(ui, /a\.status !== 'revoked'/);
 });
+
+test("Meta POST success without a provider ID is treated as ambiguous", () => {
+  const worker = readFileSync(new URL("../../supabase/functions/publishing-worker/index.ts", import.meta.url), "utf8");
+  assert.match(worker, /if \(response\.ok\) throw new Error\("provider_timeout_ambiguous"\)/);
+});
