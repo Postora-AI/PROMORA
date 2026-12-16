@@ -5,6 +5,10 @@ on:
       - "tools/hyperframes-local-renderer/**"
       - "src/pages/Studios.tsx"
       - "src/pages/VideoEditor.tsx"
+      - "src/pages/Dashboard.tsx"
+      - "src/pages/Agent.tsx"
+      - "src/pages/Auth.tsx"
+      - "src/components/layouts.tsx"
       - "docs/HYPERFRAMES_FREE_LOCAL_RENDERING_ADOPTION.md"
       - ".github/workflows/hyperframes-local-renderer.yml"
   push:
