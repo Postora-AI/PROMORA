@@ -1,16 +1,18 @@
 # PROMORA HyperFrames Local Renderer
 
-This opt-in local companion renders text/storyboard scenes into MP4 using the pinned open-source HyperFrames CLI. It does not generate AI footage, upload files, spend PROMORA credits, or use a paid video API.
+This is an **opt-in local rendering companion**, not a hosted PROMORA service. It renders text/storyboard scenes into MP4 using the open-source HyperFrames CLI. It does not generate AI footage, use a paid model, debit PROMORA credits, or upload output to cloud storage.
 
 ## Requirements
-- Desktop Windows/macOS/Linux; mobile browsers are not supported.
-- Node.js 22.19 or newer.
-- FFmpeg and FFprobe installed and available on PATH.
-- A compatible Chrome headless shell (installed by HyperFrames).
-- CPU, RAM and disk space on this computer.
 
-## First-time setup
-Open a terminal in this folder and run:
+- Desktop computer only for the current prototype; Android/iOS browsers cannot run this local Node/Chrome/FFmpeg companion.
+- Node.js 22.19 or newer
+- FFmpeg and FFprobe installed and available on PATH
+- The pinned HyperFrames CLI downloads/uses its matching Chrome headless shell
+- A machine with enough free RAM, CPU and disk for the chosen video resolution
+
+## Install and start
+
+From this directory:
 
 ```sh
 npm install
@@ -18,35 +20,98 @@ npx hyperframes doctor
 npx hyperframes browser ensure
 ```
 
-Create a random local token (32+ characters):
+Generate a cryptographically random token (at least 32 characters) with Node.js:
 
 ```sh
 node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 ```
 
-Copy the generated token and start the local renderer. For Preview, set the origin to the exact URL in your browser address bar (no trailing slash):
+Copy the generated value into `PROMORA_RENDER_TOKEN`. Set `PROMORA_ALLOWED_ORIGIN` to the exact PROMORA browser origin, with no path or trailing slash. For local Vite development:
 
-**Windows PowerShell**
-```powershell
-$env:PROMORA_RENDER_TOKEN = "paste-generated-token"
-$env:PROMORA_ALLOWED_ORIGIN = "https://promora-preview.jawadazimkhan.workers.dev"
+```sh
+PROMORA_RENDER_TOKEN='paste-the-generated-token-here' \
+PROMORA_ALLOWED_ORIGIN='http://localhost:5173' \
 npm start
 ```
 
-**macOS/Linux**
-```sh
-PROMORA_RENDER_TOKEN='paste-generated-token' PROMORA_ALLOWED_ORIGIN='https://promora-preview.jawadazimkhan.workers.dev' npm start
+Windows PowerShell:
+
+```powershell
+$env:PROMORA_RENDER_TOKEN = "paste-the-generated-token-here"
+$env:PROMORA_ALLOWED_ORIGIN = "http://localhost:5173"
+npm start
 ```
 
-Keep this terminal open while rendering. Paste the same token into the HyperFrames field in Video Studio. Only allow the browser's loopback permission after you started this local server. Never share or commit the token.
+For Preview/hosted PROMORA, replace the origin with the exact HTTPS origin shown in your browser address bar. Do not use wildcards. The service binds only to `127.0.0.1`; it does not accept remote bind addresses. The token is a local secret: never commit it, paste it into public issue threads, or expose it in browser logs. The app integration asks the user to pair their local renderer and keeps the token only in component memory. Chromium-based browsers may show a Loopback Network Access permission prompt. The render request must be initiated by an explicit user click and declare `targetAddressSpace: 'loopback'`. Do not add obsolete Private Network Access preflight headers.
 
-## Limits
-- Static text/storyboard cards only; uploaded footage, images and music are not included.
-- 9:16, 16:9 or 1:1; up to 20 scenes; each 2–12 seconds; total up to 90 seconds.
-- One render at a time; temporary files are deleted after rendering.
-- No per-render API/software fee; it uses your computer's CPU, memory, disk, electricity and local dependencies. It is not unlimited cloud rendering.
+## API
 
-For videos containing your uploaded footage and music, use Video Studio's **Browser Export** instead.
+- `GET /health` — authenticated local health check.
+- `POST /v1/render` — authenticated JSON request; returns an MP4 binary response.
+
+Example request:
+
+```json
+{
+  "title": "PROMORA launch",
+  "aspectRatio": "9:16",
+  "scenes": [
+    {
+      "visual": "A better way to plan",
+      "subtitle": "Create more",
+      "voiceover": "",
+      "durationSeconds": 5
+    },
+    {
+      "visual": "Publish with confidence",
+      "subtitle": "Stay consistent",
+      "voiceover": "",
+      "durationSeconds": 5
+    }
+  ]
+}
+```
+
+Request headers: `Authorization: Bearer <local-token>` and `Content-Type: application/json`.
+
+## Initial scope and limits
+
+- Static text/storyboard compositions only; no user-supplied HTML, JavaScript, remote URLs, uploaded media, or arbitrary FFmpeg options.
+- Aspect ratios: 9:16, 16:9, 1:1.
+- Up to 20 scenes, 2–12 seconds per scene, and 90 seconds total.
+- One render at a time, 180-second process timeout, 100 MiB output cap.
+- Temporary projects and output files are deleted after the response.
+- Local rendering has no per-render software/API fee. It is bounded by the user's own hardware, electricity, storage and bandwidth; this is not unlimited cloud rendering.
+
+## Security notes
+
+- Exact-origin CORS allowlist and mandatory bearer authentication.
+- Loopback-only listener; no wildcard CORS or public bind option.
+- User text is HTML-escaped and bounded; no arbitrary markup or script input.
+- Server-generated temporary paths and output names; no client-supplied filesystem paths.
+- Child processes are started without a shell; only fixed CLI arguments and server-generated paths are passed. HyperFrames/FFprobe receive a minimal environment allowlist, not the local bearer token, PROMORA origin, provider keys, or unrelated shell secrets.
+- No workspace credentials, Supabase service-role key, provider key, or PROMORA session token is accepted by this service.
 
 ## Tests
-Run `npm test`. Real MP4 acceptance: `npm run acceptance`.
+
+```sh
+npm test
+```
+
+The tests cover composition validation/escaping and the HTTP adapter's bearer authentication, exact-origin CORS/preflight, malformed and oversized requests, scene limits, concurrency rejection, and no-store MP4 responses.
+
+### Real MP4 acceptance (manual)
+
+After installing this companion's pinned CLI and FFmpeg as shown above, run from this directory:
+
+```sh
+npm run acceptance
+```
+
+The single acceptance script first runs `hyperframes browser ensure` and `hyperframes doctor --json`, then checks the `renderReady` gate before rendering a temporary two-scene 9:16 fixture. It runs the CLI's `check` and `render` commands and verifies the resulting H.264 MP4 with FFprobe (codec, 1080×1920 dimensions, 3–6 second duration, and bounded file size), then deletes the temporary files. Browser downloads and video encoding stay out of the fast PR workflow to avoid spending CI minutes on every change.
+
+A successful unit-test workflow does not imply this real-render gate passed. Record the manual acceptance result for the target desktop browser before enabling the Video Studio UI.
+
+## License
+
+HyperFrames CLI is pinned to the published `hyperframes@0.10.46` npm package, whose package metadata declares Apache-2.0. PROMORA's adapter code remains part of the PROMORA repository; preserve upstream license and notice files when distributing the CLI or any copied upstream source.
