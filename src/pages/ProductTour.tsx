@@ -114,7 +114,7 @@ export default function ProductTour() {
             <p className="muted text-sm leading-relaxed mt-5 max-w-3xl">{s.summary}</p>
             <div className="grid md:grid-cols-[1fr_1fr] gap-6 mt-6">
               <div><h3 className="text-sm font-bold mb-3">How to use it</h3><ol className="space-y-2">{s.steps.map((step, n) => <li key={step} className="flex gap-3 text-sm"><span className="w-6 h-6 rounded-full bg-brand/10 text-brand flex items-center justify-center text-xs font-bold shrink-0">{n + 1}</span><span className="muted leading-relaxed">{step}</span></li>)}</ol></div>
-              <div className="rounded-xl border p-4" style={{ borderColor: 'var(--line2)', background: 'var(--bg2)' }}><div className="flex items-center gap-2 text-sm font-semibold mb-2"><CheckCircle2 size={16} className="text-brand" /> Important to know</div><p className="muted text-sm leading-relaxed">{s.note}</p></div>
+              <div className="rounded-xl border p-4" style={{ borderColor: 'var(--line2)', background: 'var(--bg2)' }}><div className="flex items-center gap-2 text-sm font-semibold mb-2"><CheckCircle2 size={16} className="text-brand" /> Important to know</div><p className="muted text-sm leading-relaxed">{s.note}</p>{s.id === 'music' && <Link to="/app/music" className="inline-flex items-center gap-2 text-sm text-brand font-semibold mt-4">Open Music Studio <ArrowRight size={14}/></Link>}</div>
             </div>
           </section>
         ))}
