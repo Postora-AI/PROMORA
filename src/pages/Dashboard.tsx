@@ -82,17 +82,18 @@ export function Overview() {
           <Link to="/app/subscription" className="inline-flex items-center gap-1.5 text-brand text-sm font-semibold mt-4">View subscription <ArrowRight size={14} /></Link>
         </div>
         <div className="panel p-6 lg:col-span-2">
-          <h3 className="font-display text-2xl font-bold mb-4">AI recommendations</h3>
+          <h3 className="font-display text-2xl font-bold mb-4">What each studio does</h3>
           <ul className="space-y-3.5 text-sm">
-            {[
-              ['Best time today: 18:00–19:00', 'Your audience engages most in the early evening. Two posts are already queued there.'],
-              ['Add one short video this week', 'Reels-style content is your strongest demo format — the agent has a draft ready for approval.'],
-              ['Connect Instagram to unlock publishing', 'Your accounts show as not connected until Meta OAuth is authorised.'],
-            ].map(([t, d]) => (
-              <li key={t} className="flex gap-3"><Sparkles size={17} className="text-brand shrink-0 mt-0.5" /><span><b>{t}.</b> <span className="muted">{d}</span></span></li>
-            ))}
+            <li className="flex gap-3"><PenSquare size={17} className="text-brand shrink-0 mt-0.5" /><span><b>Content Studio</b><span className="muted"> — write captions, prepare posts and save drafts.</span></span></li>
+            <li className="flex gap-3"><Sparkles size={17} className="text-brand shrink-0 mt-0.5" /><span><b>Image Studio</b><span className="muted"> — AI image generation is currently disabled until a genuinely quota-free provider is verified.</span></span></li>
+            <li className="flex gap-3"><Clock3 size={17} className="text-brand shrink-0 mt-0.5" /><span><b>Video Studio</b><span className="muted"> — upload footage, add music, trim clips and export on this computer.</span></span></li>
+            <li className="flex gap-3"><Sparkles size={17} className="text-brand shrink-0 mt-0.5" /><span><b>Campaign Planner</b><span className="muted"> — save a local schedule; live AI generation is not enabled.</span></span></li>
           </ul>
-          <Link to="/app/seo" className="inline-flex items-center gap-1.5 text-brand text-sm font-semibold mt-4">Open marketing intelligence <ArrowRight size={14} /></Link>
+          <div className="flex flex-wrap gap-3 mt-4">
+            <Link to="/app/content" className="text-brand text-sm font-semibold inline-flex items-center gap-1">Content Studio <ArrowRight size={14} /></Link>
+            <Link to="/app/video" className="text-brand text-sm font-semibold inline-flex items-center gap-1">Video Studio <ArrowRight size={14} /></Link>
+            <Link to="/app/agent" className="text-brand text-sm font-semibold inline-flex items-center gap-1">Campaign Planner <ArrowRight size={14} /></Link>
+          </div>
         </div>
       </div>
 
