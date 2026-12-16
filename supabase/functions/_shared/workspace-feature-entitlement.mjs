@@ -56,11 +56,16 @@ export async function recoverStaleAiGenerationRequests(admin, workspaceId, optio
   if (!isMissingFunction(bulk.error)) return { ok: false, recoveredCount: 0 };
 
   const now = typeof options.now === "function" ? options.now() : new Date();
-  const cutoff = new Date(now.getTime() - 5 * 60 * 1000).toISOString();
+  // Query with a one-minute safety margin; the database RPC itself enforces
+  // the authoritative five-minute threshold using its own clock.
+  const cutoff = new Date(now.getTime() - 6 * 60 * 1000).toISOString();
   const pageSize = 100;
   let recoveredCount = 0;
 
-  for (let offset = 0; ; offset += pageSize) {
+  // Always fetch the first page again after processing it. Successful recovery
+  // changes status from pending to failed, so offset pagination would skip rows
+  // as the filtered result set shrinks between pages.
+  for (;;) {
     const page = await admin
       .from("ai_generation_requests")
       .select("request_id")
@@ -68,12 +73,15 @@ export async function recoverStaleAiGenerationRequests(admin, workspaceId, optio
       .eq("status", "pending")
       .lt("updated_at", cutoff)
       .order("updated_at", { ascending: true })
-      .range(offset, offset + pageSize - 1);
+      .order("request_id", { ascending: true })
+      .range(0, pageSize - 1);
 
     if (page.error || !Array.isArray(page.data)) {
       return { ok: false, recoveredCount };
     }
+    if (page.data.length === 0) break;
 
+    let pageProgress = false;
     for (const row of page.data) {
       if (typeof row?.request_id !== "string" || !row.request_id) {
         return { ok: false, recoveredCount };
@@ -84,10 +92,19 @@ export async function recoverStaleAiGenerationRequests(admin, workspaceId, optio
       });
       if (single.error) return { ok: false, recoveredCount };
       const result = Array.isArray(single.data) ? single.data[0] : single.data;
-      if (result?.recovered === true) recoveredCount += 1;
+      if (result?.recovered === true) {
+        recoveredCount += 1;
+        pageProgress = true;
+      } else if (result?.outcome === "request_not_pending" || result?.outcome === "request_not_found") {
+        pageProgress = true;
+      } else {
+        // Includes request_not_stale: stop rather than loop forever if the
+        // application and database clocks disagree or the RPC contract drifts.
+        return { ok: false, recoveredCount };
+      }
     }
 
-    if (page.data.length < pageSize) break;
+    if (!pageProgress) return { ok: false, recoveredCount };
   }
 
   return { ok: true, recoveredCount };
