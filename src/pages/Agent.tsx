@@ -29,7 +29,8 @@ export default function Agent() {
   const [privacyAcknowledged, setPrivacyAcknowledged] = useState(false);
   const [chatBusy, setChatBusy] = useState(false);
   const [canManageTasks, setCanManageTasks] = useState(false);
-  const liveAgentReady = Boolean(config.aiGenerationEnabled && configured && user && workspaceId && supabase);
+  // No genuinely quota-free, unlimited provider has been verified for launch. Keep provider calls fail-closed even if an environment flag is accidentally enabled.
+  const liveAgentReady = false;
 
   useEffect(() => {
     if (!configured || !user || !workspaceId || !supabase) { setCanManageTasks(false); return; }
