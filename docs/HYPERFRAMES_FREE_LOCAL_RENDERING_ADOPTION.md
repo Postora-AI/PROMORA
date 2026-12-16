@@ -114,3 +114,6 @@ The pinned CLI package is used rather than the Producer package because the curr
 ## CI coverage
 
 A dedicated GitHub Actions workflow now syntax-checks the local renderer modules and runs the Node built-in composition security tests on relevant PR/push changes. This is unit-level validation only; it does not install Chromium/FFmpeg or claim a real MP4 render passed.
+
+
+The current local companion is desktop-only: it requires Node.js, Chrome headless shell, and FFmpeg on the same computer as the browser. Android/iOS browser support is not available in this architecture. Do not show this path as mobile-ready; a future mobile experience needs a separate supported rendering strategy that still meets the no-paid-service requirement.
