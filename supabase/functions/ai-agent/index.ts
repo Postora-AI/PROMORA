@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { checkWorkspaceFeatureEntitlement } from "../_shared/workspace-feature-entitlement.mjs";
+import { checkWorkspaceFeatureEntitlement, recoverStaleAiGenerationRequests } from "../_shared/workspace-feature-entitlement.mjs";
 import { isAllowedAgentOrigin, resolveAgentOrigins, validateAgentItems, validateAgentPayload } from "./ai-agent-security.mjs";
 
 const allowed=resolveAgentOrigins(Deno.env.get("PROMORA_ALLOWED_ORIGINS"),["https://promora-preview.pages.dev","https://promora-preview.jawadazimkhan.workers.dev","http://localhost:5173"]);
@@ -36,11 +36,11 @@ Deno.serve(async(req:Request)=>{
  if(memberError||!member)return json({error:"workspace_access_denied"},403,origin);
  if(!["workspace_owner","workspace_admin","workspace_member"].includes(member.role))return json({error:"workspace_ai_permission_denied"},403,origin);
  const admin=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
- const entitlement=await checkWorkspaceFeatureEntitlement(admin,v.workspace_id,"ai_agent");
+ const entitlement=await checkWorkspaceFeatureEntitlement(admin,v.workspace_id,"ai_agent",auth.user.id);
  if(!entitlement.ok)return json({error:"feature_entitlement_check_failed"},503,origin);
  if(!entitlement.enabled)return json({error:"feature_not_enabled"},403,origin);
- const {error:bulkRecoveryError}=await admin.rpc("recover_stale_ai_generation_requests",{p_workspace_id:v.workspace_id});
- if(bulkRecoveryError)return json({error:"stale_request_recovery_unavailable"},503,origin);
+ const recovery = await recoverStaleAiGenerationRequests(admin, v.workspace_id);
+ if (!recovery.ok) return json({error:"stale_request_recovery_unavailable"},503,origin);
  const promptHash=await hash(JSON.stringify(v));
  const {error:claimError}=await admin.from("ai_generation_requests").insert({workspace_id:v.workspace_id,request_id:v.request_id,actor_id:auth.user.id,prompt_hash:promptHash,status:"pending"});
  if(claimError)return json({error:claimError.code==="23505"?"request_id_already_used":"request_claim_failed"},claimError.code==="23505"?409:503,origin);
