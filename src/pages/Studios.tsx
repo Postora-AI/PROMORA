@@ -683,6 +683,8 @@ export function VideoStudio() {
           const reason = typeof data?.error === 'string' ? data.error : 'video_generation_failed';
           throw new Error(reason);
         }
+        if (renderedVideo.startsWith('blob:')) URL.revokeObjectURL(renderedVideo);
+        setRenderedLocally(false);
         setRenderedVideo('data:video/mp4;base64,' + data.video_data);
         try {
           const mediaId = await persistGeneratedMedia('video', data.video_data, 'video/mp4', workspaceId!);
