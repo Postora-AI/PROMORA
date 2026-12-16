@@ -3,7 +3,7 @@ import { Bot, Send, Trash2, Pencil, Sparkles, Zap, ChevronRight } from 'lucide-r
 import { PageHead, StatusBadge, DemoBadge, Field, Modal } from '../components/ui';
 import { useAuth } from '../lib/auth';
 import { supabase, config } from '../lib/supabase';
-import { useStore, addDays, iso, type AgentTask, type Platform } from '../lib/store';
+import { useStore, uid, addDays, iso, type AgentTask, type Platform } from '../lib/store';
 import { useWorkspace } from '../lib/WorkspaceProvider';
 
 type AgentTaskRow = { id: string; actor_id: string | null; instruction: string; start_date: string | null; end_date: string | null; daily_posts: number | null; daily_videos: number | null; platforms: string | null; publishing_mode: string | null; status: string | null; progress: number | null; created_at: string; credits_used: number | null };
@@ -64,6 +64,7 @@ export default function Agent() {
       setChat(items => [...items, { from: 'agent', text: 'Your campaign plan has been saved locally. I have not generated captions, images or videos. You can edit the dates, daily volume and platform settings in Task Builder; no credits were used.' }]);
       return;
     }
+    if (!supabase || !user || !workspaceId) { toast('A signed-in workspace is required for the live AI Agent.', 'err'); return; }
     if (!privacyAcknowledged) { toast('Please review and acknowledge the Gemini Free Tier data-use notice.', 'err'); return; }
     setBusy(true);
     try {
