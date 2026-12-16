@@ -1,6 +1,6 @@
 # PROMORA × HyperFrames — Free Local Rendering Adoption Plan
 
-**Status:** isolated text-storyboard prototype implemented; GitHub CI and real MP4 acceptance passed; desktop browser security QA remains pending  
+**Status:** isolated text-storyboard prototype implemented; current-head GitHub CI passed; real MP4 acceptance passed on an earlier commit and must be repeated on the current head; desktop browser security QA remains pending  
 **Target branch:** `feature/hyperframes-free-local-renderer`  
 **Base:** `feature/staging-compatible-integration-audit` at `47c9a5ac8113298e2733ea945d4487a777998855`
 
@@ -87,7 +87,7 @@ When distributing HyperFrames code or modified portions, include the Apache-2.0 
 4. **Complete for current scope:** add security tests for bounded inputs, escaped markup, origin/authentication, concurrency, output verification, timeout handling, and cleanup. Media-upload/asset authorization tests remain future work because uploads are not supported.
 5. **Complete:** add the opt-in Video Studio local storyboard render action and preserve the existing authoring flow.
 6. **Complete:** repository typecheck/build and 15 unit/API tests pass. **Pending:** browser Loopback Network Access/CORS and supported desktop browser QA.
-7. **Complete in CI:** real H.264 1080×1920 MP4 fixture rendered and verified. Do not enable in Preview/Production until desktop browser security QA is complete.
+7. **Previously complete in CI (earlier commit):** real H.264 1080×1920 MP4 fixture rendered and verified. **Pending on current head:** repeat the real-render acceptance. Do not enable in Preview/Production until both current-head acceptance and desktop browser security QA are complete.
 
 ## Explicit non-goals
 
@@ -104,14 +104,14 @@ A first isolated local-renderer companion now exists under `tools/hyperframes-lo
 - A localhost-only Node HTTP adapter requires a 32+ character bearer token and an exact allowed PROMORA origin; it accepts only the bounded storyboard JSON contract, runs fixed HyperFrames CLI commands without a shell, limits concurrent renders/time/output, and removes temporary project/output files.
 - Built-in Node tests cover composition validation/escaping plus HTTP bearer auth, canonical exact-origin CORS/preflight, malformed and oversized JSON, invalid scene limits, concurrent-render rejection, no-store responses, MP4 verifier rejection, and cleanup after renderer failure (15 tests total).
 
-This prototype is intentionally text/storyboard-only. It does not yet accept uploaded media, voice files, or remote URLs. An opt-in Video Studio UI path sends the current storyboard to the user's loopback renderer using a manually entered token and downloads the returned MP4; the token is held only in React component state. The GitHub Actions real-render acceptance has passed with H.264 1080×1920 MP4 output and FFprobe validation. The PROMORA browser-to-local-renderer CORS/Loopback Network Access flow and target desktop browser QA remain unverified. Do not describe the feature as Preview-ready until those browser gates pass.
+This prototype is intentionally text/storyboard-only. It does not yet accept uploaded media, voice files, or remote URLs. An opt-in Video Studio UI path sends the current storyboard to the user's loopback renderer using a manually entered token and downloads the returned MP4; the token is held only in React component state. The GitHub Actions real-render acceptance passed on an earlier commit with H.264 1080×1920 MP4 output and FFprobe validation; repeat it on the current head before treating the current revision as end-to-end verified. The PROMORA browser-to-local-renderer CORS/Loopback Network Access flow and target desktop browser QA remain unverified. Do not describe the feature as Preview-ready until those browser gates pass.
 
 The pinned CLI package is used rather than the Producer package because the current npm metadata for `@hyperframes/producer` does not declare a license, while `hyperframes@0.10.46` explicitly declares Apache-2.0. Recheck upstream package metadata before any dependency upgrade.
 
 
 ## CI coverage
 
-A dedicated GitHub Actions workflow syntax-checks the renderer modules, runs 15 composition/API security tests, verifies the published `hyperframes@0.10.46` package metadata and CLI executable, and runs PROMORA dependency install, typecheck, and production build. The separate `npm run acceptance` script prepares the pinned HyperFrames browser, checks `doctor --json`'s `renderReady` gate, renders a deterministic fixture, and verifies the H.264 MP4 with FFprobe. This real-render acceptance has passed in GitHub Actions; desktop browser permission/CORS QA is still pending.
+A dedicated GitHub Actions workflow syntax-checks the renderer modules, runs 15 composition/API security tests, verifies the published `hyperframes@0.10.46` package metadata and CLI executable, and runs PROMORA dependency install, typecheck, and production build. The separate `npm run acceptance` script prepares the pinned HyperFrames browser, checks `doctor --json`'s `renderReady` gate, renders a deterministic fixture, and verifies the H.264 MP4 with FFprobe. The latest current-head PR workflow passes syntax checks, 15 tests, package verification, typecheck, and build. Real-render acceptance is a separate manual-dispatch job and has only been verified on an earlier commit; rerun it for the current head. Desktop browser permission/CORS QA is still pending.
 
 
 The current local companion is desktop-only: it requires Node.js, Chrome headless shell, and FFmpeg on the same computer as the browser. Android/iOS browser support is not available in this architecture. Do not show this path as mobile-ready; a future mobile experience needs a separate supported rendering strategy that still meets the no-paid-service requirement.
@@ -120,3 +120,17 @@ The current local companion is desktop-only: it requires Node.js, Chrome headles
 ## Browser local-network permission gate
 
 The browser integration uses a user-clicked request to `http://127.0.0.1` with `targetAddressSpace: "loopback"`. The PROMORA page must be served from HTTPS, and Chromium may prompt the user to grant Loopback Network Access. The UI tells users to allow this only when they intentionally started their local renderer. Standard exact-origin CORS is used; deprecated Private Network Access preflight headers are not added. This behavior still requires browser/device QA before release.
+
+
+## Desktop browser QA checklist (required before merge)
+
+Run this only on the same Windows/macOS/Linux desktop that will host the local renderer, with the PROMORA Preview served over HTTPS:
+
+1. Start the local renderer with a freshly generated 32+ character random token and the exact HTTPS Preview origin; confirm it reports listening only on `127.0.0.1:4318`.
+2. Open Video Studio in a supported desktop Chromium browser, enter the token, create a short four-scene storyboard, and click **Render MP4 locally — Free**.
+3. On the browser's Loopback Network Access prompt, grant access only after confirming the local renderer was started intentionally. If no prompt appears, record the browser/version and whether the request succeeds.
+4. Confirm the request reaches `POST http://127.0.0.1:4318/v1/render`, the exact-origin preflight succeeds, and the browser receives a playable MP4 download.
+5. Repeat with a wrong token and a different/untrusted origin: both must fail without returning video. Stop the local renderer and confirm the UI reports a connection failure without claiming a successful render.
+6. Record OS, browser/version, Preview URL, result for permission/CORS/auth/download, and any console/network errors. Never paste the bearer token into the issue/PR or a screenshot.
+
+**Pass criteria:** authorized render succeeds and downloads a valid MP4; wrong-token/untrusted-origin tests fail closed; stopped-renderer test shows a clear failure. Keep the PR Draft and do not enable the feature for general Preview/Production users until these results and current-head real-render acceptance are recorded.
