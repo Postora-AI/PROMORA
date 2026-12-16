@@ -113,7 +113,7 @@ The pinned CLI package is used rather than the Producer package because the curr
 
 ## CI coverage
 
-A dedicated GitHub Actions workflow syntax-checks the renderer modules, runs composition/API security tests, and runs PROMORA dependency install, typecheck, and production build on relevant PR/push changes. A separate manual `workflow_dispatch` acceptance job installs FFmpeg and the pinned CLI, prepares the HyperFrames browser, renders a deterministic fixture, and verifies the H.264 MP4 with FFprobe. The manual real-render job has not yet been run; a passing unit workflow does not claim a real MP4 render passed.
+A dedicated GitHub Actions workflow syntax-checks the renderer modules, runs composition/API security tests, and runs PROMORA dependency install, typecheck, and production build on relevant PR/push changes. A separate `verify-real-render.mjs` acceptance script installs nothing automatically: after the user prepares the pinned CLI/browser and FFmpeg, it renders a deterministic fixture and verifies the H.264 MP4 with FFprobe. This real-render script has not yet been run; a passing unit workflow does not claim a real MP4 render passed.
 
 
 The current local companion is desktop-only: it requires Node.js, Chrome headless shell, and FFmpeg on the same computer as the browser. Android/iOS browser support is not available in this architecture. Do not show this path as mobile-ready; a future mobile experience needs a separate supported rendering strategy that still meets the no-paid-service requirement.
