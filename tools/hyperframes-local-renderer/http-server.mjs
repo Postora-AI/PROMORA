@@ -117,6 +117,11 @@ export function createRendererServer({ token, allowedOrigin, render, verifyOutpu
       if (jobDir) await rm(jobDir, { recursive: true, force: true }).catch(() => {});
     }
   });
+  // Bound idle/slow HTTP clients so a local request cannot hold the single render slot indefinitely.
+  server.requestTimeout = 30_000;
+  server.headersTimeout = 10_000;
+  server.keepAliveTimeout = 5_000;
+  server.maxRequestsPerSocket = 10;
   server.listen(port, host);
   return server;
 }
