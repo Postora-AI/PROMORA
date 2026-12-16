@@ -14,6 +14,7 @@ on:
       - "src/pages/Studios.tsx"
       - "docs/HYPERFRAMES_FREE_LOCAL_RENDERING_ADOPTION.md"
       - ".github/workflows/hyperframes-local-renderer.yml"
+  workflow_dispatch:
 
 jobs:
   validate-local-renderer:
@@ -49,3 +50,24 @@ jobs:
       - name: Build PROMORA
         run: npm run build
 
+  real-render-acceptance:
+    name: Real MP4 render acceptance (manual)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.19.0"
+      - name: Install FFmpeg and FFprobe
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ffmpeg
+      - name: Install pinned HyperFrames CLI
+        working-directory: tools/hyperframes-local-renderer
+        run: npm ci --no-audit --no-fund
+      - name: Run real MP4 acceptance
+        working-directory: tools/hyperframes-local-renderer
+        run: npm run acceptance
