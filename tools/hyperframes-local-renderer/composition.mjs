@@ -62,8 +62,8 @@ export function buildComposition(input) {
     const start = cursor;
     cursor += scene.durationSeconds;
     return `
-      <section class="clip scene scene-${index + 1}"
-        data-start="${start}" data-duration="${scene.durationSeconds}" data-track-index="0">
+      <div id="scene-${index + 1}" class="clip scene scene-${index + 1}"
+        data-composition-id="scene-${index + 1}" data-start="${start}" data-duration="${scene.durationSeconds}" data-track-index="0" data-width="${width}" data-height="${height}">
         <div class="scene-inner">
           <p class="eyebrow">${escapeHtml(request.title)}</p>
           <h1>${escapeHtml(scene.visual)}</h1>
@@ -71,7 +71,7 @@ export function buildComposition(input) {
           ${scene.voiceover ? `<p class="voiceover">${escapeHtml(scene.voiceover)}</p>` : ""}
           <span class="scene-number">${String(index + 1).padStart(2, "0")}</span>
         </div>
-      </section>`;
+      </div>`;
   }).join("\n");
 
   return `<!doctype html>
@@ -85,12 +85,12 @@ export function buildComposition(input) {
   html, body { margin: 0; width: ${width}px; height: ${height}px; overflow: hidden; background: #050506; color: #fff; font-family: Arial, sans-serif; }
   #root { position: relative; width: ${width}px; height: ${height}px; overflow: hidden; background: radial-gradient(ellipse at 80% 15%, #43101d 0%, #16080d 35%, #050506 78%); }
   .scene { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 9%; }
-  .scene-inner { position: relative; width: 100%; min-height: 68%; display: flex; flex-direction: column; justify-content: center; border: 2px solid rgba(255,23,56,.45); border-radius: 42px; padding: 9%; background: linear-gradient(145deg, rgba(255,255,255,.09), rgba(255,255,255,.025)); }
+  .scene-inner { position: relative; width: 84%; min-height: 68%; display: flex; flex-direction: column; justify-content: center; border: 2px solid rgba(255,23,56,.45); border-radius: 42px; padding: 9%; background: linear-gradient(145deg, rgba(255,255,255,.09), rgba(255,255,255,.025)); }
   .eyebrow { color: #ff526b; font-size: 26px; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; }
   h1 { margin: 28px 0; font-size: clamp(54px, 6vw, 104px); line-height: 1.08; overflow-wrap: anywhere; }
   .subtitle { margin: 0; color: #ffb7c1; font-size: 38px; line-height: 1.3; }
   .voiceover { margin-top: 34px; color: rgba(255,255,255,.65); font-size: 24px; line-height: 1.4; }
-  .scene-number { position: absolute; right: 8%; bottom: 7%; color: rgba(255,255,255,.35); font-size: 22px; letter-spacing: .2em; }
+  .scene-number { position: absolute; right: 12%; bottom: 14%; color: rgba(255,255,255,.85); font-size: 22px; letter-spacing: .2em; }
 </style>
 </head>
 <body>
