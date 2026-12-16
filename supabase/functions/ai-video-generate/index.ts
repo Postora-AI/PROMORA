@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { checkWorkspaceFeatureEntitlement, recoverStaleAiGenerationRequests } from "../_shared/workspace-feature-entitlement.mjs";
+import { checkWorkspaceFeatureEntitlement, recoverStaleAiGenerationRequests, resolveAiCreditBalanceAfter } from "../_shared/workspace-feature-entitlement.mjs";
 import { isAllowedVideoOrigin, isNativeVideoResolution, isValidMp4Bytes, resolveVideoOrigins, validateVideoPayload } from "./ai-video-security.mjs";
 import { ensurePrivateWorkspaceMediaBucket } from "../_shared/workspace-media-bucket.mjs";
 
@@ -69,7 +69,8 @@ Deno.serve(async (request:Request) => {
     }
     return json({error:"request_claim_failed"},503,origin);
   }
-  const {data:debitData,error:debitError}=await userClient.rpc("consume_workspace_ai_credits",{p_workspace_id:workspaceId,p_amount:Math.ceil((durationSeconds / 6) * ({ "240p": 0.5, "480p": 0.75, "720p": 1, "1080p": 1.5 }[resolution]) * 100),p_request_id:requestId,p_reason:"ai_video_generation"});
+  const creditCost = Math.ceil((durationSeconds / 6) * ({ "240p": 0.5, "480p": 0.75, "720p": 1, "1080p": 1.5 }[resolution]) * 100);
+  const {data:debitData,error:debitError}=await userClient.rpc("consume_workspace_ai_credits",{p_workspace_id:workspaceId,p_amount:creditCost,p_request_id:requestId,p_reason:"ai_video_generation"});
   const debit=Array.isArray(debitData)?debitData[0]:debitData;
   if(debitError||!debit?.transaction_id){
     await admin.from("ai_generation_requests").update({status:"failed",error_code:"credit_debit_failed",updated_at:new Date().toISOString()}).eq("workspace_id",workspaceId).eq("request_id",requestId);
@@ -89,6 +90,17 @@ Deno.serve(async (request:Request) => {
       status: "failed", error_code: "debit_tracking_failed_refunded", updated_at: new Date().toISOString(),
     }).eq("workspace_id", workspaceId).eq("request_id", requestId);
     return json({ error: "credit_debit_tracking_failed_refunded" }, 503, origin);
+  }
+  const balanceResult = await resolveAiCreditBalanceAfter(admin, entitlement, debit, creditCost);
+  if (!balanceResult.ok) {
+    const refund = await admin.rpc("refund_workspace_ai_credits", {
+      p_debit_transaction_id: debit.transaction_id, p_reason: "ai_video_balance_reconciliation_failure",
+    });
+    if (refund.error) return json({ error: "credit_balance_reconciliation_refund_pending" }, 503, origin);
+    await admin.from("ai_generation_requests").update({
+      status: "failed", error_code: "credit_balance_reconciliation_failed_refunded", updated_at: new Date().toISOString(),
+    }).eq("workspace_id", workspaceId).eq("request_id", requestId);
+    return json({ error: "credit_balance_reconciliation_failed_refunded" }, 503, origin);
   }
   const model=Deno.env.get("GEMINI_VIDEO_MODEL")||"gemini-omni-1.2-flash";
   let uploadedStorageKey:string|null=null;
