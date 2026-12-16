@@ -152,6 +152,7 @@ test('private Storage keys are strictly scoped to their workspace', () => {
 import {
   checkWorkspaceFeatureEntitlement,
   recoverStaleAiGenerationRequests,
+  resolveAiCreditBalanceAfter,
 } from '../../supabase/functions/_shared/workspace-feature-entitlement.mjs';
 
 function adapterQuery(result, calls, table) {
@@ -270,4 +271,57 @@ test('Staging stale-request adapter does not mask unexpected bulk RPC failures',
     { ok: false, recoveredCount: 0 },
   );
   assert.equal(admin.calls.some(call => call[0] === 'from'), false);
+});
+
+
+test('Staging credit balance adapter corrects the RPC pre-debit balance using the debit ledger row', async () => {
+  const admin = adapterAdmin({
+    tables: {
+      ai_credit_transactions: { data: { delta: -20, reason: 'ai_image_generation' }, error: null },
+    },
+  });
+  assert.deepEqual(
+    await resolveAiCreditBalanceAfter(admin, { source: 'workspace' }, {
+      transaction_id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+      balance_after: 100,
+    }, 20),
+    { ok: true, balance: 80 },
+  );
+});
+
+test('Staging credit balance adapter does not subtract unlimited usage', async () => {
+  const admin = adapterAdmin({
+    tables: {
+      ai_credit_transactions: { data: { delta: 0, reason: 'unlimited_usage:ai_video_generation' }, error: null },
+    },
+  });
+  assert.deepEqual(
+    await resolveAiCreditBalanceAfter(admin, { source: 'user' }, {
+      transaction_id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+      balance_after: 100,
+    }, 20),
+    { ok: true, balance: 100 },
+  );
+});
+
+test('Legacy credit balance remains unchanged and Staging reconciliation fails closed on mismatched ledger rows', async () => {
+  const legacy = adapterAdmin();
+  assert.deepEqual(
+    await resolveAiCreditBalanceAfter(legacy, { enabled: true }, { balance_after: 73 }, 20),
+    { ok: true, balance: 73 },
+  );
+  assert.equal(legacy.calls.length, 0);
+
+  const mismatch = adapterAdmin({
+    tables: {
+      ai_credit_transactions: { data: { delta: -19, reason: 'ai_agent_generation' }, error: null },
+    },
+  });
+  assert.deepEqual(
+    await resolveAiCreditBalanceAfter(mismatch, { source: 'workspace' }, {
+      transaction_id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+      balance_after: 100,
+    }, 20),
+    { ok: false, balance: null },
+  );
 });
