@@ -405,3 +405,225 @@ grant select on public.profiles, public.workspaces, public.workspace_members,
   to authenticated;
 grant all on public.ai_credit_transactions, public.ai_generation_requests,
   public.workspace_entitlements, public.user_entitlements to service_role;
+
+
+-- Focused task/media/Storage policy snapshot. Storage API itself is not running
+-- inside PGlite; these tables/functions exercise the observed SQL policy logic.
+create or replace function private.is_workspace_admin(ws uuid)
+returns boolean language sql stable security definer set search_path to ''
+as $function$
+  select exists (
+    select 1 from public.workspace_members m
+    where m.workspace_id = ws
+      and m.user_id = (select auth.uid())
+      and m.role in ('workspace_owner', 'workspace_admin')
+  );
+$function$;
+
+create table public.ai_tasks (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  instruction text not null,
+  start_date date,
+  end_date date,
+  daily_posts integer default 0,
+  daily_videos integer default 0,
+  platforms text default 'both',
+  publishing_mode text default 'automatic',
+  status text default 'planning'
+    check (status = any (array['planning','running','paused','completed','needs_attention','failed']::text[])),
+  progress integer default 0,
+  credits_used integer default 0,
+  created_at timestamptz not null default now(),
+  actor_id uuid references auth.users(id) on delete set null,
+  plan jsonb not null default '{}'::jsonb check (jsonb_typeof(plan) = 'object'),
+  error_code text,
+  updated_at timestamptz not null default now(),
+  completed_at timestamptz
+);
+
+create table public.media_assets (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  kind text not null check (kind = any (array['image','video','brief']::text[])),
+  storage_key text,
+  prompt text,
+  created_at timestamptz not null default now(),
+  constraint media_assets_storage_key_workspace_prefix
+    check (storage_key is null or storage_key like workspace_id::text || '/%') not valid
+);
+
+create table public.media_asset_inspections (
+  media_id uuid primary key references public.media_assets(id) on delete cascade,
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  expected_content_type text not null
+    check (expected_content_type = any (array['image/jpeg','image/png','image/webp','image/gif','video/mp4','video/quicktime','application/pdf']::text[])),
+  expected_size_bytes bigint not null check (expected_size_bytes between 1 and 52428800),
+  validation_status text not null default 'pending'
+    check (validation_status = any (array['pending','validated','rejected']::text[])),
+  detected_content_type text,
+  actual_size_bytes bigint,
+  validated_at timestamptz,
+  failure_reason text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create or replace function private.is_media_content_validated(ws uuid, media uuid)
+returns boolean language sql stable security definer set search_path to ''
+as $function$
+  select exists (
+    select 1 from public.media_asset_inspections i
+    where i.workspace_id = ws and i.media_id = media and i.validation_status = 'validated'
+  );
+$function$;
+
+create schema storage;
+create table storage.buckets (
+  id text primary key,
+  name text not null,
+  public boolean not null default false,
+  file_size_limit bigint,
+  allowed_mime_types text[]
+);
+create table storage.objects (
+  id uuid primary key default gen_random_uuid(),
+  bucket_id text not null references storage.buckets(id),
+  name text not null,
+  owner_id uuid,
+  metadata jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique(bucket_id, name)
+);
+
+create or replace function storage.foldername(object_name text)
+returns text[] language sql immutable
+as $function$
+  select case
+    when cardinality(parts) > 1 then parts[1:cardinality(parts)-1]
+    else array[]::text[]
+  end
+  from (select string_to_array(object_name, '/') as parts) source;
+$function$;
+
+create or replace function storage.filename(object_name text)
+returns text language sql immutable
+as $function$
+  select (string_to_array(object_name, '/'))[
+    cardinality(string_to_array(object_name, '/'))
+  ];
+$function$;
+
+alter table public.ai_tasks enable row level security;
+create policy ai_tasks_delete on public.ai_tasks
+for delete to public using ((select private.is_workspace_admin(workspace_id)));
+create policy ai_tasks_insert on public.ai_tasks
+for insert to public with check (
+  (select private.is_workspace_member(workspace_id))
+  and not (select private.is_workspace_client(workspace_id))
+  and (actor_id is null or actor_id = (select auth.uid()))
+);
+create policy ai_tasks_select on public.ai_tasks
+for select to public using (
+  (select private.is_workspace_member(workspace_id))
+  and not (select private.is_workspace_client(workspace_id))
+);
+create policy ai_tasks_update on public.ai_tasks
+for update to public using (
+  (select private.is_workspace_member(workspace_id))
+  and not (select private.is_workspace_client(workspace_id))
+  and actor_id = (select auth.uid())
+) with check (
+  (select private.is_workspace_member(workspace_id))
+  and not (select private.is_workspace_client(workspace_id))
+  and actor_id = (select auth.uid())
+);
+
+alter table public.media_assets enable row level security;
+create policy media_assets_delete on public.media_assets
+for delete to public using ((select private.is_workspace_admin(workspace_id)));
+create policy media_assets_insert on public.media_assets
+for insert to public with check (
+  (select private.is_workspace_member(workspace_id))
+  and not (select private.is_workspace_client(workspace_id))
+);
+create policy media_assets_select on public.media_assets
+for select to public using (
+  (select private.is_workspace_member(workspace_id))
+  and not (select private.is_workspace_client(workspace_id))
+);
+create policy media_assets_update on public.media_assets
+for update to public using (
+  (select private.is_workspace_member(workspace_id))
+  and not (select private.is_workspace_client(workspace_id))
+) with check (
+  (select private.is_workspace_member(workspace_id))
+  and not (select private.is_workspace_client(workspace_id))
+);
+
+alter table public.media_asset_inspections enable row level security;
+create policy media_asset_inspections_deny_client_access on public.media_asset_inspections
+for all to anon, authenticated using (false) with check (false);
+
+alter table storage.objects enable row level security;
+create policy workspace_media_insert on storage.objects
+for insert to authenticated with check (
+  bucket_id = 'workspace-media'
+  and cardinality(storage.foldername(name)) = 2
+  and (storage.foldername(name))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+  and (storage.foldername(name))[2] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+  and storage.filename(name) ~ '^[A-Za-z0-9][A-Za-z0-9._-]{15,159}$'
+  and private.is_workspace_member(((storage.foldername(name))[1])::uuid)
+  and not private.is_workspace_client(((storage.foldername(name))[1])::uuid)
+);
+create policy workspace_media_select on storage.objects
+for select to authenticated using (
+  bucket_id = 'workspace-media'
+  and cardinality(storage.foldername(name)) = 2
+  and (storage.foldername(name))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+  and (storage.foldername(name))[2] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+  and storage.filename(name) ~ '^[A-Za-z0-9][A-Za-z0-9._-]{15,159}$'
+  and private.is_workspace_member(((storage.foldername(name))[1])::uuid)
+  and not private.is_workspace_client(((storage.foldername(name))[1])::uuid)
+  and private.is_media_content_validated(
+    ((storage.foldername(name))[1])::uuid,
+    ((storage.foldername(name))[2])::uuid
+  )
+);
+create policy workspace_media_update on storage.objects
+for update to authenticated using (
+  bucket_id = 'workspace-media'
+  and cardinality(storage.foldername(name)) = 2
+  and (storage.foldername(name))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+  and (storage.foldername(name))[2] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+  and storage.filename(name) ~ '^[A-Za-z0-9][A-Za-z0-9._-]{15,159}$'
+  and private.is_workspace_member(((storage.foldername(name))[1])::uuid)
+  and not private.is_workspace_client(((storage.foldername(name))[1])::uuid)
+) with check (
+  bucket_id = 'workspace-media'
+  and cardinality(storage.foldername(name)) = 2
+  and (storage.foldername(name))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+  and (storage.foldername(name))[2] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+  and storage.filename(name) ~ '^[A-Za-z0-9][A-Za-z0-9._-]{15,159}$'
+  and private.is_workspace_member(((storage.foldername(name))[1])::uuid)
+  and not private.is_workspace_client(((storage.foldername(name))[1])::uuid)
+);
+
+insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
+values (
+  'workspace-media','workspace-media',false,52428800,
+  array['image/jpeg','image/png','image/webp','image/gif','video/mp4','video/quicktime','application/pdf']::text[]
+);
+
+grant execute on function private.is_workspace_admin(uuid) to authenticated, service_role;
+grant execute on function private.is_media_content_validated(uuid, uuid) to authenticated, service_role;
+grant execute on function storage.foldername(text) to authenticated, service_role;
+grant execute on function storage.filename(text) to authenticated, service_role;
+grant usage on schema storage to authenticated, service_role;
+grant select, insert, update, delete on public.ai_tasks, public.media_assets to authenticated;
+grant all on public.ai_tasks, public.media_assets, public.media_asset_inspections to service_role;
+grant all on storage.buckets, storage.objects to service_role;
+-- PGlite-only grant to exercise Storage RLS predicates as an authenticated role;
+-- Supabase Storage API itself is not emulated by this fixture.
+grant select, insert, update on storage.objects to authenticated;
