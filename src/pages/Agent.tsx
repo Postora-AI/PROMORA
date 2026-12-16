@@ -41,9 +41,9 @@ export default function Agent() {
         setTasks(current => [...current.filter(item => item.id.startsWith('local-')), ...(data as AgentTaskRow[]).map((row) => ({
           id: row.id, actorId: row.actor_id ?? undefined, instruction: row.instruction, start: row.start_date ?? addDays(0), end: row.end_date ?? addDays(0),
           dailyPosts: row.daily_posts ?? 0, dailyVideos: row.daily_videos ?? 0,
-          platforms: row.platforms === 'facebook' ? 'Facebook' : row.platforms === 'instagram' ? 'Instagram' : 'Both',
-          mode: row.publishing_mode === 'approval_required' ? 'Approval required' : 'Automatic',
-          status: row.status === 'completed' ? 'Completed' : row.status === 'failed' ? 'Needs attention' : row.status === 'paused' ? 'Paused' : row.status === 'needs_attention' ? 'Needs attention' : row.status === 'running' ? 'Running' : 'Planning',
+          platforms: (row.platforms === 'facebook' ? 'Facebook' : row.platforms === 'instagram' ? 'Instagram' : 'Both') as Platform,
+          mode: (row.publishing_mode === 'approval_required' ? 'Approval required' : 'Automatic') as AgentTask['mode'],
+          status: (row.status === 'completed' ? 'Completed' : row.status === 'failed' ? 'Needs attention' : row.status === 'paused' ? 'Paused' : row.status === 'needs_attention' ? 'Needs attention' : row.status === 'running' ? 'Running' : 'Planning') as AgentTask['status'],
           progress: row.progress ?? 0, createdAt: row.created_at, creditsUsed: row.credits_used ?? 0,
         }))]);
       });
