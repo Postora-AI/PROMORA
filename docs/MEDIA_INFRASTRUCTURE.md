@@ -455,3 +455,52 @@ migration must not replace it with the foundation implementation.
 
 This is a compatibility design record, not a migration approval or evidence
 that the adapter is implemented.
+
+
+### Entitlement RLS and administrative RPC audit (17 Dec 2026)
+
+A read-only follow-up verified row-level security and function execution grants:
+
+- RLS is enabled on `workspace_entitlements`, `user_entitlements`,
+  `ai_credit_transactions`, and `ai_generation_requests`.
+- Workspace entitlement rows are readable by workspace members (including
+  clients) and platform admins. User entitlement rows are readable only by
+  platform admins. Browser roles are explicitly denied all access to
+  `ai_generation_requests`.
+- Credit transaction reads are limited to platform admins or eligible
+  workspace members, and user-scoped rows are visible only to their subject
+  user. Clients are excluded.
+- `get_workspace_entitlements(uuid)` is executable by authenticated users
+  and service role; its body checks workspace membership or platform-admin
+  status before returning the workspace flags.
+- `admin_set_workspace_entitlements` and `admin_set_user_entitlements`
+  validate platform-admin status inside the security-definer implementation.
+  They accept only JSON objects whose values are booleans and write audit
+  metadata for entitlement updates.
+- The public wrappers for credit consume are executable by authenticated and
+  service-role roles. Refund and stale-request recovery are service-role-only
+  in the public schema. The underlying debit routine also validates the
+  authenticated workspace role and uses a transaction lock.
+- The private workspace entitlement setter currently has a PUBLIC execute
+  grant, but its security-definer body performs a platform-admin check before
+  any write. Preserve this authorization check; for a future hardening change,
+  narrow the grant to the intended roles after validating every caller.
+
+No `feature_overrides` keys were present in either entitlement table at the
+time of inspection. Consequently, no existing feature-key naming convention
+or enabled feature could be inferred. Do not create a key or enable AI Agent
+as part of the adapter without an explicit product-policy decision.
+
+#### Adapter test requirements added by this audit
+
+- Verify non-member and workspace-client calls to entitlement reads are
+  rejected; verify workspace members can read only their own workspace.
+- Verify only platform admins can invoke either entitlement setter, and that
+  non-boolean JSON values are rejected.
+- Verify browser roles cannot read or mutate generation-request records.
+- Verify refund and stale recovery remain service-role-only, and duplicate
+  debit/refund attempts remain idempotent.
+- Verify missing feature keys, malformed values, and missing entitlement rows
+  all resolve to disabled (fail closed).
+- Do not test by changing live entitlement rows; run these cases only on a
+  disposable database with synthetic users/workspaces.
