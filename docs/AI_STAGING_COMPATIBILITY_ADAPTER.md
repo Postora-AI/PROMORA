@@ -53,3 +53,14 @@ The existing 20261213190000_ai_backend_foundation_compatibility.sql remains tied
 **Do not apply that migration to Hosted Staging.** The runtime adapter does not make the migration compatible and is not permission to deploy it. A pre-DDL guard now detects the observed Staging markers (usage_amount, subject_user_id and workspace_entitlements) and raises a clear exception before any migration DDL; the disposable migration-guard test confirms no legacy columns/indexes are added. This is an accidental-deployment safety stop, not a compatibility fix. A separate migration decision remains: prove Staging already satisfies every required runtime contract and deliberately skip incompatible foundation DDL, or design a Staging-specific migration preserving the existing ledger/RPC lineage. Test that decision against a disposable sanitized snapshot including policies, grants and real function bodies before any hosted change.
 
 No hosted Staging or Production writes, Storage changes, provider calls, secret changes, payment changes or main changes were made. No paid Supabase branch was created; the $0-only constraint remains in force.
+
+### Follow-up code-path audit — upload/overwrite dependencies
+
+A source audit of the three Edge Function write paths on this branch confirms:
+
+- `media-storage` creates a fresh `media_id`, a separate fresh UUID in the object key, and a signed upload URL with `upsert: false`. Completion downloads and inspects that exact object, then changes only the private inspection row from pending to validated. The signed-download action requires validated inspection state.
+- `ai-image-generate` and `ai-video-generate` each create a fresh media UUID and unique generated object key, and call Storage `upload(..., { upsert: false })`. They use signed URLs for reads/replay and remove their own newly created object on failure; neither path updates an existing Storage object.
+- `ensurePrivateWorkspaceMediaBucket` only reads bucket configuration and, if absent, creates the bucket. It does not update an existing bucket or Storage object.
+- The inspected Edge Function source therefore has no dependency on authenticated object UPDATE or Storage upsert. This is source-level evidence only; it does not prove that every frontend/legacy caller or external client avoids UPDATE.
+
+Before accepting the candidate policy removal, the disposable Storage API test must still exercise signed upload and completion, rejected overwrite of an existing validated key, signed download, deletion/cleanup, and any app-facing delete/versioning workflow. In particular, confirm that removing the authenticated UPDATE policy does not break legitimate user-facing asset replacement; such replacement should create a new media asset/key rather than mutate a validated object. No hosted policy change has been made.
