@@ -718,7 +718,7 @@ export function VideoStudio() {
             visual: scene.visual,
             subtitle: scene.subtitle,
             voiceover: scene.vo,
-            durationSeconds: 5,
+            durationSeconds: Math.min(5, Math.floor(90 / scenes.length)),
           })),
         }),
         targetAddressSpace: 'loopback',
