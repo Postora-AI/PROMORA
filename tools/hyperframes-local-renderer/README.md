@@ -94,7 +94,7 @@ After installing this companion's pinned CLI and preparing its browser as shown 
 node verify-real-render.mjs
 ```
 
-This creates a temporary two-second 9:16 fixture, runs the installed CLI's `check` and `render` commands, verifies the resulting H.264 MP4 with FFprobe (codec, 1080×1920 dimensions, duration, and bounded file size), then deletes the temporary files. The GitHub Actions workflow also exposes a separate `workflow_dispatch`-only acceptance job; it is intentionally not run on every PR to avoid spending CI minutes on browser downloads and video encoding.
+This creates a temporary two-second 9:16 fixture, runs the installed CLI's `check` and `render` commands, verifies the resulting H.264 MP4 with FFprobe (codec, 1080×1920 dimensions, duration, and bounded file size), then deletes the temporary files. This is kept as a separate manual acceptance script rather than part of the fast PR workflow, so browser downloads and video encoding do not consume CI minutes on every change.
 
 A successful unit-test workflow does not imply this real-render gate passed. Record the manual acceptance result for the target desktop browser before enabling the Video Studio UI.
 
