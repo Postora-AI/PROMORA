@@ -101,14 +101,14 @@ When distributing HyperFrames code or modified portions, include the Apache-2.0 
 ## Prototype implementation update
 
 A first isolated local-renderer companion now exists under `tools/hyperframes-local-renderer/`:
-- Pinned `@hyperframes/cli@0.10.46` (the CLI package declares Apache-2.0; Node.js >=22.19).
+- Pinned `hyperframes@0.10.46` (the CLI package declares Apache-2.0; Node.js >=22.19).
 - A pure composition builder validates title, aspect ratio, scene text, per-scene duration, and total duration; it HTML-escapes every user-controlled string and emits static timed clips only.
 - A localhost-only Node HTTP adapter requires a 32+ character bearer token and an exact allowed PROMORA origin; it accepts only the bounded storyboard JSON contract, runs fixed HyperFrames CLI commands without a shell, limits concurrent renders/time/output, and removes temporary project/output files.
 - Built-in Node tests cover composition validation/escaping plus HTTP bearer auth, exact-origin CORS/preflight, malformed and oversized JSON, invalid scene limits, concurrent-render rejection, no-store responses, and cleanup after renderer failure (12 tests total).
 
 This prototype is intentionally text/storyboard-only. It does not yet accept uploaded media, voice files, or remote URLs. An opt-in Video Studio UI path now sends the current storyboard to the user's loopback renderer using a manually entered token and downloads the returned MP4; the token is held only in React component state. The UI path, real browser CORS/private-network behavior, and real-machine end-to-end render remain unverified. Do not describe the feature as Preview-ready until those gates pass.
 
-The pinned CLI package is used rather than the Producer package because the current npm metadata for `@hyperframes/producer` does not declare a license, while `@hyperframes/cli@0.10.46` explicitly declares Apache-2.0. Recheck upstream package metadata before any dependency upgrade.
+The pinned CLI package is used rather than the Producer package because the current npm metadata for `@hyperframes/producer` does not declare a license, while `hyperframes@0.10.46` explicitly declares Apache-2.0. Recheck upstream package metadata before any dependency upgrade.
 
 
 ## CI coverage
