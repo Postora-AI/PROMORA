@@ -576,7 +576,6 @@ export function VideoStudio() {
   const [topic, setTopic] = useState('Inside our kitchen — from prep to plate in 15 seconds');
   const [goal, setGoal] = useState('Bookings & visits');
   const [scenes, setScenes] = useState<Scene[]>([]);
-  const [playing, setPlaying] = useState(false);
   const [sceneIdx, setSceneIdx] = useState(0);
   const [renderedVideo, setRenderedVideo] = useState('');
   const [localRendererToken, setLocalRendererToken] = useState('');
@@ -589,7 +588,6 @@ export function VideoStudio() {
     const format = (seconds: number) => `0:${String(seconds).padStart(2, '0')}`;
     setScenes(current => [...current, { time: `${format(index * 5)}–${format(index * 5 + 5)}`, visual: '', vo: '', subtitle: '' }]);
     setSceneIdx(index);
-    setPlaying(false);
   };
 
   const updateScene = (index: number, field: keyof Scene, value: string) => {
@@ -700,3 +698,46 @@ export function VideoStudio() {
                     </div>
                   </div>
                 ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="space-y-5">
+          <div className="panel p-6 space-y-4">
+            <h3 className="font-display text-2xl font-bold">Render locally with HyperFrames</h3>
+            <p className="text-sm muted leading-relaxed">This renders a timed text-storyboard MP4 on your own desktop. It does not generate AI footage and does not use PROMORA credits or a paid video API.</p>
+            <Field label="Local renderer token">
+              <input
+                className="input"
+                type="password"
+                autoComplete="off"
+                value={localRendererToken}
+                onChange={e => setLocalRendererToken(e.target.value)}
+                placeholder="Paste the local renderer token"
+              />
+            </Field>
+            <p className="text-xs muted">Start the PROMORA local renderer on this same computer with the exact HTTPS Preview origin and a token of at least 32 characters.</p>
+            <button
+              type="button"
+              className="btn-gold w-full py-3.5 text-sm disabled:opacity-60"
+              disabled={localRendering || scenes.length === 0 || scenes.some(scene => !scene.visual.trim()) || localRendererToken.trim().length < 32}
+              onClick={renderLocally}
+            >
+              {localRendering ? 'Rendering on this device…' : 'Render MP4 locally — Free'}
+            </button>
+            {renderedLocally && <p className="text-xs text-emerald-400">Local MP4 render completed. Review and download the file below.</p>}
+          </div>
+
+          {renderedVideo && (
+            <div className="panel p-6 space-y-4">
+              <h3 className="font-display text-xl font-bold">Rendered storyboard</h3>
+              <video src={renderedVideo} controls playsInline className="w-full rounded-xl" />
+              <button type="button" className="btn-gold w-full py-3 text-sm" onClick={downloadVideo}>Download MP4</button>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
