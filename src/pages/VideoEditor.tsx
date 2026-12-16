@@ -617,6 +617,16 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
         sub={`Build ${project.totalDuration}s films from sequential 15-second clips. Upload your own footage or generate with server-side AI when explicitly enabled, then trim, caption, score and export WebM/MP4.${configured ? ' Project settings are saved in this browser, isolated to your signed-in user and selected workspace; uploaded media can be stored privately.' : ' Running in local demo mode — projects save on this device.'}`}
       >{!configured && demoEnabled ? <DemoBadge /> : undefined}</PageHead>
 
+      <div className="panel p-4 sm:p-5 mb-5 space-y-2">
+        <h3 className="font-bold text-base">Quick start — make your first video</h3>
+        <ol className="list-decimal pl-5 space-y-1.5 text-sm muted">
+          <li>Choose 60, 75 or 90 seconds and your video size above.</li>
+          <li>In each clip card, select <b>Upload footage</b> to add one of your own video files. Wait until the clip shows as ready.</li>
+          <li>Scroll to <a href="#video-audio-track" className="underline text-brand">Audio</a> and choose <b>Add background music</b>. Use the audio player there to check it.</li>
+          <li>Go to <a href="#video-export" className="underline text-brand">Export video</a>, choose WebM for the first test, then press Browser Export and download the result.</li>
+        </ol>
+        <p className="text-xs muted">Your uploaded footage and music are processed in this browser. If workspace backup fails, the clip can still be edited and exported before you close or reload this tab. HyperFrames is an optional text/storyboard renderer; it does not include uploaded footage or music.</p>
+      </div>
       {/* project bar */}
       <div className="panel-gold p-5 mb-5">
         <div className="grid md:grid-cols-[1.4fr_repeat(3,1fr)] gap-4">
