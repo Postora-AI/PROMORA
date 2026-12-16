@@ -86,7 +86,7 @@ When distributing HyperFrames code or modified portions, include the Apache-2.0 
 3. **Complete:** add the isolated localhost renderer and run HyperFrames project check plus real MP4 fixture acceptance in GitHub Actions.
 4. **Complete for current scope:** add security tests for bounded inputs, escaped markup, origin/authentication, concurrency, output verification, timeout handling, and cleanup. Media-upload/asset authorization tests remain future work because uploads are not supported.
 5. **Complete:** add the opt-in Video Studio local storyboard render action and preserve the existing authoring flow.
-6. **Complete:** repository typecheck/build and 14 unit/API tests pass. **Pending:** browser Loopback Network Access/CORS and supported desktop browser QA.
+6. **Complete:** repository typecheck/build and 15 unit/API tests pass. **Pending:** browser Loopback Network Access/CORS and supported desktop browser QA.
 7. **Complete in CI:** real H.264 1080×1920 MP4 fixture rendered and verified. Do not enable in Preview/Production until desktop browser security QA is complete.
 
 ## Explicit non-goals
@@ -102,7 +102,7 @@ A first isolated local-renderer companion now exists under `tools/hyperframes-lo
 - Pinned `hyperframes@0.10.46` (the CLI package declares Apache-2.0; Node.js >=22.19).
 - A pure composition builder validates title, aspect ratio, scene text, per-scene duration, and total duration; it HTML-escapes every user-controlled string and emits static timed clips only.
 - A localhost-only Node HTTP adapter requires a 32+ character bearer token and an exact allowed PROMORA origin; it accepts only the bounded storyboard JSON contract, runs fixed HyperFrames CLI commands without a shell, limits concurrent renders/time/output, and removes temporary project/output files.
-- Built-in Node tests cover composition validation/escaping plus HTTP bearer auth, canonical exact-origin CORS/preflight, malformed and oversized JSON, invalid scene limits, concurrent-render rejection, no-store responses, MP4 verifier rejection, and cleanup after renderer failure (14 tests total).
+- Built-in Node tests cover composition validation/escaping plus HTTP bearer auth, canonical exact-origin CORS/preflight, malformed and oversized JSON, invalid scene limits, concurrent-render rejection, no-store responses, MP4 verifier rejection, and cleanup after renderer failure (15 tests total).
 
 This prototype is intentionally text/storyboard-only. It does not yet accept uploaded media, voice files, or remote URLs. An opt-in Video Studio UI path sends the current storyboard to the user's loopback renderer using a manually entered token and downloads the returned MP4; the token is held only in React component state. The GitHub Actions real-render acceptance has passed with H.264 1080×1920 MP4 output and FFprobe validation. The PROMORA browser-to-local-renderer CORS/Loopback Network Access flow and target desktop browser QA remain unverified. Do not describe the feature as Preview-ready until those browser gates pass.
 
@@ -111,7 +111,7 @@ The pinned CLI package is used rather than the Producer package because the curr
 
 ## CI coverage
 
-A dedicated GitHub Actions workflow syntax-checks the renderer modules, runs 14 composition/API security tests, verifies the published `hyperframes@0.10.46` package metadata and CLI executable, and runs PROMORA dependency install, typecheck, and production build. The separate `npm run acceptance` script prepares the pinned HyperFrames browser, checks `doctor --json`'s `renderReady` gate, renders a deterministic fixture, and verifies the H.264 MP4 with FFprobe. This real-render acceptance has passed in GitHub Actions; desktop browser permission/CORS QA is still pending.
+A dedicated GitHub Actions workflow syntax-checks the renderer modules, runs 15 composition/API security tests, verifies the published `hyperframes@0.10.46` package metadata and CLI executable, and runs PROMORA dependency install, typecheck, and production build. The separate `npm run acceptance` script prepares the pinned HyperFrames browser, checks `doctor --json`'s `renderReady` gate, renders a deterministic fixture, and verifies the H.264 MP4 with FFprobe. This real-render acceptance has passed in GitHub Actions; desktop browser permission/CORS QA is still pending.
 
 
 The current local companion is desktop-only: it requires Node.js, Chrome headless shell, and FFmpeg on the same computer as the browser. Android/iOS browser support is not available in this architecture. Do not show this path as mobile-ready; a future mobile experience needs a separate supported rendering strategy that still meets the no-paid-service requirement.
