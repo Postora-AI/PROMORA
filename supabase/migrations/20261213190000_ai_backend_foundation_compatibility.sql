@@ -284,7 +284,7 @@ begin
     p_idempotency_key
   );
 end;
-$;
+$$;
 revoke all on function public.spend_credits(uuid, int, text, text) from public, anon;
 grant execute on function public.spend_credits(uuid, int, text, text) to authenticated, service_role;
 
@@ -320,7 +320,7 @@ begin
     p_idempotency_key
   );
 end;
-$;
+$$;
 
 create or replace function public.refund_workspace_ai_credits(
   p_debit_transaction_id uuid,
