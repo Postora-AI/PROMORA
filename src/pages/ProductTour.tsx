@@ -47,6 +47,7 @@ const sections = [
     summary: 'Use music you own or are licensed to use as background audio for your video.',
     steps: ['Choose an audio file from your device.', 'Preview it and adjust the music level in Video Studio.', 'Export the finished video from your browser.'],
     note: 'A prompt-based Music Generator is not active yet. PROMORA will not show fake generated audio or promise unlimited free generation.',
+    link: '/app/music',
   },
   {
     id: 'publishing', icon: <Share2 size={20} />, title: 'Social Accounts & Publishing',
