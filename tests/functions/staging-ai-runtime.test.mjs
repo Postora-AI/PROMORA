@@ -35,6 +35,15 @@ test('Staging runtime snapshot exercises real debit, refund, recovery and RLS co
   try {
     const fixture = readFileSync(new URL('../fixtures/staging-ai-runtime.sql', import.meta.url), 'utf8');
     await db.exec(fixture);
+
+    // PostgreSQL must reject the repository migration's attempted return-type replacement.
+    const incompatibleReturnType = await attempt(() => db.exec(`
+      create or replace function public.recover_stale_ai_generation_request(uuid, uuid)
+      returns void language sql as $ select $;
+    `));
+    assert.equal(incompatibleReturnType.ok, false);
+    assert.match(incompatibleReturnType.error, /cannot change return type/i);
+
     await db.exec(`
       insert into auth.users(id,email) values
         ('${OWNER}','owner@example.test'),
