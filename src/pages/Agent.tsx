@@ -38,14 +38,14 @@ export default function Agent() {
     void supabase.from('ai_tasks').select('*').eq('workspace_id', workspaceId).order('created_at', { ascending: false }).limit(50)
       .then(({ data, error }) => {
         if (!active || error || !data) return;
-        setTasks(() => (data as AgentTaskRow[]).map((row) => ({
+        setTasks(current => [...current.filter(item => item.id.startsWith('local-')), ...(data as AgentTaskRow[]).map((row) => ({
           id: row.id, actorId: row.actor_id ?? undefined, instruction: row.instruction, start: row.start_date ?? addDays(0), end: row.end_date ?? addDays(0),
           dailyPosts: row.daily_posts ?? 0, dailyVideos: row.daily_videos ?? 0,
           platforms: row.platforms === 'facebook' ? 'Facebook' : row.platforms === 'instagram' ? 'Instagram' : 'Both',
           mode: row.publishing_mode === 'approval_required' ? 'Approval required' : 'Automatic',
           status: row.status === 'completed' ? 'Completed' : row.status === 'failed' ? 'Needs attention' : row.status === 'paused' ? 'Paused' : row.status === 'needs_attention' ? 'Needs attention' : row.status === 'running' ? 'Running' : 'Planning',
           progress: row.progress ?? 0, createdAt: row.created_at, creditsUsed: row.credits_used ?? 0,
-        })));
+        }))]);
       });
     return () => { active = false; };
   }, [configured, user?.id, workspaceId, workspaceRole, setTasks]);
@@ -55,7 +55,7 @@ export default function Agent() {
     if (end < start) { toast('End date must be after the start date.', 'err'); return; }
     if (!liveAgentReady) {
       const localTask: AgentTask = {
-        id: uid(), actorId: user?.id, instruction: instr.trim(), start, end, dailyPosts, dailyVideos,
+        id: 'local-' + uid(), actorId: user?.id, instruction: instr.trim(), start, end, dailyPosts, dailyVideos,
         platforms, mode, status: 'Planning', progress: 0, createdAt: iso(new Date()), creditsUsed: 0,
       };
       setTasks(prev => [localTask, ...prev]);
@@ -137,6 +137,11 @@ export default function Agent() {
   };
 
   const del = async (t: AgentTask) => {
+    if (t.id.startsWith('local-')) {
+      setTasks(prev => prev.filter(x => x.id !== t.id));
+      toast('Local campaign plan removed.');
+      return;
+    }
     if (!supabase || !workspaceId) return;
     const { error } = await supabase.from('ai_tasks').delete().eq('id', t.id).eq('workspace_id', workspaceId);
     if (error) { toast('Task could not be deleted. Workspace Admin permission may be required.', 'err'); return; }
