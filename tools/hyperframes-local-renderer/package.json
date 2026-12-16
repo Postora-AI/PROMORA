@@ -8,7 +8,8 @@
   },
   "scripts": {
     "start": "node server.mjs",
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test tests/*.test.mjs",
+    "acceptance": "node acceptance.mjs"
   },
   "dependencies": {
     "@hyperframes/cli": "0.10.46"
