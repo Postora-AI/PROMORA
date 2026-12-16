@@ -53,6 +53,8 @@ interface Scene { time: string; visual: string; vo: string; subtitle: string }
 
 // Fail closed: no provider has been verified as genuinely quota-free and unlimited for launch.
 const QUOTA_FREE_VIDEO_PROVIDER_VERIFIED = false;
+// Remote FFmpeg rendering is hidden until a genuinely no-cost server is verified.
+const FREE_SERVER_RENDERER_VERIFIED = false;
 
 export function VideoStudio() {
   const { user, configured, demoEnabled } = useAuth();
@@ -365,7 +367,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
   // ---- captions: server STT via tab-audio capture ----
   const startCapture = async () => {
     if (!workspaceId) { toast('Server speech-to-text needs a verified workspace. Use live browser captions or manual captions in local mode.', 'info'); return; }
-    if (!serverMediaReady) { toast('Server speech-to-text (Edge Function) is not deployed/configured. Use live browser captioning or manual captions.', 'info'); return; }
+    if (!serverMediaReady || !FREE_SERVER_RENDERER_VERIFIED) { toast('Server speech-to-text (Edge Function) is not deployed/configured. Use live browser captioning or manual captions.', 'info'); return; }
     try {
       const stream = await navigator.mediaDevices.getDisplayMedia({ audio: true, video: false });
       const rec = new MediaRecorder(stream);
@@ -490,7 +492,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
   const doServerExport = async () => {
     setExportError('');
     if (!supabase || !workspaceId) {
-      setExportError('Server render needs a signed-in workspace with Supabase connected. Browser export below still works with local files.');
+      setExportError('Server rendering is disabled in free-only mode until a no-cost renderer is verified. Use Browser Export to render on this computer.');
       return;
     }
     const clips = project.clips
@@ -933,7 +935,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
             <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Captions size={19} className="text-brand" /> Auto captions</h3>
             <p className="text-sm muted leading-relaxed">
               Real transcription of the spoken audio — never invented from your prompt.
-              {!serverMediaReady && !srAvailable && ' No speech-to-text is available in this browser: deploy the ai-stt-transcribe Edge Function or edit cues manually below.'}
+              {!serverMediaReady && !srAvailable && ' No speech-to-text is available in this browser. Server transcription is disabled in free-only mode; edit cues manually below.'}
             </p>
             <div className="flex flex-wrap gap-2">
               {serverMediaReady ? (
@@ -1005,7 +1007,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
               <Field label="Format">
                 <select className="input" value={exportFmt} onChange={e => setExportFmt(e.target.value as 'webm' | 'mp4')}>
                   <option value="webm">WebM (in-browser)</option>
-                  <option value="mp4">MP4{mp4Ok ? '' : ' — needs server transcoder'}</option>
+                  <option value="mp4" disabled={!mp4Ok}>MP4{mp4Ok ? '' : ' — unavailable in this browser'}</option>
                 </select>
               </Field>
               <Field label="Resolution">
@@ -1033,7 +1035,8 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
                 <Download size={16} /> Export {exportFmt.toUpperCase()} · {exportH}p
               </button>
             )}
-            {serverMediaReady && (
+            {!FREE_SERVER_RENDERER_VERIFIED && <p className="text-xs muted">Server Export is disabled in free-only mode until a no-cost renderer is verified. Browser Export runs on your computer and supports your uploaded clips and local background music.</p>}
+            {serverMediaReady && FREE_SERVER_RENDERER_VERIFIED && (
               <button className="btn-ghost w-full py-3 text-sm inline-flex items-center justify-center gap-2" disabled={serverExportBusy || readyCount === 0} onClick={() => void doServerExport()}>
                 <Server size={16} /> {serverExportBusy ? 'Server rendering (FFmpeg)…' : `Export ${exportFmt.toUpperCase()} · ${exportH}p on server`}
               </button>
