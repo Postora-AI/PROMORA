@@ -427,11 +427,15 @@ export function Profile() {
 }
 
 const HELP_FAQS: [string, string][] = [
-  ['How do I brief the AI Agent?', 'Open AI Agent, describe your campaign in plain language (dates, daily posts/videos, topics, platforms), choose Fully Automatic or Approval Required, and create the task. The agent drafts your calendar.'],
-  ['Why do my accounts show “Not connected”?', 'Because they aren’t — connections require Meta OAuth authorisation with a configured Meta app. We never fake a connected state. See Social Accounts for setup steps.'],
-  ['Automatic vs. Approval Required?', 'Automatic publishes on schedule. Approval Required queues every item for your one-tap approval, edit or rejection. Set it per account or per campaign.'],
-  ['Where do failed publishes go?', 'Scheduled Posts surfaces failures with a retry action, and Notifications alerts you immediately.'],
-  ['What’s demo and what’s live?', 'This foundation build runs in labelled demo mode until Supabase, Meta and AI provider credentials are configured. Demo data is stored only in your browser.'],
+  ['How does Campaign Planner work?', 'Open Campaign Planner, write what you want to promote, choose dates, daily post/video counts and platforms, then select Save Local Campaign Plan. It stores your plan in this browser. It is not a live AI chat and does not generate captions or media. Provider-backed AI stays disabled until a genuinely quota-free provider is verified.'],
+  ['How do I make my first video?', 'Open Video Studio. Choose a project duration, upload your own footage in a clip card, wait for it to show Ready, then add background music in the Audio section. Use Browser Export to render and download the edited video. Keep this tab open until the download finishes.'],
+  ['What is HyperFrames?', 'HyperFrames is an optional local text/storyboard renderer. It creates a simple MP4 from storyboard text; it does not include your uploaded footage or music. It requires a desktop computer with Node.js 22.19+, FFmpeg/FFprobe and a one-time local setup. Use Browser Export for uploaded footage and music.'],
+  ['Why can’t I generate AI images or videos?', 'AI providers currently available to PROMORA have quotas, credit limits or possible costs. They are hidden in free-only mode. You can still upload your own media, edit it locally and export without AI-provider charges.'],
+  ['Why do my social accounts show “Not connected”?', 'A social account is connected only after the real Meta authorisation flow succeeds. Open Social Accounts and follow the connection steps; PROMORA never pretends an account is connected.'],
+  ['Will PROMORA publish my content automatically?', 'A saved draft or local campaign plan is not a published post. Connect and verify the relevant social account first, review the content and scheduling settings, and use only publishing actions that are visibly enabled for that account.'],
+  ['Will my uploaded video and music stay saved?', 'If workspace backup succeeds, your video can be stored privately. If it does not, the file remains available in this browser tab for editing and Browser Export, but a local file may be lost when you reload or close the tab. Background music currently stays local to the tab.'],
+  ['Does clicking the PROMORA logo log me out?', 'No. When a valid session exists, the logo should take you to your workspace dashboard (or Admin portal for an administrator). It should not call sign-out.'],
+  ['What is demo mode?', 'Demo mode uses clearly labelled sample data stored in this browser. Real account connections and workspace storage require the configured backend. A demo state is not a real social connection or a real AI-generated result.'],
 ];
 
 export function HelpCenter() {
@@ -441,11 +445,12 @@ export function HelpCenter() {
   return (
     <div>
       <PageHead eyebrow="Support" title="Help centre" sub="Guides, answers and a direct line to the PROMORA team." />
-      <div className="grid sm:grid-cols-3 gap-4 mb-6">
+      <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
         {[
-          ['Getting started', 'Workspace, brand profile and first agent brief.', '/app/brand'],
+          ['Getting started', 'Set up your brand, then follow the dashboard’s six-step guide.', '/app'],
           ['Connect Facebook & Instagram', 'Meta OAuth steps and permissions, explained.', '/app/accounts'],
-          ['Publishing modes', 'Automatic vs. approval-first, per account.', '/app/scheduled'],
+          ['Create and review posts', 'Write content, save drafts and check your calendar.', '/app/content'],
+          ['Edit and export video', 'Upload footage, add music and export on your device.', '/app/video'],
         ].map(([t, d, to]) => (
           <Link key={t} to={to} className="panel p-6 block transition-colors">
             <h3 className="font-display text-xl font-bold mb-1.5">{t}</h3><p className="muted text-sm">{d}</p>
@@ -462,11 +467,11 @@ export function HelpCenter() {
             </div>
           ))}
         </div>
-        <form className="panel-gold p-6 space-y-4" onSubmit={e => { e.preventDefault(); if (msg.trim().length < 10) { toast('Please write a little more detail (10+ characters).', 'err'); return; } toast('Message ready — connect a mail service to deliver support requests in production.'); setMsg(''); }}>
+        <form className="panel-gold p-6 space-y-4" onSubmit={e => { e.preventDefault(); if (msg.trim().length < 10) { toast('Please write a little more detail (10+ characters).', 'err'); return; } toast('Support delivery is not connected yet. Your message was not sent; please use the PROMORA project support channel for now.'); setMsg(''); }}>
           <h3 className="font-display text-2xl font-bold flex items-center gap-2"><LifeBuoy size={19} className="text-brand" /> Contact support</h3>
           <Field label="How can we help?"><textarea className="input min-h-[120px]" value={msg} onChange={e => setMsg(e.target.value)} placeholder="Describe your question…" /></Field>
           <button className="btn-gold w-full py-3 text-sm inline-flex items-center justify-center gap-2"><Send size={15} /> Send to Support</button>
-          <p className="text-xs muted">Business plan members receive priority support.</p>
+          <p className="text-xs muted">Support form delivery is not yet connected, so this form does not send an email.</p>
         </form>
       </div>
     </div>
