@@ -89,7 +89,7 @@ Request headers: `Authorization: Bearer <local-token>` and `Content-Type: applic
 - Loopback-only listener; no wildcard CORS or public bind option.
 - User text is HTML-escaped and bounded; no arbitrary markup or script input.
 - Server-generated temporary paths and output names; no client-supplied filesystem paths.
-- Child process is started without a shell; only fixed CLI arguments and server-generated paths are passed.
+- Child processes are started without a shell; only fixed CLI arguments and server-generated paths are passed. HyperFrames/FFprobe receive a minimal environment allowlist, not the local bearer token, PROMORA origin, provider keys, or unrelated shell secrets.
 - No workspace credentials, Supabase service-role key, provider key, or PROMORA session token is accepted by this service.
 
 ## Tests
