@@ -165,3 +165,8 @@ This branch combines the stronger local renderer from the HyperFrames prototype 
 - The active VideoEditor sends the bounded `title/aspectRatio/scenes` request and downloads the MP4 returned by the local companion.
 - HyperFrames output remains text/storyboard-only. Uploaded footage and music are handled by the separate Browser Export workflow; they are not included in the HyperFrames storyboard output.
 - This consolidated branch remains Draft. The real MP4 acceptance must be rerun on this exact branch head, and desktop browser Loopback Network Access/CORS QA must pass before merge or general Preview enablement.
+
+
+## Provider fail-closed guard (2026-12-17)
+
+The active Campaign Planner and Video Studio explicitly keep provider-backed AI calls disabled in the free-only launch. This is enforced in the UI code as a false-by-default verification gate, not only by environment defaults; accidentally enabling a provider feature flag does not expose Gemini or a quota-limited video provider. Local planning, uploaded-media editing, Browser Export and HyperFrames local rendering remain separate and do not debit PROMORA credits.
