@@ -1,0 +1,50 @@
+# PROMORA AI Staging Compatibility Adapter
+
+**Status: implementation on a feature branch; not a hosted migration approval.**
+
+## Verified Staging contract
+
+A read-only catalog inspection of the connected test project on 17 Dec 2026 confirmed:
+
+| Area | Hosted Staging contract |
+|---|---|
+| Feature access | public.workspace_entitlements.feature_overrides and public.user_entitlements; no public.feature_entitlements |
+| Credit ledger | public.ai_credit_transactions has request_id, subject_user_id, usage_amount and reverses_transaction_id; no kind or idempotency_key |
+| Debit RPC | public.consume_workspace_ai_credits(uuid, integer, uuid, text) returns TABLE(transaction_id uuid, balance_after integer) |
+| Refund RPC | public.refund_workspace_ai_credits(uuid, text) returns TABLE(transaction_id uuid, balance_after integer) |
+| Stale recovery | Only public.recover_stale_ai_generation_request(uuid, uuid) exists. It returns TABLE(recovered boolean, outcome text) and enforces a five-minute stale threshold under row lock. The repository bulk RPC is absent. |
+| Request ledger | public.ai_generation_requests exists with actor/request/status/result/debit-link fields; prompt_hash requires exactly 64 lowercase hex characters. |
+| Agent tasks | public.ai_tasks already has actor_id, plan, error_code, updated_at and completed_at. |
+| Media | public.media_assets and public.media_asset_inspections exist; inspections also include updated_at. |
+| Storage | The only observed bucket is private workspace-media; no legacy media bucket exists. |
+
+The Staging debit/refund RPC argument and result contracts match the current Edge Functions. The underlying ledger schema is different and must remain intact; do not add kind/idempotency_key just to satisfy the repository migration.
+
+## Adapter implemented
+
+- The existing workspace entitlement adapter continues to use feature_entitlements.enabled/limit_value for the repository 001–007 lineage.
+- If and only if that relation is missing, it delegates to staging-feature-entitlement.mjs and reads user_entitlements plus workspace_entitlements using the service-role client.
+- Staging feature names are allow-listed to ai_agent, ai_image and ai_video.
+- Precedence: explicit user false denies; explicit user true grants and overrides workspace false; otherwise only explicit workspace true grants. Missing rows/keys and malformed values fail closed. No access is inferred from the plan name.
+- Agent, Image and Video now pass the authenticated user ID to the entitlement adapter.
+- The shared stale-recovery adapter prefers the repository bulk RPC. If and only if it is missing, it selects pending requests older than five minutes and calls Staging's existing singular row-locked recovery RPC. The SQL function owns refunds and all ledger writes.
+- Unexpected errors fail closed. The adapter does not mint or directly alter credits.
+
+No provider request is enabled by this adapter. Existing master and feature kill switches remain mandatory; Image and Video remain disabled by default.
+
+## Disposable contract fixture
+
+- tests/fixtures/staging-ai-schema-contract.sql is a sanitized PGlite fixture derived from observed columns and RPC signatures, with no production rows or secrets.
+- tests/functions/staging-ai-contract.test.mjs checks the Staging table and RPC contracts.
+- tests/functions/functions.test.mjs covers entitlement fallback/precedence and stale-recovery fallback.
+- tests/security/run.mjs retains the repository 001–007 RLS suite and adds regression checks for the Staging entitlement precedence and the shared adapter wiring.
+
+This is a **partial contract fixture, not a full Staging clone**. It does not reproduce every live RLS policy, grant, trigger, full PL/pgSQL body, Storage policy or Edge Function runtime behavior. Those remain required for final disposable-snapshot validation.
+
+## Migration safety — still blocked
+
+The existing 20261213190000_ai_backend_foundation_compatibility.sql remains tied to the repository's 001–007 foundation. It references ledger fields and helper functions absent from Staging and attempts to replace the Staging stale-recovery function with a different return type. PostgreSQL does not permit changing a function return type through CREATE OR REPLACE.
+
+**Do not apply that migration to Hosted Staging.** The runtime adapter does not make the migration compatible and is not permission to deploy it. A separate migration decision remains: prove Staging already satisfies every required runtime contract and deliberately skip incompatible foundation DDL, or design a Staging-specific migration preserving the existing ledger/RPC lineage. Test that decision against a disposable sanitized snapshot including policies, grants and real function bodies before any hosted change.
+
+No hosted Staging or Production writes, Storage changes, provider calls, secret changes, payment changes or main changes were made. No paid Supabase branch was created; the $0-only constraint remains in force.
