@@ -100,4 +100,4 @@ A successful unit-test workflow does not imply this real-render gate passed. Rec
 
 ## License
 
-HyperFrames CLI is pinned to `@hyperframes/cli@0.10.46`, whose package metadata declares Apache-2.0. PROMORA's adapter code remains part of the PROMORA repository; preserve upstream license and notice files when distributing the CLI or any copied upstream source.
+HyperFrames CLI is pinned to the published `hyperframes@0.10.46` npm package, whose package metadata declares Apache-2.0. PROMORA's adapter code remains part of the PROMORA repository; preserve upstream license and notice files when distributing the CLI or any copied upstream source.
