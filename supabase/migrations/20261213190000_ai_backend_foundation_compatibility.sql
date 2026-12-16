@@ -11,6 +11,7 @@ begin;
 -- feature_entitlements); Hosted Staging has usage_amount/subject_user_id,
 -- JSONB workspace entitlements and a different recovery RPC return contract.
 -- Abort before any DDL so an accidental db push cannot partially mutate it.
+-- The disposable Staging contract suite asserts this guard fires before schema changes.
 do $migration_guard$
 begin
   if exists (
