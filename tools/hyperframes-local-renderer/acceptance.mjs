@@ -8,7 +8,7 @@ import { buildComposition } from "./composition.mjs";
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
-const cliPackage = require.resolve("@hyperframes/cli/package.json");
+const cliPackage = require.resolve("hyperframes/package.json");
 const cliPath = join(dirname(cliPackage), "bin", "hyperframes.mjs");
 const MAX_OUTPUT_BYTES = 100 * 1024 * 1024;
 
