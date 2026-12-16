@@ -104,7 +104,7 @@ A first isolated local-renderer companion now exists under `tools/hyperframes-lo
 - Pinned `@hyperframes/cli@0.10.46` (the CLI package declares Apache-2.0; Node.js >=22.19).
 - A pure composition builder validates title, aspect ratio, scene text, per-scene duration, and total duration; it HTML-escapes every user-controlled string and emits static timed clips only.
 - A localhost-only Node HTTP adapter requires a 32+ character bearer token and an exact allowed PROMORA origin; it accepts only the bounded storyboard JSON contract, runs fixed HyperFrames CLI commands without a shell, limits concurrent renders/time/output, and removes temporary project/output files.
-- Built-in Node tests cover validation, HTML escaping, unsupported aspect ratios, invalid durations, overlong text, and total duration.
+- Built-in Node tests cover composition validation/escaping plus HTTP bearer auth, exact-origin CORS/preflight, malformed and oversized JSON, invalid scene limits, concurrent-render rejection, no-store responses, and cleanup after renderer failure (12 tests total).
 
 This prototype is intentionally text/storyboard-only. It does not yet accept uploaded media, voice files, or remote URLs. An opt-in Video Studio UI path now sends the current storyboard to the user's loopback renderer using a manually entered token and downloads the returned MP4; the token is held only in React component state. The UI path, real browser CORS/private-network behavior, and real-machine end-to-end render remain unverified. Do not describe the feature as Preview-ready until those gates pass.
 
@@ -113,7 +113,7 @@ The pinned CLI package is used rather than the Producer package because the curr
 
 ## CI coverage
 
-A dedicated GitHub Actions workflow now syntax-checks the local renderer modules and runs the Node built-in composition security tests on relevant PR/push changes. This is unit-level validation only; it does not install Chromium/FFmpeg or claim a real MP4 render passed.
+A dedicated GitHub Actions workflow syntax-checks the renderer modules, runs composition/API security tests, and runs PROMORA dependency install, typecheck, and production build on relevant PR/push changes. A separate manual `workflow_dispatch` acceptance job installs FFmpeg and the pinned CLI, prepares the HyperFrames browser, renders a deterministic fixture, and verifies the H.264 MP4 with FFprobe. The manual real-render job has not yet been run; a passing unit workflow does not claim a real MP4 render passed.
 
 
 The current local companion is desktop-only: it requires Node.js, Chrome headless shell, and FFmpeg on the same computer as the browser. Android/iOS browser support is not available in this architecture. Do not show this path as mobile-ready; a future mobile experience needs a separate supported rendering strategy that still meets the no-paid-service requirement.
