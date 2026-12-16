@@ -1,0 +1,51 @@
+name: HyperFrames local renderer
+on:
+  pull_request:
+    paths:
+      - "tools/hyperframes-local-renderer/**"
+      - "src/pages/VideoEditor.tsx"
+      - ".github/workflows/hyperframes-local-renderer.yml"
+  workflow_dispatch:
+jobs:
+  validate-local-renderer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.19.0"
+      - name: Syntax checks
+        run: |
+          node --check tools/hyperframes-local-renderer/composition.mjs
+          node --check tools/hyperframes-local-renderer/http-server.mjs
+          node --check tools/hyperframes-local-renderer/server.mjs
+          node --check tools/hyperframes-local-renderer/process-env.mjs
+          node --check tools/hyperframes-local-renderer/acceptance.mjs
+      - name: Security tests
+        run: node --test tools/hyperframes-local-renderer/tests/*.test.mjs
+      - name: Install pinned HyperFrames CLI
+        working-directory: tools/hyperframes-local-renderer
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Verify package
+        working-directory: tools/hyperframes-local-renderer
+        run: node -e 'const p=require.resolve("hyperframes/package.json");const m=require(p);if(m.version!=="0.10.46"||m.license!=="Apache-2.0")process.exit(1);console.log(m.name+"@"+m.version+" "+m.license)'
+      - name: Install PROMORA dependencies
+        run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run build
+  real-render-acceptance:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.19.0"
+      - name: Install FFmpeg
+        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends ffmpeg
+      - name: Install HyperFrames
+        working-directory: tools/hyperframes-local-renderer
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Render and validate MP4
+        working-directory: tools/hyperframes-local-renderer
+        run: npm run acceptance
