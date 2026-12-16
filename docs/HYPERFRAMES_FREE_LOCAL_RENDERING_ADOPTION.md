@@ -1,6 +1,6 @@
 # PROMORA × HyperFrames — Free Local Rendering Adoption Plan
 
-**Status:** isolated text-storyboard prototype implemented; current-head GitHub CI passed; real MP4 acceptance passed on an earlier commit and must be repeated on the current head; desktop browser security QA remains pending  
+**Status:** isolated text-storyboard prototype implemented; current-head CI and real MP4 acceptance both passed on `febe6218`; desktop browser security QA remains pending; the latest recorded Cloudflare Preview deployment is still the earlier `b46cada` commit  
 **Target branch:** `feature/preview-ux-media-agent-fixes`  
 **Base:** `feature/ai-backend-foundation-compatibility-ready` at `47c9a5ac8113298e2733ea945d4487a777998855`
 
@@ -83,11 +83,11 @@ When distributing HyperFrames code or modified portions, include the Apache-2.0 
 
 1. Confirm the active Video Studio base and keep this work stacked on the PR #47 integration branch; do not merge or rewrite PR #47.
 2. Build and unit-test a pure composition-manifest validator/builder (no renderer process, network, or database side effects).
-3. **Complete:** add the isolated localhost renderer and HyperFrames project-check/acceptance workflow. **Previously verified on an earlier commit:** real MP4 fixture acceptance; current-head rerun remains pending.
+3. **Complete:** add the isolated localhost renderer and HyperFrames project-check/acceptance workflow. **Current head verified:** real MP4 fixture acceptance passed on `febe6218`.
 4. **Complete for current scope:** add security tests for bounded inputs, escaped markup, origin/authentication, concurrency, output verification rejection, and cleanup after renderer failure. The process timeout is implemented but is not directly exercised by a timeout-specific test yet. Media-upload/asset authorization tests remain future work because uploads are not supported.
 5. **Complete:** add the opt-in Video Studio local storyboard render action and preserve the existing authoring flow.
 6. **Complete:** repository typecheck/build and 15 unit/API tests pass. **Pending:** browser Loopback Network Access/CORS and supported desktop browser QA.
-7. **Previously complete in CI (earlier commit):** real H.264 1080×1920 MP4 fixture rendered and verified. **Pending on current head:** repeat the real-render acceptance. Do not enable in Preview/Production until both current-head acceptance and desktop browser security QA are complete.
+7. **Complete on current head:** real H.264 1080×1920 MP4 fixture rendered and verified on `febe6218`. Do not enable for general Preview/Production use until desktop browser security QA is complete.
 
 ## Explicit non-goals
 
@@ -104,14 +104,14 @@ A first isolated local-renderer companion now exists under `tools/hyperframes-lo
 - A localhost-only Node HTTP adapter requires a 32+ character bearer token and an exact allowed PROMORA origin; it accepts only the bounded storyboard JSON contract, runs fixed HyperFrames CLI commands without a shell, limits concurrent renders/time/output, and removes temporary project/output files.
 - Built-in Node tests cover composition validation/escaping plus HTTP bearer auth, canonical exact-origin CORS/preflight, malformed and oversized JSON, invalid scene limits, concurrent-render rejection, no-store responses, MP4 verifier rejection, and cleanup after renderer failure (15 tests total).
 
-This prototype is intentionally text/storyboard-only. It does not yet accept uploaded media, voice files, or remote URLs. An opt-in Video Studio UI path sends the current storyboard to the user's loopback renderer using a manually entered token and downloads the returned MP4; the token is held only in React component state. The GitHub Actions real-render acceptance passed on an earlier commit with H.264 1080×1920 MP4 output and FFprobe validation; repeat it on the current head before treating the current revision as end-to-end verified. The PROMORA browser-to-local-renderer CORS/Loopback Network Access flow and target desktop browser QA remain unverified. Do not describe the feature as Preview-ready until those browser gates pass.
+This prototype is intentionally text/storyboard-only. It does not yet accept uploaded media, voice files, or remote URLs. An opt-in Video Studio UI path sends the current storyboard to the user's loopback renderer using a manually entered token and downloads the returned MP4; the token is held only in React component state. The GitHub Actions real-render acceptance passed on the current head `febe6218` with H.264 1080×1920 MP4 output and FFprobe validation. The PROMORA browser-to-local-renderer CORS/Loopback Network Access flow and target desktop browser QA remain unverified. Do not describe the feature as Preview-ready until those browser gates pass.
 
 The pinned CLI package is used rather than the Producer package because the current npm metadata for `@hyperframes/producer` does not declare a license, while `hyperframes@0.10.46` explicitly declares Apache-2.0. Recheck upstream package metadata before any dependency upgrade.
 
 
 ## CI coverage
 
-A dedicated GitHub Actions workflow syntax-checks the renderer modules, runs 15 composition/API security tests, verifies the published `hyperframes@0.10.46` package metadata and CLI executable, and runs PROMORA dependency install, typecheck, and production build. The separate `npm run acceptance` script prepares the pinned HyperFrames browser, checks `doctor --json`'s `renderReady` gate, renders a deterministic fixture, and verifies the H.264 MP4 with FFprobe. The latest current-head PR workflow passes syntax checks, 15 tests, package verification, typecheck, and build. Real-render acceptance now runs automatically on relevant pull-request updates as well as manual workflow dispatch; verify the result for the current head before treating the renderer as end-to-end ready. Desktop browser permission/CORS QA is still pending.
+A dedicated GitHub Actions workflow syntax-checks the renderer modules, runs 15 composition/API security tests, verifies the published `hyperframes@0.10.46` package metadata and CLI executable, and runs PROMORA dependency install, typecheck, and production build. The separate `npm run acceptance` script prepares the pinned HyperFrames browser, checks `doctor --json`'s `renderReady` gate, renders a deterministic fixture, and verifies the H.264 MP4 with FFprobe. The latest current-head PR workflow passes syntax checks, 15 tests, package verification, typecheck, and build. The current-head real-render acceptance job also passed on `febe6218`; the workflow runs on relevant pull-request updates as well as manual workflow dispatch. Desktop browser permission/CORS QA is still pending.
 
 
 The current local companion is desktop-only: it requires Node.js, Chrome headless shell, and FFmpeg on the same computer as the browser. Android/iOS browser support is not available in this architecture. Do not show this path as mobile-ready; a future mobile experience needs a separate supported rendering strategy that still meets the no-paid-service requirement.
@@ -164,7 +164,7 @@ This branch combines the stronger local renderer from the HyperFrames prototype 
 - The shared local renderer implementation is consolidated from the more complete prototype: 15 API/security tests, exact-origin CORS, token authentication, loopback-only listener, bounded requests, render timeout, minimal child-process environment, FFprobe output verification and cleanup.
 - The active VideoEditor sends the bounded `title/aspectRatio/scenes` request and downloads the MP4 returned by the local companion.
 - HyperFrames output remains text/storyboard-only. Uploaded footage and music are handled by the separate Browser Export workflow; they are not included in the HyperFrames storyboard output.
-- This consolidated branch remains Draft. The real MP4 acceptance must be rerun on this exact branch head, and desktop browser Loopback Network Access/CORS QA must pass before merge or general Preview enablement.
+- This consolidated branch remains Draft. The real MP4 acceptance passed on this exact branch head (`febe6218`); desktop browser Loopback Network Access/CORS QA must still pass before merge or general Preview enablement.
 
 
 ## Provider fail-closed guard (2026-12-17)
