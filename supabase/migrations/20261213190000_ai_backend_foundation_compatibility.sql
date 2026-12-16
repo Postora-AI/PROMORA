@@ -270,7 +270,7 @@ begin
   if p_amount is null or p_amount <= 0 then
     raise exception 'amount must be a positive whole number' using errcode = '22023';
   end if;
-  if auth.uid() is not null and (
+  if auth.uid() is not null and not public.is_platform_admin() and (
     not public.is_workspace_member(p_workspace_id)
     or public.is_workspace_client(p_workspace_id)
   ) then
