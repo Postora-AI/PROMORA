@@ -98,13 +98,33 @@ export default function Agent() {
     e.preventDefault();
     const msg = chatInput.trim();
     if (!msg || chatBusy) return;
-    setChat(items => [...items, { from: 'user', text: msg }]);
+    setChatBusy(true);
     setChatInput('');
     setInstruction(msg);
-    setChat(items => [...items, {
-      from: 'agent',
-      text: 'Your brief is loaded into the campaign builder. Choose the dates and daily volume, then select “Create Task” to run the server-side AI Agent. This chat preview does not call an AI provider or spend credits.',
-    }]);
+
+    // Honest, contextual local brief assistance. It does not pretend to be
+    // provider-backed AI and never spends credits while the $0-only provider
+    // path is unavailable.
+    const normalized = msg.toLowerCase();
+    const platformHint = normalized.includes('instagram') && normalized.includes('facebook')
+      ? 'Facebook and Instagram'
+      : normalized.includes('instagram') ? 'Instagram'
+      : normalized.includes('facebook') ? 'Facebook'
+      : 'the platforms selected in Task Builder';
+    const contentHint = normalized.includes('video') || normalized.includes('reel')
+      ? 'video/Reel content'
+      : normalized.includes('image') || normalized.includes('photo')
+      ? 'image and post content'
+      : 'social content';
+    const focus = msg.length > 220 ? msg.slice(0, 217).trimEnd() + '…' : msg;
+    const response = [
+      `I copied your request into the Task Builder for ${brand.name || 'your brand'}.`,
+      `Your brief: “${focus}”`,
+      `I detected a focus on ${contentHint} and ${platformHint}. Please check the dates and daily post/video counts on the right before creating the task.`,
+      'This is local brief assistance, not a live AI answer. The provider-backed chat is still disabled under the current $0 / no-quota policy, so no provider was called and no credits were used.',
+    ].join('\\n\\n');
+    setChat(items => [...items, { from: 'user', text: msg }, { from: 'agent', text: response }]);
+    setChatBusy(false);
   };
 
   const del = async (t: AgentTask) => {
