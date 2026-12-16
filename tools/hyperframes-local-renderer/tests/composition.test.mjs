@@ -27,7 +27,9 @@ test("escapes user-controlled text and emits only timed static clips", () => {
   assert.match(html, /&lt;img src=x onerror=/);
   assert.doesNotMatch(html, /<script\b/i);
   assert.match(html, /data-composition-id="main"/);
+  assert.match(html, /id="scene-1" data-composition-id="scene-1"/);
   assert.match(html, /class="clip scene scene-1"/);
+  assert.doesNotMatch(html, /<section\b/i);
 });
 
 test("rejects unsupported aspect ratios and malformed scene durations", () => {
