@@ -6,6 +6,7 @@ import { Loader2 } from 'lucide-react';
 import { PublicLayout, AppLayout, AdminLayout, AdminGate } from './components/layouts';
 import { Logo, GoldLink } from './components/ui';
 import Home from './pages/Home';
+import ProductTour from './pages/ProductTour';
 import { Features, HowItWorks, Solutions, Pricing, About, Contact, Faq, Legal } from './pages/Public';
 import { Login, Signup, AdminLogin, ForgotPassword, ResetPassword, VerifyEmail, AuthCallback } from './pages/Auth';
 import { Overview, ScheduledPosts, PublishedPosts, DraftPosts } from './pages/Dashboard';
@@ -119,6 +120,7 @@ export default function App() {
         {/* Public */}
         <Route element={<PublicLayout />}>
           <Route path="/" element={<Home />} />
+          <Route path="/product-tour" element={<ProductTour />} />
           <Route path="/features" element={<Features />} />
           <Route path="/how-it-works" element={<HowItWorks />} />
           <Route path="/solutions" element={<Solutions />} />
