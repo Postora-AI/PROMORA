@@ -44,8 +44,12 @@ export async function checkWorkspaceFeatureEntitlement(admin, workspaceId, featu
 /**
  * Prefer the repository's bulk recovery RPC. On hosted Staging, fall back only
  * when that RPC is absent and call the existing singular, row-locked recovery
- * RPC for each pending request older than the database function's five-minute
- * threshold. The SQL function owns all refund/ledger writes.
+ * RPC for each pending request older than the database function's threshold.
+ * The SQL function owns all refund/ledger writes.
+ *
+ * Use a stable request_id keyset rather than OFFSET: each successful recovery
+ * changes a row from pending to failed, so offset pagination over the shrinking
+ * pending set can skip rows on later pages.
  */
 export async function recoverStaleAiGenerationRequests(admin, workspaceId, options = {}) {
   const bulk = await admin.rpc("recover_stale_ai_generation_requests", {
@@ -59,20 +63,26 @@ export async function recoverStaleAiGenerationRequests(admin, workspaceId, optio
   const cutoff = new Date(now.getTime() - 5 * 60 * 1000).toISOString();
   const pageSize = 100;
   let recoveredCount = 0;
+  let afterRequestId = null;
 
-  for (let offset = 0; ; offset += pageSize) {
-    const page = await admin
+  for (;;) {
+    let query = admin
       .from("ai_generation_requests")
       .select("request_id")
       .eq("workspace_id", workspaceId)
       .eq("status", "pending")
-      .lt("updated_at", cutoff)
-      .order("updated_at", { ascending: true })
-      .range(offset, offset + pageSize - 1);
+      .lt("updated_at", cutoff);
+
+    if (afterRequestId) query = query.gt("request_id", afterRequestId);
+
+    const page = await query
+      .order("request_id", { ascending: true })
+      .range(0, pageSize - 1);
 
     if (page.error || !Array.isArray(page.data)) {
       return { ok: false, recoveredCount };
     }
+    if (page.data.length === 0) break;
 
     for (const row of page.data) {
       if (typeof row?.request_id !== "string" || !row.request_id) {
@@ -87,6 +97,7 @@ export async function recoverStaleAiGenerationRequests(admin, workspaceId, optio
       if (result?.recovered === true) recoveredCount += 1;
     }
 
+    afterRequestId = page.data[page.data.length - 1].request_id;
     if (page.data.length < pageSize) break;
   }
 
