@@ -39,10 +39,11 @@ No provider request is enabled by this adapter. Existing master and feature kill
 - tests/fixtures/staging-ai-runtime.sql includes the observed AI ledger/request tables, indexes, entitlement tables, auth-role stubs, selected RLS policies/grants, and the actual Staging private.consume_workspace_ai_credits, public.consume_workspace_ai_credits, public.refund_workspace_ai_credits and public.recover_stale_ai_generation_request function bodies copied from read-only catalog inspection.
 - tests/functions/staging-ai-contract.test.mjs checks the schema and RPC signatures and exercises 205 pending requests through keyset pagination.
 - tests/functions/staging-ai-runtime.test.mjs executes those real function bodies in disposable PGlite and verifies debit/idempotency, changed-amount rejection, workspace-client denial, idempotent refunds, stale recovery/refund, no-debit recovery, fresh-request protection, prompt-hash constraints, selected RLS behavior and balance normalization.
+- The same runtime fixture includes the observed ai_tasks and media_assets actor/workspace policies, browser denial for media_asset_inspections, the private workspace-media bucket contract, path validation and private.is_media_content_validated gate used by Storage object reads. Tests verify task actor ownership, client denial, inspection privacy, validated-only object reads and invalid upload path rejection. Storage API execution itself is not emulated; authenticated Storage grants in this fixture exist only to exercise RLS predicates in PGlite.
 - tests/functions/functions.test.mjs covers entitlement precedence, stale-recovery fallback and balance normalization.
 - tests/security/run.mjs retains the repository 001–007 RLS suite and adds regression checks for Staging entitlement precedence and shared adapter wiring.
 
-This is a **focused sanitized runtime snapshot, not a full Staging clone**. It does not reproduce every live table, RLS policy, grant, trigger, Storage policy, all Edge Function dependencies or the hosted Supabase/PostgREST runtime. Those remain required for final end-to-end validation.
+This is a **focused sanitized runtime snapshot, not a full Staging clone**. It does not reproduce every live table, RLS policy, grant, trigger, the Supabase Storage API runtime, all Edge Function dependencies or the hosted Supabase/PostgREST runtime. Those remain required for final end-to-end validation.
 
 ## Migration safety — still blocked
 
