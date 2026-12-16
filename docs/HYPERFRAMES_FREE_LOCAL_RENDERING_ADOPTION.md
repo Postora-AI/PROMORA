@@ -83,8 +83,8 @@ When distributing HyperFrames code or modified portions, include the Apache-2.0 
 
 1. Confirm the active Video Studio base and keep this work stacked on the PR #48 integration branch; do not merge or rewrite PR #48.
 2. Build and unit-test a pure composition-manifest validator/builder (no renderer process, network, or database side effects).
-3. **Complete:** add the isolated localhost renderer and run HyperFrames project check plus real MP4 fixture acceptance in GitHub Actions.
-4. **Complete for current scope:** add security tests for bounded inputs, escaped markup, origin/authentication, concurrency, output verification, timeout handling, and cleanup. Media-upload/asset authorization tests remain future work because uploads are not supported.
+3. **Complete:** add the isolated localhost renderer and HyperFrames project-check/acceptance workflow. **Previously verified on an earlier commit:** real MP4 fixture acceptance; current-head rerun remains pending.
+4. **Complete for current scope:** add security tests for bounded inputs, escaped markup, origin/authentication, concurrency, output verification rejection, and cleanup after renderer failure. The process timeout is implemented but is not directly exercised by a timeout-specific test yet. Media-upload/asset authorization tests remain future work because uploads are not supported.
 5. **Complete:** add the opt-in Video Studio local storyboard render action and preserve the existing authoring flow.
 6. **Complete:** repository typecheck/build and 15 unit/API tests pass. **Pending:** browser Loopback Network Access/CORS and supported desktop browser QA.
 7. **Previously complete in CI (earlier commit):** real H.264 1080×1920 MP4 fixture rendered and verified. **Pending on current head:** repeat the real-render acceptance. Do not enable in Preview/Production until both current-head acceptance and desktop browser security QA are complete.
