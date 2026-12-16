@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { detectMediaContentType, isMediaContentTypeAllowed } from "./media-validation.mjs";
+import { detectMediaContentType, isMediaContentTypeAllowed, isWorkspaceMediaKey } from "./media-validation.mjs";
 
 const BUCKET = "workspace-media";
 const MAX_BODY_BYTES = 8192;
@@ -142,8 +142,7 @@ Deno.serve(async (req: Request) => {
   if (typeof mediaId !== "string" || !UUID.test(mediaId)) return response({ error: "invalid_media_id" }, 400, origin);
   const { data: media, error: mediaError } = await userClient.from("media_assets").select("id,workspace_id,kind,storage_key").eq("id", mediaId).eq("workspace_id", workspaceId).maybeSingle();
   if (mediaError || !media || typeof media.storage_key !== "string") return response({ error: "media_not_found" }, 404, origin);
-  const expectedPrefix = `${workspaceId}/${mediaId}/`;
-  if (!media.storage_key.startsWith(expectedPrefix) || media.storage_key.length > 512) return response({ error: "invalid_media_reference" }, 403, origin);
+  if (!isWorkspaceMediaKey(media.storage_key, workspaceId, mediaId)) return response({ error: "invalid_media_reference" }, 403, origin);
   const { data: inspection, error: inspectionError } = await admin.from("media_asset_inspections").select("expected_content_type,expected_size_bytes,validation_status").eq("media_id", mediaId).eq("workspace_id", workspaceId).maybeSingle();
   if (inspectionError || !inspection) return response({ error: "media_validation_record_missing" }, 409, origin);
   if (action === "complete_upload") {
