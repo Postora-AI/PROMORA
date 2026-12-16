@@ -10,8 +10,19 @@
  * Missing rows/keys and malformed values fail closed. Lookup errors fail closed.
  */
 export function resolveStagingFeatureEntitlement(userOverrides, workspaceOverrides, feature) {
-  const userFeature = userOverrides?.[feature];
-  const workspaceFeature = workspaceOverrides?.[feature];
+  const userHasFeature = userOverrides != null
+    && Object.prototype.hasOwnProperty.call(userOverrides, feature);
+  const workspaceHasFeature = workspaceOverrides != null
+    && Object.prototype.hasOwnProperty.call(workspaceOverrides, feature);
+  const userFeature = userHasFeature ? userOverrides[feature] : undefined;
+  const workspaceFeature = workspaceHasFeature ? workspaceOverrides[feature] : undefined;
+
+  // A present but malformed override is not equivalent to an absent key.
+  // Fail closed rather than allowing a workspace grant to mask a bad user value.
+  if ((userHasFeature && typeof userFeature !== "boolean")
+    || (workspaceHasFeature && typeof workspaceFeature !== "boolean")) {
+    return { ok: false, enabled: false, source: "invalid_override_value" };
+  }
   if (userFeature === false) return { ok: true, enabled: false, source: "user" };
   if (userFeature === true) return { ok: true, enabled: true, source: "user" };
   if (workspaceFeature === true) return { ok: true, enabled: true, source: "workspace" };
