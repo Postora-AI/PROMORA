@@ -823,7 +823,7 @@ async function main() {
     allAiSources.every(source => source.includes('recoverStaleAiGenerationRequests'))
       && aiCompatibilityAdapterSource.includes('recover_stale_ai_generation_requests')
       && aiCompatibilityAdapterSource.includes('recover_stale_ai_generation_request')
-      && aiCompatibilityAdapterSource.includes('5 * 60 * 1000'),
+      && aiCompatibilityAdapterSource.includes('6 * 60 * 1000'),
     'Agent/Image/Video use bulk recovery where available and Staging singular-RPC fallback');
 
 
