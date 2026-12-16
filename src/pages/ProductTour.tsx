@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import {
-  ArrowRight, Bot, CalendarDays, ChartNoAxesCombined, CheckCircle2, CircleHelp,
+  ArrowRight, BarChart3, Bot, CalendarDays, CheckCircle2, CircleHelp,
   Image as ImageIcon, Music2, PenSquare, ShieldCheck, Share2, Video,
 } from 'lucide-react';
 import { PageHead } from '../components/ui';
@@ -57,7 +57,7 @@ const sections = [
     note: 'Do not assume a draft or scheduled item has been published. Only verified live integrations can publish.',
   },
   {
-    id: 'analytics', icon: <ChartNoAxesCombined size={20} />, title: 'Analytics & Reports',
+    id: 'analytics', icon: <BarChart3 size={20} />, title: 'Analytics & Reports',
     status: 'Live data requires connection', tone: 'limited',
     summary: 'Review workspace activity and distinguish demo values from real platform insights.',
     steps: ['Connect an eligible social account.', 'Choose the reporting period.', 'Review only metrics returned by the connected platform.'],
