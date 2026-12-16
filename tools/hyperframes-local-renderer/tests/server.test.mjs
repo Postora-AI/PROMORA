@@ -26,6 +26,21 @@ function headers(extra = {}) {
   return { authorization: `Bearer ${TOKEN}`, origin: ORIGIN, ...extra };
 }
 
+test("requires a canonical origin with no path, wildcard, or credentials", () => {
+  const invalidOrigins = [
+    "https://promora.example/path",
+    "https://promora.example/",
+    "*",
+    "https://user:password@promora.example"
+  ];
+  for (const allowedOrigin of invalidOrigins) {
+    assert.throws(
+      () => createRendererServer({ token: TOKEN, allowedOrigin, render: async () => {} }),
+      /exact allowed origin/
+    );
+  }
+});
+
 test("rejects missing and incorrect bearer tokens", async () => {
   await withServer(async () => {}, async base => {
     const missing = await fetch(base + "/health", { headers: { origin: ORIGIN } });
