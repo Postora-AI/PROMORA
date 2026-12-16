@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { once } from "node:events";
 import { createRendererServer } from "../http-server.mjs";
-import { buildChildEnvironment } from "../server.mjs";
+import { buildChildEnvironment } from "../process-env.mjs";
 
 const TOKEN = "test-token-that-is-at-least-thirty-two-characters";
 const ORIGIN = "https://promora.example";
