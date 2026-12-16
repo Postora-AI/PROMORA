@@ -265,7 +265,7 @@ returns jsonb
 language plpgsql
 security definer
 set search_path = public
-as $
+as $spend_guard$
 begin
   if p_amount is null or p_amount <= 0 then
     raise exception 'amount must be a positive whole number' using errcode = '22023';
@@ -284,7 +284,7 @@ begin
     p_idempotency_key
   );
 end;
-$$;
+$spend_guard$;
 revoke all on function public.spend_credits(uuid, int, text, text) from public, anon;
 grant execute on function public.spend_credits(uuid, int, text, text) to authenticated, service_role;
 
@@ -301,7 +301,7 @@ returns jsonb
 language plpgsql
 security definer
 set search_path = public
-as $
+as $spend_guard$
 begin
   if p_amount is null or p_amount <= 0 then
     raise exception 'amount must be a positive whole number' using errcode = '22023';
@@ -320,7 +320,7 @@ begin
     p_idempotency_key
   );
 end;
-$$;
+$spend_guard$;
 
 create or replace function public.refund_workspace_ai_credits(
   p_debit_transaction_id uuid,
