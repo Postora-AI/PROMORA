@@ -38,7 +38,7 @@ No provider request is enabled by this adapter. Existing master and feature kill
 - tests/fixtures/staging-ai-schema-contract.sql is a sanitized PGlite contract fixture derived from observed table columns and RPC signatures, with no production rows or secrets.
 - tests/fixtures/staging-ai-runtime.sql includes the observed AI ledger/request tables, indexes, entitlement tables, auth-role stubs, selected RLS policies/grants, and the actual Staging private.consume_workspace_ai_credits, public.consume_workspace_ai_credits, public.refund_workspace_ai_credits and public.recover_stale_ai_generation_request function bodies copied from read-only catalog inspection.
 - tests/functions/staging-ai-contract.test.mjs checks the schema and RPC signatures.
-- tests/functions/staging-ai-runtime.test.mjs executes those real function bodies in disposable PGlite and verifies debit/idempotency, changed-amount rejection, workspace-client denial, idempotent refunds, stale recovery/refund, no-debit recovery, fresh-request protection, prompt-hash constraints, selected RLS behavior and balance normalization.
+- tests/functions/staging-ai-runtime.test.mjs executes those real function bodies in disposable PGlite and verifies debit/idempotency, changed-amount rejection, workspace-client denial, idempotent refunds, stale recovery/refund, no-debit recovery, fresh-request protection, prompt-hash constraints, selected RLS behavior, balance normalization and 105-row recovery pagination without skipped requests.
 - tests/functions/functions.test.mjs covers entitlement precedence, stale-recovery fallback and balance normalization.
 - tests/security/run.mjs retains the repository 001–007 RLS suite and adds regression checks for Staging entitlement precedence and shared adapter wiring.
 
