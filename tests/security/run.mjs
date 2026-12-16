@@ -14,6 +14,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
 import { ensurePrivateWorkspaceMediaBucket } from '../../supabase/functions/_shared/workspace-media-bucket.mjs';
 import { checkWorkspaceFeatureEntitlement } from '../../supabase/functions/_shared/workspace-feature-entitlement.mjs';
+import { resolveStagingFeatureEntitlement } from '../../supabase/functions/_shared/staging-feature-entitlement.mjs';
 import { validateAgentPayload } from '../../supabase/functions/ai-agent/ai-agent-security.mjs';
 import { detectMediaContentType, isMediaContentTypeAllowed, isWorkspaceMediaKey } from '../../supabase/functions/media-storage/media-validation.mjs';
 import {
@@ -960,6 +961,23 @@ async function main() {
       && !isWorkspaceMediaKey('ws-1/media-1/', 'ws-1', 'media-1')
       && !isWorkspaceMediaKey('x'.repeat(513), 'ws-1', 'media-1'),
     'Reject cross-workspace, cross-media, prefix-confusion, empty and oversized object keys');
+
+
+  // ---- Live Staging entitlement adapter regression tests ----------------
+  record('76. Staging entitlement adapter fails closed when rows or keys are missing',
+    resolveStagingFeatureEntitlement(undefined, undefined, 'ai_agent').enabled === false
+      && resolveStagingFeatureEntitlement({}, {}, 'ai_agent').enabled === false
+      && resolveStagingFeatureEntitlement(undefined, { ai_agent: false }, 'ai_agent').enabled === false,
+    'Absent overrides never inherit an implicit plan allow');
+  record('77. Staging entitlement adapter requires explicit true and preserves user precedence',
+    resolveStagingFeatureEntitlement(undefined, { ai_agent: true }, 'ai_agent').enabled === true
+      && resolveStagingFeatureEntitlement({ ai_agent: true }, { ai_agent: false }, 'ai_agent').enabled === true
+      && resolveStagingFeatureEntitlement({ ai_agent: false }, { ai_agent: true }, 'ai_agent').enabled === false,
+    'User true overrides workspace false; user false denies workspace true');
+  record('78. Staging entitlement adapter ignores malformed truthy values',
+    resolveStagingFeatureEntitlement({ ai_agent: 'true' }, { ai_agent: 1 }, 'ai_agent').enabled === false
+      && resolveStagingFeatureEntitlement({ ai_agent: null }, { ai_agent: 'enabled' }, 'ai_agent').enabled === false,
+    'Only literal JSON booleans can grant access');
 
   const failed = results.filter(r => !r.pass);
   console.log(`\n=== ${results.length - failed.length}/${results.length} security tests passed ===`);
