@@ -31,8 +31,8 @@ export function Overview() {
   const upcoming = [...visiblePosts].filter(p => p.status === 'scheduled' || p.status === 'pending-approval').sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)).slice(0, 4);
   return (
     <div>
-      <PageHead eyebrow={`Workspace · ${brand.name}`} title="Good day. Your agent is on duty." sub={workspace.configured ? "Workspace-backed content. Publishing metrics require connected social accounts." : "Everything below is clearly-labelled demo data until your accounts and backend services are connected."}>
-        <Link to="/app/agent" className="btn-gold px-5 py-3 text-sm inline-flex items-center gap-2"><Sparkles size={16} /> Brief AI Agent</Link>
+      <PageHead eyebrow={`Workspace · ${brand.name}`} title="Your workspace at a glance." sub={workspace.configured ? "Workspace-backed content. Publishing metrics require connected social accounts." : "Everything below is clearly-labelled demo data until your accounts and backend services are connected."}>
+        <Link to="/app/agent" className="btn-gold px-5 py-3 text-sm inline-flex items-center gap-2"><Sparkles size={16} /> Plan a campaign</Link>
         <Link to="/app/calendar" className="btn-ghost px-5 py-3 text-sm inline-flex items-center gap-2"><CalendarDays size={16} /> Calendar</Link>
       </PageHead>
 
@@ -68,7 +68,7 @@ export function Overview() {
         <StatCard label="Connected accounts" value="0" sub="Connect Facebook & Instagram" icon={<Share2 size={20} />} />
         <StatCard label="Published posts" value={String(published.length)} sub={workspace.configured ? "Workspace records" : "Demo period"} icon={<Send size={20} />} />
         <StatCard label="Scheduled posts" value={String(scheduled.length)} sub={`${visiblePosts.filter(p => p.status === 'pending-approval').length} awaiting approval`} icon={<Clock3 size={20} />} />
-        <StatCard label="Content generated" value={String(visiblePosts.length + tasks.length * 12)} sub="Posts, videos & captions" icon={<PenSquare size={20} />} />
+        <StatCard label="Content generated" value={String(visiblePosts.length + tasks.filter(task => !task.id.startsWith('local-')).length * 12)} sub="Posts, videos & captions" icon={<PenSquare size={20} />} />
       </div>
 
       <div className="grid lg:grid-cols-3 gap-5 mb-6">
