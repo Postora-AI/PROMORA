@@ -12,6 +12,6 @@
     "acceptance": "node acceptance.mjs"
   },
   "dependencies": {
-    "@hyperframes/cli": "0.10.46"
+    "hyperframes": "0.10.46"
   }
 }
