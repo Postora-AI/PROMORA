@@ -147,3 +147,138 @@ test('private Storage keys are strictly scoped to their workspace', () => {
   assert.equal(isWorkspaceStorageKey('legacy/private.png', a), false);
   assert.equal(isWorkspaceStorageKey(null, a), false);
 });
+
+
+import {
+  checkWorkspaceFeatureEntitlement,
+  recoverStaleAiGenerationRequests,
+} from '../../supabase/functions/_shared/workspace-feature-entitlement.mjs';
+
+function mockQuery(result, calls, table) {
+  const query = {
+    select(columns) { calls.push([table, 'select', columns]); return this; },
+    eq(column, value) { calls.push([table, 'eq', column, value]); return this; },
+    lt(column, value) { calls.push([table, 'lt', column, value]); return this; },
+    order(column, options) { calls.push([table, 'order', column, options]); return this; },
+    maybeSingle() { return Promise.resolve(result); },
+    range(start, end) { calls.push([table, 'range', start, end]); return Promise.resolve(result); },
+  };
+  return query;
+}
+
+function mockAdmin({ tables = {}, rpcResults = {} } = {}) {
+  const calls = [];
+  return {
+    calls,
+    from(table) {
+      calls.push(['from', table]);
+      return mockQuery(tables[table] ?? { data: null, error: null }, calls, table);
+    },
+    async rpc(name, args) {
+      calls.push(['rpc', name, args]);
+      const result = rpcResults[name] ?? { data: null, error: null };
+      return typeof result === 'function' ? result(args) : result;
+    },
+  };
+}
+
+test('AI entitlement adapter preserves the repository feature_entitlements contract', async () => {
+  const admin = mockAdmin({
+    tables: {
+      feature_entitlements: { data: { enabled: true, limit_value: 12 }, error: null },
+    },
+  });
+  assert.deepEqual(
+    await checkWorkspaceFeatureEntitlement(admin, 'workspace-a', 'ai_agent'),
+    { ok: true, enabled: true, limit: 12 },
+  );
+  assert.equal(admin.calls.some(call => call[1] === 'workspace_entitlements'), false);
+});
+
+test('AI entitlement adapter uses explicit workspace feature_overrides on Staging', async () => {
+  const admin = mockAdmin({
+    tables: {
+      feature_entitlements: { data: null, error: { code: 'PGRST205' } },
+      workspace_entitlements: { data: { feature_overrides: { ai_agent: true, ai_image: false } }, error: null },
+    },
+  });
+  assert.deepEqual(
+    await checkWorkspaceFeatureEntitlement(admin, 'workspace-a', 'ai_agent'),
+    { ok: true, enabled: true, limit: null },
+  );
+  assert.deepEqual(
+    await checkWorkspaceFeatureEntitlement(admin, 'workspace-a', 'ai_video'),
+    { ok: true, enabled: false, limit: null },
+  );
+});
+
+test('AI entitlement adapter fails closed for missing rows, malformed overrides and unexpected errors', async () => {
+  const missing = mockAdmin({
+    tables: {
+      feature_entitlements: { data: null, error: { code: '42P01' } },
+      workspace_entitlements: { data: null, error: null },
+    },
+  });
+  assert.deepEqual(
+    await checkWorkspaceFeatureEntitlement(missing, 'workspace-a', 'ai_agent'),
+    { ok: true, enabled: false, limit: null },
+  );
+
+  const malformed = mockAdmin({
+    tables: {
+      feature_entitlements: { data: null, error: { code: 'PGRST205' } },
+      workspace_entitlements: { data: { feature_overrides: ['ai_agent'] }, error: null },
+    },
+  });
+  assert.equal((await checkWorkspaceFeatureEntitlement(malformed, 'workspace-a', 'ai_agent')).enabled, false);
+
+  const denied = mockAdmin({
+    tables: {
+      feature_entitlements: { data: null, error: { code: '42501' } },
+    },
+  });
+  assert.deepEqual(
+    await checkWorkspaceFeatureEntitlement(denied, 'workspace-a', 'ai_agent'),
+    { ok: false, enabled: false, limit: null },
+  );
+  assert.equal(denied.calls.some(call => call[1] === 'workspace_entitlements'), false);
+});
+
+test('Staging stale-request adapter falls back to the singular locked RPC', async () => {
+  const oldRequest = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+  const admin = mockAdmin({
+    tables: {
+      ai_generation_requests: {
+        data: [{ request_id: oldRequest }],
+        error: null,
+      },
+    },
+    rpcResults: {
+      recover_stale_ai_generation_requests: { data: null, error: { code: 'PGRST202' } },
+      recover_stale_ai_generation_request: ({ p_request_id }) => ({
+        data: [{ recovered: p_request_id === oldRequest, outcome: 'stale_request_failed_and_refunded' }],
+        error: null,
+      }),
+    },
+  });
+  const result = await recoverStaleAiGenerationRequests(admin, 'workspace-a', {
+    now: () => new Date('2026-12-17T00:10:00.000Z'),
+  });
+  assert.deepEqual(result, { ok: true, recoveredCount: 1 });
+  assert.ok(admin.calls.some(call => call[0] === 'rpc' && call[1] === 'recover_stale_ai_generation_request'));
+  assert.ok(admin.calls.some(call => call[0] === 'ai_generation_requests' && call[1] === 'lt'
+    && call[2] === 'updated_at' && call[3] === '2026-12-17T00:05:00.000Z'));
+});
+
+test('Stale-request adapter keeps unexpected bulk RPC failures fail-closed', async () => {
+  const admin = mockAdmin({
+    rpcResults: {
+      recover_stale_ai_generation_requests: { data: null, error: { code: '42501' } },
+    },
+  });
+  assert.deepEqual(
+    await recoverStaleAiGenerationRequests(admin, 'workspace-a'),
+    { ok: false, recoveredCount: 0 },
+  );
+  assert.equal(admin.calls.some(call => call[0] === 'from'), false);
+});
