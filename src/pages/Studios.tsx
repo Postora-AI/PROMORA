@@ -4,7 +4,7 @@ import { PenSquare, Image as ImageIcon, Sparkles, Save, CalendarDays, Check, Upl
 import { PageHead, StatusBadge, DemoBadge, Field, Modal, EmptyState } from '../components/ui';
 import { useStore, uid, addDays, generateCaption, hashtagsFor, cap, type Platform, type Post } from '../lib/store';
 import { useAuth } from '../lib/auth';
-import { supabase, config } from '../lib/supabase';
+import { supabase } from '../lib/supabase';
 import { useWorkspace } from '../lib/WorkspaceProvider';
 import { assignContentToClient, createWorkspaceContent, updateWorkspaceDraft, listClientContentAssignments, listContentItems, listContentReviews, listMediaAssets, submitContentReview, type ClientContentAssignmentRow, type ContentReviewRow } from '../lib/workspaceData';
 import { ASPECT_RATIOS, validateMediaFile } from '../lib/media';
@@ -351,6 +351,8 @@ export function ImageStudio() {
 }
 
 function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspaceId: string | null; workspaceRole: import('../lib/workspaceContext').WorkspaceRole | null; configured: boolean }) {
+  // No genuinely quota-free, unlimited image provider is verified for launch.
+  const imageProviderEnabled = false;
   const { toast, log, media, setMedia, brand, setPosts } = useStore();
   const [prompt, setPrompt] = useState(`Signature dish on a dark slate plate, ${brand.name}, cinematic`);
   const [style, setStyle] = useState(IMAGE_STYLES[1].name);
@@ -457,7 +459,7 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
     const src = selectedImage;
     if (!src?.url) { toast('Pick an uploaded image as the edit source first — text briefs have no pixels to edit.', 'err'); return; }
     if (editInstruction.trim().length < 3) { toast('Describe the edit first — e.g. “warmer light, darker background”.', 'err'); return; }
-    if (!config.aiImageGenerationEnabled) { setShowSetup(true); return; }
+    if (!imageProviderEnabled) { toast('AI image generation and editing are disabled in free-only mode. You can still upload your own images and save local briefs.'); return; }
     setEditing(true);
     try {
       let sourceMediaId = src.mediaId;
@@ -481,7 +483,7 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
 
   const generateImage = async () => {
     if (!configured || !workspaceId || !supabase) { toast('Live image generation requires a signed-in workspace.', 'err'); return; }
-    if (!config.aiImageGenerationEnabled) { setShowSetup(true); return; }
+    if (!imageProviderEnabled) { toast('AI image generation is disabled in free-only mode. Upload your own image or save a local brief instead.'); return; }
     if (prompt.trim().length < 8) { toast('Add a more detailed image prompt first.', 'err'); return; }
     setGenerating(true);
     try {
@@ -500,16 +502,16 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
 
   return (
     <div>
-      <PageHead eyebrow="AI Image Studio" title="Visuals worthy of your brand." sub="Prompt, style and format marketing imagery in all ten production ratios. With a verified workspace, validated uploads and generated outputs use private workspace-media storage. Live AI requests stay disabled until explicit opt-in and server-side free-quota verification." />
+      <PageHead eyebrow="AI Image Studio" title="Visuals worthy of your brand." sub="Prompt, style and format marketing imagery in all ten production ratios. With a verified workspace, validated uploads and generated outputs use private workspace-media storage. AI generation and editing are disabled in free-only mode; uploads, local briefs and downloads remain available." />
       <div className="grid xl:grid-cols-[1fr_1.1fr] gap-5 items-start">
         <div className="panel-gold p-6 space-y-4">
           <h3 className="font-display text-2xl font-bold flex items-center gap-2"><ImageIcon size={19} className="text-brand" /> Text-to-image</h3>
           <div className="rounded-xl border border-brand/30 bg-brand/10 px-4 py-3.5 text-sm flex gap-3" role="note">
             <AlertTriangle size={18} className="text-brand shrink-0 mt-0.5" />
-            <p className="leading-relaxed">Live image generation is {config.aiImageGenerationEnabled ? 'enabled' : 'disabled'}. <button className="text-brand font-bold underline underline-offset-2" onClick={() => setShowSetup(true)}>View setup steps</button> — generation and editing use the server-side AI endpoint; no provider key is exposed in the browser.</p>
+            <div className="space-y-2"><p className="leading-relaxed">AI image generation is disabled in free-only mode because no genuinely quota-free, unlimited provider has been verified. Upload your own images or save a local brief; no AI provider is called.</p><button type="button" className="text-brand font-bold underline underline-offset-2 text-sm" onClick={() => setShowSetup(true)}>Why is it disabled?</button></div>
           </div>
           <Field label="Prompt"><textarea className="input min-h-[96px]" value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="Describe the image you want…" /></Field>
-          <Field label="Enhanced prompt (sent to provider)"><div className="input !cursor-default text-[.82rem] leading-relaxed muted min-h-[64px]">{enhanced}</div></Field>
+          <Field label="Prepared prompt (not sent to any provider)"><div className="input !cursor-default text-[.82rem] leading-relaxed muted min-h-[64px]">{enhanced}</div></Field>
           <Field label="Style">
             <div className="flex flex-wrap gap-2">{IMAGE_STYLES.map(s => <button type="button" key={s.name} onClick={() => setStyle(s.name)} className={`chip ${style === s.name ? 'active' : ''}`}>{s.name}</button>)}</div>
           </Field>
@@ -517,7 +519,7 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
             <div className="flex gap-2 flex-wrap">{ASPECT_RATIOS.map(r => <button type="button" key={r.label} onClick={() => setRatio(r.label)} className={`chip ${ratio === r.label ? 'active' : ''}`}>{r.label}</button>)}</div>
           </Field>
           <div className="flex flex-wrap gap-2">
-            <button disabled={generating} className="btn-gold px-5 py-3 text-sm inline-flex items-center gap-2 disabled:opacity-60" onClick={() => void generateImage()}><Wand2 size={16} /> {generating ? "Generating…" : "Generate Image"}</button>
+            <button disabled={generating || !imageProviderEnabled} className="btn-gold px-5 py-3 text-sm inline-flex items-center gap-2 disabled:opacity-60" onClick={() => void generateImage()}><Wand2 size={16} /> {generating ? "Generating…" : "AI Generation Disabled"}</button>
             <button className="btn-ghost px-4 py-3 text-sm inline-flex items-center gap-2" onClick={() => { setSeed(s => s + 1); toast('Prompt variation created — same brief, fresh composition seed.'); }}><RefreshCw size={15} /> Regenerate Brief</button>
             <button className="btn-ghost px-4 py-3 text-sm inline-flex items-center gap-2" disabled={configured && (!workspaceId || !workspaceRole)} onClick={() => void attachToPost()}><Check size={15} /> {configured ? 'Create Workspace Post Draft' : 'Add to Demo Post Draft'}</button>
           </div>
@@ -536,7 +538,7 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
                 <div>
                   <p className="font-display text-xl sm:text-2xl text-white/95 max-w-md leading-snug">“{prompt.trim() || 'Your image prompt'}”</p>
                   <p className="text-white/60 text-xs mt-3 tracking-widest uppercase font-bold">{brand.name} · {style}</p>
-                  <p className="text-white/45 text-[.68rem] mt-2">Style preview — the generated image appears here after the server-side AI request succeeds.</p>
+                  <p className="text-white/45 text-[.68rem] mt-2">Style preview — your uploaded image appears here. AI-generated output is disabled in free-only mode.</p>
                 </div>
               </div>
             )}
@@ -553,11 +555,11 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
           </div>
 
           <div className="panel p-6 space-y-3">
-            <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Wand2 size={19} className="text-brand" /> AI edit</h3>
+            <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Wand2 size={19} className="text-brand" /> Image editing</h3>
             <p className="text-sm muted leading-relaxed">
               Source: <b className="text-white">{selectedImage ? selectedImage.name : 'none selected'}</b>
               {selectedImage && !selectedImage.url ? ' — this library entry is a text brief without an image file. Upload the image to edit it.' : ' — the original is preserved; the edit is saved as a new image.'}
-              {!config.aiImageGenerationEnabled && ' Live AI generation is disabled by the application feature flag.'}
+              {!imageProviderEnabled && ' AI editing is disabled in free-only mode until a genuinely quota-free, unlimited provider is verified.'}
             </p>
             <Field label="Edit instruction">
               <input className="input" value={editInstruction} onChange={e => setEditInstruction(e.target.value)} placeholder="e.g. Warmer golden light, darker background, more negative space" />
@@ -580,11 +582,11 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
                     <span className="text-[.65rem] font-bold tracking-widest uppercase shrink-0" style={{ color: 'var(--muted)' }}>{m.url ? 'Image' : 'Brief'}</span>
                   </button>
                 </li>))}</ul>}
-            <p className="text-xs muted mt-3">Click any item to preview it and use it as the AI-edit source. With a verified workspace, uploads are size/MIME-validated and stored in private workspace-media storage — external image URLs are never fetched.</p>
+            <p className="text-xs muted mt-3">Click any item to preview or download it. AI editing is currently disabled in free-only mode. With a verified workspace, uploads are size/MIME-validated and stored in private workspace-media storage — external image URLs are never fetched.</p>
           </div>
         </div>
       </div>
-      <Modal open={showSetup} onClose={() => setShowSetup(false)} title="Enable server-side AI image generation">
+      <Modal open={showSetup} onClose={() => setShowSetup(false)} title="Why AI image generation is disabled">
         <div className="space-y-3 text-sm muted leading-relaxed">
           <p>Live Image Studio calls the server-side ai-image-generate Edge Function. Provider keys never enter browser code:</p>
           <ol className="list-decimal pl-5 space-y-2">

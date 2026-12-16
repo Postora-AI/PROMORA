@@ -2,8 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Bot, Send, Trash2, Pencil, Sparkles, Zap, ChevronRight } from 'lucide-react';
 import { PageHead, StatusBadge, DemoBadge, Field, Modal } from '../components/ui';
 import { useAuth } from '../lib/auth';
-import { supabase, config } from '../lib/supabase';
-import { useStore, addDays, iso, type AgentTask, type Platform } from '../lib/store';
+import { supabase } from '../lib/supabase';
+import { useStore, uid, addDays, iso, type AgentTask, type Platform } from '../lib/store';
 import { useWorkspace } from '../lib/WorkspaceProvider';
 
 type AgentTaskRow = { id: string; actor_id: string | null; instruction: string; start_date: string | null; end_date: string | null; daily_posts: number | null; daily_videos: number | null; platforms: string | null; publishing_mode: string | null; status: string | null; progress: number | null; created_at: string; credits_used: number | null };
@@ -20,7 +20,7 @@ export default function Agent() {
   const [platforms, setPlatforms] = useState<Platform>('Both');
   const [mode, setMode] = useState<AgentTask['mode']>('Automatic');
   const [chat, setChat] = useState<{ from: 'user' | 'agent'; text: string }[]>([
-    { from: 'agent', text: `Hello — I’m your PROMORA agent. I’ve reviewed ${brand.name}’s brand profile (${brand.industry}, ${brand.tone.toLowerCase()} tone). Tell me what to create, or use the task builder and I’ll draft a full plan.` },
+    { from: 'agent', text: `Hello — I can help organize a campaign brief for ${brand.name || 'your brand'}. The local helper can prepare a plan without AI calls or credits. Provider-backed AI is currently disabled under the $0 / no-quota requirement.` },
   ]);
   const [chatInput, setChatInput] = useState('');
   const [editTask, setEditTask] = useState<AgentTask | null>(null);
@@ -29,6 +29,8 @@ export default function Agent() {
   const [privacyAcknowledged, setPrivacyAcknowledged] = useState(false);
   const [chatBusy, setChatBusy] = useState(false);
   const [canManageTasks, setCanManageTasks] = useState(false);
+  // No genuinely quota-free, unlimited provider has been verified for launch. Keep provider calls fail-closed even if an environment flag is accidentally enabled.
+  const liveAgentReady = false;
 
   useEffect(() => {
     if (!configured || !user || !workspaceId || !supabase) { setCanManageTasks(false); return; }
@@ -37,14 +39,14 @@ export default function Agent() {
     void supabase.from('ai_tasks').select('*').eq('workspace_id', workspaceId).order('created_at', { ascending: false }).limit(50)
       .then(({ data, error }) => {
         if (!active || error || !data) return;
-        setTasks(() => (data as AgentTaskRow[]).map((row) => ({
+        setTasks(current => [...current.filter(item => item.id.startsWith('local-')), ...(data as AgentTaskRow[]).map((row) => ({
           id: row.id, actorId: row.actor_id ?? undefined, instruction: row.instruction, start: row.start_date ?? addDays(0), end: row.end_date ?? addDays(0),
           dailyPosts: row.daily_posts ?? 0, dailyVideos: row.daily_videos ?? 0,
-          platforms: row.platforms === 'facebook' ? 'Facebook' : row.platforms === 'instagram' ? 'Instagram' : 'Both',
-          mode: row.publishing_mode === 'approval_required' ? 'Approval required' : 'Automatic',
-          status: row.status === 'completed' ? 'Completed' : row.status === 'failed' ? 'Needs attention' : row.status === 'paused' ? 'Paused' : row.status === 'needs_attention' ? 'Needs attention' : row.status === 'running' ? 'Running' : 'Planning',
+          platforms: (row.platforms === 'facebook' ? 'Facebook' : row.platforms === 'instagram' ? 'Instagram' : 'Both') as Platform,
+          mode: (row.publishing_mode === 'approval_required' ? 'Approval required' : 'Automatic') as AgentTask['mode'],
+          status: (row.status === 'completed' ? 'Completed' : row.status === 'failed' ? 'Needs attention' : row.status === 'paused' ? 'Paused' : row.status === 'needs_attention' ? 'Needs attention' : row.status === 'running' ? 'Running' : 'Planning') as AgentTask['status'],
           progress: row.progress ?? 0, createdAt: row.created_at, creditsUsed: row.credits_used ?? 0,
-        })));
+        }))]);
       });
     return () => { active = false; };
   }, [configured, user?.id, workspaceId, workspaceRole, setTasks]);
@@ -52,11 +54,19 @@ export default function Agent() {
   const createTask = async (instr: string) => {
     if (instr.trim().length < 12) { toast('Please describe your campaign in a little more detail.', 'err'); return; }
     if (end < start) { toast('End date must be after the start date.', 'err'); return; }
-    if (!privacyAcknowledged) { toast('Please review and acknowledge the Gemini Free Tier data-use notice.', 'err'); return; }
-    if (!configured || !user || !workspaceId || !supabase || !config.aiGenerationEnabled) {
-      toast('Live AI Agent requires a signed-in workspace and enabled server-side AI.', 'err');
+    if (!liveAgentReady) {
+      const localTask: AgentTask = {
+        id: 'local-' + uid(), actorId: user?.id, instruction: instr.trim(), start, end, dailyPosts, dailyVideos,
+        platforms, mode, status: 'Planning', progress: 0, createdAt: iso(new Date()), creditsUsed: 0,
+      };
+      setTasks(prev => [localTask, ...prev]);
+      toast('Local campaign plan saved. No AI provider was called, no content was generated, and no credits were used.');
+      log('Saved local campaign brief: ' + localTask.id);
+      setChat(items => [...items, { from: 'agent', text: 'Your campaign plan has been saved locally. I have not generated captions, images or videos. You can edit the dates, daily volume and platform settings in Task Builder; no credits were used.' }]);
       return;
     }
+    if (!supabase || !user || !workspaceId) { toast('A signed-in workspace is required for the live AI Agent.', 'err'); return; }
+    if (!privacyAcknowledged) { toast('Please review and acknowledge the Gemini Free Tier data-use notice.', 'err'); return; }
     setBusy(true);
     try {
       const { data, error } = await supabase.functions.invoke('ai-agent', {
@@ -98,16 +108,41 @@ export default function Agent() {
     e.preventDefault();
     const msg = chatInput.trim();
     if (!msg || chatBusy) return;
-    setChat(items => [...items, { from: 'user', text: msg }]);
+    setChatBusy(true);
     setChatInput('');
     setInstruction(msg);
-    setChat(items => [...items, {
-      from: 'agent',
-      text: 'Your brief is loaded into the campaign builder. Choose the dates and daily volume, then select “Create Task” to run the server-side AI Agent. This chat preview does not call an AI provider or spend credits.',
-    }]);
+
+    // Honest, contextual local brief assistance. It does not pretend to be
+    // provider-backed AI and never spends credits while the $0-only provider
+    // path is unavailable.
+    const normalized = msg.toLowerCase();
+    const platformHint = normalized.includes('instagram') && normalized.includes('facebook')
+      ? 'Facebook and Instagram'
+      : normalized.includes('instagram') ? 'Instagram'
+      : normalized.includes('facebook') ? 'Facebook'
+      : 'the platforms selected in Task Builder';
+    const contentHint = normalized.includes('video') || normalized.includes('reel')
+      ? 'video/Reel content'
+      : normalized.includes('image') || normalized.includes('photo')
+      ? 'image and post content'
+      : 'social content';
+    const focus = msg.length > 220 ? msg.slice(0, 217).trimEnd() + '…' : msg;
+    const response = [
+      `I copied your request into the Task Builder for ${brand.name || 'your brand'}.`,
+      `Your brief: “${focus}”`,
+      `I detected a focus on ${contentHint} and ${platformHint}. Please check the dates and daily post/video counts on the right before creating the task.`,
+      'This is local brief assistance, not a live AI answer. The provider-backed chat is still disabled under the current $0 / no-quota policy, so no provider was called and no credits were used.',
+    ].join('\n\n');
+    setChat(items => [...items, { from: 'user', text: msg }, { from: 'agent', text: response }]);
+    setChatBusy(false);
   };
 
   const del = async (t: AgentTask) => {
+    if (t.id.startsWith('local-')) {
+      setTasks(prev => prev.filter(x => x.id !== t.id));
+      toast('Local campaign plan removed.');
+      return;
+    }
     if (!supabase || !workspaceId) return;
     const { error } = await supabase.from('ai_tasks').delete().eq('id', t.id).eq('workspace_id', workspaceId);
     if (error) { toast('Task could not be deleted. Workspace Admin permission may be required.', 'err'); return; }
@@ -118,8 +153,8 @@ export default function Agent() {
 
   return (
     <div>
-      <PageHead eyebrow="AI Agent" title="Brief it once. It does the month." sub="When explicitly enabled and configured, Gemini creates a saved campaign plan and workspace drafts. Autonomous execution, scheduling and publishing are separate release steps.">
-        {!(config.aiGenerationEnabled && configured && user && workspaceId) && <DemoBadge />}
+      <PageHead eyebrow={liveAgentReady ? "AI Agent" : "Campaign Planner"} title={liveAgentReady ? "Brief it once. Build a campaign plan." : "Plan your campaign step by step."} sub={liveAgentReady ? "The connected server-side Agent can prepare campaign drafts after you approve the provider data-use notice. Publishing remains a separate step." : "Organize your campaign brief and save a local plan. Provider-backed AI is disabled until a genuinely quota-free provider is verified; local plans do not generate content or spend credits."}>
+        {!liveAgentReady && <DemoBadge />}
       </PageHead>
 
       <div className="grid xl:grid-cols-[1.25fr_1fr] gap-5 items-start mb-6">
@@ -127,7 +162,7 @@ export default function Agent() {
         <div className="panel overflow-hidden flex flex-col">
           <div className="flex items-center gap-3 px-5 py-4 border-b" style={{ borderColor: 'var(--line2)' }}>
             <span className="w-11 h-11 rounded-xl border border-gold/30 bg-gold/10 text-gold flex items-center justify-center"><Bot size={20} /></span>
-            <div><p className="font-semibold">PROMORA Agent</p><p className="text-xs muted flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-emerald-300 pulse-dot" /> {config.aiGenerationEnabled && configured && user && workspaceId ? 'AI endpoint enabled · 20 credits per request' : 'Local planning preview'}</p></div>
+            <div><p className="font-semibold">{liveAgentReady ? 'PROMORA AI Agent' : 'PROMORA Brief Helper'}</p><p className="text-xs muted flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-emerald-300 pulse-dot" /> {liveAgentReady ? 'Live AI endpoint · 20 credits per request' : 'Local helper · no AI calls or credits'}</p></div>
             <span className="ml-auto text-xs muted hidden sm:block">{notifs.filter(n => !n.read).length} unread</span>
           </div>
           <div className="p-5 space-y-3.5 max-h-[380px] overflow-y-auto" aria-live="polite">
@@ -166,12 +201,16 @@ export default function Agent() {
               ))}
             </div>
           </Field>
-          <label className="flex items-start gap-2.5 text-xs muted leading-relaxed">
-            <input type="checkbox" className="mt-0.5" checked={privacyAcknowledged} onChange={e => setPrivacyAcknowledged(e.target.checked)} required />
-            <span>I understand my campaign brief and brand profile will be sent to Google Gemini Free Tier, where submitted content may be used to improve Google products. I will not include sensitive personal data, passwords, or confidential client information. <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noreferrer" className="underline">Google Gemini API terms</a>.</span>
-          </label>
-          <button disabled={busy || !privacyAcknowledged} className="btn-gold w-full py-3.5 text-sm disabled:opacity-60">{busy ? 'Agent is planning…' : 'Create Task & Build Calendar'}</button>
-          <p className="text-xs muted flex gap-2"><Zap size={14} className="text-gold shrink-0 mt-0.5" /> Creates a real campaign plan and saves generated drafts to your workspace. No social posts are published automatically.</p>
+          {liveAgentReady ? (
+            <label className="flex items-start gap-2.5 text-xs muted leading-relaxed">
+              <input type="checkbox" className="mt-0.5" checked={privacyAcknowledged} onChange={e => setPrivacyAcknowledged(e.target.checked)} required />
+              <span>I understand my campaign brief and brand profile will be sent to Google Gemini Free Tier, where submitted content may be used to improve Google products. I will not include sensitive personal data, passwords, or confidential client information. <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noreferrer" className="underline">Google Gemini API terms</a>.</span>
+            </label>
+          ) : (
+            <p className="text-xs muted rounded-lg p-3 border border-brand/20 bg-brand/5">Local planning mode: save your instructions and schedule as a draft plan. This does not call AI, create captions/media or spend credits.</p>
+          )}
+          <button disabled={busy || (liveAgentReady && !privacyAcknowledged)} className="btn-gold w-full py-3.5 text-sm disabled:opacity-60">{busy ? 'Agent is planning…' : liveAgentReady ? 'Create AI Task & Build Calendar' : 'Save Local Campaign Plan'}</button>
+          <p className="text-xs muted flex gap-2"><Zap size={14} className="text-gold shrink-0 mt-0.5" /> {liveAgentReady ? 'Creates a server-side campaign plan and saves generated drafts. No social posts are published automatically.' : 'Saves only your local campaign instructions and schedule. No generated content or automatic publishing.'}</p>
         </form>
       </div>
 

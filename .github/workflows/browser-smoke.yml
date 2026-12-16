@@ -1,0 +1,54 @@
+name: Browser smoke tests
+
+on:
+  pull_request:
+    paths:
+      - "src/**"
+      - "index.html"
+      - "package.json"
+      - "package-lock.json"
+      - "vite.config.ts"
+      - "tests/e2e/**"
+      - ".github/workflows/browser-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  public-route-smoke:
+    name: Chromium public route smoke tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.19.0"
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Build PROMORA
+        run: npm run build
+      - name: Install pinned Playwright and Chromium
+        run: |
+          npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.58.2
+          npx playwright install --with-deps chromium
+      - name: Start local production preview
+        run: |
+          npm run preview -- --host 127.0.0.1 > /tmp/promora-preview.log 2>&1 &
+          echo $! > /tmp/promora-preview.pid
+          for attempt in $(seq 1 40); do
+            if curl --fail --silent http://127.0.0.1:5173/ > /dev/null; then exit 0; fi
+            sleep 2
+          done
+          cat /tmp/promora-preview.log
+          exit 1
+      - name: Exercise public routes in Chromium
+        run: node tests/e2e/public-routes.smoke.mjs
+      - name: Show preview server log on failure
+        if: failure()
+        run: |
+          if [ -f /tmp/promora-preview.log ]; then cat /tmp/promora-preview.log; else echo 'Preview server was not started.'; fi

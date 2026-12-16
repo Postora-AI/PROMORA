@@ -7,10 +7,12 @@ import { sanitizeNextPath } from '../lib/pure';
 import { useStore } from '../lib/store';
 
 function AuthShell({ title, sub, children, foot }: { title: string; sub: string; children: ReactNode; foot: ReactNode }) {
+  const { session, isAdmin, demoEnabled } = useAuth();
+  const logoDestination = session ? (isAdmin ? '/admin' : '/app') : demoEnabled ? '/app' : '/';
   return (
     <div className="auth-cinematic min-h-screen grid lg:grid-cols-[1.05fr_1fr]" style={{ background: 'var(--bg)' }}>
       <aside className="auth-cinematic-aside hidden lg:flex flex-col justify-between p-12 relative overflow-hidden border-r" style={{ background: '#0B0B0C', borderColor: 'rgba(255,255,255,.07)' }}>
-        <Link to="/" className="relative"><Logo /></Link>
+        <Link to={logoDestination} className="relative" aria-label="Go to PROMORA workspace"><Logo /></Link>
         <div className="relative">
           <h2 className="font-display text-4xl font-bold leading-tight text-white">Your Social Media.<br /><span className="gold-text">Your AI. Your Growth.</span></h2>
           <p className="text-white/60 mt-5 max-w-md leading-relaxed">Brief your AI agent once — it plans, creates, schedules and publishes a month of content for Facebook and Instagram.</p>
@@ -24,7 +26,7 @@ function AuthShell({ title, sub, children, foot }: { title: string; sub: string;
       </aside>
       <main className="flex items-center justify-center p-4 sm:p-8">
         <div className="w-full max-w-md fade-up">
-          <Link to="/" className="lg:hidden flex justify-center mb-8"><Logo /></Link>
+          <Link to={logoDestination} className="lg:hidden flex justify-center mb-8" aria-label="Go to PROMORA workspace"><Logo /></Link>
           <p className="eyebrow mb-2">PROMORA Account</p>
           <h1 className="font-display text-4xl font-bold mb-2">{title}</h1>
           <p className="muted text-sm mb-7 leading-relaxed">{sub}</p>
