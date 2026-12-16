@@ -51,6 +51,9 @@ function loadInitialProject(storageKey: string | null): VideoProject {
 
 interface Scene { time: string; visual: string; vo: string; subtitle: string }
 
+// Fail closed: no provider has been verified as genuinely quota-free and unlimited for launch.
+const QUOTA_FREE_VIDEO_PROVIDER_VERIFIED = false;
+
 export function VideoStudio() {
   const { user, configured, demoEnabled } = useAuth();
   const workspace = useWorkspace();
@@ -267,7 +270,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
   // ---- sequential generation ----
   const generateAll = async () => {
     if (!workspaceId) { setShowSetup(true); return; }
-    if (!config.aiVideoGenerationEnabled) { setShowSetup(true); return; }
+    if (!config.aiVideoGenerationEnabled || !QUOTA_FREE_VIDEO_PROVIDER_VERIFIED) { toast('AI video generation is disabled in free-only mode. Upload your own clips or use the local storyboard renderer.'); return; }
     setGenerating(true);
     const res = await runSequentialGeneration(clips, async (clip) => {
       const r = await generateClipRemote(clip, workspaceId, { aspectRatio: project.aspectRatio });
@@ -652,7 +655,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
           </Field>
         </div>
         <div className="flex flex-wrap items-center gap-2 mt-4">
-          {config.aiVideoGenerationEnabled && (
+          {config.aiVideoGenerationEnabled && QUOTA_FREE_VIDEO_PROVIDER_VERIFIED && (
             <button className="btn-gold px-4 py-2.5 text-sm inline-flex items-center gap-2" disabled={generating} onClick={generateAll}>
               <Sparkles size={15} /> {readyCount === clips.length ? 'Regenerate missing' : readyCount > 0 ? 'Resume generation' : 'Generate clips sequentially'}
             </button>
@@ -663,7 +666,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
             {readyCount}/{clips.length} clips ready · {fmt(totalPlanned)} planned{savedAt ? ` · saved locally ${savedAt}` : ''}
           </span>
         </div>
-        {!config.aiVideoGenerationEnabled && (
+        {(!config.aiVideoGenerationEnabled || !QUOTA_FREE_VIDEO_PROVIDER_VERIFIED) && (
           <p className="text-xs muted mt-3 flex items-center gap-2">
             <AlertTriangle size={14} className="text-brand shrink-0" />
             AI clip generation is hidden in free-only mode because available providers are quota-limited or may incur costs. Upload your own clips or use the local storyboard renderer instead.
