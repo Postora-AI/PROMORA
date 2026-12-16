@@ -1,6 +1,6 @@
 # PROMORA × HyperFrames — Free Local Rendering Adoption Plan
 
-**Status:** architecture / implementation gate (no runtime integration claimed)  
+**Status:** isolated text-storyboard prototype implemented; GitHub CI and real MP4 acceptance passed; desktop browser security QA remains pending  
 **Target branch:** `feature/hyperframes-free-local-renderer`  
 **Base:** `feature/staging-compatible-integration-audit` at `47c9a5ac8113298e2733ea945d4487a777998855`
 
@@ -49,14 +49,12 @@ The inspected integration base is PR #48's branch, not `main`:
 5. **Output handling:** default to local download from the renderer. Workspace persistence is optional and must respect the actual Supabase Storage quota/limits; do not promise unlimited cloud storage.
 6. **Progressive enhancement:** browser preview and storyboard remain available if the local renderer is not connected. Clearly label render availability rather than showing a fake success state.
 
-### Initial API contract (to be implemented and tested)
+### Implemented prototype API (text storyboard only)
 
-- `POST /v1/render-jobs`: accepts a validated composition manifest, output format, aspect ratio, duration, and authorized asset references.
-- `GET /v1/render-jobs/:id`: returns `queued | running | succeeded | failed` plus bounded progress and a safe error code.
-- `GET /v1/render-jobs/:id/output`: streams the completed output only to the authorized requester.
-- Renderer must bind to localhost by default. Remote/self-hosted deployments require TLS, explicit origin allowlisting, authentication, and workspace authorization.
-
-No endpoint is considered implemented by this plan.
+- `GET /health`: authenticated local renderer health/status response.
+- `POST /v1/render`: accepts the bounded storyboard JSON contract and returns a validated MP4 binary response.
+- The service binds only to `127.0.0.1`, requires a 32+ character bearer token and canonical exact browser origin, and does not accept media uploads, remote URLs, arbitrary HTML/JavaScript, or client filesystem paths.
+- This is a synchronous local prototype, not the future multi-tenant workspace render-job API.
 
 ## Security and resource controls required before runtime enablement
 
@@ -85,11 +83,11 @@ When distributing HyperFrames code or modified portions, include the Apache-2.0 
 
 1. Confirm the active Video Studio base and keep this work stacked on the PR #48 integration branch; do not merge or rewrite PR #48.
 2. Build and unit-test a pure composition-manifest validator/builder (no renderer process, network, or database side effects).
-3. Add a local renderer service using the pinned HyperFrames packages; run its lint/check/render flow against a small deterministic fixture.
-4. Add security tests for malicious filenames, path traversal, untrusted markup, oversized inputs, unsupported codecs, unauthorized assets, output validation, timeout, and cleanup.
-5. Add the opt-in Video Studio render-from-assets UI and preserve the storyboard/script export fallback.
-6. Run repository typecheck/build, unit/security tests, renderer fixture tests, and desktop/mobile browser QA.
-7. Verify a real local render end-to-end. Only then report rendering as implemented. Do not deploy or enable production.
+3. **Complete:** add the isolated localhost renderer and run HyperFrames project check plus real MP4 fixture acceptance in GitHub Actions.
+4. **Complete for current scope:** add security tests for bounded inputs, escaped markup, origin/authentication, concurrency, output verification, timeout handling, and cleanup. Media-upload/asset authorization tests remain future work because uploads are not supported.
+5. **Complete:** add the opt-in Video Studio local storyboard render action and preserve the existing authoring flow.
+6. **Complete:** repository typecheck/build and 14 unit/API tests pass. **Pending:** browser Loopback Network Access/CORS and supported desktop browser QA.
+7. **Complete in CI:** real H.264 1080×1920 MP4 fixture rendered and verified. Do not enable in Preview/Production until desktop browser security QA is complete.
 
 ## Explicit non-goals
 
@@ -104,16 +102,16 @@ A first isolated local-renderer companion now exists under `tools/hyperframes-lo
 - Pinned `hyperframes@0.10.46` (the CLI package declares Apache-2.0; Node.js >=22.19).
 - A pure composition builder validates title, aspect ratio, scene text, per-scene duration, and total duration; it HTML-escapes every user-controlled string and emits static timed clips only.
 - A localhost-only Node HTTP adapter requires a 32+ character bearer token and an exact allowed PROMORA origin; it accepts only the bounded storyboard JSON contract, runs fixed HyperFrames CLI commands without a shell, limits concurrent renders/time/output, and removes temporary project/output files.
-- Built-in Node tests cover composition validation/escaping plus HTTP bearer auth, exact-origin CORS/preflight, malformed and oversized JSON, invalid scene limits, concurrent-render rejection, no-store responses, and cleanup after renderer failure (12 tests total).
+- Built-in Node tests cover composition validation/escaping plus HTTP bearer auth, canonical exact-origin CORS/preflight, malformed and oversized JSON, invalid scene limits, concurrent-render rejection, no-store responses, MP4 verifier rejection, and cleanup after renderer failure (14 tests total).
 
-This prototype is intentionally text/storyboard-only. It does not yet accept uploaded media, voice files, or remote URLs. An opt-in Video Studio UI path now sends the current storyboard to the user's loopback renderer using a manually entered token and downloads the returned MP4; the token is held only in React component state. The UI path, real browser CORS/private-network behavior, and real-machine end-to-end render remain unverified. Do not describe the feature as Preview-ready until those gates pass.
+This prototype is intentionally text/storyboard-only. It does not yet accept uploaded media, voice files, or remote URLs. An opt-in Video Studio UI path sends the current storyboard to the user's loopback renderer using a manually entered token and downloads the returned MP4; the token is held only in React component state. The GitHub Actions real-render acceptance has passed with H.264 1080×1920 MP4 output and FFprobe validation. The PROMORA browser-to-local-renderer CORS/Loopback Network Access flow and target desktop browser QA remain unverified. Do not describe the feature as Preview-ready until those browser gates pass.
 
 The pinned CLI package is used rather than the Producer package because the current npm metadata for `@hyperframes/producer` does not declare a license, while `hyperframes@0.10.46` explicitly declares Apache-2.0. Recheck upstream package metadata before any dependency upgrade.
 
 
 ## CI coverage
 
-A dedicated GitHub Actions workflow syntax-checks the renderer modules, runs composition/API security tests, and runs PROMORA dependency install, typecheck, and production build on relevant PR/push changes. A separate `npm run acceptance` script installs nothing automatically: it prepares the pinned HyperFrames browser, checks `doctor --json`'s `renderReady` gate, renders a deterministic fixture, and verifies the H.264 MP4 with FFprobe. This real-render script has not yet been run; a passing unit workflow does not claim a real MP4 render passed.
+A dedicated GitHub Actions workflow syntax-checks the renderer modules, runs 14 composition/API security tests, verifies the published `hyperframes@0.10.46` package metadata and CLI executable, and runs PROMORA dependency install, typecheck, and production build. The separate `npm run acceptance` script prepares the pinned HyperFrames browser, checks `doctor --json`'s `renderReady` gate, renders a deterministic fixture, and verifies the H.264 MP4 with FFprobe. This real-render acceptance has passed in GitHub Actions; desktop browser permission/CORS QA is still pending.
 
 
 The current local companion is desktop-only: it requires Node.js, Chrome headless shell, and FFmpeg on the same computer as the browser. Android/iOS browser support is not available in this architecture. Do not show this path as mobile-ready; a future mobile experience needs a separate supported rendering strategy that still meets the no-paid-service requirement.
