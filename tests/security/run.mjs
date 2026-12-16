@@ -15,7 +15,7 @@ import { readFileSync } from 'node:fs';
 import { ensurePrivateWorkspaceMediaBucket } from '../../supabase/functions/_shared/workspace-media-bucket.mjs';
 import { checkWorkspaceFeatureEntitlement } from '../../supabase/functions/_shared/workspace-feature-entitlement.mjs';
 import { validateAgentPayload } from '../../supabase/functions/ai-agent/ai-agent-security.mjs';
-import { detectMediaContentType, isMediaContentTypeAllowed } from '../../supabase/functions/media-storage/media-validation.mjs';
+import { detectMediaContentType, isMediaContentTypeAllowed, isWorkspaceMediaKey } from '../../supabase/functions/media-storage/media-validation.mjs';
 import {
   validateImagePayload, isValidImageBytes, resolveImageOrigins, isAllowedImageOrigin,
 } from '../../supabase/functions/ai-image-generate/ai-image-security.mjs';
@@ -950,6 +950,16 @@ async function main() {
       && !isMediaContentTypeAllowed('video', 'image/png', 'video/mp4')
       && !isMediaContentTypeAllowed('brief', 'image/png', 'application/pdf'),
     'Detected MIME must match expected MIME and allowed asset kind');
+
+
+  record('75. media-storage object keys are bound to exact workspace and media IDs',
+    isWorkspaceMediaKey('ws-1/media-1/file.png', 'ws-1', 'media-1')
+      && !isWorkspaceMediaKey('ws-2/media-1/file.png', 'ws-1', 'media-1')
+      && !isWorkspaceMediaKey('ws-1/media-2/file.png', 'ws-1', 'media-1')
+      && !isWorkspaceMediaKey('ws-10/media-1/file.png', 'ws-1', 'media-1')
+      && !isWorkspaceMediaKey('ws-1/media-1/', 'ws-1', 'media-1')
+      && !isWorkspaceMediaKey('x'.repeat(513), 'ws-1', 'media-1'),
+    'Reject cross-workspace, cross-media, prefix-confusion, empty and oversized object keys');
 
   const failed = results.filter(r => !r.pass);
   console.log(`\n=== ${results.length - failed.length}/${results.length} security tests passed ===`);
