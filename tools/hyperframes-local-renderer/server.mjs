@@ -43,7 +43,15 @@ function runCli(args) {
       if (settled) return;
       settled = true;
       if (code === 0) resolve();
-      else reject(new Error("renderer_failed: " + stderr.slice(-1200)));
+      else {
+        const diagnostic = stderr.slice(-1200)
+          .replaceAll(ROOT, "<renderer>")
+          .replace(/https?:\/\/\S+/g, "<url>")
+          .replace(/Bearer\s+\S+/gi, "Bearer <redacted>")
+          .replace(/[\u0000-\u001f\u007f]/g, " ");
+        process.stderr.write(`[hyperframes] ${args[0]} failed (exit ${code}): ${diagnostic}\n`);
+        reject(new Error("renderer_failed"));
+      }
     });
   });
 }
