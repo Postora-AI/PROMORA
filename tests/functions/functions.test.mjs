@@ -172,7 +172,9 @@ function adapterAdmin({ tables = {}, rpcResults = {} } = {}) {
     calls,
     from(table) {
       calls.push(['from', table]);
-      return adapterQuery(tables[table] ?? { data: null, error: null }, calls, table);
+      const configured = tables[table] ?? { data: null, error: null };
+      const result = typeof configured === 'function' ? configured() : configured;
+      return adapterQuery(result, calls, table);
     },
     async rpc(name, args) {
       calls.push(['rpc', name, args]);
@@ -244,7 +246,12 @@ test('AI entitlement adapter fails closed for missing Staging overrides and unex
 test('Staging stale-request adapter falls back to the singular locked RPC', async () => {
   const requestId = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
   const admin = adapterAdmin({
-    tables: { ai_generation_requests: { data: [{ request_id: requestId }], error: null } },
+    tables: {
+      ai_generation_requests: (() => {
+        let reads = 0;
+        return () => ({ data: reads++ === 0 ? [{ request_id: requestId }] : [], error: null });
+      })(),
+    },
     rpcResults: {
       recover_stale_ai_generation_requests: { data: null, error: { code: 'PGRST202' } },
       recover_stale_ai_generation_request: ({ p_request_id }) => ({
@@ -259,7 +266,7 @@ test('Staging stale-request adapter falls back to the singular locked RPC', asyn
   assert.deepEqual(result, { ok: true, recoveredCount: 1 });
   assert.ok(admin.calls.some(call => call[0] === 'rpc' && call[1] === 'recover_stale_ai_generation_request'));
   assert.ok(admin.calls.some(call => call[0] === 'ai_generation_requests' && call[1] === 'lt'
-    && call[2] === 'updated_at' && call[3] === '2026-12-17T00:05:00.000Z'));
+    && call[2] === 'updated_at' && call[3] === '2026-12-17T00:04:00.000Z'));
 });
 
 test('Staging stale-request adapter does not mask unexpected bulk RPC failures', async () => {
@@ -324,4 +331,48 @@ test('Legacy credit balance remains unchanged and Staging reconciliation fails c
     }, 20),
     { ok: false, balance: null },
   );
+});
+
+
+test('Staging stale recovery re-reads the first page so status updates cannot skip later rows', async () => {
+  const pending = Array.from({ length: 105 }, (_, index) => ({
+    request_id: `aaaaaaaa-aaaa-4aaa-8aaa-${String(index + 1).padStart(12, '0')}`,
+  }));
+  const pageRanges = [];
+  const admin = {
+    from(table) {
+      assert.equal(table, 'ai_generation_requests');
+      let workspaceId;
+      let status;
+      return {
+        select() { return this; },
+        eq(column, value) {
+          if (column === 'workspace_id') workspaceId = value;
+          if (column === 'status') status = value;
+          return this;
+        },
+        lt() { return this; },
+        order() { return this; },
+        range(start, end) {
+          pageRanges.push([start, end]);
+          assert.equal(workspaceId, 'workspace-a');
+          assert.equal(status, 'pending');
+          return Promise.resolve({ data: pending.slice(start, end + 1), error: null });
+        },
+      };
+    },
+    async rpc(name, args) {
+      if (name === 'recover_stale_ai_generation_requests') return { data: null, error: { code: 'PGRST202' } };
+      assert.equal(name, 'recover_stale_ai_generation_request');
+      const index = pending.findIndex(row => row.request_id === args.p_request_id);
+      if (index >= 0) pending.splice(index, 1);
+      return { data: [{ recovered: true, outcome: 'stale_request_failed_no_debit' }], error: null };
+    },
+  };
+  const result = await recoverStaleAiGenerationRequests(admin, 'workspace-a', {
+    now: () => new Date('2026-12-17T00:10:00.000Z'),
+  });
+  assert.deepEqual(result, { ok: true, recoveredCount: 105 });
+  assert.equal(pending.length, 0);
+  assert.deepEqual(pageRanges, [[0, 99], [0, 99], [0, 99]]);
 });
