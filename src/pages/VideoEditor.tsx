@@ -21,7 +21,7 @@ import {
 } from '../lib/media';
 import {
   serverMediaReady, renderExportServer,
-  createBrowserTranscriber, generateClipRemote, mp4RecordingSupported, probeVideo,
+  createBrowserTranscriber, generateClipRemote, mp4RecordingSupported, probeAudio, probeVideo,
   recordMediaAsset, renderExport, signedMediaUrl, speechRecognitionSupported,
   transcribeWithServer, uploadMediaObject, type ExportResult,
 } from '../lib/mediaEngine';
@@ -82,6 +82,9 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
   const musicRef = useRef<HTMLAudioElement>(null);
   const [musicUrl, setMusicUrl] = useState<string | undefined>(undefined);
   const [musicName, setMusicName] = useState('');
+  const [localRendererToken, setLocalRendererToken] = useState('');
+  const [hyperframesBusy, setHyperframesBusy] = useState(false);
+  const [hyperframesUrl, setHyperframesUrl] = useState('');
 
   const [generating, setGenerating] = useState(false);
   const [showSetup, setShowSetup] = useState(false);
@@ -230,22 +233,34 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
     const url = URL.createObjectURL(file);
     try {
       const probe = await probeVideo(url);
-      if (!probe.duration || probe.duration < 0.2) throw new Error('This video has no readable duration.');
-      let storageKey: string | undefined;
-      if (supabase && workspaceId) {
-        storageKey = (await uploadMediaObject(file, workspaceId, 'clips', file.name, file.type)) ?? undefined;
-        await recordMediaAsset(workspaceId, 'video', storageKey ?? null, `Uploaded clip: ${file.name}`);
-      }
+      if (!probe.duration || probe.duration < 0.2) throw new Error('This video has no readable duration or uses an unsupported codec.');
+      // Attach the local file first so a private-cloud backup issue never
+      // blocks editing or browser export of a valid user-owned video.
       updClip(clipId, {
-        srcUrl: url, storageKey, sourceDuration: Math.round(probe.duration * 100) / 100,
+        srcUrl: url, sourceDuration: Math.round(probe.duration * 100) / 100,
         trimStart: 0, trimEnd: Math.round(probe.duration * 100) / 100,
         status: 'ready', error: undefined,
       });
-      toast(`“${file.name}” attached (${probe.duration.toFixed(1)}s${storageKey ? ', saved to private workspace storage' : ''}).`);
-      log(`Video clip uploaded: ${file.name}`);
+      log(`Video clip attached locally: ${file.name}`);
+      if (supabase && workspaceId) {
+        try {
+          const storageKey = (await uploadMediaObject(file, workspaceId, 'clips', file.name, file.type)) ?? undefined;
+          if (storageKey) {
+            await recordMediaAsset(workspaceId, 'video', storageKey, `Uploaded clip: ${file.name}`);
+            updClip(clipId, { storageKey });
+            toast(`“${file.name}” is ready and backed up to your workspace.`);
+          } else {
+            toast(`“${file.name}” is ready on this device. Workspace backup is not configured.`, 'info');
+          }
+        } catch (backupError) {
+          toast(`“${file.name}” is ready for editing on this device, but workspace backup failed: ${backupError instanceof Error ? backupError.message : 'storage unavailable'}. Export before closing this tab.`, 'err');
+        }
+      } else {
+        toast(`“${file.name}” attached and ready (${probe.duration.toFixed(1)}s). It stays on this device until export.`, 'ok');
+      }
     } catch (e) {
       URL.revokeObjectURL(url);
-      toast(e instanceof Error ? e.message : 'Upload failed.', 'err');
+      toast(e instanceof Error ? e.message : 'Could not load this video file.', 'err');
     }
   };
 
@@ -387,6 +402,55 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
     setTimeout(() => URL.revokeObjectURL(url), 4000);
   };
 
+  // ---- optional HyperFrames local storyboard renderer ----
+  // HyperFrames currently renders text/storyboard cards only. Uploaded footage
+  // and music remain in the Browser Export pipeline below.
+  const renderWithHyperFrames = async () => {
+    if (localRendererToken.trim().length < 32) {
+      toast('Enter the local renderer token from the HyperFrames setup guide (32+ characters).', 'err');
+      return;
+    }
+    const totalSeconds = Math.min(90, project.totalDuration);
+    const sceneCount = Math.ceil(totalSeconds / 12);
+    const scenes = Array.from({ length: sceneCount }, (_, index) => {
+      const source = clips[Math.min(Math.max(0, clips.length - 1), Math.floor(index * Math.max(1, clips.length) / sceneCount))];
+      const durationSeconds = Math.min(12, totalSeconds - index * 12);
+      const visual = (source?.prompt?.trim() || source?.label || project.title || 'PROMORA campaign scene').slice(0, 280);
+      const subtitle = (source?.label || `Scene ${index + 1}`).slice(0, 280);
+      return { visual, subtitle, voiceover: '', durationSeconds };
+    });
+    setHyperframesBusy(true);
+    try {
+      const options: RequestInit & { targetAddressSpace: 'loopback' } = {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + localRendererToken.trim(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: project.title.slice(0, 100) || 'PROMORA storyboard', aspectRatio: project.aspectRatio === '16:9' || project.aspectRatio === '1:1' ? project.aspectRatio : '9:16', scenes }),
+        targetAddressSpace: 'loopback',
+      };
+      const response = await fetch('http://127.0.0.1:4318/v1/render', options);
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({})) as { error?: string };
+        throw new Error(body.error || 'local_render_failed');
+      }
+      const blob = await response.blob();
+      if (blob.type !== 'video/mp4' || blob.size < 1024) throw new Error('Renderer returned an invalid MP4.');
+      if (hyperframesUrl.startsWith('blob:')) URL.revokeObjectURL(hyperframesUrl);
+      setHyperframesUrl(URL.createObjectURL(blob));
+      toast('HyperFrames storyboard MP4 rendered locally. Uploaded footage/music are not included in this storyboard export.');
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : 'local_render_failed';
+      toast(reason === 'Failed to fetch'
+        ? 'Local renderer is not running or browser loopback permission was blocked. Follow the setup guide, then try again.'
+        : 'HyperFrames render failed: ' + reason, 'err');
+    } finally {
+      setHyperframesBusy(false);
+    }
+  };
+
+  useEffect(() => () => {
+    if (hyperframesUrl.startsWith('blob:')) URL.revokeObjectURL(hyperframesUrl);
+  }, [hyperframesUrl]);
+
   // ---- export ----
   const doExport = async () => {
     setExportBusy(true); setExportError(''); setExportResult(null);
@@ -441,7 +505,10 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
         try {
           const blob = await (await fetch(musicUrl)).blob();
           musicStorageKey = await uploadMediaObject(blob, workspaceId, 'music', 'background-music', blob.type);
-        } catch { /* music skipped; render continues without it */ }
+          if (!musicStorageKey) throw new Error('Music could not be saved to workspace storage.');
+        } catch (musicError) {
+          throw new Error('Background music could not be prepared for server export: ' + (musicError instanceof Error ? musicError.message : 'storage unavailable') + '. Use Browser Export to include music from this device.');
+        }
       }
       const ctrl = new AbortController();
       exportCtrlRef.current = ctrl;
@@ -829,13 +896,23 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
                   if (!f) return;
                   const v = validateMediaFile(f, 'audio');
                   if (!v.ok) { toast(v.error as string, 'err'); return; }
-                  setMusicUrl(URL.createObjectURL(f)); setMusicName(f.name);
-                  toast(`Background music “${f.name}” added (loops under the video).`);
+                  const url = URL.createObjectURL(f);
+                  try {
+                    const audio = await probeAudio(url);
+                    if (!audio.duration || audio.duration < 0.1) throw new Error('Audio file has no readable duration.');
+                    if (musicUrl?.startsWith('blob:')) URL.revokeObjectURL(musicUrl);
+                    setMusicUrl(url); setMusicName(f.name);
+                    toast(`Background music “${f.name}” loaded (${audio.duration.toFixed(1)}s) and will loop under your video.`);
+                  } catch (error) {
+                    URL.revokeObjectURL(url);
+                    toast(error instanceof Error ? error.message : 'Could not read this audio file.', 'err');
+                  }
                 }} />
               </label>
-              {musicUrl && <button className="btn-ghost px-3 py-2.5 text-sm inline-flex items-center gap-1.5" onClick={() => { setMusicUrl(undefined); setMusicName(''); }}><X size={14} /> Remove</button>}
+              {musicUrl && <button className="btn-ghost px-3 py-2.5 text-sm inline-flex items-center gap-1.5" onClick={() => { if (musicUrl.startsWith('blob:')) URL.revokeObjectURL(musicUrl); setMusicUrl(undefined); setMusicName(''); }}><X size={14} /> Remove</button>}
             </div>
-            <p className="text-xs muted">Music is mixed into WebM/MP4 export with its own volume. Uploaded music stays on this device unless saved to private workspace storage via export.</p>
+            {musicUrl && <audio controls preload="metadata" src={musicUrl} className="w-full" />}
+            <p className="text-xs muted">Music is previewed here and mixed into Browser Export. It stays on this device; Server Export requires a separate private-storage backup.</p>
           </div>
 
           {/* captions */}
@@ -902,6 +979,14 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
           {/* export */}
           <div className="panel-gold p-6 space-y-4">
             <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Download size={19} className="text-brand" /> Export video</h3>
+            <div className="rounded-xl p-4 space-y-3" style={{ background: 'var(--bg2)', border: '1px solid var(--line2)' }}>
+              <div className="flex items-center gap-2"><Film size={17} className="text-brand" /><p className="font-bold text-sm">HyperFrames — free local storyboard render</p></div>
+              <p className="text-xs muted">This optional local renderer creates an MP4 from your clip prompts and scene titles. It does not include uploaded footage or music. To export your actual uploaded clips with music, use Browser Export below.</p>
+              <Field label="Local renderer token"><input className="input" type="password" autoComplete="off" value={localRendererToken} onChange={e => setLocalRendererToken(e.target.value)} placeholder="Paste your 32+ character local token" /></Field>
+              <button type="button" className="btn-ghost w-full py-2.5 text-sm" disabled={hyperframesBusy} onClick={() => void renderWithHyperFrames()}>{hyperframesBusy ? 'Rendering storyboard…' : 'Render storyboard with HyperFrames'}</button>
+              <p className="text-[11px] muted">Desktop only. Start the local companion from <code>tools/hyperframes-local-renderer</code> on this same computer. It requires Node.js 22.19+, FFmpeg/FFprobe and the pinned HyperFrames package. Use the exact Preview origin as the allowed origin; allow browser loopback access only after you start the renderer.</p>
+              {hyperframesUrl && <div className="space-y-2"><video controls playsInline src={hyperframesUrl} className="w-full rounded-lg bg-black" /><a href={hyperframesUrl} download="promora-hyperframes-storyboard.mp4" className="btn-ghost block text-center px-4 py-2.5 text-sm">Download HyperFrames MP4</a></div>}
+            </div>
             <div className="grid grid-cols-2 gap-3">
               <Field label="Format">
                 <select className="input" value={exportFmt} onChange={e => setExportFmt(e.target.value as 'webm' | 'mp4')}>
