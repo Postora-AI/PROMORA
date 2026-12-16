@@ -55,6 +55,7 @@ interface Scene { time: string; visual: string; vo: string; subtitle: string }
 const QUOTA_FREE_VIDEO_PROVIDER_VERIFIED = false;
 // Remote FFmpeg rendering is hidden until a genuinely no-cost server is verified.
 const FREE_SERVER_RENDERER_VERIFIED = false;
+const FREE_SERVER_STT_PROVIDER_VERIFIED = false;
 
 export function VideoStudio() {
   const { user, configured, demoEnabled } = useAuth();
@@ -367,7 +368,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
   // ---- captions: server STT via tab-audio capture ----
   const startCapture = async () => {
     if (!workspaceId) { toast('Server speech-to-text needs a verified workspace. Use live browser captions or manual captions in local mode.', 'info'); return; }
-    if (!serverMediaReady || !FREE_SERVER_RENDERER_VERIFIED) { toast('Server speech-to-text (Edge Function) is not deployed/configured. Use live browser captioning or manual captions.', 'info'); return; }
+    if (!serverMediaReady || !FREE_SERVER_STT_PROVIDER_VERIFIED) { toast('Server speech-to-text is disabled in free-only mode. Use live browser captioning or manual captions.', 'info'); return; }
     try {
       const stream = await navigator.mediaDevices.getDisplayMedia({ audio: true, video: false });
       const rec = new MediaRecorder(stream);
@@ -935,7 +936,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
             <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Captions size={19} className="text-brand" /> Auto captions</h3>
             <p className="text-sm muted leading-relaxed">
               Real transcription of the spoken audio — never invented from your prompt.
-              {!serverMediaReady && !srAvailable && ' No speech-to-text is available in this browser. Server transcription is disabled in free-only mode; edit cues manually below.'}
+              {!srAvailable && ' No speech-to-text is available in this browser. Server transcription is disabled in free-only mode; edit cues manually below.'}
             </p>
             <div className="flex flex-wrap gap-2">
               {serverMediaReady ? (
