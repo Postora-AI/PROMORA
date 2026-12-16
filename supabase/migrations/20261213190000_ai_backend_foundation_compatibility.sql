@@ -288,6 +288,40 @@ $;
 revoke all on function public.spend_credits(uuid, int, text, text) from public, anon;
 grant execute on function public.spend_credits(uuid, int, text, text) to authenticated, service_role;
 
+-- Keep the legacy public spend RPC consistent with the review-only client role.
+-- A workspace_client must not be able to burn shared credits by bypassing the
+-- AI-specific wrapper and invoking spend_credits directly.
+create or replace function public.spend_credits(
+  p_workspace_id uuid,
+  p_amount int,
+  p_reason text,
+  p_idempotency_key text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $
+begin
+  if p_amount is null or p_amount <= 0 then
+    raise exception 'amount must be a positive whole number' using errcode = '22023';
+  end if;
+  if auth.uid() is not null and (
+    not public.is_workspace_member(p_workspace_id)
+    or public.is_workspace_client(p_workspace_id)
+  ) then
+    raise exception 'not authorized to spend workspace credits' using errcode = '42501';
+  end if;
+  return public.apply_credit_transaction(
+    p_workspace_id,
+    -p_amount,
+    'spend',
+    coalesce(nullif(btrim(p_reason), ''), 'generation'),
+    p_idempotency_key
+  );
+end;
+$;
+
 create or replace function public.refund_workspace_ai_credits(
   p_debit_transaction_id uuid,
   p_reason text
