@@ -8,7 +8,7 @@ import { buildComposition, validateRenderRequest } from "./composition.mjs";
 const MAX_BODY_BYTES = 64 * 1024;
 const MAX_OUTPUT_BYTES = 100 * 1024 * 1024;
 
-export function createRendererServer({ token, allowedOrigin, render, port = 0, host = "127.0.0.1" }) {
+export function createRendererServer({ token, allowedOrigin, render, port = 0, host = "127.0.0.1", tempRoot = tmpdir() }) {
   if (typeof token !== "string" || token.length < 32) throw new Error("A 32+ character token is required.");
   if (typeof allowedOrigin !== "string" || !/^https?:\/\//.test(allowedOrigin) || allowedOrigin === "*") {
     throw new Error("An exact allowed origin is required.");
@@ -73,7 +73,7 @@ export function createRendererServer({ token, allowedOrigin, render, port = 0, h
     let jobDir;
     try {
       const validated = validateRenderRequest(await readJson(request));
-      jobDir = await mkdtemp(join(tmpdir(), "promora-hyperframes-"));
+      jobDir = await mkdtemp(join(tempRoot, "promora-hyperframes-"));
       const projectDir = join(jobDir, "project");
       const outputDir = join(jobDir, "output");
       await mkdir(projectDir, { mode: 0o700 });
