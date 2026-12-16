@@ -14,13 +14,13 @@ export default function MusicStudio() {
       <div className="panel p-6 sm:p-8 space-y-5">
         <div className="flex items-center gap-3"><span className="w-11 h-11 rounded-xl border border-brand/30 bg-brand/10 text-brand flex items-center justify-center"><Sparkles size={20}/></span><div><h2 className="font-display text-2xl font-bold">Music Generator</h2><p className="text-xs muted">Generator setup preview · generation unavailable</p></div></div>
         <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm leading-relaxed"><b className="text-amber-400">Not active yet.</b><span className="muted"> PROMORA has not verified a genuinely free, usable and quota-free music-generation model. Generate is intentionally disabled; no placeholder audio will be created and no paid provider will be called.</span></div>
-        <label className="block"><span className="label">Describe your soundtrack</span><textarea className="input min-h-24 mt-2" disabled placeholder="Example: Warm, optimistic instrumental for a 30-second product story…" /></label>
+        <label className="block"><span className="label">Describe your soundtrack</span><textarea className="input min-h-24 mt-2" placeholder="Example: Warm, optimistic instrumental for a 30-second product story…" /></label>
         <div className="grid sm:grid-cols-2 gap-4">
-          <label><span className="label">Genre</span><select className="input mt-2" disabled defaultValue=""><option value="">Choose a genre</option>{genres.map(x=><option key={x}>{x}</option>)}</select></label>
+          <label><span className="label">Genre</span><select className="input mt-2" defaultValue=""><option value="">Choose a genre</option>{genres.map(x=><option key={x}>{x}</option>)}</select></label>
           <label><span className="label">Mood</span><select className="input mt-2" disabled defaultValue=""><option value="">Choose a mood</option>{moods.map(x=><option key={x}>{x}</option>)}</select></label>
           <label><span className="label">Instruments</span><select className="input mt-2" disabled defaultValue=""><option value="">Choose instruments</option>{instruments.map(x=><option key={x}>{x}</option>)}</select></label>
-          <label><span className="label">Tempo (BPM)</span><input className="input mt-2" disabled placeholder="e.g. 100" /></label>
-          <label><span className="label">Duration</span><select className="input mt-2" disabled><option>30 seconds</option><option>60 seconds</option><option>90 seconds</option><option>2 minutes</option></select></label>
+          <label><span className="label">Tempo (BPM)</span><input className="input mt-2" placeholder="e.g. 100" /></label>
+          <label><span className="label">Duration</span><select className="input mt-2"><option>30 seconds</option><option>60 seconds</option><option>90 seconds</option><option>2 minutes</option></select></label>
           <label><span className="label">Vocals</span><select className="input mt-2" disabled><option>Instrumental</option><option>With vocals</option><option>Wordless vocals</option></select></label>
         </div>
         <button type="button" disabled className="btn-ghost w-full py-3 opacity-60 cursor-not-allowed"><Sparkles size={15} className="inline mr-2"/>Music generation is not available yet</button>
