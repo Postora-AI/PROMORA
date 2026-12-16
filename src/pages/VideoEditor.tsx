@@ -947,7 +947,25 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
           {/* export */}
           <div className="panel-gold p-6 space-y-4">
             <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Download size={19} className="text-brand" /> Export video</h3>
-            {/* Browser Export is the standard export path. */}
+            <details className="rounded-xl border p-4 space-y-3" style={{ background: 'var(--bg2)', borderColor: 'var(--line2)' }}>
+              <summary className="cursor-pointer list-none flex items-center gap-2 font-bold text-sm">
+                <Film size={17} className="text-brand" /> Advanced: HyperFrames local storyboard renderer
+                <span className="ml-auto text-[11px] muted font-normal">Optional · desktop only</span>
+              </summary>
+              <div className="space-y-3 pt-3">
+                <p className="text-xs muted">Creates a text/storyboard MP4 from your clip prompts and scene titles. It does not include uploaded footage or music. Use Browser Export below for your actual clips and background audio.</p>
+                <Field label="Local renderer token"><input className="input" type="password" autoComplete="off" value={localRendererToken} onChange={e => setLocalRendererToken(e.target.value)} placeholder="Paste your 32+ character local token" /></Field>
+                {loopbackPermission === 'checking' && <p className="text-[11px] muted">Checking browser Loopback Network Access permission…</p>}
+                {loopbackPermission === 'granted' && <p className="text-[11px] text-emerald-400">Browser loopback permission is allowed for this site.</p>}
+                {loopbackPermission === 'prompt' && <p className="text-[11px] muted">The browser may ask for Loopback Network Access when you click Render. Allow it only for this PROMORA site and your local renderer.</p>}
+                {loopbackPermission === 'denied' && <p className="text-[11px] text-amber-400">Loopback access is blocked. Open this site's browser permissions, set “Loopback network” to Allow, reload PROMORA, then try again.</p>}
+                {loopbackPermission === 'unsupported' && <p className="text-[11px] muted">This browser does not expose Loopback permission status. Clicking Render will attempt the connection and show an error if access is unavailable.</p>}
+                <button type="button" className="btn-ghost w-full py-2.5 text-sm" disabled={hyperframesBusy} onClick={() => void renderWithHyperFrames()}>{hyperframesBusy ? 'Rendering storyboard…' : 'Render storyboard with HyperFrames'}</button>
+                <p className="text-[11px] muted">Start the local companion from <code>tools/hyperframes-local-renderer</code> on this same computer. It requires Node.js 22.19+, FFmpeg/FFprobe and the pinned HyperFrames package. Use the exact Preview origin as the allowed origin; allow browser loopback access only after you start the renderer.</p>
+                <a href="https://github.com/Postora-AI/PROMORA/blob/feature/preview-ux-media-agent-fixes/tools/hyperframes-local-renderer/README.md" target="_blank" rel="noreferrer" className="inline-flex text-xs text-brand underline">Open step-by-step local setup guide</a>
+                {hyperframesUrl && <div className="space-y-2"><video controls playsInline src={hyperframesUrl} className="w-full rounded-lg bg-black" /><a href={hyperframesUrl} download="promora-hyperframes-storyboard.mp4" className="btn-ghost block text-center px-4 py-2.5 text-sm">Download HyperFrames MP4</a></div>}
+              </div>
+            </details>
             <div className="grid grid-cols-2 gap-3">
               <Field label="Format">
                 <select className="input" value={exportFmt} onChange={e => setExportFmt(e.target.value as 'webm' | 'mp4')}>
