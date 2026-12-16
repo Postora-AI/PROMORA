@@ -100,7 +100,7 @@ npm test
 
 The tests cover composition validation/escaping and the HTTP adapter's bearer authentication, exact-origin CORS/preflight, malformed and oversized requests, scene limits, concurrency rejection, and no-store MP4 responses.
 
-### Real MP4 acceptance (manual)
+### Real MP4 acceptance (automatic on PR, manual locally)
 
 After installing this companion's pinned CLI and FFmpeg as shown above, run from this directory:
 
@@ -108,9 +108,9 @@ After installing this companion's pinned CLI and FFmpeg as shown above, run from
 npm run acceptance
 ```
 
-The single acceptance script first runs `hyperframes browser ensure` and `hyperframes doctor --json`, then checks the `renderReady` gate before rendering a temporary two-scene 9:16 fixture. It runs the CLI's `check` and `render` commands and verifies the resulting H.264 MP4 with FFprobe (codec, 1080×1920 dimensions, 3–6 second duration, and bounded file size), then deletes the temporary files. Browser downloads and video encoding stay out of the fast PR workflow to avoid spending CI minutes on every change.
+The single acceptance script first runs `hyperframes browser ensure` and `hyperframes doctor --json`, then checks the `renderReady` gate before rendering a temporary two-scene 9:16 fixture. It runs the CLI's `check` and `render` commands and verifies the resulting H.264 MP4 with FFprobe (codec, 1080×1920 dimensions, 3–6 second duration, and bounded file size), then deletes the temporary files. The HyperFrames GitHub Actions workflow runs this acceptance automatically on relevant pull-request updates and can also be started manually. To run it on your own computer, use the command below.
 
-A successful unit-test workflow does not imply this real-render gate passed. Record the manual acceptance result for the target desktop browser before enabling the Video Studio UI.
+A successful CI MP4 acceptance proves the local renderer can create a valid MP4 in its Linux test environment. It does not prove your Windows desktop browser's Loopback Network Access/CORS permission works; complete that separate browser test before general release.
 
 ## License
 
