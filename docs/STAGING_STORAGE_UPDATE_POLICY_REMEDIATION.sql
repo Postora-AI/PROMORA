@@ -17,4 +17,12 @@
 --   SELECT policy / media-storage signed-download flow.
 --
 -- Do not grant broad UPDATE as a workaround.
+--
+-- Source audit (PR #47 branch): media-storage, ai-image-generate and
+-- ai-video-generate all use fresh UUID-based object keys and upsert=false.
+-- The shared bucket helper only reads/creates bucket configuration. No
+-- inspected Edge Function write path needs authenticated object UPDATE.
+-- This does not establish that every frontend/legacy caller avoids UPDATE;
+-- verify all app-facing replace/delete/version flows through the real Storage
+-- API on a disposable sanitized environment before applying this policy.
 drop policy if exists workspace_media_update on storage.objects;
