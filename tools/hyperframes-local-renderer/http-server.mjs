@@ -97,7 +97,9 @@ export function createRendererServer({ token, allowedOrigin, render, verifyOutpu
       response.end(video);
     } catch (error) {
       const message = error instanceof Error ? error.message : "render_failed";
-      const known = /^(invalid_|request_too_large|duration_limit|renderer_busy)/.test(message);
+      // Only client-input validation errors are 400; renderer/output verification
+      // failures (including invalid_render_output) are server-side 500s.
+      const known = /^(invalid_(request|title|aspect_ratio|scenes|scene|scene_text|scene_duration)|request_too_large|duration_limit_exceeded|renderer_busy)$/.test(message);
       const status = known || message === "invalid_json" ? 400 : 500;
       // Complete cleanup before the client observes the failure response.
       if (jobDir) {
