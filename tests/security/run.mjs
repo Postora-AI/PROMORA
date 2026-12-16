@@ -15,6 +15,12 @@ import { readFileSync } from 'node:fs';
 import { ensurePrivateWorkspaceMediaBucket } from '../../supabase/functions/_shared/workspace-media-bucket.mjs';
 import { checkWorkspaceFeatureEntitlement } from '../../supabase/functions/_shared/workspace-feature-entitlement.mjs';
 import { validateAgentPayload } from '../../supabase/functions/ai-agent/ai-agent-security.mjs';
+import {
+  validateImagePayload, isValidImageBytes, resolveImageOrigins, isAllowedImageOrigin,
+} from '../../supabase/functions/ai-image-generate/ai-image-security.mjs';
+import {
+  validateVideoPayload, isValidMp4Bytes, resolveVideoOrigins, isAllowedVideoOrigin,
+} from '../../supabase/functions/ai-video-generate/ai-video-security.mjs';
 
 const results = [];
 function record(name, pass, detail = '') {
@@ -852,6 +858,76 @@ async function main() {
     envExampleSource.includes('PROMORA_LEGACY_AI_GENERATE_ENABLED=false')
       && envExampleSource.includes('PROMORA_LEGACY_AI_IMAGE_EDIT_ENABLED=false'),
     'legacy text/image-edit endpoints cannot be enabled accidentally by the main Agent/Image switches');
+
+
+  // ---- Image and Video payload/security helper regression tests ----------
+  const validImagePayload = {
+    workspace_id: '00000000-0000-4000-8000-000000000001',
+    request_id: '00000000-0000-4000-8000-000000000002',
+    prompt: 'Create a clean product campaign image.',
+    aspect_ratio: '4:5',
+  };
+  record('65. Image payload validator accepts supported input and rejects unknown fields / invalid ratios',
+    validateImagePayload(validImagePayload).ok
+      && validateImagePayload({ ...validImagePayload, aspect_ratio: '7:5' }).reason === 'invalid_aspect_ratio'
+      && validateImagePayload({ ...validImagePayload, unexpected: true }).reason === 'invalid_payload',
+    'Image payload schema and aspect-ratio allow-list');
+  record('66. Image payload validator rejects malformed source asset IDs and oversized prompts',
+    validateImagePayload({ ...validImagePayload, source_media_id: 'not-a-uuid' }).reason === 'invalid_source_media_id'
+      && validateImagePayload({ ...validImagePayload, prompt: 'x'.repeat(4001) }).reason === 'invalid_prompt',
+    'Image source ID and prompt bounds');
+  const pngSignature = Uint8Array.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]);
+  const jpegSignature = Uint8Array.from([0xff,0xd8,0xff,0x00]);
+  const webpSignature = Uint8Array.from([0x52,0x49,0x46,0x46,0x00,0x00,0x00,0x00,0x57,0x45,0x42,0x50]);
+  record('67. Image byte validator checks PNG/JPEG/WebP signatures and rejects mismatched or unsupported MIME',
+    isValidImageBytes(pngSignature, 'image/png')
+      && isValidImageBytes(jpegSignature, 'image/jpeg')
+      && isValidImageBytes(webpSignature, 'image/webp')
+      && !isValidImageBytes(pngSignature, 'image/jpeg')
+      && !isValidImageBytes(Uint8Array.from([1,2,3,4]), 'image/png')
+      && !isValidImageBytes(pngSignature, 'image/gif'),
+    'Image content-signature checks');
+  const imageOrigins = resolveImageOrigins('https://studio.example.com,http://localhost:5173,https://bad.example.com/path');
+  record('68. Image origin allow-list rejects unconfigured origins and origin URLs with paths',
+    isAllowedImageOrigin('https://studio.example.com', imageOrigins)
+      && isAllowedImageOrigin('http://localhost:5173', imageOrigins)
+      && !isAllowedImageOrigin('https://bad.example.com', imageOrigins)
+      && !isAllowedImageOrigin('https://bad.example.com/path', imageOrigins),
+    'Image CORS origin validation');
+
+  const validVideoPayload = {
+    workspace_id: '00000000-0000-4000-8000-000000000001',
+    request_id: '00000000-0000-4000-8000-000000000003',
+    prompt: 'Create a short vertical product video.',
+    aspect_ratio: '9:16',
+    duration_seconds: 15,
+    resolution: '720p',
+  };
+  record('69. Video payload validator accepts supported settings and rejects unsupported duration/resolution/ratio',
+    validateVideoPayload(validVideoPayload).ok
+      && validateVideoPayload({ ...validVideoPayload, duration_seconds: 60 }).reason === 'invalid_duration'
+      && validateVideoPayload({ ...validVideoPayload, resolution: '4k' }).reason === 'invalid_resolution'
+      && validateVideoPayload({ ...validVideoPayload, aspect_ratio: '1:1' }).reason === 'invalid_aspect_ratio',
+    'Video duration, resolution and aspect-ratio allow-lists');
+  record('70. Video payload validator rejects unknown fields and malformed identifiers',
+    validateVideoPayload({ ...validVideoPayload, extra: 'unexpected' }).reason === 'invalid_payload'
+      && validateVideoPayload({ ...validVideoPayload, workspace_id: 'invalid' }).reason === 'invalid_workspace_id'
+      && validateVideoPayload({ ...validVideoPayload, prompt: 'tiny' }).reason === 'invalid_prompt',
+    'Video payload schema and bounds');
+  const mp4Signature = new Uint8Array(1024);
+  mp4Signature.set([0x66,0x74,0x79,0x70], 4);
+  record('71. MP4 validator requires a Uint8Array of minimum size and an ftyp marker',
+    isValidMp4Bytes(mp4Signature)
+      && !isValidMp4Bytes(Uint8Array.from([0,0,0,0,0x66,0x74,0x79,0x70]))
+      && !isValidMp4Bytes(new Uint8Array(1024)),
+    'MP4 container signature and minimum length');
+  const videoOrigins = resolveVideoOrigins('https://video.example.com,http://127.0.0.1:8787,https://evil.example.com/path');
+  record('72. Video origin allow-list rejects unconfigured origins and origin URLs with paths',
+    isAllowedVideoOrigin('https://video.example.com', videoOrigins)
+      && isAllowedVideoOrigin('http://127.0.0.1:8787', videoOrigins)
+      && !isAllowedVideoOrigin('https://evil.example.com', videoOrigins)
+      && !isAllowedVideoOrigin('https://evil.example.com/path', videoOrigins),
+    'Video CORS origin validation');
 
   const failed = results.filter(r => !r.pass);
   console.log(`\n=== ${results.length - failed.length}/${results.length} security tests passed ===`);
