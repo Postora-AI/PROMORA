@@ -92,3 +92,43 @@ export async function recoverStaleAiGenerationRequests(admin, workspaceId, optio
 
   return { ok: true, recoveredCount };
 }
+
+/**
+ * Hosted Staging's consume RPC currently returns the selected pool's balance
+ * before applying the debit, despite naming the field balance_after. Normalize
+ * only this Staging lineage by verifying the ledger row. Unlimited usage has
+ * delta=0 and is not decremented. The repository foundation RPC is unchanged.
+ */
+export async function resolveAiCreditBalanceAfter(admin, entitlement, debit, amount) {
+  if (!entitlement?.source) {
+    return {
+      ok: Number.isFinite(debit?.balance_after),
+      balance: debit?.balance_after ?? null,
+    };
+  }
+
+  if (!debit?.transaction_id || !Number.isInteger(amount) || amount < 1
+    || !Number.isFinite(debit?.balance_after)) {
+    return { ok: false, balance: null };
+  }
+
+  const { data, error } = await admin
+    .from("ai_credit_transactions")
+    .select("delta,reason")
+    .eq("id", debit.transaction_id)
+    .maybeSingle();
+
+  if (error || !data || !Number.isInteger(data.delta)) {
+    return { ok: false, balance: null };
+  }
+
+  if (data.delta === 0 && typeof data.reason === "string" && data.reason.startsWith("unlimited_usage:")) {
+    return { ok: true, balance: debit.balance_after };
+  }
+
+  if (data.delta !== -amount) {
+    return { ok: false, balance: null };
+  }
+
+  return { ok: true, balance: debit.balance_after - amount };
+}
