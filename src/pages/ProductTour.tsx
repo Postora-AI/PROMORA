@@ -82,7 +82,7 @@ export default function ProductTour() {
           sub="A practical walkthrough of what each workspace tool does, how to use it, and what is genuinely available today."
         >
           <Link to="/signup" className="btn-gold px-5 py-3 text-sm inline-flex items-center gap-2">Create a workspace <ArrowRight size={15} /></Link>
-          <Link to="/app/help" className="btn-ghost px-5 py-3 text-sm inline-flex items-center gap-2">Help Center <CircleHelp size={15} /></Link>
+          <Link to="/faq" className="btn-ghost px-5 py-3 text-sm inline-flex items-center gap-2">Help & FAQ <CircleHelp size={15} /></Link>
         </PageHead>
         <div className="panel p-5 sm:p-7 mt-6">
           <div className="flex items-center gap-2 text-sm font-semibold mb-2"><ShieldCheck size={17} className="text-brand" /> Our promise: clear and honest product status</div>
