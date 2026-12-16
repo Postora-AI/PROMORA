@@ -31,6 +31,26 @@ function runCli(args, options = {}) {
   return run(process.execPath, [cliPath, ...args], options);
 }
 
+function runProjectCheck(projectDir) {
+  const result = spawnSync(process.execPath, [cliPath, "check", projectDir, "--json"], {
+    cwd: ROOT,
+    encoding: "utf8",
+    timeout: 240_000,
+    maxBuffer: 4 * 1024 * 1024
+  });
+  if (result.error) throw result.error;
+  let report;
+  try { report = JSON.parse(result.stdout || ""); }
+  catch {
+    throw new Error("HyperFrames check did not return valid JSON: " + (result.stderr || "").slice(-2000));
+  }
+  if (result.status !== 0 || report.ok !== true) {
+    const details = JSON.stringify(report).slice(0, 6000);
+    throw new Error("HyperFrames project check failed: " + details);
+  }
+  return report;
+}
+
 async function main() {
   const major = Number(process.versions.node.split(".")[0]);
   const minor = Number(process.versions.node.split(".")[1]);
@@ -66,7 +86,8 @@ async function main() {
     });
     await writeFile(join(projectDir, "index.html"), html, { mode: 0o600 });
 
-    runCli(["check", projectDir]);
+    const checkReport = runProjectCheck(projectDir);
+    process.stdout.write(JSON.stringify({ check: "passed", ok: checkReport.ok }) + "\n");
     runCli(["render", projectDir, "--output", outputPath, "--fps", "30", "--quality", "draft", "--format", "mp4"]);
 
     const outputStats = await stat(outputPath);
