@@ -4,6 +4,7 @@ This is an **opt-in local rendering companion**, not a hosted PROMORA service. I
 
 ## Requirements
 
+- Desktop computer only for the current prototype; Android/iOS browsers cannot run this local Node/Chrome/FFmpeg companion.
 - Node.js 22.19 or newer
 - FFmpeg and FFprobe installed and available on PATH
 - The pinned HyperFrames CLI downloads/uses its matching Chrome headless shell
