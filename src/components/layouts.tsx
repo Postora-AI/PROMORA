@@ -4,7 +4,7 @@ import {
   Menu, X, Sun, Moon, LayoutDashboard, Bot, Share2, PenSquare, Image as ImageIcon, Video, CalendarDays,
   Clock3, Send, BarChart3, Hash, Building2, Bell, CreditCard, Settings, LifeBuoy, User,
   ShieldCheck, Users, Layers, Wallet, Gauge, Plug2, ScrollText, HeartPulse, Inbox, Lock, LogOut, ChevronRight, ChevronDown,
-  Facebook, Instagram, ArrowRight, ArrowUp, Check,
+  Facebook, Instagram, ArrowRight, ArrowUp, Check, Music2,
 } from 'lucide-react';
 import { Logo } from './ui';
 import { useStore } from '../lib/store';
@@ -200,6 +200,7 @@ const APP_NAV: NavItem[] = [
   { to: '/app/content', label: 'Content Studio', icon: <PenSquare size={18} /> },
   { to: '/app/image', label: 'AI Image Studio', icon: <ImageIcon size={18} /> },
   { to: '/app/video', label: 'Video Studio', icon: <Video size={18} /> },
+  { to: '/app/music', label: 'Music Studio', icon: <Music2 size={18} /> },
   { to: '/app/calendar', label: 'Content Calendar', icon: <CalendarDays size={18} /> },
   { to: '/app/scheduled', label: 'Scheduled Posts', icon: <Clock3 size={18} /> },
   { to: '/app/drafts', label: 'Drafts', icon: <PenSquare size={18} /> },
