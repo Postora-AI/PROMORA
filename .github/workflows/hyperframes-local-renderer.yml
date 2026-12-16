@@ -6,6 +6,7 @@ on:
       - "src/pages/Studios.tsx"
       - "src/pages/VideoEditor.tsx"
       - "src/pages/Dashboard.tsx"
+      - "src/pages/Workspace.tsx"
       - "src/pages/Agent.tsx"
       - "src/pages/Auth.tsx"
       - "src/components/layouts.tsx"
