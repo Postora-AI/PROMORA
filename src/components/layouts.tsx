@@ -224,7 +224,7 @@ function Shell({ nav, base, title, admin = false }: { nav: NavItem[]; base: stri
   const sidebar = (
     <div className="flex flex-col h-full">
       <div className="px-5 pt-6 pb-5 border-b" style={{ borderColor: 'var(--line2)' }}>
-        <Link to={configured && user ? '/app' : !configured && demoEnabled ? '/app' : '/'} onClick={() => setOpen(false)}><Logo size={38} /></Link>
+        <Link to={admin ? '/admin' : configured && user ? '/app' : !configured && demoEnabled ? '/app' : '/'} onClick={() => setOpen(false)}><Logo size={38} /></Link>
         <p className="text-[.65rem] tracking-[.25em] uppercase muted mt-4 font-bold">{admin ? 'Administration' : 'Workspace'}</p>
         <p className="font-semibold text-sm mt-1 truncate">{admin ? 'PROMORA Admin' : workspaceLabel}</p>
         <span className="inline-flex mt-2 text-[.62rem] font-bold tracking-widest uppercase px-2 py-1 rounded-full border border-brand/40 text-brand bg-brand/10">{admin ? 'Platform administration' : activeWorkspace ? workspaceRole?.replace(/_/g, ' ') : workspaceStatus === 'no-workspace' ? 'No membership' : !configured && demoEnabled ? 'Demo workspace' : workspaceStatus === 'loading' ? 'Resolving access' : 'Workspace unavailable'}</span>
