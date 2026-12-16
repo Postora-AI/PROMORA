@@ -703,7 +703,7 @@ export function VideoStudio() {
     if (localRendererToken.trim().length < 32) { toast('Enter the local renderer token (at least 32 characters).', 'err'); return; }
     setLocalRendering(true);
     try {
-      const response = await fetch('http://127.0.0.1:4318/v1/render', {
+      const localRequestOptions: RequestInit & { targetAddressSpace: 'loopback' } = {
         method: 'POST',
         headers: {
           'Authorization': 'Bearer ' + localRendererToken.trim(),
@@ -719,7 +719,9 @@ export function VideoStudio() {
             durationSeconds: 5,
           })),
         }),
-      } as RequestInit & { targetAddressSpace: 'loopback' });
+        targetAddressSpace: 'loopback',
+      };
+      const response = await fetch('http://127.0.0.1:4318/v1/render', localRequestOptions);
       if (!response.ok) {
         const failure = await response.json().catch(() => ({})) as { error?: string };
         throw new Error(typeof failure.error === 'string' ? failure.error : 'local_render_failed');
