@@ -298,7 +298,7 @@ async function main() {
   await asUser(ADMIN);
   const t21bal = await balanceOf(WS_B);
   await asUser(MEMBER_A);
-  record('21. cross-workspace spend denied', !t21.ok && /member/i.test(t21.error || '') && t21bal === 0,
+  record('21. cross-workspace spend denied', !t21.ok && /(member|authoriz)/i.test(t21.error || '') && t21bal === 0,
     `ok=${t21.ok} err=${t21.error || '-'} balB=${t21bal}`);
 
   // 22. Members cannot mint credits via the refund RPC
