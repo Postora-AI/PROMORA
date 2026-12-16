@@ -1,0 +1,54 @@
+name: AI Staging Adapter Contract
+
+on:
+  push:
+    branches:
+      - feature/ai-staging-adapter-integrated
+    paths:
+      - 'supabase/functions/**'
+      - 'tests/functions/**'
+      - 'tests/security/**'
+      - 'tests/fixtures/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'docs/AI_STAGING_COMPATIBILITY_ADAPTER.md'
+      - '.github/workflows/ai-staging-adapter.yml'
+  pull_request:
+    branches:
+      - feature/ai-backend-foundation-compatibility-ready
+    paths:
+      - 'supabase/functions/**'
+      - 'tests/functions/**'
+      - 'tests/fixtures/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/ai-staging-adapter.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ai-staging-adapter-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Verify Staging AI adapter contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.16.0
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Disposable Staging contract and Edge Function tests
+        run: npm run test:functions
+      - name: PostgreSQL security and RLS regression tests
+        run: npm run test:security
+      - name: TypeScript and production build
+        run: npm run build
