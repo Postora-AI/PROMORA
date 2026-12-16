@@ -14,8 +14,8 @@ const payload = {
   scenes: [{ visual: "A safe scene", subtitle: "Subtitle", voiceover: "", durationSeconds: 2 }]
 };
 
-async function withServer(render, run, tempRoot = tmpdir()) {
-  const server = createRendererServer({ token: TOKEN, allowedOrigin: ORIGIN, render, port: 0, tempRoot });
+async function withServer(render, run, tempRoot = tmpdir(), verifyOutput = async () => {}) {
+  const server = createRendererServer({ token: TOKEN, allowedOrigin: ORIGIN, render, verifyOutput, port: 0, tempRoot });
   await once(server, "listening");
   const address = server.address();
   try { await run(`http://127.0.0.1:${address.port}`); }
@@ -139,4 +139,20 @@ test("cleans temporary render files after a renderer failure", async () => {
   } finally {
     await rm(tempRoot, { recursive: true, force: true });
   }
+});
+
+test("does not return an MP4 rejected by the output verifier", async () => {
+  await withServer(async ({ outputPath }) => {
+    await writeFile(outputPath, Buffer.alloc(2048, 3));
+  }, async base => {
+    const response = await fetch(base + "/v1/render", {
+      method: "POST", headers: headers({ "content-type": "application/json" }), body: JSON.stringify(payload)
+    });
+    assert.equal(response.status, 500);
+    assert.equal((await response.json()).error, "render_failed");
+    assert.equal(response.headers.get("cache-control"), "no-store");
+  }, tmpdir(), async ({ validated }) => {
+    assert.equal(validated.totalSeconds, 2);
+    throw new Error("invalid_render_output");
+  });
 });
