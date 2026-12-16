@@ -1,0 +1,34 @@
+name: HyperFrames local renderer
+on:
+  pull_request:
+    paths:
+      - "tools/hyperframes-local-renderer/**"
+      - "src/pages/Studios.tsx"
+      - "docs/HYPERFRAMES_FREE_LOCAL_RENDERING_ADOPTION.md"
+      - ".github/workflows/hyperframes-local-renderer.yml"
+  push:
+    branches:
+      - "feature/hyperframes-free-local-renderer"
+    paths:
+      - "tools/hyperframes-local-renderer/**"
+      - "src/pages/Studios.tsx"
+      - "docs/HYPERFRAMES_FREE_LOCAL_RENDERING_ADOPTION.md"
+      - ".github/workflows/hyperframes-local-renderer.yml"
+
+jobs:
+  validate-local-renderer:
+    name: Validate local renderer contract
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.19.0"
+      - name: Syntax-check renderer modules
+        run: |
+          node --check tools/hyperframes-local-renderer/composition.mjs
+          node --check tools/hyperframes-local-renderer/server.mjs
+      - name: Run composition security tests
+        run: node --test tools/hyperframes-local-renderer/tests/*.test.mjs
