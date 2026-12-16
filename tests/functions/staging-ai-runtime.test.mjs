@@ -39,7 +39,7 @@ test('Staging runtime snapshot exercises real debit, refund, recovery and RLS co
     // PostgreSQL must reject the repository migration's attempted return-type replacement.
     const incompatibleReturnType = await attempt(() => db.exec(`
       create or replace function public.recover_stale_ai_generation_request(uuid, uuid)
-      returns void language sql as $ select $;
+      returns void language plpgsql as 'begin return; end;';
     `));
     assert.equal(incompatibleReturnType.ok, false);
     assert.match(incompatibleReturnType.error, /cannot change return type/i);
