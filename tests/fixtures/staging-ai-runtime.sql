@@ -450,7 +450,7 @@ create table public.media_assets (
   prompt text,
   created_at timestamptz not null default now(),
   constraint media_assets_storage_key_workspace_prefix
-    check (storage_key is null or storage_key like workspace_id::text || '/%') not valid
+    check (storage_key is null or storage_key like workspace_id::text || '/%')
 );
 
 create table public.media_asset_inspections (
