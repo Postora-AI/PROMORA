@@ -10,7 +10,11 @@ const MAX_OUTPUT_BYTES = 100 * 1024 * 1024;
 
 export function createRendererServer({ token, allowedOrigin, render, verifyOutput = async () => {}, port = 0, host = "127.0.0.1", tempRoot = tmpdir() }) {
   if (typeof token !== "string" || token.length < 32) throw new Error("A 32+ character token is required.");
-  if (typeof allowedOrigin !== "string" || !/^https?:\/\//.test(allowedOrigin) || allowedOrigin === "*") {
+  let parsedOrigin;
+  try { parsedOrigin = new URL(allowedOrigin); }
+  catch { throw new Error("An exact allowed origin is required."); }
+  if (typeof allowedOrigin !== "string" || !["http:", "https:"].includes(parsedOrigin.protocol) ||
+      parsedOrigin.origin !== allowedOrigin || parsedOrigin.username || parsedOrigin.password) {
     throw new Error("An exact allowed origin is required.");
   }
   if (typeof render !== "function") throw new Error("A renderer function is required.");
