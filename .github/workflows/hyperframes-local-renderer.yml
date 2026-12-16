@@ -78,3 +78,43 @@ jobs:
       - name: Run real MP4 acceptance
         working-directory: tools/hyperframes-local-renderer
         run: npm run acceptance
+
+  windows-renderer-smoke:
+    name: Windows renderer and launcher smoke test
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.19.0"
+      - name: Install FFmpeg and FFprobe
+        shell: pwsh
+        run: choco install ffmpeg --yes --no-progress
+      - name: Validate Windows launcher PowerShell syntax
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path "tools/hyperframes-local-renderer/start-windows.ps1"),
+            [ref]$tokens,
+            [ref]$errors
+          ) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | ForEach-Object { Write-Error $_.Message }
+            exit 1
+          }
+          if (-not (Test-Path "tools/hyperframes-local-renderer/start-windows.bat")) {
+            throw "Windows double-click launcher is missing."
+          }
+      - name: Install pinned HyperFrames package
+        working-directory: tools/hyperframes-local-renderer
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Run renderer security tests on Windows
+        working-directory: tools/hyperframes-local-renderer
+        run: npm test
+      - name: Run real MP4 acceptance on Windows
+        working-directory: tools/hyperframes-local-renderer
+        run: npm run acceptance
