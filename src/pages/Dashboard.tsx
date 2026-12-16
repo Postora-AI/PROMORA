@@ -36,6 +36,34 @@ export function Overview() {
         <Link to="/app/calendar" className="btn-ghost px-5 py-3 text-sm inline-flex items-center gap-2"><CalendarDays size={16} /> Calendar</Link>
       </PageHead>
 
+      <section className="panel p-5 sm:p-6 mb-6 space-y-4" aria-labelledby="start-here-title">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="eyebrow mb-1">New to PROMORA?</p>
+            <h3 id="start-here-title" className="font-display text-2xl font-bold">Start here — your first 6 steps</h3>
+            <p className="text-sm muted mt-1">Follow this order. You do not need to use every tool at once.</p>
+          </div>
+          <Link to="/app/help" className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2">Full usage guide <ArrowRight size={15} /></Link>
+        </div>
+        <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">
+          {[
+            ['/app/brand', '1. Set up your brand', 'Add your business name, audience, tone and products.'],
+            ['/app/accounts', '2. Connect social accounts', 'Connect Facebook or Instagram before expecting publishing.'],
+            ['/app/content', '3. Create a post', 'Write captions, prepare content and save drafts.'],
+            ['/app/image', '4. Create or edit images', 'Open Image Studio; live AI generation may remain disabled.'],
+            ['/app/video', '5. Edit a video', 'Upload footage, add music, preview and export from your device.'],
+            ['/app/calendar', '6. Review your calendar', 'Check dates and drafts before any publishing action.'],
+          ].map(([to, title, description]) => (
+            <Link key={to} to={to} className="rounded-xl border p-4 hover:border-brand/50 transition" style={{ borderColor: 'var(--line2)', background: 'var(--bg2)' }}>
+              <p className="font-semibold text-sm">{title}</p>
+              <p className="text-xs muted mt-1.5 leading-relaxed">{description}</p>
+              <span className="inline-flex items-center gap-1 text-xs text-brand font-semibold mt-3">Open <ArrowRight size={13} /></span>
+            </Link>
+          ))}
+        </div>
+        <p className="text-xs muted">Important: a saved draft or campaign plan is not the same as a published post. PROMORA will not publish automatically unless a verified social publishing connection is enabled.</p>
+      </section>
+
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
         <StatCard label="Connected accounts" value="0" sub="Connect Facebook & Instagram" icon={<Share2 size={20} />} />
         <StatCard label="Published posts" value={String(published.length)} sub={workspace.configured ? "Workspace records" : "Demo period"} icon={<Send size={20} />} />
