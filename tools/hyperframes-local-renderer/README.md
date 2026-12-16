@@ -88,13 +88,13 @@ The tests cover composition validation/escaping and the HTTP adapter's bearer au
 
 ### Real MP4 acceptance (manual)
 
-After installing this companion's pinned CLI and preparing its browser as shown above, run:
+After installing this companion's pinned CLI and FFmpeg as shown above, run from this directory:
 
 ```sh
-node verify-real-render.mjs
+npm run acceptance
 ```
 
-This creates a temporary two-second 9:16 fixture, runs the installed CLI's `check` and `render` commands, verifies the resulting H.264 MP4 with FFprobe (codec, 1080×1920 dimensions, duration, and bounded file size), then deletes the temporary files. This is kept as a separate manual acceptance script rather than part of the fast PR workflow, so browser downloads and video encoding do not consume CI minutes on every change.
+The single acceptance script first runs `hyperframes browser ensure` and `hyperframes doctor --json`, then checks the `renderReady` gate before rendering a temporary two-scene 9:16 fixture. It runs the CLI's `check` and `render` commands and verifies the resulting H.264 MP4 with FFprobe (codec, 1080×1920 dimensions, 3–6 second duration, and bounded file size), then deletes the temporary files. Browser downloads and video encoding stay out of the fast PR workflow to avoid spending CI minutes on every change.
 
 A successful unit-test workflow does not imply this real-render gate passed. Record the manual acceptance result for the target desktop browser before enabling the Video Studio UI.
 
