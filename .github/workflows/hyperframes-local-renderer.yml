@@ -44,7 +44,7 @@ jobs:
           node -e 'const p = require.resolve("hyperframes/package.json"); const m = require(p); if (m.name !== "hyperframes" || m.version !== "0.10.46" || m.license !== "Apache-2.0") process.exit(1); console.log(m.name + "@" + m.version + " " + m.license)'
           ./node_modules/.bin/hyperframes --version
       - name: Install PROMORA dependencies
-        run: npm ci --no-audit --no-fund
+        run: npm install --ignore-scripts --no-audit --no-fund
       - name: Typecheck PROMORA
         run: npm run typecheck
       - name: Build PROMORA
