@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/ai-staging-runtime-snapshot
+      - feature/ai-staging-media-rls-v2
     paths:
       - 'tests/fixtures/**'
       - 'tests/functions/**'
