@@ -117,3 +117,8 @@ A dedicated GitHub Actions workflow now syntax-checks the local renderer modules
 
 
 The current local companion is desktop-only: it requires Node.js, Chrome headless shell, and FFmpeg on the same computer as the browser. Android/iOS browser support is not available in this architecture. Do not show this path as mobile-ready; a future mobile experience needs a separate supported rendering strategy that still meets the no-paid-service requirement.
+
+
+## Browser local-network permission gate
+
+The browser integration uses a user-clicked request to `http://127.0.0.1` with `targetAddressSpace: "loopback"`. The PROMORA page must be served from HTTPS, and Chromium may prompt the user to grant Loopback Network Access. The UI tells users to allow this only when they intentionally started their local renderer. Standard exact-origin CORS is used; deprecated Private Network Access preflight headers are not added. This behavior still requires browser/device QA before release.
