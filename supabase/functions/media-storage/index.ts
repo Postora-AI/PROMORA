@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { detectMediaContentType, isMediaContentTypeAllowed, isWorkspaceMediaKey } from "./media-validation.mjs";
+import { canUseWorkspaceAi } from "../_shared/workspace-role.mjs";
 
 const BUCKET = "workspace-media";
 const MAX_BODY_BYTES = 8192;
@@ -79,7 +80,7 @@ Deno.serve(async (req: Request) => {
     .from("workspace_members").select("role")
     .eq("workspace_id", workspaceId).eq("user_id", authData.user.id).maybeSingle();
   if (membershipError || !membership) return response({ error: "workspace_access_denied" }, 403, origin);
-  if (!["workspace_owner", "workspace_admin", "workspace_member"].includes(membership.role)) {
+  if (!canUseWorkspaceAi(membership.role)) {
     return response({ error: "media_permission_denied" }, 403, origin);
   }
 
