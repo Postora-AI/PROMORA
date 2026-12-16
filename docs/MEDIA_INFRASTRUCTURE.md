@@ -504,3 +504,30 @@ as part of the adapter without an explicit product-policy decision.
   all resolve to disabled (fail closed).
 - Do not test by changing live entitlement rows; run these cases only on a
   disposable database with synthetic users/workspaces.
+
+### Staging migration-lineage and harness boundary (17 Dec 2026)
+
+A fresh read-only migration inventory confirms that the hosted Staging project
+has a separate migration lineage: it contains the timestamped workspace,
+credit-ledger, generation-request, entitlement, task-actor, media-isolation and
+workspace-provisioning migrations from 6–11 Dec 2026. It does not contain the
+PR's `20261213190000_ai_backend_foundation_compatibility` migration.
+
+The repository PGlite harness is intentionally built from the repository's
+`001_initial_schema.sql` through `007_workspace_auto_provisioning.sql`, then
+applies the PR compatibility migration. Its green result proves that the PR
+migration works against that synthetic repository baseline. It does **not**
+replay the hosted Staging migration history, reproduce all deployed function
+bodies/grants, or prove compatibility with the hosted project's live schema.
+
+Accordingly:
+
+- Treat the green PGlite result as repository-fixture regression coverage only.
+- Do not use it as a substitute for a disposable clone of the actual Staging
+  schema, policies, grants, and RPC signatures.
+- Do not apply the current PR migration to hosted Staging; its schema contract
+  is incompatible as documented above.
+- The next implementation task is a separate Staging adapter tested against
+  a sanitized, reproducible fixture derived from the live schema and function
+  definitions. Hosted Staging remains read-only until that work is reviewed
+  and explicitly approved.
