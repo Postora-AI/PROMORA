@@ -263,3 +263,153 @@ test('Staging runtime snapshot exercises real debit, refund, recovery and RLS co
     await db.close();
   }
 });
+
+
+test('Staging AI task, media inspection and private Storage RLS policies are enforced', async () => {
+  const db = new PGlite();
+  const mediaValidated = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  const mediaPending = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+  const taskMember = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+  const taskOwner = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+  const taskNew = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+  const otherWorkspace = '99999999-9999-4999-8999-999999999999';
+  const validKey = `${WORKSPACE}/${mediaValidated}/generated-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.png`;
+  const pendingKey = `${WORKSPACE}/${mediaPending}/generated-bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.png`;
+
+  try {
+    await db.exec(readFileSync(new URL('../fixtures/staging-ai-runtime.sql', import.meta.url), 'utf8'));
+    await db.exec(`
+      insert into auth.users(id,email) values
+        ('${OWNER}','owner@example.test'), ('${MEMBER}','member@example.test'),
+        ('${CLIENT}','client@example.test'), ('${ADMIN}','admin@example.test');
+      insert into public.profiles(id,role) values
+        ('${OWNER}','user'), ('${MEMBER}','user'), ('${CLIENT}','user'), ('${ADMIN}','admin');
+      insert into public.workspaces(id,name,owner_id,plan) values
+        ('${WORKSPACE}','Fixture workspace','${OWNER}','free'),
+        ('${otherWorkspace}','Other workspace','${ADMIN}','free');
+      insert into public.workspace_members(workspace_id,user_id,role) values
+        ('${WORKSPACE}','${OWNER}','workspace_owner'),
+        ('${WORKSPACE}','${MEMBER}','workspace_member'),
+        ('${WORKSPACE}','${CLIENT}','workspace_client');
+      insert into public.media_assets(id,workspace_id,kind,storage_key,prompt) values
+        ('${mediaValidated}','${WORKSPACE}','image','${validKey}','validated asset'),
+        ('${mediaPending}','${WORKSPACE}','image','${pendingKey}','pending asset');
+      insert into public.media_asset_inspections(
+        media_id,workspace_id,expected_content_type,expected_size_bytes,validation_status,
+        detected_content_type,actual_size_bytes,validated_at
+      ) values
+        ('${mediaValidated}','${WORKSPACE}','image/png',100,'validated','image/png',100,now()),
+        ('${mediaPending}','${WORKSPACE}','image/png',100,'pending',null,null,null);
+      insert into public.ai_tasks(id,workspace_id,instruction,actor_id,status,plan) values
+        ('${taskMember}','${WORKSPACE}','member task','${MEMBER}','planning','{}'::jsonb),
+        ('${taskOwner}','${WORKSPACE}','owner task','${OWNER}','planning','{}'::jsonb);
+      insert into storage.objects(bucket_id,name,owner_id) values
+        ('workspace-media','${validKey}','${MEMBER}'),
+        ('workspace-media','${pendingKey}','${MEMBER}');
+    `);
+
+    // Authenticated workspace members can read task/media metadata, but not
+    // private inspection rows. Storage reads require validated inspection state.
+    await asUser(db, MEMBER);
+    const visibleAssets = await db.query('select id from public.media_assets where workspace_id=$1', [WORKSPACE]);
+    assert.equal(visibleAssets.rows.length, 2);
+    const visibleTasks = await db.query('select id from public.ai_tasks where workspace_id=$1', [WORKSPACE]);
+    assert.equal(visibleTasks.rows.length, 2);
+    const privateInspections = await attempt(() => db.query('select * from public.media_asset_inspections'));
+    assert.equal(privateInspections.ok, false);
+
+    const visibleObjects = await db.query(
+      'select name from storage.objects where bucket_id=$1 order by name',
+      ['workspace-media'],
+    );
+    assert.deepEqual(visibleObjects.rows.map(row => row.name), [validKey]);
+
+    // Task updates are actor-owned; member cannot spoof another actor on insert.
+    await db.query('update public.ai_tasks set status=$1 where id=$2', ['completed', taskMember]);
+    const ownTask = await db.query('select status from public.ai_tasks where id=$1', [taskMember]);
+    assert.equal(ownTask.rows[0].status, 'completed');
+    await db.query('update public.ai_tasks set status=$1 where id=$2', ['failed', taskOwner]);
+    const otherTask = await db.query('select status from public.ai_tasks where id=$1', [taskOwner]);
+    assert.equal(otherTask.rows[0].status, 'planning');
+
+    const spoofTask = await attempt(() => db.query(
+      'insert into public.ai_tasks(id,workspace_id,instruction,actor_id) values ($1,$2,$3,$4)',
+      [taskNew, WORKSPACE, 'spoofed task', OWNER],
+    ));
+    assert.equal(spoofTask.ok, false);
+
+    await db.query(
+      'insert into public.ai_tasks(id,workspace_id,instruction,actor_id) values ($1,$2,$3,$4)',
+      [taskNew, WORKSPACE, 'member-created task', MEMBER],
+    );
+
+    // Storage insert policy enforces bucket, exactly two UUID folders,
+    // filename bounds, workspace membership and non-client role.
+    const validUploadKey = `${WORKSPACE}/${taskNew}/generated-cccccccc-cccc-4ccc-8ccc-cccccccccccc.png`;
+    await db.query(
+      'insert into storage.objects(bucket_id,name,owner_id) values ($1,$2,$3)',
+      ['workspace-media', validUploadKey, MEMBER],
+    );
+    const shortName = await attempt(() => db.query(
+      'insert into storage.objects(bucket_id,name,owner_id) values ($1,$2,$3)',
+      ['workspace-media', `${WORKSPACE}/${taskNew}/x.png`, MEMBER],
+    ));
+    assert.equal(shortName.ok, false);
+    const extraFolder = await attempt(() => db.query(
+      'insert into storage.objects(bucket_id,name,owner_id) values ($1,$2,$3)',
+      ['workspace-media', `${WORKSPACE}/${taskNew}/nested/file-name-is-long-enough.png`, MEMBER],
+    ));
+    assert.equal(extraFolder.ok, false);
+    const otherWorkspaceUpload = await attempt(() => db.query(
+      'insert into storage.objects(bucket_id,name,owner_id) values ($1,$2,$3)',
+      ['workspace-media', `${otherWorkspace}/${taskNew}/generated-dddddddd-dddd-4ddd-8ddd-dddddddddddd.png`, MEMBER],
+    ));
+    assert.equal(otherWorkspaceUpload.ok, false);
+
+    // Media assets can be created only within the member's workspace.
+    const memberMedia = '77777777-7777-4777-8777-777777777777';
+    await db.query(
+      'insert into public.media_assets(id,workspace_id,kind,storage_key,prompt) values ($1,$2,$3,$4,$5)',
+      [memberMedia, WORKSPACE, 'image', `${WORKSPACE}/${memberMedia}/generated-eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee.png`, 'member asset'],
+    );
+    const otherMedia = await attempt(() => db.query(
+      'insert into public.media_assets(id,workspace_id,kind,storage_key,prompt) values ($1,$2,$3,$4,$5)',
+      ['88888888-8888-4888-8888-888888888888', otherWorkspace, 'image',
+        `${otherWorkspace}/88888888-8888-4888-8888-888888888888/generated-ffffffff-ffff-4fff-8fff-ffffffffffff.png`, 'cross-workspace'],
+    ));
+    assert.equal(otherMedia.ok, false);
+
+    // Workspace clients cannot see or create tasks, media assets or Storage objects.
+    await asUser(db, CLIENT);
+    assert.equal((await db.query('select id from public.ai_tasks')).rows.length, 0);
+    assert.equal((await db.query('select id from public.media_assets')).rows.length, 0);
+    assert.equal((await db.query('select id from storage.objects')).rows.length, 0);
+    const clientTask = await attempt(() => db.query(
+      'insert into public.ai_tasks(workspace_id,instruction,actor_id) values ($1,$2,$3)',
+      [WORKSPACE, 'client task', CLIENT],
+    ));
+    assert.equal(clientTask.ok, false);
+    const clientMedia = await attempt(() => db.query(
+      'insert into public.media_assets(workspace_id,kind,prompt) values ($1,$2,$3)',
+      [WORKSPACE, 'image', 'client asset'],
+    ));
+    assert.equal(clientMedia.ok, false);
+    const clientUpload = await attempt(() => db.query(
+      'insert into storage.objects(bucket_id,name,owner_id) values ($1,$2,$3)',
+      ['workspace-media', `${WORKSPACE}/${taskNew}/generated-gggggggg-gggg-4ggg-8ggg-gggggggggggg.png`, CLIENT],
+    ));
+    assert.equal(clientUpload.ok, false);
+
+    await asSuper(db);
+    const bucket = await db.query(
+      'select public,file_size_limit,allowed_mime_types from storage.buckets where id=$1',
+      ['workspace-media'],
+    );
+    assert.equal(bucket.rows[0].public, false);
+    assert.equal(bucket.rows[0].file_size_limit, 52428800);
+    assert.ok(bucket.rows[0].allowed_mime_types.includes('image/png'));
+    assert.ok(bucket.rows[0].allowed_mime_types.includes('video/mp4'));
+  } finally {
+    await db.close();
+  }
+});
