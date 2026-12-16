@@ -83,8 +83,8 @@ function verifyMp4({ outputPath, validated }) {
       if (settled) return;
       settled = true;
       if (code !== 0) {
-        const diagnostic = stderr.replaceAll(ROOT, "<renderer>").replace(/[\\u0000-\\u001f\\u007f]/g, " ");
-        process.stderr.write("[hyperframes] ffprobe failed: " + diagnostic.slice(-1000) + "\\n");
+        const diagnostic = stderr.replaceAll(ROOT, "<renderer>").replace(/[\u0000-\u001f\u007f]/g, " ");
+        process.stderr.write("[hyperframes] ffprobe failed: " + diagnostic.slice(-1000) + "\n");
         return reject(new Error("output_probe_failed"));
       }
       try {
