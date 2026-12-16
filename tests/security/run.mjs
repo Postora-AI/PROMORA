@@ -45,6 +45,7 @@ const aiVideoSource = readFileSync(new URL('../../supabase/functions/ai-video-ge
 const mediaStorageSource = readFileSync(new URL('../../supabase/functions/media-storage/index.ts', import.meta.url), 'utf8');
 const frontendConfigSource = readFileSync(new URL('../../src/lib/supabase.ts', import.meta.url), 'utf8');
 const envExampleSource = readFileSync(new URL('../../.env.example', import.meta.url), 'utf8');
+const aiCompatibilityAdapterSource = readFileSync(new URL('../../supabase/functions/_shared/workspace-feature-entitlement.mjs', import.meta.url), 'utf8');
 
 const db = new PGlite();
 const OWNER_A = '11111111-1111-1111-1111-111111111111';
@@ -691,10 +692,11 @@ async function main() {
 
   // ---- Edge Function contract and safe media bucket provisioning ----------
   const allAiSources = [aiAgentSource, aiImageSource, aiVideoSource];
-  record('49. AI endpoints use the existing feature_entitlements contract',
+  record('49. AI endpoints use the shared legacy + Staging entitlement adapter',
     allAiSources.every(source => source.includes('checkWorkspaceFeatureEntitlement'))
-      && allAiSources.every(source => !source.includes('user_entitlements') && !source.includes('workspace_entitlements')),
-    'agent/image/video all use feature_entitlements');
+      && aiCompatibilityAdapterSource.includes('feature_entitlements')
+      && aiCompatibilityAdapterSource.includes('checkStagingFeatureEntitlement'),
+    'Agent/Image/Video share the fail-closed entitlement adapter with explicit Staging user/workspace precedence');
 
   const entitlementAdmin = (row, error = null) => ({
     from: () => ({
@@ -817,9 +819,12 @@ async function main() {
     }),
     'debit linkage is saved before provider request');
 
-  record('59. each AI endpoint triggers workspace stale-request recovery before claiming a new request',
-    allAiSources.every(source => source.includes('recover_stale_ai_generation_requests')),
-    'Agent/Image/Video all trigger recovery');
+  record('59. each AI endpoint triggers the compatible stale-request adapter before claiming a new request',
+    allAiSources.every(source => source.includes('recoverStaleAiGenerationRequests'))
+      && aiCompatibilityAdapterSource.includes('recover_stale_ai_generation_requests')
+      && aiCompatibilityAdapterSource.includes('recover_stale_ai_generation_request')
+      && aiCompatibilityAdapterSource.includes('5 * 60 * 1000'),
+    'Agent/Image/Video use bulk recovery where available and Staging singular-RPC fallback');
 
 
   record('60. direct AI Edge Function calls remain disabled unless the server kill switch is explicitly true',
