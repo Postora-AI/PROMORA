@@ -8,7 +8,7 @@ import { buildComposition, validateRenderRequest } from "./composition.mjs";
 const MAX_BODY_BYTES = 64 * 1024;
 const MAX_OUTPUT_BYTES = 100 * 1024 * 1024;
 
-export function createRendererServer({ token, allowedOrigin, render, port = 0, host = "127.0.0.1", tempRoot = tmpdir() }) {
+export function createRendererServer({ token, allowedOrigin, render, verifyOutput = async () => {}, port = 0, host = "127.0.0.1", tempRoot = tmpdir() }) {
   if (typeof token !== "string" || token.length < 32) throw new Error("A 32+ character token is required.");
   if (typeof allowedOrigin !== "string" || !/^https?:\/\//.test(allowedOrigin) || allowedOrigin === "*") {
     throw new Error("An exact allowed origin is required.");
@@ -80,11 +80,12 @@ export function createRendererServer({ token, allowedOrigin, render, port = 0, h
       await mkdir(outputDir, { mode: 0o700 });
       await writeFile(join(projectDir, "index.html"), buildComposition(validated), { mode: 0o600 });
       const outputPath = join(outputDir, randomUUID() + ".mp4");
-      await render({ projectDir, outputPath });
+      await render({ projectDir, outputPath, validated });
       const outputStats = await stat(outputPath);
       if (!outputStats.isFile() || outputStats.size < 1024 || outputStats.size > MAX_OUTPUT_BYTES) {
         throw new Error("invalid_render_output");
       }
+      await verifyOutput({ outputPath, validated });
       const video = await readFile(outputPath);
       response.writeHead(200, {
         "content-type": "video/mp4",
