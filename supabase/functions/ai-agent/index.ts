@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { checkWorkspaceFeatureEntitlement, recoverStaleAiGenerationRequests } from "../_shared/workspace-feature-entitlement.mjs";
+import { checkWorkspaceFeatureEntitlement, recoverStaleAiGenerationRequests, resolveAiCreditBalanceAfter } from "../_shared/workspace-feature-entitlement.mjs";
 import { isAllowedAgentOrigin, resolveAgentOrigins, validateAgentItems, validateAgentPayload } from "./ai-agent-security.mjs";
 
 const allowed=resolveAgentOrigins(Deno.env.get("PROMORA_ALLOWED_ORIGINS"),["https://promora-preview.pages.dev","https://promora-preview.jawadazimkhan.workers.dev","http://localhost:5173"]);
@@ -54,7 +54,14 @@ Deno.serve(async(req:Request)=>{
   await admin.from("ai_generation_requests").update({status:"failed",error_code:"debit_tracking_failed_refunded",updated_at:new Date().toISOString()}).eq("workspace_id",v.workspace_id).eq("request_id",v.request_id);
   return json({error:"credit_debit_tracking_failed_refunded"},503,origin);
  }
- let taskId:string|null=null;let insertedIds:string[]=[];
+ const balanceResult = await resolveAiCreditBalanceAfter(admin, entitlement, debit, 20);
+  if (!balanceResult.ok) {
+   const refundResult = await refund(admin, debit.transaction_id);
+   if (refundResult.error) return json({error:"credit_balance_reconciliation_refund_pending"},503,origin);
+   await admin.from("ai_generation_requests").update({status:"failed",error_code:"credit_balance_reconciliation_failed_refunded",updated_at:new Date().toISOString()}).eq("workspace_id",v.workspace_id).eq("request_id",v.request_id);
+   return json({error:"credit_balance_reconciliation_failed_refunded"},503,origin);
+  }
+  let taskId:string|null=null;let insertedIds:string[]=[];
  try{
   const expected=v.days*(v.daily_posts+v.daily_videos);
   const brief={instruction:v.instruction,dates:{start:v.start_date,end:v.end_date},daily_posts:v.daily_posts,daily_videos:v.daily_videos,platforms:v.platforms,brand:v.brand};
@@ -72,7 +79,7 @@ Deno.serve(async(req:Request)=>{
   if(contentError||!created||created.length!==rows.length)throw new Error("content_persistence_failed");insertedIds=created.map((x:Record<string,string>)=>x.id);
   const {error:completeError}=await admin.from("ai_tasks").update({status:"completed",progress:100,completed_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq("id",taskId).eq("workspace_id",v.workspace_id);
   if(completeError)throw new Error("task_completion_persistence_failed");
-  const summary={task_id:taskId,summary:typeof plan.summary==="string"?plan.summary:"Campaign plan generated",strategy:typeof plan.strategy==="string"?plan.strategy:"",items_created:insertedIds.length,credits_used:20,credits_balance:debit.balance_after,request_id:v.request_id,mode:v.publishing_mode,execution:"drafts_persisted_no_posts_published"};
+  const summary={task_id:taskId,summary:typeof plan.summary==="string"?plan.summary:"Campaign plan generated",strategy:typeof plan.strategy==="string"?plan.strategy:"",items_created:insertedIds.length,credits_used:20,credits_balance:balanceResult.balance,request_id:v.request_id,mode:v.publishing_mode,execution:"drafts_persisted_no_posts_published"};
   const {error:saveError}=await admin.from("ai_generation_requests").update({status:"succeeded",result:summary,credit_transaction_id:debit.transaction_id,error_code:null,updated_at:new Date().toISOString()}).eq("workspace_id",v.workspace_id).eq("request_id",v.request_id);
   if(saveError)throw new Error("result_persistence_failed");
   return json(summary,200,origin);
