@@ -51,9 +51,6 @@ export function ContentStudio() {
   const [attach, setAttach] = useState('');
   const [busy, setBusy] = useState(false);
   const [privacyAcknowledged, setPrivacyAcknowledged] = useState(false);
-  const [localRendererToken, setLocalRendererToken] = useState('');
-  const [localRendering, setLocalRendering] = useState(false);
-  const [renderedLocally, setRenderedLocally] = useState(false);
   const [persistedPosts, setPersistedPosts] = useState<Post[]>([]);
   const [loadingPersistedPosts, setLoadingPersistedPosts] = useState(false);
 
@@ -369,7 +366,7 @@ export function ImageStudio() {
         const verifiedIds = data.items
           .filter((item: { id?: unknown }) => typeof item?.id === 'string')
           .map((item: { id: string }) => item.id);
-        if (active) setEditableAssets(verifiedIds.map(id => ({ id })));
+        if (active) setEditableAssets(verifiedIds.map((id: string) => ({ id })));
       } catch {
         if (active) toast('Could not load verified workspace images for editing.', 'err');
       } finally {
@@ -587,6 +584,9 @@ export function VideoStudio() {
   const [rendering, setRendering] = useState(false);
   const [renderedVideo, setRenderedVideo] = useState('');
   const [privacyAcknowledged, setPrivacyAcknowledged] = useState(false);
+  const [localRendererToken, setLocalRendererToken] = useState('');
+  const [localRendering, setLocalRendering] = useState(false);
+  const [renderedLocally, setRenderedLocally] = useState(false);
 
   const invokeTextAI = async (prompt: string) => {
     if (!privacyAcknowledged) { toast('Please acknowledge the Gemini Free Tier data-use notice before generation.', 'err'); return null; }
