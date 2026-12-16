@@ -423,7 +423,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
         return;
       }
       try {
-        permissionStatus = await navigator.permissions.query({ name: 'loopback-network' } as PermissionDescriptor);
+        permissionStatus = await navigator.permissions.query({ name: 'loopback-network' } as unknown as PermissionDescriptor);
         if (!active) return;
         setLoopbackPermission(permissionStatus.state);
         permissionStatus.addEventListener('change', syncPermission);
