@@ -130,7 +130,7 @@ export default function Agent() {
       `Your brief: “${focus}”`,
       `I detected a focus on ${contentHint} and ${platformHint}. Please check the dates and daily post/video counts on the right before creating the task.`,
       'This is local brief assistance, not a live AI answer. The provider-backed chat is still disabled under the current $0 / no-quota policy, so no provider was called and no credits were used.',
-    ].join('\\n\\n');
+    ].join('\n\n');
     setChat(items => [...items, { from: 'user', text: msg }, { from: 'agent', text: response }]);
     setChatBusy(false);
   };
