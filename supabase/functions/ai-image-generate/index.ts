@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { checkWorkspaceFeatureEntitlement } from "../_shared/workspace-feature-entitlement.mjs";
+import { checkWorkspaceFeatureEntitlement, recoverStaleAiGenerationRequests } from "../_shared/workspace-feature-entitlement.mjs";
 import { isAllowedImageOrigin, isValidImageBytes, resolveImageOrigins, validateImagePayload } from "./ai-image-security.mjs";
 import { ensurePrivateWorkspaceMediaBucket } from "../_shared/workspace-media-bucket.mjs";
 
@@ -62,13 +62,13 @@ Deno.serve(async (request: Request) => {
   }
 
   const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-  const entitlement = await checkWorkspaceFeatureEntitlement(admin, workspaceId, "ai_image");
+  const entitlement = await checkWorkspaceFeatureEntitlement(admin, workspaceId, "ai_image", authData.user.id);
   if (!entitlement.ok) return json({ error: "feature_entitlement_check_failed" }, 503, origin);
   if (!entitlement.enabled) return json({ error: "feature_not_enabled" }, 403, origin);
   const mediaBucketReady = await ensurePrivateWorkspaceMediaBucket(admin.storage);
   if (!mediaBucketReady) return json({ error: "media_storage_unavailable" }, 503, origin);
-  const { error: bulkRecoveryError } = await admin.rpc("recover_stale_ai_generation_requests", { p_workspace_id: workspaceId });
-  if (bulkRecoveryError) return json({ error: "stale_request_recovery_unavailable" }, 503, origin);
+  const recovery = await recoverStaleAiGenerationRequests(admin, workspaceId);
+  if (!recovery.ok) return json({ error: "stale_request_recovery_unavailable" }, 503, origin);
   let referencePart: Record<string, unknown> | null = null;
   if (sourceMediaId) {
     const { data: source, error: sourceError } = await admin.from("media_assets").select("id,workspace_id,kind,storage_key").eq("id", sourceMediaId).eq("workspace_id", workspaceId).eq("kind", "image").maybeSingle();
