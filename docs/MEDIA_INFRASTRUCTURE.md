@@ -294,6 +294,27 @@ The active function code remains manually authenticated where
 `verify_jwt=false`; do not change that setting without preserving the
 in-function JWT validation.
 
+### Edge Function runtime revalidation (17 Dec 2026)
+
+A fresh read-only Edge Function inventory confirmed these active versions on
+`postora-ai-rls-test`:
+
+| Function | Active version | `verify_jwt` | Source gate verified |
+|---|---:|---:|---|
+| `ai-agent` | 14 | false | `PROMORA_AI_GENERATION_ENABLED === "true"` and server-side `privacy_acknowledged === true` |
+| `ai-image-generate` | 8 | false | Master AI gate plus `PROMORA_AI_IMAGE_GENERATION_ENABLED === "true"` |
+| `ai-video-generate` | 11 | false | Master AI gate plus `PROMORA_AI_VIDEO_GENERATION_ENABLED === "true"` |
+| `ai-generate` (legacy) | 12 | true | `PROMORA_LEGACY_AI_GENERATE_ENABLED === "true"` |
+| `ai-image-edit` (legacy) | 3 | false | `PROMORA_LEGACY_AI_IMAGE_EDIT_ENABLED === "true"` |
+
+For the three current functions with `verify_jwt=false`, the deployed source
+contains in-function bearer-token validation; do not enable a provider or
+change JWT verification settings without preserving that validation. The
+legacy endpoints use independent legacy-only flags. Function source and
+version metadata were inspected; secret values are not exposed by this
+inventory, so the actual runtime values of any kill switches remain
+unverified. No invocation, deployment, or secret change was performed.
+
 ### Remaining staging validation
 
 1. Design a compatibility migration for the actual test schema; do not reuse
