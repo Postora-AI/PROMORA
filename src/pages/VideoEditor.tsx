@@ -313,12 +313,12 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
   };
   const script = (idea: string) => {
     setScenes([
-      { time: '0:00–0:03', visual: 'Close-up hero shot, fast push-in', vo: `Stop scrolling — this is ${brand.name}.`, subtitle: 'STOP SCROLLING' },
-      { time: '0:03–0:08', visual: `The craft moment: ${topic}`, vo: 'Made fresh, finished with intention, every single day.', subtitle: 'MADE FRESH DAILY' },
-      { time: '0:08–0:13', visual: 'Finished plate/product reveal, golden light', vo: `${idea.split(':')[0]} — ready for you.`, subtitle: 'READY FOR YOU' },
-      { time: '0:13–0:15', visual: `Logo end-card · ${brand.location}`, vo: `Visit ${brand.name}. Link in bio.`, subtitle: 'VISIT US · LINK IN BIO' },
+      { time: '0:00–0:03', visual: `Opening shot based on this brief: ${topic}`, vo: `Discover ${brand.name}.`, subtitle: brand.name.toUpperCase() },
+      { time: '0:03–0:08', visual: `Show an authentic detail that supports: ${topic}`, vo: 'Take a closer look at the details.', subtitle: 'A CLOSER LOOK' },
+      { time: '0:08–0:13', visual: `Show the real product, service or experience described by: ${idea.split(':')[0]}`, vo: 'See what makes this worth exploring.', subtitle: 'EXPLORE THE DETAILS' },
+      { time: '0:13–0:15', visual: `Brand end-card for ${brand.name}`, vo: `Learn more about ${brand.name}.`, subtitle: 'LEARN MORE' },
     ]);
-    toast('Script generated — send scenes to clip prompts to build the long video.');
+    toast('Storyboard template created locally. Review every scene and replace placeholders with verified brand details.');
   };
   const applyScenesToPrompts = () => {
     if (!scenes.length) return;
@@ -652,21 +652,21 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
           </Field>
         </div>
         <div className="flex flex-wrap items-center gap-2 mt-4">
-          <button className="btn-gold px-4 py-2.5 text-sm inline-flex items-center gap-2" disabled={generating} onClick={generateAll}>
-            <Sparkles size={15} /> {readyCount === clips.length ? 'Regenerate missing' : readyCount > 0 ? 'Resume generation' : 'Generate clips sequentially'}
-          </button>
+          {config.aiVideoGenerationEnabled && (
+            <button className="btn-gold px-4 py-2.5 text-sm inline-flex items-center gap-2" disabled={generating} onClick={generateAll}>
+              <Sparkles size={15} /> {readyCount === clips.length ? 'Regenerate missing' : readyCount > 0 ? 'Resume generation' : 'Generate clips sequentially'}
+            </button>
+          )}
           <button className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2" onClick={exportScript}><FileText size={15} /> Export script</button>
           <button className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2" disabled={configured && (!workspaceId || !workspaceRole)} onClick={() => void saveAsPost()}><Save size={15} /> {configured ? 'Save workspace Reel draft' : 'Save as Reel draft'}</button>
           <span className="text-xs muted ml-auto">
             {readyCount}/{clips.length} clips ready · {fmt(totalPlanned)} planned{savedAt ? ` · saved locally ${savedAt}` : ''}
-            {!config.aiVideoGenerationEnabled ? ' · live AI generation disabled' : ''}
           </span>
         </div>
         {!config.aiVideoGenerationEnabled && (
           <p className="text-xs muted mt-3 flex items-center gap-2">
             <AlertTriangle size={14} className="text-brand shrink-0" />
-            Live AI clip generation is disabled by default. Enable it only after confirming the server provider's $0 free quota; uploading your own clips works independently.
-            <button className="text-brand font-bold underline underline-offset-2" onClick={() => setShowSetup(true)}>Setup steps</button>
+            AI clip generation is hidden in free-only mode because available providers are quota-limited or may incur costs. Upload your own clips or use the local storyboard renderer instead.
           </p>
         )}
       </div>
