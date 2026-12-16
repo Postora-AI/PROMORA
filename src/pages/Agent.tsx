@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Bot, Send, Trash2, Pencil, Sparkles, Zap, ChevronRight } from 'lucide-react';
 import { PageHead, StatusBadge, DemoBadge, Field, Modal } from '../components/ui';
 import { useAuth } from '../lib/auth';
-import { supabase, config } from '../lib/supabase';
+import { supabase } from '../lib/supabase';
 import { useStore, uid, addDays, iso, type AgentTask, type Platform } from '../lib/store';
 import { useWorkspace } from '../lib/WorkspaceProvider';
 
