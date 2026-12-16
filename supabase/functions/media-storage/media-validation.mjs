@@ -25,3 +25,11 @@ export function detectMediaContentType(input) {
 export function isMediaContentTypeAllowed(kind, detected, expected) {
   return typeof detected === "string" && detected === expected && Boolean(KIND_MIME[kind]?.has(detected));
 }
+
+/** Ensure a media record can only address its own workspace-scoped object key. */
+export function isWorkspaceMediaKey(storageKey, workspaceId, mediaId) {
+  if (typeof storageKey !== "string" || typeof workspaceId !== "string" || typeof mediaId !== "string") return false;
+  if (storageKey.length > 512) return false;
+  return storageKey.startsWith(`${workspaceId}/${mediaId}/`)
+    && storageKey.length > workspaceId.length + mediaId.length + 2;
+}
