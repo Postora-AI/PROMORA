@@ -413,3 +413,54 @@ test('Staging AI task, media inspection and private Storage RLS policies are enf
     await db.close();
   }
 });
+
+
+test('Staging Storage UPDATE policy permits replacement of validated media until the policy is removed', async () => {
+  const db = new PGlite();
+  const mediaId = 'abababab-abab-4bab-8bab-abababababab';
+  const objectName = `${WORKSPACE}/${mediaId}/upload-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa`;
+  try {
+    await db.exec(readFileSync(new URL('../fixtures/staging-ai-runtime.sql', import.meta.url), 'utf8'));
+    await db.exec(`
+      insert into auth.users(id,email) values ('${MEMBER}','member@example.test');
+      insert into public.profiles(id,role) values ('${MEMBER}','user');
+      insert into public.workspaces(id,name,owner_id,plan) values
+        ('${WORKSPACE}','Fixture workspace','${MEMBER}','free');
+      insert into public.workspace_members(workspace_id,user_id,role) values
+        ('${WORKSPACE}','${MEMBER}','workspace_member');
+      insert into public.media_assets(id,workspace_id,kind,storage_key,prompt) values
+        ('${mediaId}','${WORKSPACE}','image','${objectName}','validated media');
+      insert into public.media_asset_inspections(
+        media_id,workspace_id,expected_content_type,expected_size_bytes,validation_status,
+        detected_content_type,actual_size_bytes,validated_at
+      ) values (
+        '${mediaId}','${WORKSPACE}','image/png',128,'validated','image/png',128,now()
+      );
+      insert into storage.objects(bucket_id,name,owner_id) values
+        ('workspace-media','${objectName}','${MEMBER}');
+    `);
+
+    await asUser(db, MEMBER);
+    // The observed live UPDATE policy checks workspace membership but does not
+    // require the media inspection to remain pending. A metadata UPDATE is a
+    // policy-level proof; PGlite does not emulate the Storage HTTP byte upload.
+    const currentPolicyUpdate = await db.query(
+      'update storage.objects set metadata=$1 where name=$2 returning id',
+      [{ replaced: true }, objectName],
+    );
+    assert.equal(currentPolicyUpdate.rows.length, 1);
+
+    // Proposed least-privilege remediation: authenticated clients only need
+    // INSERT for createSignedUploadUrl(upsert:false); they do not need UPDATE.
+    await asSuper(db);
+    await db.exec('drop policy workspace_media_update on storage.objects');
+    await asUser(db, MEMBER);
+    const afterPolicyRemoval = await db.query(
+      'update storage.objects set metadata=$1 where name=$2 returning id',
+      [{ replaced: false }, objectName],
+    );
+    assert.equal(afterPolicyRemoval.rows.length, 0);
+  } finally {
+    await db.close();
+  }
+});
