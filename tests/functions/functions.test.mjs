@@ -7,6 +7,7 @@ import {
   parseVideoProviderResponse, resolutionHeight, sniffMedia, validateDuration, validateResolution,
 } from '../../supabase/functions/_shared/validate.mjs';
 import { cuesToSRT, cuesToVTT, formatTimestamp, segmentsToCues } from '../../supabase/functions/_shared/subtitles.mjs';
+import { canUseWorkspaceAi, normalizeWorkspaceMembershipRole } from '../../supabase/functions/_shared/workspace-role.mjs';
 
 const bytes = (arr) => new Uint8Array(arr);
 
@@ -357,4 +358,30 @@ test('Staging entitlement resolver preserves explicit user precedence and defaul
     resolveStagingFeatureEntitlement({}, { ai_agent: false }, 'ai_agent'),
     { ok: true, enabled: false, source: 'default_deny' },
   );
+});
+
+
+test('workspace AI role adapter supports canonical and legacy membership values only', () => {
+  const pairs = [
+    ['workspace_owner', 'workspace_owner'],
+    ['owner', 'workspace_owner'],
+    ['workspace_admin', 'workspace_admin'],
+    ['admin', 'workspace_admin'],
+    ['workspace_member', 'workspace_member'],
+    ['member', 'workspace_member'],
+    ['workspace_client', 'workspace_client'],
+    ['client', 'workspace_client'],
+  ];
+  for (const [input, expected] of pairs) {
+    assert.equal(normalizeWorkspaceMembershipRole(input), expected);
+  }
+  for (const role of ['super_admin', 'user', 'unknown', null, undefined, 42]) {
+    assert.equal(normalizeWorkspaceMembershipRole(role), null);
+  }
+  for (const role of ['owner', 'admin', 'member', 'workspace_owner', 'workspace_admin', 'workspace_member']) {
+    assert.equal(canUseWorkspaceAi(role), true);
+  }
+  for (const role of ['client', 'workspace_client', 'super_admin', 'user', null]) {
+    assert.equal(canUseWorkspaceAi(role), false);
+  }
 });
