@@ -5,9 +5,29 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { once } from "node:events";
 import { createRendererServer } from "../http-server.mjs";
+import { buildChildEnvironment } from "../server.mjs";
 
 const TOKEN = "test-token-that-is-at-least-thirty-two-characters";
 const ORIGIN = "https://promora.example";
+test("renderer child processes receive a minimal environment without PROMORA secrets", () => {
+  const childEnv = buildChildEnvironment({
+    PATH: "/usr/bin",
+    HOME: "/home/test",
+    PROMORA_RENDER_TOKEN: "do-not-inherit-this-secret",
+    PROMORA_ALLOWED_ORIGIN: "https://promora.example",
+    GEMINI_API_KEY: "must-not-leak",
+    UNRELATED_SECRET: "must-not-leak"
+  });
+  assert.equal(childEnv.PATH, "/usr/bin");
+  assert.equal(childEnv.HOME, "/home/test");
+  assert.equal(childEnv.HYPERFRAMES_NO_TELEMETRY, "1");
+  assert.equal(childEnv.DO_NOT_TRACK, "1");
+  assert.equal("PROMORA_RENDER_TOKEN" in childEnv, false);
+  assert.equal("PROMORA_ALLOWED_ORIGIN" in childEnv, false);
+  assert.equal("GEMINI_API_KEY" in childEnv, false);
+  assert.equal("UNRELATED_SECRET" in childEnv, false);
+});
+
 const payload = {
   title: "PROMORA API test",
   aspectRatio: "9:16",
