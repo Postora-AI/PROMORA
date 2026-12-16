@@ -33,14 +33,16 @@ The Staging debit/refund RPC argument and result contracts match the current Edg
 
 No provider request is enabled by this adapter. Existing master and feature kill switches remain mandatory; Image and Video remain disabled by default.
 
-## Disposable contract fixture
+## Disposable runtime snapshot
 
-- tests/fixtures/staging-ai-schema-contract.sql is a sanitized PGlite fixture derived from observed columns and RPC signatures, with no production rows or secrets.
-- tests/functions/staging-ai-contract.test.mjs checks the Staging table and RPC contracts.
-- tests/functions/functions.test.mjs covers entitlement fallback/precedence and stale-recovery fallback.
-- tests/security/run.mjs retains the repository 001–007 RLS suite and adds regression checks for the Staging entitlement precedence and the shared adapter wiring.
+- tests/fixtures/staging-ai-schema-contract.sql is a sanitized PGlite contract fixture derived from observed table columns and RPC signatures, with no production rows or secrets.
+- tests/fixtures/staging-ai-runtime.sql includes the observed AI ledger/request tables, indexes, entitlement tables, auth-role stubs, selected RLS policies/grants, and the actual Staging private.consume_workspace_ai_credits, public.consume_workspace_ai_credits, public.refund_workspace_ai_credits and public.recover_stale_ai_generation_request function bodies copied from read-only catalog inspection.
+- tests/functions/staging-ai-contract.test.mjs checks the schema and RPC signatures.
+- tests/functions/staging-ai-runtime.test.mjs executes those real function bodies in disposable PGlite and verifies debit/idempotency, changed-amount rejection, workspace-client denial, idempotent refunds, stale recovery/refund, no-debit recovery, fresh-request protection, prompt-hash constraints, selected RLS behavior and balance normalization.
+- tests/functions/functions.test.mjs covers entitlement precedence, stale-recovery fallback and balance normalization.
+- tests/security/run.mjs retains the repository 001–007 RLS suite and adds regression checks for Staging entitlement precedence and shared adapter wiring.
 
-This is a **partial contract fixture, not a full Staging clone**. It does not reproduce every live RLS policy, grant, trigger, full PL/pgSQL body, Storage policy or Edge Function runtime behavior. Those remain required for final disposable-snapshot validation.
+This is a **focused sanitized runtime snapshot, not a full Staging clone**. It does not reproduce every live table, RLS policy, grant, trigger, Storage policy, all Edge Function dependencies or the hosted Supabase/PostgREST runtime. Those remain required for final end-to-end validation.
 
 ## Migration safety — still blocked
 
