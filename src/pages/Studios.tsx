@@ -51,6 +51,9 @@ export function ContentStudio() {
   const [attach, setAttach] = useState('');
   const [busy, setBusy] = useState(false);
   const [privacyAcknowledged, setPrivacyAcknowledged] = useState(false);
+  const [localRendererToken, setLocalRendererToken] = useState('');
+  const [localRendering, setLocalRendering] = useState(false);
+  const [renderedLocally, setRenderedLocally] = useState(false);
   const [persistedPosts, setPersistedPosts] = useState<Post[]>([]);
   const [loadingPersistedPosts, setLoadingPersistedPosts] = useState(false);
 
@@ -695,6 +698,49 @@ export function VideoStudio() {
     })();
   };
 
+  const renderLocally = async () => {
+    if (!scenes.length) { toast('Create a storyboard before local rendering.', 'err'); return; }
+    if (localRendererToken.trim().length < 32) { toast('Enter the local renderer token (at least 32 characters).', 'err'); return; }
+    setLocalRendering(true);
+    try {
+      const response = await fetch('http://127.0.0.1:4318/v1/render', {
+        method: 'POST',
+        headers: {
+          'Authorization': 'Bearer ' + localRendererToken.trim(),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          title: topic.trim().slice(0, 100) || 'PROMORA video',
+          aspectRatio: '9:16',
+          scenes: scenes.map(scene => ({
+            visual: scene.visual,
+            subtitle: scene.subtitle,
+            voiceover: scene.vo,
+            durationSeconds: 5,
+          })),
+        }),
+      });
+      if (!response.ok) {
+        const failure = await response.json().catch(() => ({})) as { error?: string };
+        throw new Error(typeof failure.error === 'string' ? failure.error : 'local_render_failed');
+      }
+      const blob = await response.blob();
+      if (blob.type !== 'video/mp4' || blob.size < 1024) throw new Error('invalid_render_output');
+      if (renderedVideo.startsWith('blob:')) URL.revokeObjectURL(renderedVideo);
+      setRenderedVideo(URL.createObjectURL(blob));
+      setRenderedLocally(true);
+      toast('MP4 rendered on your own device. No PROMORA AI credits or paid video API used.');
+      log('HyperFrames local video render completed');
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : 'local_render_failed';
+      toast(reason === 'Failed to fetch'
+        ? 'Local renderer not reachable. Start the PROMORA HyperFrames renderer and check its allowed origin.'
+        : 'Local rendering failed: ' + reason, 'err');
+    } finally {
+      setLocalRendering(false);
+    }
+  };
+
   const downloadVideo = () => {
     if (!renderedVideo) return;
     const link = document.createElement('a');
@@ -720,7 +766,7 @@ export function VideoStudio() {
 
   return (
     <div>
-      <PageHead eyebrow="Video Studio" title="Short-form video, planned to publish." sub="Gemini AI creates concepts, scripts, scenes, voiceover and subtitles. Actual video rendering still requires a connected video-generation provider." />
+      <PageHead eyebrow="Video Studio" title="Short-form video, planned to publish." sub="Build a storyboard, then render a text-based MP4 locally with HyperFrames. Local rendering does not require a paid AI video provider." />
       <div className="grid xl:grid-cols-[1fr_1.1fr] gap-5 items-start">
         <div className="space-y-5">
           <div className="panel-gold p-6 space-y-4">
@@ -764,7 +810,20 @@ export function VideoStudio() {
 
         <div className="panel p-6">
           <div className="flex items-center justify-between mb-4"><h3 className="font-display text-2xl font-bold">9:16 preview</h3><span className="text-xs muted">Reel / Facebook video</span></div>
-          {renderedVideo && <div className="space-y-2 mb-4"><video src={renderedVideo} controls playsInline className="w-full rounded-xl bg-black" /><button className="btn-ghost w-full py-2.5 text-sm inline-flex items-center justify-center gap-2" onClick={downloadVideo}><Download size={15} /> Download MP4</button><p className="text-xs muted text-center">Generated video is saved to private Workspace Storage after server-side file validation.</p></div>}
+          <div className="rounded-xl p-4 mb-4 space-y-3" style={{ background: 'var(--bg2)', border: '1px solid var(--line2)' }}>
+            <div>
+              <h4 className="font-bold text-sm">Free local MP4 rendering</h4>
+              <p className="text-xs muted mt-1">Uses HyperFrames on your own computer. It renders your storyboard as animated-video scenes without a paid AI video API or PROMORA credit charge. Your local renderer must be running.</p>
+            </div>
+            <Field label="Local renderer token">
+              <input className="input" type="password" autoComplete="off" value={localRendererToken} onChange={event => setLocalRendererToken(event.target.value)} placeholder="Paste your local renderer token" />
+            </Field>
+            <button type="button" disabled={localRendering || !scenes.length} className="btn-gold w-full py-3 text-sm disabled:opacity-60" onClick={() => void renderLocally()}>
+              {localRendering ? "Rendering on this device…" : "Render MP4 locally — Free"}
+            </button>
+            <p className="text-[11px] muted">Local render limits: up to 90 seconds per video; speed depends on your device. The renderer token stays in this page's memory and is not saved.</p>
+          </div>
+          {renderedVideo && <div className="space-y-2 mb-4"><video src={renderedVideo} controls playsInline className="w-full rounded-xl bg-black" /><button className="btn-ghost w-full py-2.5 text-sm inline-flex items-center justify-center gap-2" onClick={downloadVideo}><Download size={15} /> Download MP4</button><p className="text-xs muted text-center">{renderedLocally ? 'Rendered locally with HyperFrames. The output was not uploaded to Workspace Storage.' : 'AI-generated video is saved to private Workspace Storage after server-side file validation.'}</p></div>}
           <div className="mx-auto max-w-[320px] rounded-[28px] overflow-hidden border relative" style={{ borderColor: 'var(--line)', aspectRatio: '9/16', background: 'linear-gradient(170deg,#521D2A,#101D36 55%,#08090C)' }}>
             <div className="absolute inset-0 pattern opacity-20" aria-hidden />
             <div className="relative h-full flex flex-col items-center justify-center px-6 text-center">
