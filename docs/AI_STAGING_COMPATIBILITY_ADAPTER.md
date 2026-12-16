@@ -29,6 +29,7 @@ The Staging debit/refund RPC argument and result contracts match the current Edg
 - Agent, Image and Video now pass the authenticated user ID to the entitlement adapter.
 - The shared stale-recovery adapter prefers the repository bulk RPC. If and only if it is missing, it selects pending requests older than five minutes and calls Staging's existing singular row-locked recovery RPC. The SQL function owns refunds and all ledger writes.
 - Unexpected errors fail closed. The adapter does not mint or directly alter credits.
+- A further live-RPC contract check found that Staging's consume function returns and stores the selected pool's pre-debit balance in the field named balance_after. The Edge adapter now verifies the returned debit ledger row and normalizes API responses by subtracting the debit amount; unlimited-usage rows (delta = 0) remain unchanged. A mismatched ledger row or lookup error triggers a refund attempt and fails the request closed. The underlying Staging ledger column remains pre-debit until a separately reviewed database-function migration corrects it.
 
 No provider request is enabled by this adapter. Existing master and feature kill switches remain mandatory; Image and Video remain disabled by default.
 
