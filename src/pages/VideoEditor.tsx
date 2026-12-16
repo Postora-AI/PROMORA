@@ -891,7 +891,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
             <div className="flex items-center gap-2 flex-wrap">
               <label className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2 cursor-pointer">
                 <Upload size={15} /> {musicName ? `Music: ${musicName}` : 'Add background music'}
-                <input type="file" accept="audio/*" className="hidden" onChange={e => {
+                <input type="file" accept="audio/*" className="hidden" onChange={async e => {
                   const f = e.target.files?.[0]; e.target.value = '';
                   if (!f) return;
                   const v = validateMediaFile(f, 'audio');
