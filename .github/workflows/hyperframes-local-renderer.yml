@@ -32,3 +32,9 @@ jobs:
           node --check tools/hyperframes-local-renderer/server.mjs
       - name: Run composition security tests
         run: node --test tools/hyperframes-local-renderer/tests/*.test.mjs
+      - name: Install PROMORA dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Typecheck PROMORA
+        run: npm run typecheck
+      - name: Build PROMORA
+        run: npm run build
