@@ -492,6 +492,10 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
   const [serverResult, setServerResult] = useState<{ url: string; storageKey: string; probe: Record<string, unknown> | null } | null>(null);
   const doServerExport = async () => {
     setExportError('');
+    if (!FREE_SERVER_RENDERER_VERIFIED) {
+      setExportError('Server rendering is disabled in free-only mode until a no-cost renderer is verified. Use Browser Export.');
+      return;
+    }
     if (!supabase || !workspaceId) {
       setExportError('Server rendering is disabled in free-only mode until a no-cost renderer is verified. Use Browser Export to render on this computer.');
       return;
