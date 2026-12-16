@@ -32,6 +32,22 @@ export function isWorkspaceRole(value: unknown): value is WorkspaceRole {
 }
 
 /**
+ * Normalize the legacy Hosted Staging membership vocabulary at the read
+ * boundary. The value comes specifically from workspace_members.role; never
+ * pass profiles.role through this adapter.
+ */
+export function normalizeWorkspaceRole(value: unknown): WorkspaceRole | null {
+  const aliases: Record<string, WorkspaceRole> = {
+    owner: 'workspace_owner',
+    admin: 'workspace_admin',
+    member: 'workspace_member',
+    client: 'workspace_client',
+  };
+  if (isWorkspaceRole(value)) return value;
+  return typeof value === 'string' ? aliases[value] ?? null : null;
+}
+
+/**
  * Resolve an active workspace only from the authenticated user's membership
  * rows. The profiles.role and workspaces.owner_id fields are intentionally
  * absent from this contract.
@@ -44,14 +60,15 @@ export function resolveWorkspaceSummaries(
   const resolved: WorkspaceSummary[] = [];
 
   for (const membership of memberships) {
-    if (!isWorkspaceRole(membership.role)) continue;
+    const role = normalizeWorkspaceRole(membership.role);
+    if (!role) continue;
     const workspace = byId.get(membership.workspace_id);
     if (!workspace) continue;
     resolved.push({
       id: workspace.id,
       name: workspace.name,
       plan: workspace.plan,
-      role: membership.role,
+      role,
     });
   }
 
