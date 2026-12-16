@@ -821,7 +821,7 @@ export function VideoStudio() {
             <button type="button" disabled={localRendering || !scenes.length} className="btn-gold w-full py-3 text-sm disabled:opacity-60" onClick={() => void renderLocally()}>
               {localRendering ? "Rendering on this device…" : "Render MP4 locally — Free"}
             </button>
-            <p className="text-[11px] muted">Local render limits: up to 90 seconds per video; speed depends on your device. The renderer token stays in this page's memory and is not saved.</p>
+            <p className="text-[11px] muted">Desktop only: Node.js, Chrome and FFmpeg must run on the same computer as this browser. Android/mobile rendering is not supported yet. Up to 90 seconds per video; speed depends on your device. The renderer token stays in this page's memory and is not saved.</p>
           </div>
           {renderedVideo && <div className="space-y-2 mb-4"><video src={renderedVideo} controls playsInline className="w-full rounded-xl bg-black" /><button className="btn-ghost w-full py-2.5 text-sm inline-flex items-center justify-center gap-2" onClick={downloadVideo}><Download size={15} /> Download MP4</button><p className="text-xs muted text-center">{renderedLocally ? 'Rendered locally with HyperFrames. The output was not uploaded to Workspace Storage.' : 'AI-generated video is saved to private Workspace Storage after server-side file validation.'}</p></div>}
           <div className="mx-auto max-w-[320px] rounded-[28px] overflow-hidden border relative" style={{ borderColor: 'var(--line)', aspectRatio: '9/16', background: 'linear-gradient(170deg,#521D2A,#101D36 55%,#08090C)' }}>
