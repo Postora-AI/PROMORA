@@ -251,43 +251,6 @@ revoke all on function public.consume_workspace_ai_credits(uuid, int, uuid, text
 grant execute on function public.consume_workspace_ai_credits(uuid, int, uuid, text)
   to authenticated, service_role;
 
--- The legacy spend_credits RPC is also directly executable by authenticated
--- workspace members. Keep its shared-ledger contract, but exclude review-only
--- clients here as well as in the AI-specific wrapper so callers cannot bypass
--- the client-role restriction by invoking the lower-level RPC directly.
-create or replace function public.spend_credits(
-  p_workspace_id uuid,
-  p_amount int,
-  p_reason text,
-  p_idempotency_key text
-)
-returns jsonb
-language plpgsql
-security definer
-set search_path = public
-as $spend_guard$
-begin
-  if p_amount is null or p_amount <= 0 then
-    raise exception 'amount must be a positive whole number' using errcode = '22023';
-  end if;
-  if auth.uid() is not null and not public.is_platform_admin() and (
-    not public.is_workspace_member(p_workspace_id)
-    or public.is_workspace_client(p_workspace_id)
-  ) then
-    raise exception 'not an eligible workspace member' using errcode = '42501';
-  end if;
-  return public.apply_credit_transaction(
-    p_workspace_id,
-    -p_amount,
-    'spend',
-    coalesce(nullif(btrim(p_reason), ''), 'generation'),
-    p_idempotency_key
-  );
-end;
-$spend_guard$;
-revoke all on function public.spend_credits(uuid, int, text, text) from public, anon;
-grant execute on function public.spend_credits(uuid, int, text, text) to authenticated, service_role;
-
 -- Keep the legacy public spend RPC consistent with the review-only client role.
 -- A workspace_client must not be able to burn shared credits by bypassing the
 -- AI-specific wrapper and invoking spend_credits directly.
@@ -306,7 +269,7 @@ begin
   if p_amount is null or p_amount <= 0 then
     raise exception 'amount must be a positive whole number' using errcode = '22023';
   end if;
-  if auth.uid() is not null and (
+  if auth.uid() is not null and not public.is_platform_admin() and (
     not public.is_workspace_member(p_workspace_id)
     or public.is_workspace_client(p_workspace_id)
   ) then
