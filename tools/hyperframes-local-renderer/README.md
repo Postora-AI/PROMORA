@@ -10,6 +10,19 @@ This is an **opt-in local rendering companion**, not a hosted PROMORA service. I
 - The pinned HyperFrames CLI downloads/uses its matching Chrome headless shell
 - A machine with enough free RAM, CPU and disk for the chosen video resolution
 
+## Windows one-click start
+
+After Node.js 22.19+ and FFmpeg/FFprobe are installed and available on PATH, double-click `start-windows.bat` in this folder. The launcher will:
+
+1. Ask for the exact PROMORA Preview URL (press Enter to use the current Preview origin).
+2. Install the pinned HyperFrames package if it is not already installed.
+3. Run the renderer security tests and real MP4/FFprobe acceptance check.
+4. Generate a fresh 32-byte local token, copy it to the clipboard, and start the loopback-only service.
+
+Keep the opened window running. In the PR #54 Preview, open Video Studio, paste the clipboard token into the HyperFrames local renderer panel, click Render, and allow Chrome's Loopback Network Access prompt for that site. Press Ctrl+C in the launcher window to stop the service. The token is generated locally and is never written to the repository.
+
+If Node.js or FFmpeg/FFprobe is missing, the launcher stops and explains which prerequisite must be installed; it does not change Windows system settings or install software silently.
+
 ## Install and start
 
 From this directory:
