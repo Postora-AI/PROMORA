@@ -111,3 +111,35 @@ test('Staging stale recovery keyset pagination visits every pending row as earli
   assert.equal(new Set(recoveredIds).size, 205);
   assert.equal(pending.filter(row => row.status === 'pending').length, 0);
 });
+
+
+test('foundation-only migration aborts before DDL on the Hosted Staging schema lineage', async () => {
+  const db = new PGlite();
+  try {
+    const fixture = readFileSync(new URL('../fixtures/staging-ai-schema-contract.sql', import.meta.url), 'utf8');
+    await db.exec(fixture);
+    const migration = readFileSync(
+      new URL('../../supabase/migrations/20261213190000_ai_backend_foundation_compatibility.sql', import.meta.url),
+      'utf8',
+    );
+
+    await assert.rejects(
+      db.exec(migration),
+      /foundation-only and is incompatible with Hosted Staging/,
+    );
+    await db.exec('rollback').catch(() => {});
+
+    const safety = await db.query(`
+      select to_regclass('public.ai_credit_transactions_one_refund_per_debit') as refund_index,
+             exists (
+               select 1 from information_schema.columns
+               where table_schema='public' and table_name='ai_credit_transactions'
+                 and column_name='kind'
+             ) as has_legacy_kind
+    `);
+    assert.equal(safety.rows[0].refund_index, null);
+    assert.equal(safety.rows[0].has_legacy_kind, false);
+  } finally {
+    await db.close();
+  }
+});
