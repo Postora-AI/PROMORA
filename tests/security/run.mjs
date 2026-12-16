@@ -670,11 +670,15 @@ async function main() {
     `SELECT transaction_id FROM public.consume_workspace_ai_credits($1::uuid, 1, $2::uuid, 'client direct debit attempt')`,
     [WS_A, '99999999-9999-4999-8999-999999999997'],
   ));
+  const clientLegacySpend = await attempt(() => db.query(
+    `SELECT public.spend_credits($1::uuid, 1, 'client direct spend attempt', $2)`,
+    [WS_A, 'client-direct-spend-999999999996'],
+  ));
   await asSuper();
   const clientBalanceAfterDebit = await balanceOf(WS_A);
-  record('48b. workspace_client cannot directly debit shared AI credits',
-    !clientDirectDebit.ok && clientBalanceBeforeDebit === clientBalanceAfterDebit,
-    `debitOk=${clientDirectDebit.ok} before=${clientBalanceBeforeDebit} after=${clientBalanceAfterDebit} error=${clientDirectDebit.error || '-'}`);
+  record('48b. workspace_client cannot directly debit shared AI credits through either public spend RPC',
+    !clientDirectDebit.ok && !clientLegacySpend.ok && clientBalanceBeforeDebit === clientBalanceAfterDebit,
+    `aiDebitOk=${clientDirectDebit.ok} legacySpendOk=${clientLegacySpend.ok} before=${clientBalanceBeforeDebit} after=${clientBalanceAfterDebit} aiError=${clientDirectDebit.error || '-'} legacyError=${clientLegacySpend.error || '-'}`);
 
 
   // ---- Edge Function contract and safe media bucket provisioning ----------
