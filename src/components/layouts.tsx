@@ -73,7 +73,7 @@ export function PublicLayout() {
     <div className="min-h-screen flex flex-col" style={{ background: 'var(--bg)' }}>
       <header className={`sticky top-0 z-50 border-b ${isLanding ? 'lp-chrome-header' : ''}`} style={isLanding ? { color: '#FFFFFF' } : { borderColor: 'var(--line2)', background: 'color-mix(in srgb, var(--bg) 86%, transparent)', backdropFilter: 'blur(16px)' }}>
         <div className="max-w-[1360px] mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-4">
-          <Link to={hasWorkspace ? '/app' : '/'} aria-label="PROMORA home"><Logo variant={isLanding ? 'red' : 'gold'} /></Link>
+          <Link to="/product-tour" aria-label="Explore PROMORA"><Logo variant={isLanding ? 'red' : 'gold'} /></Link>
           <nav className="hidden lg:flex items-center gap-7 text-sm font-medium" aria-label="Primary">
             {DESKTOP_NAV.map(item => item.children ? (
               <div key={item.label} className="relative group">
@@ -224,7 +224,7 @@ function Shell({ nav, base, title, admin = false }: { nav: NavItem[]; base: stri
   const sidebar = (
     <div className="flex flex-col h-full">
       <div className="px-5 pt-6 pb-5 border-b" style={{ borderColor: 'var(--line2)' }}>
-        <Link to={admin ? '/admin' : configured && user ? '/app' : !configured && demoEnabled ? '/app' : '/'} onClick={() => setOpen(false)}><Logo size={38} /></Link>
+        <Link to={admin ? '/admin' : '/product-tour'} onClick={() => setOpen(false)} aria-label={admin ? 'Admin portal' : 'About PROMORA'}><Logo size={38} /></Link>
         <p className="text-[.65rem] tracking-[.25em] uppercase muted mt-4 font-bold">{admin ? 'Administration' : 'Workspace'}</p>
         <p className="font-semibold text-sm mt-1 truncate">{admin ? 'PROMORA Admin' : workspaceLabel}</p>
         <span className="inline-flex mt-2 text-[.62rem] font-bold tracking-widest uppercase px-2 py-1 rounded-full border border-brand/40 text-brand bg-brand/10">{admin ? 'Platform administration' : activeWorkspace ? workspaceRole?.replace(/_/g, ' ') : workspaceStatus === 'no-workspace' ? 'No membership' : !configured && demoEnabled ? 'Demo workspace' : workspaceStatus === 'loading' ? 'Resolving access' : 'Workspace unavailable'}</span>
