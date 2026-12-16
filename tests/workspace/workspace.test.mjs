@@ -5,6 +5,7 @@ import {
   getInitialActiveWorkspaceId,
   isWorkspaceContextCurrent,
   isWorkspaceRole,
+  normalizeWorkspaceRole,
   resolveSelectedWorkspaceId,
   resolveWorkspaceSummaries,
 } from '../../src/lib/workspaceContext.ts';
@@ -23,6 +24,15 @@ test('workspace role vocabulary is separate from platform profile roles', () => 
   }
 });
 
+test('legacy Hosted Staging membership roles normalize to the canonical workspace roles', () => {
+  assert.equal(normalizeWorkspaceRole('owner'), 'workspace_owner');
+  assert.equal(normalizeWorkspaceRole('admin'), 'workspace_admin');
+  assert.equal(normalizeWorkspaceRole('member'), 'workspace_member');
+  assert.equal(normalizeWorkspaceRole('client'), 'workspace_client');
+  assert.equal(normalizeWorkspaceRole('super_admin'), null);
+  assert.equal(normalizeWorkspaceRole(null), null);
+});
+
 test('membership role, not profile role or workspace owner_id, determines workspace authority', () => {
   const resolved = resolveWorkspaceSummaries(
     [{ workspace_id: 'workspace-a', role: 'workspace_admin' }],
@@ -36,10 +46,10 @@ test('membership role, not profile role or workspace owner_id, determines worksp
 test('resolves only workspaces referenced by valid membership rows', () => {
   const resolved = resolveWorkspaceSummaries(
     [
-      { workspace_id: 'workspace-a', role: 'workspace_owner' },
-      { workspace_id: 'workspace-b', role: 'workspace_client' },
-      { workspace_id: 'workspace-c', role: 'admin' },
-      { workspace_id: 'workspace-missing', role: 'workspace_member' },
+      { workspace_id: 'workspace-a', role: 'owner' },
+      { workspace_id: 'workspace-b', role: 'client' },
+      { workspace_id: 'workspace-c', role: 'super_admin' },
+      { workspace_id: 'workspace-missing', role: 'member' },
     ],
     [
       { id: 'workspace-a', name: 'Agency A', plan: 'free' },
