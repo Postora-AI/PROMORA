@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { checkWorkspaceFeatureEntitlement, recoverStaleAiGenerationRequests } from "../_shared/workspace-feature-entitlement.mjs";
+import { checkWorkspaceFeatureEntitlement, recoverStaleAiGenerationRequests, resolveAiCreditBalanceAfter } from "../_shared/workspace-feature-entitlement.mjs";
 import { isAllowedImageOrigin, isValidImageBytes, resolveImageOrigins, validateImagePayload } from "./ai-image-security.mjs";
 import { ensurePrivateWorkspaceMediaBucket } from "../_shared/workspace-media-bucket.mjs";
 
@@ -132,6 +132,21 @@ Deno.serve(async (request: Request) => {
       status: "failed", error_code: "debit_tracking_failed_refunded", updated_at: new Date().toISOString(),
     }).eq("workspace_id", workspaceId).eq("request_id", requestId);
     return json({ error: "credit_debit_tracking_failed_refunded" }, 503, origin);
+  }
+
+  const model =    return json({ error: "credit_debit_tracking_failed_refunded" }, 503, origin);
+  }
+
+  const balanceResult = await resolveAiCreditBalanceAfter(admin, entitlement, debit, 20);
+  if (!balanceResult.ok) {
+    const refund = await admin.rpc("refund_workspace_ai_credits", {
+      p_debit_transaction_id: debit.transaction_id, p_reason: "ai_image_balance_reconciliation_failure",
+    });
+    if (refund.error) return json({ error: "credit_balance_reconciliation_refund_pending" }, 503, origin);
+    await admin.from("ai_generation_requests").update({
+      status: "failed", error_code: "credit_balance_reconciliation_failed_refunded", updated_at: new Date().toISOString(),
+    }).eq("workspace_id", workspaceId).eq("request_id", requestId);
+    return json({ error: "credit_balance_reconciliation_failed_refunded" }, 503, origin);
   }
 
   const model = Deno.env.get("GEMINI_IMAGE_MODEL") || "gemini-3.1-flash-image";
