@@ -107,7 +107,12 @@ test('Staging runtime snapshot exercises real debit, refund, recovery and RLS co
       [WORKSPACE, 20, REQUEST_1, 'fixture_agent_generation_retry'],
     );
     assert.equal(replay.rows[0].transaction_id, debitId);
-    assert.equal(replay.rows[0].balance_after, 80);
+    assert.equal(replay.rows[0].balance_after, 100);
+    const replayBalance = await resolveAiCreditBalanceAfter(
+      runtimeAdmin, { source: 'workspace' },
+      { transaction_id: debitId, balance_after: replay.rows[0].balance_after }, 20,
+    );
+    assert.deepEqual(replayBalance, { ok: true, balance: 80 });
 
     const changedAmount = await attempt(() => db.query(
       'select * from public.consume_workspace_ai_credits($1,$2,$3,$4)',
