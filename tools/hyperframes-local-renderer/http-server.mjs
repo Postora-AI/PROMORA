@@ -98,6 +98,11 @@ export function createRendererServer({ token, allowedOrigin, render, port = 0, h
       const message = error instanceof Error ? error.message : "render_failed";
       const known = /^(invalid_|request_too_large|duration_limit|renderer_busy)/.test(message);
       const status = known || message === "invalid_json" ? 400 : 500;
+      // Complete cleanup before the client observes the failure response.
+      if (jobDir) {
+        await rm(jobDir, { recursive: true, force: true }).catch(() => {});
+        jobDir = undefined;
+      }
       if (!response.headersSent) sendJson(response, status, { error: known || message === "invalid_json" ? message : "render_failed" }, origin);
       else response.destroy();
     } finally {
