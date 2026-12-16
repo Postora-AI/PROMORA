@@ -4,7 +4,7 @@ import { PenSquare, Image as ImageIcon, Sparkles, Save, CalendarDays, Check, Upl
 import { PageHead, StatusBadge, DemoBadge, Field, Modal, EmptyState } from '../components/ui';
 import { useStore, uid, addDays, generateCaption, hashtagsFor, cap, type Platform, type Post } from '../lib/store';
 import { useAuth } from '../lib/auth';
-import { supabase, config } from '../lib/supabase';
+import { supabase } from '../lib/supabase';
 import { useWorkspace } from '../lib/WorkspaceProvider';
 import { assignContentToClient, createWorkspaceContent, updateWorkspaceDraft, listClientContentAssignments, listContentItems, listContentReviews, listMediaAssets, submitContentReview, type ClientContentAssignmentRow, type ContentReviewRow } from '../lib/workspaceData';
 import { ASPECT_RATIOS, validateMediaFile } from '../lib/media';
@@ -555,7 +555,7 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
           </div>
 
           <div className="panel p-6 space-y-3">
-            <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Wand2 size={19} className="text-brand" /> AI edit</h3>
+            <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Wand2 size={19} className="text-brand" /> Image editing</h3>
             <p className="text-sm muted leading-relaxed">
               Source: <b className="text-white">{selectedImage ? selectedImage.name : 'none selected'}</b>
               {selectedImage && !selectedImage.url ? ' — this library entry is a text brief without an image file. Upload the image to edit it.' : ' — the original is preserved; the edit is saved as a new image.'}
