@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { once } from "node:events";
 import { createRendererServer } from "../http-server.mjs";
 
@@ -12,8 +14,8 @@ const payload = {
   scenes: [{ visual: "A safe scene", subtitle: "Subtitle", voiceover: "", durationSeconds: 2 }]
 };
 
-async function withServer(render, run) {
-  const server = createRendererServer({ token: TOKEN, allowedOrigin: ORIGIN, render, port: 0 });
+async function withServer(render, run, tempRoot = tmpdir()) {
+  const server = createRendererServer({ token: TOKEN, allowedOrigin: ORIGIN, render, port: 0, tempRoot });
   await once(server, "listening");
   const address = server.address();
   try { await run(`http://127.0.0.1:${address.port}`); }
@@ -120,4 +122,21 @@ test("rejects overlapping render requests while one render is active", async () 
     assert.equal(firstResponse.status, 200);
     await firstResponse.arrayBuffer();
   });
+});
+
+test("cleans temporary render files after a renderer failure", async () => {
+  const tempRoot = await mkdtemp(join(tmpdir(), "promora-api-test-"));
+  try {
+    await withServer(async () => { throw new Error("render_timeout"); }, async base => {
+      const response = await fetch(base + "/v1/render", {
+        method: "POST", headers: headers({ "content-type": "application/json" }), body: JSON.stringify(payload)
+      });
+      assert.equal(response.status, 500);
+      assert.equal((await response.json()).error, "render_failed");
+      assert.equal(response.headers.get("cache-control"), "no-store");
+    }, tempRoot);
+    assert.deepEqual(await readdir(tempRoot), []);
+  } finally {
+    await rm(tempRoot, { recursive: true, force: true });
+  }
 });
