@@ -6,6 +6,30 @@
 
 begin;
 
+-- Hard stop for the observed Hosted Staging schema lineage. This migration
+-- targets the repository's 001-007 foundation (kind/idempotency_key ledger +
+-- feature_entitlements); Hosted Staging has usage_amount/subject_user_id,
+-- JSONB workspace entitlements and a different recovery RPC return contract.
+-- Abort before any DDL so an accidental db push cannot partially mutate it.
+do $migration_guard$
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public'
+      and table_name = 'ai_credit_transactions'
+      and column_name = 'usage_amount'
+  ) and exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public'
+      and table_name = 'ai_credit_transactions'
+      and column_name = 'subject_user_id'
+  ) and to_regclass('public.workspace_entitlements') is not null then
+    raise exception
+      'PROMORA migration 20261213190000 is foundation-only and is incompatible with Hosted Staging; use a separately reviewed Staging-specific migration.';
+  end if;
+end;
+$migration_guard$;
+
 -- Bring the existing workspace membership table into line with the four roles
 -- already used by the workspace UI. Platform-level profiles.role is untouched.
 alter table public.workspace_members
