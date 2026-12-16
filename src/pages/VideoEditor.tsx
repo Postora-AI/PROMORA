@@ -943,7 +943,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
               {!srAvailable && ' No speech-to-text is available in this browser. Server transcription is disabled in free-only mode; edit cues manually below.'}
             </p>
             <div className="flex flex-wrap gap-2">
-              {serverMediaReady ? (
+              {serverMediaReady && FREE_SERVER_STT_PROVIDER_VERIFIED ? (
                 capturing
                   ? <button className="btn-gold px-4 py-2.5 text-sm inline-flex items-center gap-2" onClick={stopCapture}><Pause size={15} /> Stop capture & transcribe</button>
                   : <button className="btn-gold px-4 py-2.5 text-sm inline-flex items-center gap-2" onClick={() => void startCapture()}><Mic size={15} /> Transcribe with server STT</button>
