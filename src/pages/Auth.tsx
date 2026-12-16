@@ -15,9 +15,9 @@ function AuthShell({ title, sub, children, foot }: { title: string; sub: string;
         <Link to={logoDestination} className="relative" aria-label={isAdmin && session ? "Go to Admin Portal" : "Explore PROMORA"}><Logo /></Link>
         <div className="relative">
           <h2 className="font-display text-4xl font-bold leading-tight text-white">Your Social Media.<br /><span className="gold-text">Your AI. Your Growth.</span></h2>
-          <p className="text-white/60 mt-5 max-w-md leading-relaxed">Brief your AI agent once — it plans, creates, schedules and publishes a month of content for Facebook and Instagram.</p>
+          <p className="text-white/60 mt-5 max-w-md leading-relaxed">Plan campaigns, prepare content drafts and edit your own media in one workspace. PROMORA clearly identifies local tools and integrations that still need setup.</p>
           <ul className="mt-8 space-y-3 text-sm text-white/80">
-            {['Autonomous AI Agent workspace', 'Content, image & video studios', 'Automatic or approval-first publishing'].map(s => (
+            {['Campaign planning and local brief assistance', 'Content drafts and browser-based media editing', 'Review-first workflows for connected social accounts'].map(s => (
               <li key={s} className="flex gap-3"><CheckCircle2 size={17} className="text-brand shrink-0 mt-0.5" />{s}</li>
             ))}
           </ul>
