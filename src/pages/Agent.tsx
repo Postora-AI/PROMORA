@@ -20,7 +20,7 @@ export default function Agent() {
   const [platforms, setPlatforms] = useState<Platform>('Both');
   const [mode, setMode] = useState<AgentTask['mode']>('Automatic');
   const [chat, setChat] = useState<{ from: 'user' | 'agent'; text: string }[]>([
-    { from: 'agent', text: `Hello — I’m your PROMORA agent. I’ve reviewed ${brand.name}’s brand profile (${brand.industry}, ${brand.tone.toLowerCase()} tone). Tell me what to create, or use the task builder and I’ll draft a full plan.` },
+    { from: 'agent', text: `Hello — I can help organize a campaign brief for ${brand.name || 'your brand'}. The local helper can prepare a plan without AI calls or credits. Provider-backed AI is currently disabled under the $0 / no-quota requirement.` },
   ]);
   const [chatInput, setChatInput] = useState('');
   const [editTask, setEditTask] = useState<AgentTask | null>(null);
@@ -29,6 +29,7 @@ export default function Agent() {
   const [privacyAcknowledged, setPrivacyAcknowledged] = useState(false);
   const [chatBusy, setChatBusy] = useState(false);
   const [canManageTasks, setCanManageTasks] = useState(false);
+  const liveAgentReady = Boolean(config.aiGenerationEnabled && configured && user && workspaceId && supabase);
 
   useEffect(() => {
     if (!configured || !user || !workspaceId || !supabase) { setCanManageTasks(false); return; }
@@ -52,11 +53,18 @@ export default function Agent() {
   const createTask = async (instr: string) => {
     if (instr.trim().length < 12) { toast('Please describe your campaign in a little more detail.', 'err'); return; }
     if (end < start) { toast('End date must be after the start date.', 'err'); return; }
-    if (!privacyAcknowledged) { toast('Please review and acknowledge the Gemini Free Tier data-use notice.', 'err'); return; }
-    if (!configured || !user || !workspaceId || !supabase || !config.aiGenerationEnabled) {
-      toast('Live AI Agent requires a signed-in workspace and enabled server-side AI.', 'err');
+    if (!liveAgentReady) {
+      const localTask: AgentTask = {
+        id: uid(), actorId: user?.id, instruction: instr.trim(), start, end, dailyPosts, dailyVideos,
+        platforms, mode, status: 'Planning', progress: 0, createdAt: iso(new Date()), creditsUsed: 0,
+      };
+      setTasks(prev => [localTask, ...prev]);
+      toast('Local campaign plan saved. No AI provider was called, no content was generated, and no credits were used.');
+      log('Saved local campaign brief: ' + localTask.id);
+      setChat(items => [...items, { from: 'agent', text: 'Your campaign plan has been saved locally. I have not generated captions, images or videos. You can edit the dates, daily volume and platform settings in Task Builder; no credits were used.' }]);
       return;
     }
+    if (!privacyAcknowledged) { toast('Please review and acknowledge the Gemini Free Tier data-use notice.', 'err'); return; }
     setBusy(true);
     try {
       const { data, error } = await supabase.functions.invoke('ai-agent', {
@@ -138,8 +146,8 @@ export default function Agent() {
 
   return (
     <div>
-      <PageHead eyebrow="AI Agent" title="Brief it once. It does the month." sub="When explicitly enabled and configured, Gemini creates a saved campaign plan and workspace drafts. Autonomous execution, scheduling and publishing are separate release steps.">
-        {!(config.aiGenerationEnabled && configured && user && workspaceId) && <DemoBadge />}
+      <PageHead eyebrow={liveAgentReady ? "AI Agent" : "Campaign Planner"} title={liveAgentReady ? "Brief it once. Build a campaign plan." : "Plan your campaign step by step."} sub={liveAgentReady ? "The connected server-side Agent can prepare campaign drafts after you approve the provider data-use notice. Publishing remains a separate step." : "Organize your campaign brief and save a local plan. Provider-backed AI is disabled until a genuinely quota-free provider is verified; local plans do not generate content or spend credits."}>
+        {!liveAgentReady && <DemoBadge />}
       </PageHead>
 
       <div className="grid xl:grid-cols-[1.25fr_1fr] gap-5 items-start mb-6">
@@ -147,7 +155,7 @@ export default function Agent() {
         <div className="panel overflow-hidden flex flex-col">
           <div className="flex items-center gap-3 px-5 py-4 border-b" style={{ borderColor: 'var(--line2)' }}>
             <span className="w-11 h-11 rounded-xl border border-gold/30 bg-gold/10 text-gold flex items-center justify-center"><Bot size={20} /></span>
-            <div><p className="font-semibold">PROMORA Agent</p><p className="text-xs muted flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-emerald-300 pulse-dot" /> {config.aiGenerationEnabled && configured && user && workspaceId ? 'AI endpoint enabled · 20 credits per request' : 'Local planning preview'}</p></div>
+            <div><p className="font-semibold">{liveAgentReady ? 'PROMORA AI Agent' : 'PROMORA Brief Helper'}</p><p className="text-xs muted flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-emerald-300 pulse-dot" /> {liveAgentReady ? 'Live AI endpoint · 20 credits per request' : 'Local helper · no AI calls or credits'}</p></div>
             <span className="ml-auto text-xs muted hidden sm:block">{notifs.filter(n => !n.read).length} unread</span>
           </div>
           <div className="p-5 space-y-3.5 max-h-[380px] overflow-y-auto" aria-live="polite">
@@ -186,12 +194,16 @@ export default function Agent() {
               ))}
             </div>
           </Field>
-          <label className="flex items-start gap-2.5 text-xs muted leading-relaxed">
-            <input type="checkbox" className="mt-0.5" checked={privacyAcknowledged} onChange={e => setPrivacyAcknowledged(e.target.checked)} required />
-            <span>I understand my campaign brief and brand profile will be sent to Google Gemini Free Tier, where submitted content may be used to improve Google products. I will not include sensitive personal data, passwords, or confidential client information. <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noreferrer" className="underline">Google Gemini API terms</a>.</span>
-          </label>
-          <button disabled={busy || !privacyAcknowledged} className="btn-gold w-full py-3.5 text-sm disabled:opacity-60">{busy ? 'Agent is planning…' : 'Create Task & Build Calendar'}</button>
-          <p className="text-xs muted flex gap-2"><Zap size={14} className="text-gold shrink-0 mt-0.5" /> Creates a real campaign plan and saves generated drafts to your workspace. No social posts are published automatically.</p>
+          {liveAgentReady ? (
+            <label className="flex items-start gap-2.5 text-xs muted leading-relaxed">
+              <input type="checkbox" className="mt-0.5" checked={privacyAcknowledged} onChange={e => setPrivacyAcknowledged(e.target.checked)} required />
+              <span>I understand my campaign brief and brand profile will be sent to Google Gemini Free Tier, where submitted content may be used to improve Google products. I will not include sensitive personal data, passwords, or confidential client information. <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noreferrer" className="underline">Google Gemini API terms</a>.</span>
+            </label>
+          ) : (
+            <p className="text-xs muted rounded-lg p-3 border border-brand/20 bg-brand/5">Local planning mode: save your instructions and schedule as a draft plan. This does not call AI, create captions/media or spend credits.</p>
+          )}
+          <button disabled={busy || (liveAgentReady && !privacyAcknowledged)} className="btn-gold w-full py-3.5 text-sm disabled:opacity-60">{busy ? 'Agent is planning…' : liveAgentReady ? 'Create AI Task & Build Calendar' : 'Save Local Campaign Plan'}</button>
+          <p className="text-xs muted flex gap-2"><Zap size={14} className="text-gold shrink-0 mt-0.5" /> {liveAgentReady ? 'Creates a server-side campaign plan and saves generated drafts. No social posts are published automatically.' : 'Saves only your local campaign instructions and schedule. No generated content or automatic publishing.'}</p>
         </form>
       </div>
 
