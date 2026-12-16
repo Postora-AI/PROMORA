@@ -1,5 +1,6 @@
 name: HyperFrames local renderer
 on:
+  workflow_dispatch:
   pull_request:
     paths:
       - "tools/hyperframes-local-renderer/**"
@@ -38,3 +39,28 @@ jobs:
         run: npm run typecheck
       - name: Build PROMORA
         run: npm run build
+
+  real-render-acceptance:
+    name: Real HyperFrames MP4 acceptance (manual)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.19.0"
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+      - name: Install pinned HyperFrames CLI
+        working-directory: tools/hyperframes-local-renderer
+        run: npm install --no-save --package-lock=false @hyperframes/cli@0.10.46
+      - name: Prepare HyperFrames browser
+        working-directory: tools/hyperframes-local-renderer
+        run: npx hyperframes browser ensure
+      - name: Render and verify a real MP4
+        working-directory: tools/hyperframes-local-renderer
+        run: node verify-real-render.mjs
