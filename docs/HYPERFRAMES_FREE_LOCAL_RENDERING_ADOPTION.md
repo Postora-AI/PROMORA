@@ -134,3 +134,18 @@ Run this only on the same Windows/macOS/Linux desktop that will host the local r
 6. Record OS, browser/version, Preview URL, result for permission/CORS/auth/download, and any console/network errors. Never paste the bearer token into the issue/PR or a screenshot.
 
 **Pass criteria:** authorized render succeeds and downloads a valid MP4; wrong-token/untrusted-origin tests fail closed; stopped-renderer test shows a clear failure. Keep the PR Draft and do not enable the feature for general Preview/Production users until these results and current-head real-render acceptance are recorded.
+
+## Follow-up audit: Video Studio AI text-generation boundary (2026-12-17)
+
+A source review of the current `src/pages/Studios.tsx` on this branch found that the Video Studio **AI Ideas** and **Create AI Script** actions still call the legacy `ai-generate` Edge Function through `invokeTextAI()`. That endpoint:
+
+- Is guarded by the AI-generation feature flag and provider configuration.
+- Requires Gemini API access; Gemini Free Tier is quota-limited and must not be described as unlimited or guaranteed available.
+- Debits **5 PROMORA workspace credits per text-generation request** (before the provider call), with a refund path on provider failure.
+- Is not the same endpoint or entitlement flow as the newer `ai-agent` campaign-planning endpoint.
+
+The newer `ai-agent` payload is a bounded campaign-planning contract (date range, daily post/video counts, platforms, publishing mode, timezone, and instruction). It does not accept a generic text-generation task. Replacing `ai-generate` with `ai-agent` in the Video Studio would therefore be an invalid API substitution and must not be done without a separately reviewed task contract, entitlement, credit policy, and tests.
+
+**Free-only launch rule:** keep Gemini-backed Video Studio ideas/scripts unavailable or clearly gated until the user explicitly approves a quota-limited provider and its credit policy. Do not label these AI text actions as free/unlimited. Do not grant credits or activate provider flags as part of this PR. The HyperFrames local storyboard renderer remains a separate, no-PROMORA-credit, no-provider-API feature and can consume manually authored storyboard scenes.
+
+**Release acceptance update:** verify the UI does not present quota-limited Gemini text generation as a free/unlimited feature; verify no legacy text-generation request can run while the master AI gate is off; verify the local render action remains independent of Gemini flags and credit debits. Keep PR Draft until current-head real MP4 acceptance and desktop browser Loopback/CORS QA also pass.
