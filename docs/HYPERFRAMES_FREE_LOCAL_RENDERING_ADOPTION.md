@@ -106,6 +106,11 @@ A first isolated local-renderer companion now exists under `tools/hyperframes-lo
 - A localhost-only Node HTTP adapter requires a 32+ character bearer token and an exact allowed PROMORA origin; it accepts only the bounded storyboard JSON contract, runs fixed HyperFrames CLI commands without a shell, limits concurrent renders/time/output, and removes temporary project/output files.
 - Built-in Node tests cover validation, HTML escaping, unsupported aspect ratios, invalid durations, overlong text, and total duration.
 
-This prototype is intentionally text/storyboard-only. It does not yet accept uploaded media, voice files, or remote URLs. It is not yet wired into `src/pages/Studios.tsx`; the UI pairing flow, browser download path, and real-machine end-to-end render remain pending. Do not describe the feature as available in PROMORA Preview until those gates pass.
+This prototype is intentionally text/storyboard-only. It does not yet accept uploaded media, voice files, or remote URLs. An opt-in Video Studio UI path now sends the current storyboard to the user's loopback renderer using a manually entered token and downloads the returned MP4; the token is held only in React component state. The UI path, real browser CORS/private-network behavior, and real-machine end-to-end render remain unverified. Do not describe the feature as Preview-ready until those gates pass.
 
 The pinned CLI package is used rather than the Producer package because the current npm metadata for `@hyperframes/producer` does not declare a license, while `@hyperframes/cli@0.10.46` explicitly declares Apache-2.0. Recheck upstream package metadata before any dependency upgrade.
+
+
+## CI coverage
+
+A dedicated GitHub Actions workflow now syntax-checks the local renderer modules and runs the Node built-in composition security tests on relevant PR/push changes. This is unit-level validation only; it does not install Chromium/FFmpeg or claim a real MP4 render passed.
