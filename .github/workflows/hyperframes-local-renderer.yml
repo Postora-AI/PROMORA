@@ -67,7 +67,7 @@ jobs:
           sudo apt-get install --yes --no-install-recommends ffmpeg
       - name: Install pinned HyperFrames CLI
         working-directory: tools/hyperframes-local-renderer
-        run: npm ci --no-audit --no-fund
+        run: npm install --no-audit --no-fund
       - name: Run real MP4 acceptance
         working-directory: tools/hyperframes-local-renderer
         run: npm run acceptance
