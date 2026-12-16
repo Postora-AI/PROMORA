@@ -31,7 +31,7 @@ jobs:
           node --check tools/hyperframes-local-renderer/composition.mjs
           node --check tools/hyperframes-local-renderer/http-server.mjs
           node --check tools/hyperframes-local-renderer/server.mjs
-          node --check tools/hyperframes-local-renderer/verify-real-render.mjs
+          node --check tools/hyperframes-local-renderer/acceptance.mjs
       - name: Run composition security tests
         run: node --test tools/hyperframes-local-renderer/tests/*.test.mjs
       - name: Install PROMORA dependencies
