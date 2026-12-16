@@ -57,3 +57,58 @@ test('Staging AI contract fixture preserves observed table and RPC differences',
     await db.close();
   }
 });
+
+
+test('Staging stale recovery keyset pagination visits every pending row as earlier rows change state', async () => {
+  const { recoverStaleAiGenerationRequests } = await import('../../supabase/functions/_shared/workspace-feature-entitlement.mjs');
+  const pending = Array.from({ length: 205 }, (_, index) => ({
+    request_id: String(index + 1).padStart(3, '0'),
+    status: 'pending',
+    updated_at: '2026-12-17T00:00:00.000Z',
+  }));
+  const recoveredIds = [];
+  const admin = {
+    rpc: async (name, args) => {
+      if (name === 'recover_stale_ai_generation_requests') {
+        return { data: null, error: { code: 'PGRST202', message: 'bulk RPC missing' } };
+      }
+      assert.equal(name, 'recover_stale_ai_generation_request');
+      const row = pending.find(item => item.request_id === args.p_request_id);
+      if (row?.status === 'pending') {
+        row.status = 'failed';
+        recoveredIds.push(row.request_id);
+      }
+      return { data: [{ recovered: true, outcome: 'refunded' }], error: null };
+    },
+    from: (table) => {
+      assert.equal(table, 'ai_generation_requests');
+      const filters = {};
+      const query = {
+        select() { return this; },
+        eq(column, value) { filters[column] = value; return this; },
+        lt(column, value) { filters[column] = value; return this; },
+        gt(column, value) { filters.after = value; return this; },
+        order(column, options) { filters.order = [column, options]; return this; },
+        range(start, end) { filters.range = [start, end]; return this; },
+        then(resolve, reject) {
+          const rows = pending
+            .filter(row => row.status === filters.status && row.request_id > (filters.after ?? ''))
+            .sort((a, b) => a.request_id.localeCompare(b.request_id))
+            .slice(filters.range[0], filters.range[1] + 1)
+            .map(row => ({ request_id: row.request_id }));
+          return Promise.resolve({ data: rows, error: null }).then(resolve, reject);
+        },
+      };
+      return query;
+    },
+  };
+
+  const result = await recoverStaleAiGenerationRequests(admin, 'workspace-test', {
+    now: () => new Date('2026-12-17T00:10:00.000Z'),
+  });
+
+  assert.deepEqual(result, { ok: true, recoveredCount: 205 });
+  assert.equal(recoveredIds.length, 205);
+  assert.equal(new Set(recoveredIds).size, 205);
+  assert.equal(pending.filter(row => row.status === 'pending').length, 0);
+});
