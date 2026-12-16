@@ -583,7 +583,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
           <li>Scroll to <a href="#video-audio-track" className="underline text-brand">Audio</a> and choose <b>Add background music</b>. Use the audio player there to check it.</li>
           <li>Go to <a href="#video-export" className="underline text-brand">Export video</a>, choose WebM for the first test, then press Browser Export and download the result.</li>
         </ol>
-        <p className="text-xs muted">Your uploaded footage and music are processed in this browser. If workspace backup fails, the clip can still be edited and exported before you close or reload this tab. HyperFrames is an optional text/storyboard renderer; it does not include uploaded footage or music.</p>
+        <p className="text-xs muted">Your uploaded footage and music are processed in this browser. If workspace backup fails, the clip can still be edited and exported before you close or reload this tab.</p>
       </div>
       {/* project bar */}
       <div className="panel-gold p-5 mb-5">
@@ -947,7 +947,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
           {/* export */}
           <div className="panel-gold p-6 space-y-4">
             <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Download size={19} className="text-brand" /> Export video</h3>
-            {/* Advanced HyperFrames storyboard renderer is intentionally hidden from the standard user workflow. */}
+            {/* Browser Export is the standard export path. */}
             <div className="grid grid-cols-2 gap-3">
               <Field label="Format">
                 <select className="input" value={exportFmt} onChange={e => setExportFmt(e.target.value as 'webm' | 'mp4')}>
