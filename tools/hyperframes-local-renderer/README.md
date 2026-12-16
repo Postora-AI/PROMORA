@@ -20,15 +20,21 @@ npx hyperframes doctor
 npx hyperframes browser ensure
 ```
 
-Set a strong local bearer token (at least 32 characters) and the exact PROMORA origin. Do not use wildcards:
+Generate a cryptographically random token (at least 32 characters) with Node.js:
 
 ```sh
-PROMORA_RENDER_TOKEN='replace-with-a-random-secret-at-least-32-characters' \
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+```
+
+Copy the generated value into `PROMORA_RENDER_TOKEN`. Set `PROMORA_ALLOWED_ORIGIN` to the exact PROMORA browser origin, with no path or trailing slash. For local Vite development:
+
+```sh
+PROMORA_RENDER_TOKEN='paste-the-generated-token-here' \
 PROMORA_ALLOWED_ORIGIN='http://localhost:5173' \
 npm start
 ```
 
-The service binds only to `127.0.0.1`. It does not accept remote bind addresses. The token is a local secret: never commit it, paste it into public issue threads, or expose it in browser logs. The app integration asks the user to pair their local renderer and keeps the token only in component memory. The PROMORA page must be served over HTTPS; Chromium-based browsers can show a Loopback Network Access permission prompt. The render request must be initiated by an explicit user click and declare `targetAddressSpace: 'loopback'`. Do not add obsolete Private Network Access preflight headers.
+For Preview/hosted PROMORA, replace the origin with the exact HTTPS origin shown in your browser address bar. Do not use wildcards. The service binds only to `127.0.0.1`; it does not accept remote bind addresses. The token is a local secret: never commit it, paste it into public issue threads, or expose it in browser logs. The app integration asks the user to pair their local renderer and keeps the token only in component memory. Chromium-based browsers may show a Loopback Network Access permission prompt. The render request must be initiated by an explicit user click and declare `targetAddressSpace: 'loopback'`. Do not add obsolete Private Network Access preflight headers.
 
 ## API
 
