@@ -9,18 +9,9 @@
  * overrides a workspace false; otherwise only explicit workspace true allows.
  * Missing rows/keys and malformed values fail closed. Lookup errors fail closed.
  */
-export function resolveStagingFeatureEntitlement(userOverrides, workspaceOverrides) {
-  const userFeature = userOverrides?.["ai_agent"] === true
-    ? true
-    : userOverrides?.["ai_agent"] === false
-      ? false
-      : undefined;
-  const workspaceFeature = workspaceOverrides?.["ai_agent"] === true
-    ? true
-    : workspaceOverrides?.["ai_agent"] === false
-      ? false
-      : undefined;
-
+export function resolveStagingFeatureEntitlement(userOverrides, workspaceOverrides, feature) {
+  const userFeature = userOverrides?.[feature];
+  const workspaceFeature = workspaceOverrides?.[feature];
   if (userFeature === false) return { ok: true, enabled: false, source: "user" };
   if (userFeature === true) return { ok: true, enabled: true, source: "user" };
   if (workspaceFeature === true) return { ok: true, enabled: true, source: "workspace" };
@@ -29,7 +20,7 @@ export function resolveStagingFeatureEntitlement(userOverrides, workspaceOverrid
 
 /**
  * Reads the live Staging JSONB override rows using a service-role client.
- * The feature key is explicit and allow-listed to prevent arbitrary JSON paths.
+ * Feature names are allow-listed to prevent arbitrary JSON paths.
  */
 export async function checkStagingFeatureEntitlement(admin, workspaceId, userId, feature) {
   const featureKeys = new Set(["ai_agent", "ai_image", "ai_video"]);
@@ -47,12 +38,5 @@ export async function checkStagingFeatureEntitlement(admin, workspaceId, userId,
     || (workspaceOverrides != null && (typeof workspaceOverrides !== "object" || Array.isArray(workspaceOverrides)))) {
     return { ok: false, enabled: false, source: "invalid_override_shape" };
   }
-
-  // Keep the decision function generic while restricting database feature keys.
-  const userFeature = userOverrides?.[feature];
-  const workspaceFeature = workspaceOverrides?.[feature];
-  if (userFeature === false) return { ok: true, enabled: false, source: "user" };
-  if (userFeature === true) return { ok: true, enabled: true, source: "user" };
-  if (workspaceFeature === true) return { ok: true, enabled: true, source: "workspace" };
-  return { ok: true, enabled: false, source: "default_deny" };
+  return resolveStagingFeatureEntitlement(userOverrides, workspaceOverrides, feature);
 }
