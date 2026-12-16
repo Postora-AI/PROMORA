@@ -59,7 +59,7 @@ jobs:
 
   real-render-acceptance:
     name: Real MP4 render acceptance
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
