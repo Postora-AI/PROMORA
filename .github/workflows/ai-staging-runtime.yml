@@ -11,6 +11,7 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/ai-staging-runtime.yml'
+      - '.github/workflows/ai-staging-runtime.yml'
   pull_request:
     branches:
       - feature/ai-backend-foundation-compatibility-ready
