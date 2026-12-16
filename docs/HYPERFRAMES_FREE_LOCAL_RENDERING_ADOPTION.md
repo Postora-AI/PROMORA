@@ -149,3 +149,9 @@ The newer `ai-agent` payload is a bounded campaign-planning contract (date range
 **Free-only launch rule:** keep Gemini-backed Video Studio ideas/scripts unavailable or clearly gated until the user explicitly approves a quota-limited provider and its credit policy. Do not label these AI text actions as free/unlimited. Do not grant credits or activate provider flags as part of this PR. The HyperFrames local storyboard renderer remains a separate, no-PROMORA-credit, no-provider-API feature and can consume manually authored storyboard scenes.
 
 **Release acceptance update:** verify the UI does not present quota-limited Gemini text generation as a free/unlimited feature; verify no legacy text-generation request can run while the master AI gate is off; verify the local render action remains independent of Gemini flags and credit debits. Keep PR Draft until current-head real MP4 acceptance and desktop browser Loopback/CORS QA also pass.
+
+## Free-only Video Studio UI update (2026-12-17)
+
+The Video Studio UI now uses a manual storyboard builder rather than calling the quota-limited Gemini text endpoint or the paid AI video endpoint. Users can add up to 18 scenes, edit each scene's visual direction, optional voiceover and subtitle, export the script, save a Reel draft, and render the text-storyboard MP4 through the local HyperFrames renderer. Rendering is blocked until at least one scene has a non-empty visual direction. This path does not invoke `ai-generate` or `ai-video-generate` from the Video Studio component and does not debit PROMORA credits. The separate Image Studio/provider flow is outside this UI change.
+
+This is a UI/code-path change only; it does not activate AI providers, issue credits, change billing, or modify hosted Supabase. CI and desktop Loopback/CORS acceptance remain required before merge.
