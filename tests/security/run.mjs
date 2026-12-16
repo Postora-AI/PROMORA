@@ -984,6 +984,12 @@ async function main() {
       && resolveStagingFeatureEntitlement({ ai_agent: null }, { ai_agent: 'enabled' }, 'ai_agent').enabled === false,
     'Only literal JSON booleans can grant access');
 
+  record('79. AI endpoints normalize Hosted Staging pre-debit balance responses',
+    allAiSources.every(source => source.includes('resolveAiCreditBalanceAfter'))
+      && aiCompatibilityAdapterSource.includes('unlimited_usage:')
+      && aiCompatibilityAdapterSource.includes('debit.balance_after - amount'),
+    'Staging responses are reconciled against the ledger; unlimited usage is not decremented');
+
   const failed = results.filter(r => !r.pass);
   console.log(`\n=== ${results.length - failed.length}/${results.length} security tests passed ===`);
   if (failed.length) { console.log('FAILED:', failed.map(f => f.name).join(' | ')); process.exit(1); }
