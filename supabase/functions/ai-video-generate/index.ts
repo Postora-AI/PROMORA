@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { checkWorkspaceFeatureEntitlement } from "../_shared/workspace-feature-entitlement.mjs";
+import { checkWorkspaceFeatureEntitlement, recoverStaleAiGenerationRequests } from "../_shared/workspace-feature-entitlement.mjs";
 import { isAllowedVideoOrigin, isNativeVideoResolution, isValidMp4Bytes, resolveVideoOrigins, validateVideoPayload } from "./ai-video-security.mjs";
 import { ensurePrivateWorkspaceMediaBucket } from "../_shared/workspace-media-bucket.mjs";
 
@@ -50,8 +50,8 @@ Deno.serve(async (request:Request) => {
   if (!entitlement.enabled) return json({ error: "feature_not_enabled" }, 403, origin);
   const mediaBucketReady = await ensurePrivateWorkspaceMediaBucket(admin.storage);
   if (!mediaBucketReady) return json({ error: "media_storage_unavailable" }, 503, origin);
-  const { error: bulkRecoveryError } = await admin.rpc("recover_stale_ai_generation_requests", { p_workspace_id: workspaceId });
-  if (bulkRecoveryError) return json({ error: "stale_request_recovery_unavailable" }, 503, origin);
+  const recovery = await recoverStaleAiGenerationRequests(admin, workspaceId);
+  if (!recovery.ok) return json({ error: "stale_request_recovery_unavailable" }, 503, origin);
   const promptHash=await sha256(`${prompt}:${aspectRatio}:${durationSeconds}:${resolution}`);
   const {error:claimError}=await admin.from("ai_generation_requests").insert({workspace_id:workspaceId,request_id:requestId,actor_id:authData.user.id,prompt_hash:promptHash,status:"pending"});
   if(claimError){
