@@ -573,135 +573,31 @@ interface Scene { time: string; visual: string; vo: string; subtitle: string }
 
 export function VideoStudio() {
   const { brand, toast, log, setPosts } = useStore();
-  const { activeWorkspaceId: workspaceId } = useWorkspace();
   const [topic, setTopic] = useState('Inside our kitchen — from prep to plate in 15 seconds');
   const [goal, setGoal] = useState('Bookings & visits');
-  const [ideas, setIdeas] = useState<string[]>([]);
   const [scenes, setScenes] = useState<Scene[]>([]);
   const [playing, setPlaying] = useState(false);
   const [sceneIdx, setSceneIdx] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const [rendering, setRendering] = useState(false);
   const [renderedVideo, setRenderedVideo] = useState('');
-  const [privacyAcknowledged, setPrivacyAcknowledged] = useState(false);
   const [localRendererToken, setLocalRendererToken] = useState('');
   const [localRendering, setLocalRendering] = useState(false);
   const [renderedLocally, setRenderedLocally] = useState(false);
 
-  const invokeTextAI = async (prompt: string) => {
-    if (!privacyAcknowledged) { toast('Please acknowledge the Gemini Free Tier data-use notice before generation.', 'err'); return null; }
-    if (!config.aiGenerationEnabled || !supabase || !workspaceId) {
-      toast('Live Gemini AI is not enabled for this Preview workspace. Configure the Preview AI flag, workspace and Gemini secret.', 'info');
-      return null;
-    }
-    const { data, error } = await supabase.functions.invoke('ai-generate', {
-      body: { workspace_id: workspaceId, request_id: crypto.randomUUID(), prompt, privacy_acknowledged: privacyAcknowledged },
-    });
-    if (error || typeof data?.text !== 'string' || !data.text.trim()) throw new Error('AI generation failed');
-    return data.text as string;
+  const addScene = () => {
+    if (scenes.length >= 18) { toast('A storyboard can contain up to 18 scenes.', 'err'); return; }
+    const index = scenes.length;
+    const format = (seconds: number) => `0:${String(seconds).padStart(2, '0')}`;
+    setScenes(current => [...current, { time: `${format(index * 5)}–${format(index * 5 + 5)}`, visual: '', vo: '', subtitle: '' }]);
+    setSceneIdx(index);
+    setPlaying(false);
   };
 
-  const makeIdeas = () => {
-    if (topic.trim().length < 5) { toast('Add a topic for your video first.', 'err'); return; }
-    setBusy(true);
-    void (async () => {
-      try {
-        const result = await invokeTextAI([
-          'Act as a professional short-form social video creative director.',
-          'Return exactly four distinct video concepts, one per line, with no numbering or markdown bullets.',
-          'Each concept should be a concise, production-ready hook and story idea for a 15-second vertical video.',
-          'Brand: ' + brand.name + '; industry: ' + brand.industry + '; voice: ' + brand.tone + '; audience: ' + brand.audience + '.',
-          'Topic: ' + topic.trim() + '. Campaign goal: ' + goal + '.',
-          'Do not invent prices, offers, customer testimonials, addresses or factual business claims.',
-        ].join('\n'));
-        if (!result) return;
-        const next = result.split(/\r?\n/).map(line => line.replace(/^\s*(?:[-*]|\d+[.)])\s*/, '').trim()).filter(Boolean).slice(0, 4);
-        if (next.length !== 4) throw new Error('AI returned an invalid idea list');
-        setIdeas(next);
-        toast('Four video concepts generated with Gemini AI.');
-        log('AI video concepts generated');
-      } catch {
-        toast('Video idea generation failed. No demo ideas were substituted.', 'err');
-      } finally { setBusy(false); }
-    })();
-  };
-
-  const script = (idea: string) => {
-    setBusy(true);
-    void (async () => {
-      try {
-        const result = await invokeTextAI([
-          'Create a 15-second vertical social video script as strict JSON only.',
-          'Return an array of exactly four objects with keys: time, visual, voiceover, subtitle.',
-          'Use time ranges 0:00–0:03, 0:03–0:08, 0:08–0:13, 0:13–0:15 in order.',
-          'Every value must be a concise string. No markdown fences or commentary.',
-          'Do not invent prices, discounts, testimonials, addresses or business facts.',
-          'Brand: ' + brand.name + '; industry: ' + brand.industry + '; voice: ' + brand.tone + '; location: ' + brand.location + '.',
-          'Topic: ' + topic.trim() + '; campaign goal: ' + goal + '; selected concept: ' + idea + '.',
-        ].join('\n'));
-        if (!result) return;
-        const parsed: unknown = JSON.parse(result.trim());
-        if (!Array.isArray(parsed) || parsed.length !== 4 || !parsed.every((item) =>
-          item && typeof item === 'object' &&
-          ['time', 'visual', 'voiceover', 'subtitle'].every(key => typeof (item as Record<string, unknown>)[key] === 'string')
-        )) throw new Error('AI returned an invalid video script');
-        const nextScenes = parsed.map((item) => {
-          const scene = item as { time: string; visual: string; voiceover: string; subtitle: string };
-          return { time: scene.time, visual: scene.visual, vo: scene.voiceover, subtitle: scene.subtitle };
-        });
-        setScenes(nextScenes);
-        setSceneIdx(0);
-        setPlaying(false);
-        toast('Video scenes, voiceover and subtitles generated with Gemini AI. Rendering is a separate step.');
-        log('AI video script generated');
-      } catch {
-        toast('Video script generation failed. No demo script was substituted.', 'err');
-      } finally { setBusy(false); }
-    })();
-  };  const renderVideo = () => {
-    if (!privacyAcknowledged) { toast('Please acknowledge the Gemini Free Tier data-use notice before generation.', 'err'); return; }
-    if (!config.aiGenerationEnabled || !supabase || !workspaceId) {
-      toast('Live Gemini generation is not enabled for this Preview workspace.', 'info');
-      return;
-    }
-    if (!scenes.length) { toast('Generate a video script before rendering.', 'err'); return; }
-    setRendering(true);
-    void (async () => {
-      try {
-        const prompt = [
-          'Create a cinematic 6-second vertical social marketing video from this approved storyboard.',
-          'Use coherent motion, professional lighting and a polished brand-safe visual style.',
-          'Do not render captions, text, logos, prices or claims; those can be overlaid later.',
-          'Brand: ' + brand.name + '; industry: ' + brand.industry + '; visual voice: ' + brand.tone + '.',
-          'Topic: ' + topic.trim() + '.',
-          scenes.map((scene, index) => 'Scene ' + (index + 1) + ': ' + scene.visual + '. Voiceover intent: ' + scene.vo).join('\\n'),
-        ].join('\\n');
-        const { data, error } = await supabase!.functions.invoke('ai-video-generate', {
-          body: { workspace_id: workspaceId, request_id: crypto.randomUUID(), prompt, aspect_ratio: '9:16', privacy_acknowledged: privacyAcknowledged },
-        });
-        if (error || typeof data?.video_data !== 'string' || data?.mime_type !== 'video/mp4') {
-          const reason = typeof data?.error === 'string' ? data.error : 'video_generation_failed';
-          throw new Error(reason);
-        }
-        if (renderedVideo.startsWith('blob:')) URL.revokeObjectURL(renderedVideo);
-        setRenderedLocally(false);
-        setRenderedVideo('data:video/mp4;base64,' + data.video_data);
-        try {
-          const mediaId = await persistGeneratedMedia('video', data.video_data, 'video/mp4', workspaceId!);
-          toast(`AI video rendered and saved to Workspace Storage (${mediaId.slice(0, 8)}).`);
-        } catch {
-          toast('Video rendered, but Workspace Storage could not save it. Download a local copy.', 'err');
-        }
-        log('AI video generated with Gemini Omni');
-      } catch (error) {
-        const reason = error instanceof Error ? error.message : 'video_generation_failed';
-        toast(reason.includes('insufficient_credits') ? 'Not enough workspace AI credits. Video rendering costs 100 credits plus provider usage fees.' : 'Video rendering failed. Provider access may be unavailable; any debited credits are refunded on failure.', 'err');
-      } finally { setRendering(false); }
-    })();
+  const updateScene = (index: number, field: keyof Scene, value: string) => {
+    setScenes(current => current.map((scene, i) => i === index ? { ...scene, [field]: value } : scene));
   };
 
   const renderLocally = async () => {
-    if (!scenes.length) { toast('Create a storyboard before local rendering.', 'err'); return; }
+    if (!scenes.length || scenes.some(scene => !scene.visual.trim())) { toast('Add at least one scene and complete its visual direction before rendering.', 'err'); return; }
     if (localRendererToken.trim().length < 32) { toast('Enter the local renderer token (at least 32 characters).', 'err'); return; }
     setLocalRendering(true);
     try {
@@ -773,25 +669,17 @@ export function VideoStudio() {
       <PageHead eyebrow="Video Studio" title="Short-form video, planned to publish." sub="Build a storyboard, then render a text-based MP4 locally with HyperFrames. Local rendering does not require a paid AI video provider." />
       <div className="grid xl:grid-cols-[1fr_1.1fr] gap-5 items-start">
         <div className="space-y-5">
-          <div className="panel-gold p-6 space-y-4">
-            <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Video size={19} className="text-gold" /> AI video idea generator</h3>
-            <Field label="Topic"><input className="input" value={topic} onChange={e => setTopic(e.target.value)} /></Field>
-            <Field label="Goal">
+          <div className="panel p-6 space-y-4">
+            <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Video size={19} className="text-gold" /> Free storyboard builder</h3>
+            <Field label="Video topic"><input className="input" value={topic} onChange={e => setTopic(e.target.value)} /></Field>
+            <Field label="Campaign goal">
               <select className="input" value={goal} onChange={e => setGoal(e.target.value)}><option>Bookings & visits</option><option>Product sales</option><option>Followers & reach</option><option>Event RSVPs</option></select>
             </Field>
-            <label className="flex items-start gap-2.5 text-xs muted leading-relaxed"><input type="checkbox" className="mt-0.5" checked={privacyAcknowledged} onChange={e => setPrivacyAcknowledged(e.target.checked)} required /><span>I understand my video brief and brand details will be sent to Google Gemini Free Tier, where submitted content may be used to improve Google products. I will not include sensitive personal data, passwords, or confidential client information. <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noreferrer" className="underline">Google Gemini API terms</a>.</span></label>
-            <button disabled={busy || !privacyAcknowledged} className="btn-gold w-full py-3.5 text-sm inline-flex items-center justify-center gap-2 disabled:opacity-60" onClick={makeIdeas}><Sparkles size={16} /> {busy ? "Generating…" : "Generate AI Ideas"}</button>
-            {ideas.length > 0 && (
-              <div className="space-y-2.5">
-                {ideas.map((idea, i) => (
-                  <div key={i} className="rounded-xl px-4 py-3.5 text-sm flex items-center gap-3" style={{ background: 'var(--bg2)', border: '1px solid var(--line2)' }}>
-                    <span className="flex-1 leading-relaxed">{idea}</span>
-                    <button disabled={busy} className="btn-gold px-3 py-2 text-xs shrink-0 disabled:opacity-60" onClick={() => script(idea)}>{busy ? "Generating…" : "Create AI Script"}</button>
-                  </div>
-                ))}
-              </div>
-            )}
-            {ideas.length === 0 && <p className="text-xs muted">Generate ideas, then “Script it” to build scenes, voiceover and subtitles.</p>}
+            <div className="rounded-xl border p-4 text-xs muted leading-relaxed" style={{ borderColor: 'var(--line2)', background: 'var(--bg2)' }}>
+              Gemini-backed idea/script generation is unavailable in free-only mode because its API has quotas and may incur costs. Build scenes manually, then render a timed text-storyboard MP4 locally with HyperFrames. Local rendering uses no AI provider and no PROMORA credits.
+            </div>
+            <button type="button" disabled={scenes.length >= 18} className="btn-gold w-full py-3.5 text-sm disabled:opacity-60" onClick={addScene}>Add storyboard scene</button>
+            <p className="text-xs muted">Add up to 18 scenes. Write a visual direction, optional voiceover and subtitle for each scene.</p>
           </div>
 
           {scenes.length > 0 && (
@@ -800,65 +688,15 @@ export function VideoStudio() {
                 <span className="flex gap-2"><button className="btn-ghost px-3 py-2 text-xs inline-flex items-center gap-1.5" onClick={exportScript}><Download size={13} /> Export .txt</button><button className="btn-gold px-3 py-2 text-xs" onClick={saveAsPost}>Save as Reel Draft</button></span></div>
               <div className="space-y-2.5">
                 {scenes.map((s, i) => (
-                  <button key={i} onClick={() => setSceneIdx(i)} className={`w-full text-left rounded-xl px-4 py-3.5 text-sm border transition ${sceneIdx === i ? 'border-gold/50 bg-gold/10' : ''}`} style={sceneIdx === i ? undefined : { background: 'var(--bg2)', borderColor: 'var(--line2)' }}>
-                    <p className="font-bold text-xs tracking-widest uppercase text-gold">Scene {i + 1} · {s.time}</p>
-                    <p className="mt-1.5"><b>Visual:</b> <span className="muted">{s.visual}</span></p>
-                    <p className="mt-1"><b>Voiceover:</b> <span className="muted">“{s.vo}”</span></p>
-                    <p className="mt-1"><b>Subtitle:</b> <span className="muted">{s.subtitle}</span></p>
-                  </button>
+                  <div key={i} className={`rounded-xl px-4 py-3.5 text-sm border ${sceneIdx === i ? 'border-gold/50 bg-gold/10' : ''}`} style={sceneIdx === i ? undefined : { background: 'var(--bg2)', borderColor: 'var(--line2)' }}>
+                    <div className="flex items-center justify-between gap-2 mb-3">
+                      <button type="button" onClick={() => setSceneIdx(i)} className="font-bold text-xs tracking-widest uppercase text-gold">Scene {i + 1} · {s.time}</button>
+                      <button type="button" className="text-xs muted underline" onClick={() => { setScenes(current => current.filter((_, index) => index !== i)); setSceneIdx(current => Math.max(0, Math.min(current, scenes.length - 2))); }}>Remove</button>
+                    </div>
+                    <div className="space-y-2.5">
+                      <Field label="Visual direction"><textarea className="input min-h-[64px]" value={s.visual} onChange={e => updateScene(i, 'visual', e.target.value)} placeholder="What should appear on screen?" /></Field>
+                      <Field label="Voiceover (optional)"><textarea className="input min-h-[52px]" value={s.vo} onChange={e => updateScene(i, 'vo', e.target.value)} placeholder="Narration or spoken line" /></Field>
+                      <Field label="Subtitle (optional)"><input className="input" value={s.subtitle} onChange={e => updateScene(i, 'subtitle', e.target.value)} placeholder="Short on-screen subtitle" /></Field>
+                    </div>
+                  </div>
                 ))}
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div className="panel p-6">
-          <div className="flex items-center justify-between mb-4"><h3 className="font-display text-2xl font-bold">9:16 preview</h3><span className="text-xs muted">Reel / Facebook video</span></div>
-          <div className="rounded-xl p-4 mb-4 space-y-3" style={{ background: 'var(--bg2)', border: '1px solid var(--line2)' }}>
-            <div>
-              <h4 className="font-bold text-sm">Free local MP4 rendering</h4>
-              <p className="text-xs muted mt-1">Uses HyperFrames on your own computer. It renders your storyboard as timed static text scenes without a paid AI video API or PROMORA credit charge. Uploaded footage, images, and audio are not supported yet. Your local renderer must be running.</p>
-            </div>
-            <Field label="Local renderer token">
-              <input className="input" type="password" autoComplete="off" value={localRendererToken} onChange={event => setLocalRendererToken(event.target.value)} placeholder="Paste your local renderer token" />
-            </Field>
-            <button type="button" disabled={localRendering || !scenes.length} className="btn-gold w-full py-3 text-sm disabled:opacity-60" onClick={() => void renderLocally()}>
-              {localRendering ? "Rendering on this device…" : "Render MP4 locally — Free"}
-            </button>
-            <p className="text-[11px] muted">Desktop only: Node.js, Chrome and FFmpeg must run on the same computer as this browser. The browser may ask permission to access your own computer; allow it only when you started the local renderer. Android/mobile rendering is not supported yet. Up to 90 seconds per video; speed depends on your device. The renderer token stays in this page's memory and is not saved.</p>
-          </div>
-          {renderedVideo && <div className="space-y-2 mb-4"><video src={renderedVideo} controls playsInline className="w-full rounded-xl bg-black" /><button className="btn-ghost w-full py-2.5 text-sm inline-flex items-center justify-center gap-2" onClick={downloadVideo}><Download size={15} /> Download MP4</button><p className="text-xs muted text-center">{renderedLocally ? 'Rendered locally with HyperFrames. The output was not uploaded to Workspace Storage.' : 'AI-generated video is saved to private Workspace Storage after server-side file validation.'}</p></div>}
-          <div className="mx-auto max-w-[320px] rounded-[28px] overflow-hidden border relative" style={{ borderColor: 'var(--line)', aspectRatio: '9/16', background: 'linear-gradient(170deg,#521D2A,#101D36 55%,#08090C)' }}>
-            <div className="absolute inset-0 pattern opacity-20" aria-hidden />
-            <div className="relative h-full flex flex-col items-center justify-center px-6 text-center">
-              {scenes.length ? <>
-                <p className="text-[.65rem] tracking-[.25em] uppercase text-gold font-bold mb-3">Scene {sceneIdx + 1} · {scenes[sceneIdx].time}</p>
-                <p className="font-display text-xl text-white leading-snug">{scenes[sceneIdx].visual}</p>
-                <p className="mt-6 bg-black/55 text-white font-bold text-sm px-4 py-2 rounded-lg">{scenes[sceneIdx].subtitle}</p>
-                <p className="mt-3 text-white/60 text-xs">“{scenes[sceneIdx].vo}”</p>
-              </> : <>
-                <Video size={40} className="text-gold mb-4" />
-                <p className="font-display text-xl text-white">Your video preview appears here.</p>
-                <p className="text-white/55 text-xs mt-2 leading-relaxed">Generate ideas and script a scene to preview it. Export a timed text-storyboard MP4 with the free local renderer.</p>
-              </>}
-            </div>
-            <div className="absolute bottom-0 inset-x-0 p-4 flex items-center gap-3">
-              <button aria-label={playing ? 'Pause preview' : 'Play preview'} className="w-11 h-11 rounded-full gold-grad text-obsidian flex items-center justify-center shrink-0" onClick={() => { if (!scenes.length) { toast('Script a video first — generate ideas and choose one.', 'info'); return; } setPlaying(!playing); }}>
-                {playing ? <Pause size={18} /> : <Play size={18} className="ml-0.5" />}
-              </button>
-              <div className="flex-1 h-1.5 rounded-full bg-white/20 overflow-hidden"><div className="h-full gold-grad transition-all" style={{ width: scenes.length ? `${((sceneIdx + 1) / scenes.length) * 100}%` : '0%' }} /></div>
-              <span className="text-white/70 text-xs font-bold">{scenes.length ? `${sceneIdx + 1}/${scenes.length}` : '0:15'}</span>
-            </div>
-          </div>
-          {scenes.length > 0 && (
-            <div className="flex justify-center gap-2 mt-4">
-              <button className="btn-ghost px-4 py-2 text-xs" onClick={() => setSceneIdx(Math.max(0, sceneIdx - 1))}>Previous scene</button>
-              <button className="btn-ghost px-4 py-2 text-xs" onClick={() => setSceneIdx(Math.min(scenes.length - 1, sceneIdx + 1))}>Next scene</button>
-            </div>
-          )}
-          <p className="text-xs muted text-center mt-4 leading-relaxed">Preview is a planning storyboard. Export the script, shoot or render with your provider, then attach the finished video from your media library.</p>
-        </div>
-      </div>
-    </div>
-  );
-}
