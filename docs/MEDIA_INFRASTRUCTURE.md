@@ -221,6 +221,54 @@ this project.** It is not compatible with this live schema as written. A
 separate staging-specific migration/adapter must be designed and tested before
 any database change.
 
+### Read-only Staging schema revalidation (17 Dec 2026)
+
+The connected project `postora-ai-rls-test` was re-inspected through the
+Supabase database metadata and read-only SQL interfaces. This is a fresh
+inventory only; no schema, data, Storage bucket, function, secret, or migration
+was changed.
+
+Confirmed current contracts:
+
+- `public.feature_entitlements` and `public.generation_jobs` are still
+  absent. The project instead has `public.workspace_entitlements` and
+  `public.user_entitlements`; neither is a drop-in replacement for the
+  explicit per-workspace feature allow-list expected by this PR.
+- `public.ai_credit_transactions` columns are
+  `id, workspace_id, delta, reason, balance_after, created_at, request_id,
+  reverses_transaction_id, usage_amount, subject_user_id`. It does not have
+  `kind` or `idempotency_key`. The PR migration's
+  `apply_credit_transaction` and stale-debit lookup therefore cannot run
+  against this table contract as written.
+- `public.ai_generation_requests` already exists with the request/actor/status
+  fields used by the deployed backend, but its `prompt_hash` constraint
+  requires exactly 64 lowercase hexadecimal characters. Keep that existing
+  constraint and unique request contract in any adapter design.
+- `public.media_assets` exists with `id, workspace_id, kind, storage_key,
+  prompt, created_at`. `public.media_asset_inspections` exists and includes
+  an additional `updated_at` column. The only Storage bucket is private
+  `workspace-media`; there is no legacy `media` bucket.
+- Existing RPC signatures include
+  `public.consume_workspace_ai_credits(uuid, integer, uuid, text)`,
+  `private.consume_workspace_ai_credits(uuid, integer, uuid, text)`,
+  `public.refund_workspace_ai_credits(uuid, text)`, and
+  `public.recover_stale_ai_generation_request(uuid, uuid)`.
+  The stale recovery function returns
+  `TABLE(recovered boolean, outcome text)`, not `void`. The read-only
+  function inventory did not find `public.spend_credits`,
+  `public.credit_balance_of`, or `public.apply_credit_transaction`.
+- The recorded Supabase migration history does not contain
+  `20261213190000_ai_backend_foundation_compatibility`; this PR migration
+  has not been applied to the connected project.
+
+**Updated decision:** the incompatibility is not limited to one return type.
+The current PR migration assumes a different credit ledger, entitlement
+model, and RPC lineage. Do not attempt to make it fit by adding just the
+missing columns or dropping/recreating the existing recovery function.
+Design a separate staging adapter against the live contracts, preserve the
+current credit ledger and idempotency guarantees, and validate it on a
+disposable database snapshot before requesting any hosted migration.
+
 ### Live test Edge Function safety gates
 
 The following fail-closed gates were deployed to the identified test project;
