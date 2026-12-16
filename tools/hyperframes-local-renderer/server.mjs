@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRendererServer } from "./http-server.mjs";
+import { buildChildEnvironment } from "./process-env.mjs";
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -13,22 +14,6 @@ const ALLOWED_ORIGIN = process.env.PROMORA_ALLOWED_ORIGIN || "";
 const PORT = Number(process.env.PROMORA_RENDER_PORT || 4318);
 const RENDER_TIMEOUT_MS = 180_000;
 
-const CHILD_ENV_KEYS = [
-  "PATH", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA",
-  "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "TMPDIR",
-  "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
-  "LANG", "LC_ALL"
-];
-
-export function buildChildEnvironment(source = process.env) {
-  const childEnv = Object.fromEntries(
-    CHILD_ENV_KEYS.filter(key => typeof source[key] === "string" && source[key].length > 0)
-      .map(key => [key, source[key]])
-  );
-  childEnv.HYPERFRAMES_NO_TELEMETRY = "1";
-  childEnv.DO_NOT_TRACK = "1";
-  return childEnv;
-}
 
 if (process.versions.node.split(".").map(Number)[0] < 22 ||
     (process.versions.node.split(".").map(Number)[0] === 22 &&
