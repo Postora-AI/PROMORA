@@ -325,3 +325,36 @@ test('Legacy credit balance remains unchanged and Staging reconciliation fails c
     { ok: false, balance: null },
   );
 });
+
+
+import { resolveStagingFeatureEntitlement } from '../../supabase/functions/_shared/staging-feature-entitlement.mjs';
+
+test('Staging entitlement resolver denies malformed feature values instead of falling through to workspace grants', () => {
+  assert.deepEqual(
+    resolveStagingFeatureEntitlement({ ai_agent: 'true' }, { ai_agent: true }, 'ai_agent'),
+    { ok: false, enabled: false, source: 'invalid_override_value' },
+  );
+  assert.deepEqual(
+    resolveStagingFeatureEntitlement({}, { ai_image: 'enabled' }, 'ai_image'),
+    { ok: false, enabled: false, source: 'invalid_override_value' },
+  );
+  assert.deepEqual(
+    resolveStagingFeatureEntitlement({ ai_video: null }, { ai_video: true }, 'ai_video'),
+    { ok: false, enabled: false, source: 'invalid_override_value' },
+  );
+});
+
+test('Staging entitlement resolver preserves explicit user precedence and default deny', () => {
+  assert.deepEqual(
+    resolveStagingFeatureEntitlement({ ai_agent: false }, { ai_agent: true }, 'ai_agent'),
+    { ok: true, enabled: false, source: 'user' },
+  );
+  assert.deepEqual(
+    resolveStagingFeatureEntitlement({ ai_agent: true }, { ai_agent: false }, 'ai_agent'),
+    { ok: true, enabled: true, source: 'user' },
+  );
+  assert.deepEqual(
+    resolveStagingFeatureEntitlement({}, { ai_agent: false }, 'ai_agent'),
+    { ok: true, enabled: false, source: 'default_deny' },
+  );
+});
