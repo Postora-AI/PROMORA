@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
+import { resolveAiCreditBalanceAfter } from '../../supabase/functions/_shared/workspace-feature-entitlement.mjs';
 
 const OWNER = '11111111-1111-4111-8111-111111111111';
 const MEMBER = '22222222-2222-4222-8222-222222222222';
@@ -73,7 +74,33 @@ test('Staging runtime snapshot exercises real debit, refund, recovery and RLS co
       [WORKSPACE, 20, REQUEST_1, 'fixture_agent_generation'],
     );
     const debitId = debit.rows[0].transaction_id;
-    assert.equal(debit.rows[0].balance_after, 80);
+    // The live Staging RPC stores/returns the pre-debit pool balance in the
+    // balance_after field. The Edge adapter verifies the ledger row and
+    // normalizes the API response to the actual post-debit balance.
+    assert.equal(debit.rows[0].balance_after, 100);
+    const runtimeAdmin = {
+      from(table) {
+        let id;
+        return {
+          select() { return this; },
+          eq(_column, value) { id = value; return this; },
+          async maybeSingle() {
+            const result = await db.query('select delta,reason from public.ai_credit_transactions where id=$1', [id]);
+            return { data: result.rows[0] ?? null, error: null };
+          },
+        };
+      },
+    };
+    const normalizedBalance = await resolveAiCreditBalanceAfter(
+      runtimeAdmin, { source: 'workspace' },
+      { transaction_id: debitId, balance_after: debit.rows[0].balance_after }, 20,
+    );
+    assert.deepEqual(normalizedBalance, { ok: true, balance: 80 });
+    const actualAfterDebit = await db.query(
+      'select coalesce(sum(delta),0)::integer as balance from public.ai_credit_transactions where workspace_id=$1 and subject_user_id is null',
+      [WORKSPACE],
+    );
+    assert.equal(actualAfterDebit.rows[0].balance, 80);
 
     const replay = await db.query(
       'select transaction_id,balance_after from public.consume_workspace_ai_credits($1,$2,$3,$4)',
