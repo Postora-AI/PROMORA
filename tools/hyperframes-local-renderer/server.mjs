@@ -13,6 +13,23 @@ const ALLOWED_ORIGIN = process.env.PROMORA_ALLOWED_ORIGIN || "";
 const PORT = Number(process.env.PROMORA_RENDER_PORT || 4318);
 const RENDER_TIMEOUT_MS = 180_000;
 
+const CHILD_ENV_KEYS = [
+  "PATH", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA",
+  "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "TMPDIR",
+  "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
+  "LANG", "LC_ALL"
+];
+
+export function buildChildEnvironment(source = process.env) {
+  const childEnv = Object.fromEntries(
+    CHILD_ENV_KEYS.filter(key => typeof source[key] === "string" && source[key].length > 0)
+      .map(key => [key, source[key]])
+  );
+  childEnv.HYPERFRAMES_NO_TELEMETRY = "1";
+  childEnv.DO_NOT_TRACK = "1";
+  return childEnv;
+}
+
 if (process.versions.node.split(".").map(Number)[0] < 22 ||
     (process.versions.node.split(".").map(Number)[0] === 22 &&
      Number(process.versions.node.split(".")[1]) < 19)) {
@@ -23,7 +40,7 @@ function runCli(args) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [cliPath, ...args], {
       cwd: ROOT,
-      env: { ...process.env, HYPERFRAMES_NO_TELEMETRY: "1", DO_NOT_TRACK: "1" },
+      env: buildChildEnvironment(),
       stdio: ["ignore", "ignore", "pipe"],
       shell: false
     });
@@ -64,7 +81,7 @@ function verifyMp4({ outputPath, validated }) {
       "-show_entries", "stream=codec_name,width,height:format=duration",
       "-of", "json",
       outputPath
-    ], { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"], shell: false });
+    ], { cwd: ROOT, env: buildChildEnvironment(), stdio: ["ignore", "pipe", "pipe"], shell: false });
     let stdout = "";
     let stderr = "";
     let settled = false;
