@@ -34,6 +34,14 @@ jobs:
           node --check tools/hyperframes-local-renderer/acceptance.mjs
       - name: Run composition security tests
         run: node --test tools/hyperframes-local-renderer/tests/*.test.mjs
+      - name: Install pinned HyperFrames CLI package
+        working-directory: tools/hyperframes-local-renderer
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Verify pinned CLI package and executable
+        working-directory: tools/hyperframes-local-renderer
+        run: |
+          node -e 'const p = require.resolve("@hyperframes/cli/package.json"); const m = require(p); if (m.version !== "0.10.46" || m.license !== "Apache-2.0") process.exit(1); console.log(m.name + "@" + m.version + " " + m.license)'
+          ./node_modules/.bin/hyperframes --version
       - name: Install PROMORA dependencies
         run: npm ci --no-audit --no-fund
       - name: Typecheck PROMORA
