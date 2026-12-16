@@ -8,6 +8,8 @@ on:
       - 'tests/fixtures/**'
       - 'tests/functions/**'
       - 'tests/security/**'
+      - 'supabase/functions/**'
+      - 'docs/AI_STAGING_COMPATIBILITY_ADAPTER.md'
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/ai-staging-runtime.yml'
