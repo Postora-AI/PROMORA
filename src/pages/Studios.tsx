@@ -815,7 +815,7 @@ export function VideoStudio() {
           <div className="rounded-xl p-4 mb-4 space-y-3" style={{ background: 'var(--bg2)', border: '1px solid var(--line2)' }}>
             <div>
               <h4 className="font-bold text-sm">Free local MP4 rendering</h4>
-              <p className="text-xs muted mt-1">Uses HyperFrames on your own computer. It renders your storyboard as animated-video scenes as timed storyboard scenes without a paid AI video API or PROMORA credit charge. Your local renderer must be running.</p>
+              <p className="text-xs muted mt-1">Uses HyperFrames on your own computer. It renders your storyboard as timed static text scenes without a paid AI video API or PROMORA credit charge. Uploaded footage, images, and audio are not supported yet. Your local renderer must be running.</p>
             </div>
             <Field label="Local renderer token">
               <input className="input" type="password" autoComplete="off" value={localRendererToken} onChange={event => setLocalRendererToken(event.target.value)} placeholder="Paste your local renderer token" />
@@ -837,7 +837,7 @@ export function VideoStudio() {
               </> : <>
                 <Video size={40} className="text-gold mb-4" />
                 <p className="font-display text-xl text-white">Your video preview appears here.</p>
-                <p className="text-white/55 text-xs mt-2 leading-relaxed">Generate ideas and script a scene to preview it. Final rendering connects to your video provider.</p>
+                <p className="text-white/55 text-xs mt-2 leading-relaxed">Generate ideas and script a scene to preview it. Export a timed text-storyboard MP4 with the free local renderer.</p>
               </>}
             </div>
             <div className="absolute bottom-0 inset-x-0 p-4 flex items-center gap-3">
