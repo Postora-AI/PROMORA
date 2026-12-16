@@ -27,7 +27,7 @@ The Staging debit/refund RPC argument and result contracts match the current Edg
 - Staging feature names are allow-listed to ai_agent, ai_image and ai_video.
 - Precedence: explicit user false denies; explicit user true grants and overrides workspace false; otherwise only explicit workspace true grants. Missing rows/keys and malformed values fail closed. No access is inferred from the plan name.
 - Agent, Image and Video now pass the authenticated user ID to the entitlement adapter.
-- The shared stale-recovery adapter prefers the repository bulk RPC. If and only if it is missing, it selects pending requests older than five minutes and calls Staging's existing singular row-locked recovery RPC. The SQL function owns refunds and all ledger writes.
+- The shared stale-recovery adapter prefers the repository bulk RPC. If and only if it is missing, it selects pending requests older than five minutes in request_id keyset order and calls Staging's existing singular row-locked recovery RPC. It advances with a stable request_id cursor rather than OFFSET, so changing earlier rows from pending to failed cannot skip later rows. The SQL function owns refunds and all ledger writes.
 - Unexpected errors fail closed. The adapter does not mint or directly alter credits.
 - A further live-RPC contract check found that Staging's consume function returns and stores the selected pool's pre-debit balance in the field named balance_after. The Edge adapter now verifies the returned debit ledger row and normalizes API responses by subtracting the debit amount; unlimited-usage rows (delta = 0) remain unchanged. A mismatched ledger row or lookup error triggers a refund attempt and fails the request closed. The underlying Staging ledger column remains pre-debit until a separately reviewed database-function migration corrects it.
 
@@ -37,7 +37,7 @@ No provider request is enabled by this adapter. Existing master and feature kill
 
 - tests/fixtures/staging-ai-schema-contract.sql is a sanitized PGlite contract fixture derived from observed table columns and RPC signatures, with no production rows or secrets.
 - tests/fixtures/staging-ai-runtime.sql includes the observed AI ledger/request tables, indexes, entitlement tables, auth-role stubs, selected RLS policies/grants, and the actual Staging private.consume_workspace_ai_credits, public.consume_workspace_ai_credits, public.refund_workspace_ai_credits and public.recover_stale_ai_generation_request function bodies copied from read-only catalog inspection.
-- tests/functions/staging-ai-contract.test.mjs checks the schema and RPC signatures.
+- tests/functions/staging-ai-contract.test.mjs checks the schema and RPC signatures and exercises 205 pending requests through keyset pagination.
 - tests/functions/staging-ai-runtime.test.mjs executes those real function bodies in disposable PGlite and verifies debit/idempotency, changed-amount rejection, workspace-client denial, idempotent refunds, stale recovery/refund, no-debit recovery, fresh-request protection, prompt-hash constraints, selected RLS behavior and balance normalization.
 - tests/functions/functions.test.mjs covers entitlement precedence, stale-recovery fallback and balance normalization.
 - tests/security/run.mjs retains the repository 001–007 RLS suite and adds regression checks for Staging entitlement precedence and shared adapter wiring.
