@@ -483,7 +483,7 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
 
   const generateImage = async () => {
     if (!configured || !workspaceId || !supabase) { toast('Live image generation requires a signed-in workspace.', 'err'); return; }
-    if (!config.aiImageGenerationEnabled) { setShowSetup(true); return; }
+    if (!imageProviderEnabled) { toast('AI image generation is disabled in free-only mode. Upload your own image or save a local brief instead.'); return; }
     if (prompt.trim().length < 8) { toast('Add a more detailed image prompt first.', 'err'); return; }
     setGenerating(true);
     try {
@@ -508,7 +508,7 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
           <h3 className="font-display text-2xl font-bold flex items-center gap-2"><ImageIcon size={19} className="text-brand" /> Text-to-image</h3>
           <div className="rounded-xl border border-brand/30 bg-brand/10 px-4 py-3.5 text-sm flex gap-3" role="note">
             <AlertTriangle size={18} className="text-brand shrink-0 mt-0.5" />
-            <p className="leading-relaxed">AI image generation is disabled in free-only mode because no genuinely quota-free, unlimited provider has been verified. Upload your own images or save a local brief; no AI provider is called.</p>
+            <div className="space-y-2"><p className="leading-relaxed">AI image generation is disabled in free-only mode because no genuinely quota-free, unlimited provider has been verified. Upload your own images or save a local brief; no AI provider is called.</p><button type="button" className="text-brand font-bold underline underline-offset-2 text-sm" onClick={() => setShowSetup(true)}>Why is it disabled?</button></div>
           </div>
           <Field label="Prompt"><textarea className="input min-h-[96px]" value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="Describe the image you want…" /></Field>
           <Field label="Prepared prompt (not sent to any provider)"><div className="input !cursor-default text-[.82rem] leading-relaxed muted min-h-[64px]">{enhanced}</div></Field>
