@@ -19,7 +19,7 @@ const WORKSPACE_MEDIA_MIME: Record<WorkspaceMediaUpload['kind'], readonly string
 
 /** Upload through the authenticated media-storage contract. Never write directly
  * to Storage or invent object keys in the browser. The Edge Function creates
- * the media_assets row and inspection record before issuing a one-use URL. */
+ * the media_assets row and inspection record before issuing a time-limited signed URL for a fresh object key (upsert is disabled). */
 export async function uploadWorkspaceMedia(
   file: Blob,
   workspaceId: string,
