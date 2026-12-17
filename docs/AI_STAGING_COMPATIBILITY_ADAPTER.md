@@ -64,3 +64,10 @@ A source audit of the three Edge Function write paths on this branch confirms:
 - The inspected Edge Function source therefore has no dependency on authenticated object UPDATE or Storage upsert. This is source-level evidence only; it does not prove that every frontend/legacy caller or external client avoids UPDATE.
 
 Before accepting the candidate policy removal, the disposable Storage API test must still exercise signed upload and completion, rejected overwrite of an existing validated key, signed download, deletion/cleanup, and any app-facing delete/versioning workflow. In particular, confirm that removing the authenticated UPDATE policy does not break legitimate user-facing asset replacement; such replacement should create a new media asset/key rather than mutate a validated object. No hosted policy change has been made.
+
+
+## Legacy speech-to-text safety gate
+
+- The legacy `ai-stt-transcribe` endpoint remains disabled by default and rejects requests before multipart parsing, provider configuration, or outbound provider requests unless `PROMORA_LEGACY_AI_STT_ENABLED=true` is explicitly set.
+- Do not enable it under the current $0-only policy. Its historical billing flow computes duration-based credits only after the provider has processed the upload; that is not a safe pre-authorized reservation model. Refund recovery now tracks a successful debit before job linkage and surfaces `credit_refund_pending` rather than silently swallowing refund failures, but this does not make post-use charging suitable for production.
+- Re-enable only after a separately reviewed reservation/cap design, verified provider cost/quota policy, and end-to-end tests. No provider request or hosted setting was changed by this work.
