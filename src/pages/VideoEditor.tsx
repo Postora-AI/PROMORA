@@ -404,13 +404,16 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
         onProgress: (f, l) => { setExportProgress(f); setExportLabel(l); },
       });
       let storageKey: string | null = null;
-      if (supabase && workspaceId) {
+      if (supabase && workspaceId && res.mimeType === 'video/mp4') {
         try {
           storageKey = await uploadMediaObject(res.blob, workspaceId, 'exports', `${project.title.replace(/[^a-zA-Z0-9_-]+/g, '-').slice(0, 40) || 'export'}-${Date.now()}.${exportFmt}`, res.mimeType);
           await recordMediaAsset(workspaceId, 'video', storageKey, `Export: ${project.title}`);
         } catch (e) {
           toast(`Export rendered, but private storage upload failed: ${e instanceof Error ? e.message : 'unknown error'} Download still works below.`, 'err');
         }
+      }
+      else if (supabase && workspaceId && res.mimeType.includes('webm')) {
+        toast('WebM export is ready to download, but private storage currently accepts MP4 only. The local download is available below.');
       }
       setExportResult({ ...res, url: URL.createObjectURL(res.blob), storageKey });
       toast('Export complete and validated — download below.');
