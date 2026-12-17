@@ -9,6 +9,8 @@ export type TransitionType = 'none' | 'fade' | 'slide' | 'zoom';
 export type CaptionPosition = 'top' | 'center' | 'bottom';
 
 export interface VideoClip {
+  /** Missing on older saved projects; those clips are treated as video. */
+  mediaType?: 'video' | 'image';
   id: string;
   label: string;
   prompt: string;
@@ -359,12 +361,12 @@ export interface FileLike { name: string; type: string; size: number }
 export function validateMediaFile(file: FileLike, kind: 'video' | 'image' | 'audio'): { ok: boolean; error?: string } {
   const caps: Record<string, { max: number; prefixes: string[] }> = {
     video: { max: MAX_VIDEO_BYTES, prefixes: ['video/'] },
-    image: { max: MAX_IMAGE_BYTES, prefixes: ['image/'] },
+    image: { max: MAX_IMAGE_BYTES, prefixes: ['image/png', 'image/jpeg', 'image/webp'] },
     audio: { max: MAX_AUDIO_BYTES, prefixes: ['audio/'] },
   };
   const cap = caps[kind];
-  if (kind === 'image' && file.type === 'image/svg+xml') {
-    return { ok: false, error: 'SVG uploads are not accepted. Please upload a PNG, JPG or WebP image.' };
+  if (kind === 'image' && !cap.prefixes.includes(file.type)) {
+    return { ok: false, error: 'Only PNG, JPG and WebP images are accepted. SVG and other image formats are not supported.' };
   }
   if (!cap.prefixes.some((p) => file.type.startsWith(p))) {
     return { ok: false, error: `“${file.name}” is not a valid ${kind} file (got ${file.type || 'unknown type'}).` };
