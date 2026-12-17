@@ -6,6 +6,7 @@ const projectUrl = process.env.SUPABASE_URL ?? "";
 const projectRef = process.env.PROMORA_STORAGE_TEST_PROJECT_REF ?? "";
 const anonKey = process.env.SUPABASE_ANON_KEY ?? "";
 const accessToken = process.env.PROMORA_STORAGE_TEST_ACCESS_TOKEN ?? "";
+const nonMemberAccessToken = process.env.PROMORA_STORAGE_TEST_NONMEMBER_ACCESS_TOKEN ?? "";
 const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
 const explicitWriteApproval = process.env.PROMORA_STORAGE_TEST_ALLOW_WRITES === "true";
 const disposableApproval = process.env.PROMORA_STORAGE_TEST_DISPOSABLE === "true";
@@ -55,6 +56,29 @@ test("real Supabase Storage API: signed upload, validation, replay rejection, do
   const { user, admin } = createClients();
   const created = [];
   try {
+    // Optional second-user check: the token must belong to a user who is not
+    // a member of workspaceId. It is never required for the base smoke test.
+    if (nonMemberAccessToken) {
+      const nonMember = createClient(projectUrl, anonKey, {
+        global: { headers: { Authorization: `Bearer ${nonMemberAccessToken}` } },
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      await assert.rejects(
+        () => invoke(nonMember, {
+          action: "create_upload", workspace_id: workspaceId, kind: "image",
+          content_type: "image/png", size_bytes: validPng.byteLength,
+        }),
+        /workspace_access_denied/,
+      );
+      await assert.rejects(
+        () => invoke(nonMember, {
+          action: "create_download", workspace_id: workspaceId,
+          media_id: "00000000-0000-4000-8000-000000000001",
+        }),
+        /workspace_access_denied/,
+      );
+    }
+
     const valid = await invoke(user, {
       action: "create_upload", workspace_id: workspaceId, kind: "image",
       content_type: "image/png", size_bytes: validPng.byteLength,
@@ -118,15 +142,21 @@ test("real Supabase Storage API: signed upload, validation, replay rejection, do
     }).then(() => null, error => error);
     assert.ok(deniedDownload, "rejected media must not receive a signed download URL");
   } finally {
+    const cleanupErrors = [];
     for (const item of created) {
-      const { error: objectCleanupError } = await admin.storage.from(bucket).remove([item.storage_key]);
-      const { error: inspectionCleanupError } = await admin.from("media_asset_inspections")
-        .delete().eq("media_id", item.media_id).eq("workspace_id", workspaceId);
-      const { error: mediaCleanupError } = await admin.from("media_assets")
-        .delete().eq("id", item.media_id).eq("workspace_id", workspaceId);
-      assert.equal(objectCleanupError, null, objectCleanupError?.message);
-      assert.equal(inspectionCleanupError, null, inspectionCleanupError?.message);
-      assert.equal(mediaCleanupError, null, mediaCleanupError?.message);
+      // Attempt every cleanup even if one layer fails, then fail the test with
+      // all cleanup errors so a partial failure cannot silently orphan fixtures.
+      const results = await Promise.all([
+        admin.storage.from(bucket).remove([item.storage_key]),
+        admin.from("media_asset_inspections").delete()
+          .eq("media_id", item.media_id).eq("workspace_id", workspaceId),
+        admin.from("media_assets").delete()
+          .eq("id", item.media_id).eq("workspace_id", workspaceId),
+      ]);
+      for (const result of results) {
+        if (result.error) cleanupErrors.push(result.error.message);
+      }
     }
+    assert.deepEqual(cleanupErrors, [], `fixture cleanup failed: ${cleanupErrors.join("; ")}`);
   }
 });
