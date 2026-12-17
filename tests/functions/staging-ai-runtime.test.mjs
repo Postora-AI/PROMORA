@@ -461,19 +461,20 @@ test('Staging Storage UPDATE policy permits replacement of validated media until
     );
     assert.equal(afterPolicyRemoval.rows.length, 0);
 
-    // Removing UPDATE must not remove the INSERT capability required by
-    // createSignedUploadUrl(upsert:false), nor validated-object SELECT access.
-    const newObjectName = `${WORKSPACE}/cdcdcdcd-cdcd-4cdc-8cdc-cdcdcdcdcdcd/upload-bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb`;
-    const freshUpload = await db.query(
-      'insert into storage.objects(bucket_id,name,owner_id) values ($1,$2,$3) returning id',
-      ['workspace-media', newObjectName, MEMBER],
+    // Confirm the least-privilege change removes only UPDATE. The INSERT
+    // and validated-object SELECT policies remain present; the separate
+    // Storage RLS test exercises actual INSERT and validated-only SELECT.
+    await asSuper(db);
+    const remainingPolicies = await db.query(
+      `select policyname, cmd from pg_policies
+       where schemaname='storage' and tablename='objects'
+         and policyname in ('workspace_media_insert','workspace_media_select','workspace_media_update')
+       order by policyname`
     );
-    assert.equal(freshUpload.rows.length, 1);
-    const stillReadable = await db.query(
-      'select name from storage.objects where bucket_id=$1 and name=$2',
-      ['workspace-media', objectName],
-    );
-    assert.equal(stillReadable.rows.length, 1);
+    assert.deepEqual(remainingPolicies.rows, [
+      { policyname: 'workspace_media_insert', cmd: 'INSERT' },
+      { policyname: 'workspace_media_select', cmd: 'SELECT' },
+    ]);
   } finally {
     await db.close();
   }
