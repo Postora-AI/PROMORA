@@ -322,6 +322,7 @@ export async function renderExport(opts: ExportOptions): Promise<ExportResult> {
         if (t >= s && t < s + d) { active = c; clipStart = s; local = t - s; break; }
       }
       const el = els.get(active.id);
+      if (!el) { reject(new Error('A timeline source could not be loaded for export.')); return; }
       // Still images occupy their configured timeline duration. Pause every
       // inactive video so audio cannot leak underneath image clips.
       for (const [clipId, visual] of els) {
