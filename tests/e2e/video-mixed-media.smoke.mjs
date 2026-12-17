@@ -65,7 +65,7 @@ try {
   });
 
   await page.getByRole('button', { name: 'Add 15s segment' }).click();
-  const secondUpload = page.locator('label[aria-label="Upload video or image to Clip 2"] input[type="file"]');
+  const secondUpload = page.locator('label[aria-label="Upload video or image to Clip 5"] input[type="file"]');
   await secondUpload.setInputFiles({
     name: 'promora-motion.webm',
     mimeType: 'video/webm',
