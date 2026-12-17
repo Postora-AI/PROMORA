@@ -6,6 +6,8 @@ import { canUseWorkspaceAi, normalizeWorkspaceMembershipRole } from '../../supab
 const imageEdit = readFileSync(new URL('../../supabase/functions/ai-image-edit/index.ts', import.meta.url), 'utf8');
 const stt = readFileSync(new URL('../../supabase/functions/ai-stt-transcribe/index.ts', import.meta.url), 'utf8');
 const render = readFileSync(new URL('../../supabase/functions/ai-render/index.ts', import.meta.url), 'utf8');
+const mediaEngine = readFileSync(new URL('../../src/lib/mediaEngine.ts', import.meta.url), 'utf8');
+const videoEditor = readFileSync(new URL('../../src/pages/VideoEditor.tsx', import.meta.url), 'utf8');
 const env = readFileSync(new URL('../../.env.example', import.meta.url), 'utf8');
 
 test('legacy image editing remains disabled by default', () => {
@@ -87,4 +89,13 @@ test('workspace AI role policy allows only owner, admin and member aliases', () 
   }
   assert.equal(normalizeWorkspaceMembershipRole('workspace_client'), 'workspace_client');
   assert.equal(normalizeWorkspaceMembershipRole('platform_admin'), null);
+});
+
+
+test('legacy Server Render is hidden and blocked in the Video Studio by default', () => {
+  assert.ok(env.includes('VITE_ENABLE_SERVER_RENDER=false'));
+  assert.ok(mediaEngine.includes("import.meta.env.VITE_ENABLE_SERVER_RENDER === 'true'"));
+  assert.ok(mediaEngine.includes('&& import.meta.env.VITE_ENABLE_SERVER_RENDER'));
+  assert.ok(videoEditor.includes('if (!serverMediaReady)'));
+  assert.ok(videoEditor.includes('Server rendering is disabled until the Staging storage and request-ledger compatibility work is complete.'));
 });
