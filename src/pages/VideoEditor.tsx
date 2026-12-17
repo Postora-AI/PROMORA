@@ -54,6 +54,7 @@ interface Scene { time: string; visual: string; vo: string; subtitle: string }
 // Local HyperFrames is a renderer, not an AI footage-generation provider.
 const QUOTA_FREE_VIDEO_PROVIDER_VERIFIED = false;
 const FREE_SERVER_RENDERER_VERIFIED = false;
+const FREE_SERVER_STT_PROVIDER_VERIFIED = false;
 
 export function VideoStudio() {
   const { user, configured, demoEnabled } = useAuth();
@@ -525,6 +526,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
   const [serverResult, setServerResult] = useState<{ url: string; storageKey: string; probe: Record<string, unknown> | null } | null>(null);
   const doServerExport = async () => {
     setExportError('');
+    if (!FREE_SERVER_RENDERER_VERIFIED) { setExportError('Server rendering is disabled in free-only mode. Use Browser Export or local HyperFrames.'); return; }
     if (!supabase || !workspaceId) {
       setExportError('Server render needs a signed-in workspace with Supabase connected. Browser export below still works with local files.');
       return;
@@ -677,9 +679,9 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
           </Field>
         </div>
         <div className="flex flex-wrap items-center gap-2 mt-4">
-          <button className="btn-gold px-4 py-2.5 text-sm inline-flex items-center gap-2" disabled={generating} onClick={generateAll}>
+          {QUOTA_FREE_VIDEO_PROVIDER_VERIFIED && config.aiVideoGenerationEnabled && <button className="btn-gold px-4 py-2.5 text-sm inline-flex items-center gap-2" disabled={generating} onClick={generateAll}>
             <Sparkles size={15} /> {readyCount === clips.length ? 'Regenerate missing' : readyCount > 0 ? 'Resume generation' : 'Generate clips sequentially'}
-          </button>
+          </button>}
           <button className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2" onClick={exportScript}><FileText size={15} /> Export script</button>
           <button className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2" disabled={configured && (!workspaceId || !workspaceRole)} onClick={() => void saveAsPost()}><Save size={15} /> {configured ? 'Save workspace Reel draft' : 'Save as Reel draft'}</button>
           <span className="text-xs muted ml-auto">
@@ -948,7 +950,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
               {!serverMediaReady && !srAvailable && ' No speech-to-text is available in this browser: deploy the ai-stt-transcribe Edge Function or edit cues manually below.'}
             </p>
             <div className="flex flex-wrap gap-2">
-              {serverMediaReady ? (
+              {serverMediaReady && FREE_SERVER_STT_PROVIDER_VERIFIED ? (
                 capturing
                   ? <button className="btn-gold px-4 py-2.5 text-sm inline-flex items-center gap-2" onClick={stopCapture}><Pause size={15} /> Stop capture & transcribe</button>
                   : <button className="btn-gold px-4 py-2.5 text-sm inline-flex items-center gap-2" onClick={() => void startCapture()}><Mic size={15} /> Transcribe with server STT</button>
@@ -1050,7 +1052,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
                 <Download size={16} /> Export {exportFmt.toUpperCase()} · {exportH}p
               </button>
             )}
-            {serverMediaReady && (
+            {serverMediaReady && FREE_SERVER_RENDERER_VERIFIED && (
               <button className="btn-ghost w-full py-3 text-sm inline-flex items-center justify-center gap-2" disabled={serverExportBusy || readyCount === 0} onClick={() => void doServerExport()}>
                 <Server size={16} /> {serverExportBusy ? 'Server rendering (FFmpeg)…' : `Export ${exportFmt.toUpperCase()} · ${exportH}p on server`}
               </button>
