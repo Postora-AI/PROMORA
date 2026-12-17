@@ -8,6 +8,7 @@ import {
   formatTimestamp, captionsToSRT, captionsToVTT, buildFilter, parseAspect, aspectDims,
   validateMediaFile, applyCreditDelta, spendCredits, validateAdminAdjustment, defaultEditorSettings,
   addClip, shiftCuesForTrim, shiftCuesAfterDelete, idempotencyKey, isLegacyWorkspaceMediaKey,
+  shouldUpdateImagePreview, inactiveVideoClipIds,
 } from '../../src/lib/media.ts';
 
 test('AI generation idempotency keys are UUIDs accepted by request_id columns', () => {
@@ -132,12 +133,29 @@ test('legacy workspace media keys are recognized only for known old folders and 
   assert.equal(isLegacyWorkspaceMediaKey(null, workspace), false);
 });
 
+test('mixed-media helpers refresh still-image previews and identify inactive videos', () => {
+  assert.equal(shouldUpdateImagePreview('clip-1', 'blob:old', 'clip-1', 'blob:new'), true);
+  assert.equal(shouldUpdateImagePreview('clip-1', 'blob:old', 'clip-1', 'blob:old'), false);
+  assert.equal(shouldUpdateImagePreview('clip-1', 'blob:old', 'clip-2', 'blob:old'), true);
+  const clips = [
+    { id: 'video-1', mediaType: 'video' },
+    { id: 'image-1', mediaType: 'image' },
+    { id: 'video-2' },
+  ];
+  assert.deepEqual(inactiveVideoClipIds(clips, 'image-1'), ['video-1', 'video-2']);
+  assert.deepEqual(inactiveVideoClipIds(clips, 'video-1'), ['video-2']);
+});
+
 test('media file validation enforces MIME family and size caps', () => {
   assert.equal(validateMediaFile({ name: 'a.mp4', type: 'video/mp4', size: 1024 }, 'video').ok, true);
   assert.equal(validateMediaFile({ name: 'a.txt', type: 'text/plain', size: 1024 }, 'video').ok, false);
   assert.equal(validateMediaFile({ name: 'big.mov', type: 'video/quicktime', size: 201 * 1024 * 1024 }, 'video').ok, false);
   assert.equal(validateMediaFile({ name: 'x.svg', type: 'image/svg+xml', size: 100 }, 'image').ok, false);
+  assert.equal(validateMediaFile({ name: 'x.gif', type: 'image/gif', size: 100 }, 'image').ok, false);
+  assert.equal(validateMediaFile({ name: 'x.avif', type: 'image/avif', size: 100 }, 'image').ok, false);
   assert.equal(validateMediaFile({ name: 'p.png', type: 'image/png', size: 100 }, 'image').ok, true);
+  assert.equal(validateMediaFile({ name: 'p.jpg', type: 'image/jpeg', size: 100 }, 'image').ok, true);
+  assert.equal(validateMediaFile({ name: 'p.webp', type: 'image/webp', size: 100 }, 'image').ok, true);
   assert.equal(validateMediaFile({ name: 'empty.mp3', type: 'audio/mpeg', size: 0 }, 'audio').ok, false);
 });
 
