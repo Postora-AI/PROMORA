@@ -18,6 +18,7 @@ test('image edit records a successful debit before job linkage and refunds an un
   assert.ok(debit >= 0 && link > debit, 'debit must be tracked before job-row linkage');
   assert.ok(directRefund >= 0, 'unlinked debit must have a direct idempotent refund path');
   assert.match(imageEdit, /failed\.credits_charged !== debitCommittedThisAttempt/);
+  assert.match(imageEdit, /retrying unlinked debit refund/);
 });
 
 test('legacy STT remains disabled by default and checks workspace AI role', () => {
@@ -34,6 +35,7 @@ test('legacy STT tracks committed credits before job linkage and never hides ref
   assert.ok(directRefund >= 0, 'STT must directly refund a debit when job linkage fails');
   assert.match(stt, /credit_refund_pending/);
   assert.equal(stt.includes("refundJobOnce(service, failed, 'speech-to-text failed').catch(() => undefined)"), false);
+  assert.match(stt, /retrying unlinked debit refund/);
 });
 
 test('legacy STT kill switch runs before upload parsing or provider work', () => {
