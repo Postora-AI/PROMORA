@@ -7,7 +7,7 @@ import { useAuth } from '../lib/auth';
 import { supabase, config } from '../lib/supabase';
 import { useWorkspace } from '../lib/WorkspaceProvider';
 import { assignContentToClient, createWorkspaceContent, updateWorkspaceDraft, listClientContentAssignments, listContentItems, listContentReviews, listMediaAssets, submitContentReview, type ClientContentAssignmentRow, type ContentReviewRow } from '../lib/workspaceData';
-import { ASPECT_RATIOS, validateMediaFile } from '../lib/media';
+import { ASPECT_RATIOS, isLegacyWorkspaceMediaKey, validateMediaFile } from '../lib/media';
 import { signedMediaUrl } from '../lib/mediaEngine';
 import { generateWorkspaceImage, signedWorkspaceMediaUrl, uploadWorkspaceImage } from '../lib/aiImageMedia';
 import { canEditWorkspaceDraft, canUseImageStudio } from '../lib/workspaceDataPolicy';
@@ -338,7 +338,7 @@ const IMAGE_STYLES = [
   { name: 'Seasonal campaigns', grad: 'linear-gradient(150deg,#521D2A,#FF1738)', hint: 'seasonal props, festive warmth, premium styling' },
 ];
 
-interface SessionImage { name: string; url?: string; storageKey?: string; mediaId?: string }
+interface SessionImage { name: string; url?: string; storageKey?: string; mediaId?: string; availability?: 'legacy_unavailable' | 'unavailable' }
 
 export function ImageStudio() {
   const { configured, user } = useAuth();
@@ -372,16 +372,17 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
     void listMediaAssets(workspaceId, workspaceRole).then(async rows => {
       const assets = await Promise.all(rows.filter(row => row.kind === 'image').map(async row => {
         const isWorkspaceMedia = Boolean(row.storage_key && row.storage_key.startsWith(workspaceId + '/' + row.id + '/'));
-        const url = row.storage_key
-          ? isWorkspaceMedia
-            ? await signedWorkspaceMediaUrl(row.id, workspaceId)
-            : await signedMediaUrl(row.storage_key)
-          : null;
+        const isLegacyMedia = isLegacyWorkspaceMediaKey(row.storage_key, workspaceId);
+        // Legacy media/<workspace>/<folder>/<filename> objects are not in the
+        // current workspace-media inspection lifecycle. Do not mislabel them
+        // as text briefs or bypass validation with a direct Storage URL.
+        const url = isWorkspaceMedia ? await signedWorkspaceMediaUrl(row.id, workspaceId) : null;
         return {
           name: row.prompt || 'Workspace image ' + row.id.slice(0, 8),
           url: url ?? undefined,
           storageKey: row.storage_key ?? undefined,
           mediaId: isWorkspaceMedia ? row.id : undefined,
+          availability: url ? undefined : isLegacyMedia ? 'legacy_unavailable' : row.storage_key ? 'unavailable' : undefined,
         };
       }));
       if (!cancelled) {
@@ -455,7 +456,12 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
   const aiEdit = async () => {
     if (!workspaceId || !configured || !supabase) { toast('Image editing requires a signed-in workspace.', 'err'); return; }
     const src = selectedImage;
-    if (!src?.url) { toast('Pick an uploaded image as the edit source first — text briefs have no pixels to edit.', 'err'); return; }
+    if (!src?.url) {
+      toast(src?.availability === 'legacy_unavailable'
+        ? 'This image uses the previous media storage format and is not accessible in the current private workspace library. Re-upload the original file using Upload to Library before editing.'
+        : 'Pick an available uploaded image as the edit source first — text briefs have no pixels to edit.', 'err');
+      return;
+    }
     if (editInstruction.trim().length < 3) { toast('Describe the edit first — e.g. “warmer light, darker background”.', 'err'); return; }
     if (!config.aiImageGenerationEnabled) { setShowSetup(true); return; }
     setEditing(true);
@@ -577,7 +583,7 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
                     style={selected === m.name ? undefined : { background: 'var(--bg2)', borderColor: 'var(--line2)' }}>
                     <ImageIcon size={16} className="text-brand shrink-0" />
                     <span className="flex-1 line-clamp-1">{m.name}</span>
-                    <span className="text-[.65rem] font-bold tracking-widest uppercase shrink-0" style={{ color: 'var(--muted)' }}>{m.url ? 'Image' : 'Brief'}</span>
+                    <span className="text-[.65rem] font-bold tracking-widest uppercase shrink-0" style={{ color: 'var(--muted)' }}>{m.url ? 'Image' : m.availability === 'legacy_unavailable' ? 'Legacy · re-upload' : m.availability === 'unavailable' ? 'Unavailable' : 'Brief'}</span>
                   </button>
                 </li>))}</ul>}
             <p className="text-xs muted mt-3">Click any item to preview it and use it as the AI-edit source. With a verified workspace, uploads are size/MIME-validated and stored in private workspace-media storage — external image URLs are never fetched.</p>
