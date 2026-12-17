@@ -22,6 +22,10 @@ Deno.serve(async (request:Request) => {
   if(origin && !isAllowedVideoOrigin(origin,allowedOrigins))return json({error:"origin_not_allowed"},403,null);
   if(request.method==="OPTIONS")return new Response(null,{status:204,headers:headersFor(origin)});
   if(request.method!=="POST")return json({error:"method_not_allowed"},405,origin);
+// Fail closed until a genuinely unlimited, quota-free provider is verified.
+const QUOTA_FREE_PROVIDER_VERIFIED = false;
+  if (!QUOTA_FREE_PROVIDER_VERIFIED) return json({error:"no_quota_free_provider_verified"},503,origin);
+
   if(Deno.env.get("PROMORA_AI_GENERATION_ENABLED")!=="true"||Deno.env.get("PROMORA_AI_VIDEO_GENERATION_ENABLED")!=="true")return json({error:"ai_video_generation_disabled"},503,origin);
   const bearer=request.headers.get("Authorization")?.match(/^Bearer\s+([^\s]+)$/i);
   if(!bearer)return json({error:"unauthorized"},401,origin);
