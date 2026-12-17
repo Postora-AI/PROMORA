@@ -5,12 +5,14 @@ on:
       - audit/fix-media-tenant-isolation-rebased
       - feature/workspace-context-foundation
       - feature/ai-backend-foundation-compatibility-ready
+      - feature/product-guide-safe-port
   workflow_dispatch:
   pull_request:
     branches:
       - main
       - arena/05371413-promora
       - feature/workspace-context-foundation
+      - feature/ai-backend-foundation-compatibility-ready
 permissions:
   contents: read
 jobs:
