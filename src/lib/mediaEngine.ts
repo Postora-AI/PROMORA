@@ -25,6 +25,9 @@ import {
  *  Supabase backend. Provider credentials live in Edge Function env. */
 export const serverMediaReady: boolean = supabaseConfigured;
 
+/** Server FFmpeg rendering is opt-in until both ai-render and its FFmpeg service are deployed and verified. */
+export const serverRenderReady: boolean = supabaseConfigured && import.meta.env.VITE_ENABLE_SERVER_RENDER === 'true';
+
 export class ProviderNotConfiguredError extends Error {
   constructor(what: string) {
     super(`${what} is not connected: deploy the Supabase Edge Functions with provider credentials configured server-side (see docs/MEDIA_INFRASTRUCTURE.md) — PROMORA will not fake ${what} output.`);
