@@ -88,6 +88,10 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
   const musicRef = useRef<HTMLAudioElement>(null);
   const [musicUrl, setMusicUrl] = useState<string | undefined>(undefined);
   const [musicName, setMusicName] = useState('');
+  const [localRendererToken, setLocalRendererToken] = useState('');
+  const [loopbackPermission, setLoopbackPermission] = useState<'checking' | 'granted' | 'prompt' | 'denied' | 'unsupported'>('checking');
+  const [hyperframesBusy, setHyperframesBusy] = useState(false);
+  const [hyperframesUrl, setHyperframesUrl] = useState('');
 
   const [generating, setGenerating] = useState(false);
   const [showSetup, setShowSetup] = useState(false);
@@ -404,6 +408,83 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
     const a = document.createElement('a'); a.href = url; a.download = name; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
   };
+
+  // Read the browser's Loopback Network Access permission without prompting.
+  // The actual connection remains behind the explicit Render button user gesture.
+  useEffect(() => {
+    let active = true;
+    let permissionStatus: PermissionStatus | undefined;
+    const syncPermission = () => {
+      if (active && permissionStatus) setLoopbackPermission(permissionStatus.state);
+    };
+    const checkPermission = async () => {
+      if (!navigator.permissions?.query) {
+        setLoopbackPermission('unsupported');
+        return;
+      }
+      try {
+        permissionStatus = await navigator.permissions.query({ name: 'loopback-network' } as unknown as PermissionDescriptor);
+        if (!active) return;
+        setLoopbackPermission(permissionStatus.state);
+        permissionStatus.addEventListener('change', syncPermission);
+      } catch {
+        if (active) setLoopbackPermission('prompt');
+      }
+    };
+    void checkPermission();
+    return () => {
+      active = false;
+      permissionStatus?.removeEventListener('change', syncPermission);
+    };
+  }, []);
+
+  // Optional local storyboard renderer. It creates prompt/title cards only;
+  // uploaded footage and music continue through the browser export pipeline.
+  const renderWithHyperFrames = async () => {
+    if (localRendererToken.trim().length < 32) {
+      toast('Enter the local renderer token from the HyperFrames setup guide (32+ characters).', 'err');
+      return;
+    }
+    const totalSeconds = Math.min(90, project.totalDuration);
+    const sceneCount = Math.ceil(totalSeconds / 12);
+    const scenes = Array.from({ length: sceneCount }, (_, index) => {
+      const source = clips[Math.min(Math.max(0, clips.length - 1), Math.floor(index * Math.max(1, clips.length) / sceneCount))];
+      const durationSeconds = Math.min(12, totalSeconds - index * 12);
+      const visual = (source?.prompt?.trim() || source?.label || project.title || 'PROMORA campaign scene').slice(0, 280);
+      const subtitle = (source?.label || `Scene ${index + 1}`).slice(0, 280);
+      return { visual, subtitle, voiceover: '', durationSeconds };
+    });
+    setHyperframesBusy(true);
+    try {
+      const options: RequestInit & { targetAddressSpace: 'loopback' } = {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + localRendererToken.trim(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: project.title.slice(0, 100) || 'PROMORA storyboard', aspectRatio: project.aspectRatio === '16:9' || project.aspectRatio === '1:1' ? project.aspectRatio : '9:16', scenes }),
+        targetAddressSpace: 'loopback',
+      };
+      const response = await fetch('http://127.0.0.1:4318/v1/render', options);
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({})) as { error?: string };
+        throw new Error(body.error || 'local_render_failed');
+      }
+      const blob = await response.blob();
+      if (blob.type !== 'video/mp4' || blob.size < 1024) throw new Error('Renderer returned an invalid MP4.');
+      if (hyperframesUrl.startsWith('blob:')) URL.revokeObjectURL(hyperframesUrl);
+      setHyperframesUrl(URL.createObjectURL(blob));
+      toast('HyperFrames storyboard MP4 rendered locally. Uploaded footage/music are not included in this storyboard export.');
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : 'local_render_failed';
+      toast(reason === 'Failed to fetch'
+        ? 'Local renderer is not running or browser loopback permission was blocked. Follow the setup guide, then try again.'
+        : 'HyperFrames render failed: ' + reason, 'err');
+    } finally {
+      setHyperframesBusy(false);
+    }
+  };
+
+  useEffect(() => () => {
+    if (hyperframesUrl.startsWith('blob:')) URL.revokeObjectURL(hyperframesUrl);
+  }, [hyperframesUrl]);
 
   // ---- export ----
   const doExport = async () => {
@@ -947,6 +1028,20 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
           {/* export */}
           <div className="panel-gold p-6 space-y-4">
             <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Download size={19} className="text-brand" /> Export video</h3>
+            <div className="rounded-xl p-4 space-y-3" style={{ background: 'var(--bg2)', border: '1px solid var(--line2)' }}>
+              <div className="flex items-center gap-2"><Film size={17} className="text-brand" /><p className="font-bold text-sm">Optional HyperFrames — free local storyboard render</p></div>
+              <p className="text-xs muted">Creates an MP4 from clip prompts and scene titles only. It does not include uploaded footage or music. Use Browser Export below for your actual timeline, clips and audio.</p>
+              <Field label="Local renderer token"><input className="input" type="password" autoComplete="off" value={localRendererToken} onChange={e => setLocalRendererToken(e.target.value)} placeholder="Paste your 32+ character local token" /></Field>
+              {loopbackPermission === 'checking' && <p className="text-[11px] muted">Checking browser Loopback Network Access permission…</p>}
+              {loopbackPermission === 'granted' && <p className="text-[11px] text-emerald-400">Browser loopback permission is allowed for this site.</p>}
+              {loopbackPermission === 'prompt' && <p className="text-[11px] muted">The browser may ask for Loopback Network Access when you click Render. Allow it only for this PROMORA site and your local renderer.</p>}
+              {loopbackPermission === 'denied' && <p className="text-[11px] text-amber-400">Loopback access is blocked. Open this site's browser permissions, set “Loopback network” to Allow, reload PROMORA, then try again.</p>}
+              {loopbackPermission === 'unsupported' && <p className="text-[11px] muted">This browser does not expose Loopback permission status. Clicking Render will attempt the connection and show an error if access is unavailable.</p>}
+              <button type="button" className="btn-ghost w-full py-2.5 text-sm" disabled={hyperframesBusy} onClick={() => void renderWithHyperFrames()}>{hyperframesBusy ? 'Rendering storyboard…' : 'Render storyboard with HyperFrames'}</button>
+              <p className="text-[11px] muted">Desktop only. Start the local companion on this same computer. It requires Node.js 22.19+, FFmpeg/FFprobe and the pinned HyperFrames package. Use the exact Preview origin as the allowed origin; allow browser loopback access only after you start the renderer.</p>
+              <a href="https://github.com/Postora-AI/PROMORA/blob/feature/preview-ux-media-agent-fixes/tools/hyperframes-local-renderer/README.md" target="_blank" rel="noreferrer" className="inline-flex text-xs text-brand underline">Open step-by-step local setup guide</a>
+              {hyperframesUrl && <div className="space-y-2"><video controls playsInline src={hyperframesUrl} className="w-full rounded-lg bg-black" /><a href={hyperframesUrl} download="promora-hyperframes-storyboard.mp4" className="btn-ghost block text-center px-4 py-2.5 text-sm">Download HyperFrames MP4</a></div>}
+            </div>
             {/* Standard export stays browser-based; no local token or companion is required. */}
             
             <div className="grid grid-cols-2 gap-3">
