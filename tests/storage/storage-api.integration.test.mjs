@@ -79,6 +79,13 @@ test("real Supabase Storage API: signed upload, validation, replay rejection, do
     );
     assert.ok(replay.error, "replaying the signed upload must not overwrite an existing object");
 
+    const directOverwrite = await user.storage.from(bucket).upload(
+      valid.storage_key, new Blob([invalidPng], { type: "image/png" }),
+      { contentType: "image/png", upsert: true },
+    );
+    assert.ok(directOverwrite.error,
+      "authenticated Storage UPDATE/upsert must be denied for an existing validated object");
+
     const download = await invoke(user, {
       action: "create_download", workspace_id: workspaceId, media_id: valid.media_id,
     });
