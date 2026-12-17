@@ -22,13 +22,12 @@ export default function Agent() {
   const [platforms, setPlatforms] = useState<Platform>('Both');
   const [mode, setMode] = useState<AgentTask['mode']>('Automatic');
   const [chat, setChat] = useState<{ from: 'user' | 'agent'; text: string }[]>([
-    { from: 'agent', text: `Hello — I’m your PROMORA agent. I’ve reviewed ${brand.name}’s brand profile (${brand.industry}, ${brand.tone.toLowerCase()} tone). Tell me what to create, or use the task builder and I’ll draft a full plan.` },
+    { from: 'agent', text: `Hello — I’m your PROMORA agent. I’ve reviewed ${brand.name}’s brand profile (${brand.industry}, ${brand.tone.toLowerCase()} tone). Tell me what you want to plan. I can keep your brief in this local preview; live AI planning is not active yet.` },
   ]);
   const [chatInput, setChatInput] = useState('');
   const [editTask, setEditTask] = useState<AgentTask | null>(null);
   const [editText, setEditText] = useState('');
   const [busy, setBusy] = useState(false);
-  const [privacyAcknowledged, setPrivacyAcknowledged] = useState(false);
   const [chatBusy, setChatBusy] = useState(false);
   const [canManageTasks, setCanManageTasks] = useState(false);
 
@@ -55,7 +54,6 @@ export default function Agent() {
     if (!QUOTA_FREE_PROVIDER_VERIFIED) { toast('Live AI Agent generation is disabled until a genuinely quota-free provider is verified. You can still use the local brief preview.', 'info'); return; }
     if (instr.trim().length < 12) { toast('Please describe your campaign in a little more detail.', 'err'); return; }
     if (end < start) { toast('End date must be after the start date.', 'err'); return; }
-    if (!privacyAcknowledged) { toast('Please review and acknowledge the Gemini Free Tier data-use notice.', 'err'); return; }
     if (!configured || !user || !workspaceId || !supabase || !config.aiGenerationEnabled) {
       toast('Live AI Agent requires a signed-in workspace and enabled server-side AI.', 'err');
       return;
@@ -68,7 +66,6 @@ export default function Agent() {
           start_date: start, end_date: end, daily_posts: dailyPosts, daily_videos: dailyVideos,
           platforms: platforms.toLowerCase(), publishing_mode: mode === 'Approval required' ? 'approval_required' : 'automatic',
           time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-          privacy_acknowledged: privacyAcknowledged,
           brand: { name: brand.name, industry: brand.industry, tone: brand.tone, audience: brand.audience, location: brand.location, products: brand.products, description: brand.description, language: brand.language, objectives: brand.objectives },
         },
       });
@@ -106,7 +103,7 @@ export default function Agent() {
     setInstruction(msg);
     setChat(items => [...items, {
       from: 'agent',
-      text: 'Your brief is loaded into the campaign builder. Choose the dates and daily volume, then select “Create Task” to run the server-side AI Agent. This chat preview does not call an AI provider or spend credits.',
+      text: 'Your brief is saved in this page’s local preview and copied into the instruction field. You can adjust the planning details here, but live AI generation and task creation are disabled. This preview does not call an AI provider or spend credits.',
     }]);
   };
 
@@ -171,7 +168,7 @@ export default function Agent() {
           </Field>
           <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-xs muted leading-relaxed">Live provider-backed AI generation is currently disabled in free-only mode. Your chat message stays in this local preview and is not sent to an AI provider.</div>
           <button type="button" disabled className="btn-gold w-full py-3.5 text-sm opacity-60 cursor-not-allowed">AI generation is not available yet</button>
-          <p className="text-xs muted flex gap-2"><Zap size={14} className="text-gold shrink-0 mt-0.5" /> Creates a real campaign plan and saves generated drafts to your workspace. No social posts are published automatically.</p>
+          <p className="text-xs muted flex gap-2"><Zap size={14} className="text-gold shrink-0 mt-0.5" /> The task builder is a planning form preview only. It does not create a campaign, save drafts, call an AI provider or publish posts.</p>
         </form>
       </div>
 
