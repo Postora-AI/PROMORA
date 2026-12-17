@@ -10,8 +10,9 @@
 //   ai-render) — provider keys exist only in Edge Function env, never in
 //   browser code. Unconfigured functions = honest error, never faked
 //   output. See docs/MEDIA_INFRASTRUCTURE.md.
-// - Uploads go to the private Supabase 'media' bucket under
-//   <workspace_id>/… when a backend + workspace are available.
+// - User uploads persist through the authenticated media-storage Edge Function
+//   into the private workspace-media bucket after server-side content validation.
+//   Browser WebM exports remain downloadable locally until storage validation supports WebM.
 
 import { supabase, supabaseConfigured } from './supabase';
 import { uploadWorkspaceMedia, signedWorkspaceMediaUrl } from './aiImageMedia';
