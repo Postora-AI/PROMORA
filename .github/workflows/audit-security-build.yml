@@ -9,6 +9,7 @@ on:
     branches:
       - main
       - arena/05371413-promora
+      - feature/preview-ux-media-agent-fixes
 permissions:
   contents: read
 jobs:
