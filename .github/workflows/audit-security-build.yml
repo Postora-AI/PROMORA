@@ -4,6 +4,7 @@ on:
     branches:
       - audit/fix-media-tenant-isolation-rebased
       - feature/workspace-context-foundation
+      - feature/ai-backend-foundation-compatibility-ready
   workflow_dispatch:
   pull_request:
     branches:
