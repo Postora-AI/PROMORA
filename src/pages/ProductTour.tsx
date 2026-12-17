@@ -7,7 +7,7 @@ import { PageHead } from '../components/ui';
 
 const sections = [
   {
-    id: 'overview', icon: <ShieldCheck size={20} />, title: 'PROMORA at a glance',
+    id: 'overview', icon: <ShieldCheck size={20} />, title: 'PROMORA at a glance', link: '/signup', action: 'Create a workspace',
     status: 'Available now', tone: 'ready',
     summary: 'A workspace for preparing social content, organising campaigns and working with your media.',
     steps: ['Set up your workspace and Brand Profile.', 'Prepare captions and campaign plans.', 'Edit your own media and review everything before sharing.'],
