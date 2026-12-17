@@ -472,6 +472,10 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
   const [serverResult, setServerResult] = useState<{ url: string; storageKey: string; probe: Record<string, unknown> | null } | null>(null);
   const doServerExport = async () => {
     setExportError('');
+    if (project.clips.some(c => c.status === 'ready' && c.mediaType === 'image')) {
+      setExportError('Server-side FFmpeg export does not support still-image timeline clips yet. Use Browser Export to include every image and video segment.');
+      return;
+    }
     if (!supabase || !workspaceId) {
       setExportError('Server render needs a signed-in workspace with Supabase connected. Browser export below still works with local files.');
       return;
