@@ -46,7 +46,7 @@ for (const [label, origin] of [
   if (!result.allowMethods?.toUpperCase().split(/[,\s]+/).includes("POST")) {
     throw new Error(`${label} CORS preflight did not allow POST: ${result.allowMethods ?? "<missing>"}`);
   }
-  const allowedHeaders = (result.allowHeaders ?? "").toLowerCase().split(/[,\\s]+/);
+  const allowedHeaders = (result.allowHeaders ?? "").toLowerCase().split(/[,\s]+/);
   for (const header of ["authorization", "apikey", "content-type"]) {
     if (!allowedHeaders.includes(header)) throw new Error(`${label} CORS did not allow ${header}: ${result.allowHeaders ?? "<missing>"}`);
   }
