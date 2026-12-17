@@ -388,3 +388,70 @@ hosted database migration was performed.
 - A Preview Worker build/deployment succeeded; Production changes have not
   been made.
 - Payments/Stripe remain untouched and on hold.
+
+
+### Confirmed live credit and entitlement contracts (17 Dec 2026)
+
+A second read-only inspection captured the deployed function bodies and the exact
+columns used by the staging project. This confirms that the current hosted
+credit implementation is already a coherent, different contract; the PR
+migration must not replace it with the foundation implementation.
+
+#### Entitlement storage
+
+- `workspace_entitlements`: primary workspace key plus
+  `unlimited_credits`, `feature_overrides jsonb`, audit fields.
+- `user_entitlements`: user key plus `unlimited_credits`,
+  `feature_overrides jsonb`, audit fields.
+- There is no `feature_entitlements(workspace_id, feature, enabled, limit_value)`
+  table. The PR helper that queries that table cannot run against this project.
+- Before writing an adapter, inspect actual `feature_overrides` JSON values,
+  all related RLS policies and grants, and the authoritative admin update path.
+  Do not infer a JSON key/value contract from the column name alone.
+
+#### Credit ledger and RPC behavior
+
+- The live ledger stores `delta`, `reason`, `balance_after`,
+  `request_id`, `reverses_transaction_id`, `usage_amount`, and
+  `subject_user_id`; it does not expose `kind` or `idempotency_key`.
+- `public.consume_workspace_ai_credits(uuid, integer, uuid, text)` delegates
+  to `private.consume_workspace_ai_credits`. The private function checks
+  authenticated workspace role, takes a workspace advisory transaction lock,
+  enforces amount bounds, uses the request UUID for idempotency, and writes
+  the debit to the existing ledger. It supports user-scoped and workspace
+  balances plus explicit unlimited-entitlement behavior.
+- `public.refund_workspace_ai_credits(uuid, text)` refunds by debit transaction
+  ID, checks for an existing reversal before inserting, and uses
+  `reverses_transaction_id` to prevent duplicate refunds. The ledger's
+  existing reversal relationship must remain authoritative.
+- `public.recover_stale_ai_generation_request(uuid, uuid)` returns
+  `TABLE(recovered boolean, outcome text)`, locks a pending request, waits
+  five minutes before recovery, finds the debit by workspace + request UUID,
+  invokes the refund RPC, and marks the request failed. Its return type cannot
+  be changed with `CREATE OR REPLACE`.
+- The live `ai_generation_requests` table already carries
+  `credit_transaction_id` and has a strict 64-character lowercase hex
+  `prompt_hash` contract. Preserve both.
+
+#### Adapter direction — design only, not applied
+
+1. Keep the existing `ai_credit_transactions` ledger and call the existing
+   `consume_workspace_ai_credits` / `refund_workspace_ai_credits` RPCs;
+   do not introduce `kind`, `idempotency_key`, `credit_balance_of`, or
+   `apply_credit_transaction` assumptions into this live schema.
+2. Keep the existing single-request recovery RPC signature and result shape.
+   If bulk recovery is required, add a separately named wrapper only after
+   validating its security-definer ownership, service-role-only grants,
+   locking and idempotency on a disposable database.
+3. Implement feature checks only after the `feature_overrides` JSON contract,
+   default-deny semantics, RLS and admin write path are verified. Do not create
+   an implicit entitlement or treat `unlimited_credits` as feature access.
+4. Keep AI Agent/Image/Video provider gates independent from entitlement checks.
+   Entitlement approval must never enable a provider whose server kill switch
+   is off or whose provider is not approved under the $0-only policy.
+5. The next safe test is a disposable database cloned from this project's
+   schema and function definitions. No hosted DDL, data changes, secret edits,
+   function deployments or provider calls are authorized by this audit.
+
+This is a compatibility design record, not a migration approval or evidence
+that the adapter is implemented.

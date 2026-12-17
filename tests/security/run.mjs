@@ -15,6 +15,7 @@ import { readFileSync } from 'node:fs';
 import { ensurePrivateWorkspaceMediaBucket } from '../../supabase/functions/_shared/workspace-media-bucket.mjs';
 import { checkWorkspaceFeatureEntitlement } from '../../supabase/functions/_shared/workspace-feature-entitlement.mjs';
 import { validateAgentPayload } from '../../supabase/functions/ai-agent/ai-agent-security.mjs';
+import { detectMediaContentType, isMediaContentTypeAllowed } from '../../supabase/functions/media-storage/media-validation.mjs';
 import {
   validateImagePayload, isValidImageBytes, resolveImageOrigins, isAllowedImageOrigin,
 } from '../../supabase/functions/ai-image-generate/ai-image-security.mjs';
@@ -928,6 +929,27 @@ async function main() {
       && !isAllowedVideoOrigin('https://evil.example.com', videoOrigins)
       && !isAllowedVideoOrigin('https://evil.example.com/path', videoOrigins),
     'Video CORS origin validation');
+
+
+  const gifBytes = new TextEncoder().encode('GIF89a');
+  const pdfBytes = new TextEncoder().encode('%PDF-1.7');
+  const mp4Bytes = new Uint8Array(16); mp4Bytes.set(new TextEncoder().encode('ftyp'), 4); mp4Bytes.set(new TextEncoder().encode('isom'), 8);
+  const quicktimeBytes = new Uint8Array(16); quicktimeBytes.set(new TextEncoder().encode('ftyp'), 4); quicktimeBytes.set(new TextEncoder().encode('qt  '), 8);
+  record('73. media-storage signature detector recognizes GIF, PDF, MP4 and QuickTime containers',
+    detectMediaContentType(gifBytes) === 'image/gif'
+      && detectMediaContentType(pdfBytes) === 'application/pdf'
+      && detectMediaContentType(mp4Bytes) === 'video/mp4'
+      && detectMediaContentType(quicktimeBytes) === 'video/quicktime'
+      && detectMediaContentType(Uint8Array.from([1,2,3,4])) === null,
+    'Server-side media type is detected from bytes, not client MIME');
+  record('74. media-storage rejects content-type spoofing and cross-kind uploads',
+    isMediaContentTypeAllowed('image', 'image/png', 'image/png')
+      && isMediaContentTypeAllowed('video', 'video/mp4', 'video/mp4')
+      && isMediaContentTypeAllowed('brief', 'application/pdf', 'application/pdf')
+      && !isMediaContentTypeAllowed('image', 'image/gif', 'image/png')
+      && !isMediaContentTypeAllowed('video', 'image/png', 'video/mp4')
+      && !isMediaContentTypeAllowed('brief', 'image/png', 'application/pdf'),
+    'Detected MIME must match expected MIME and allowed asset kind');
 
   const failed = results.filter(r => !r.pass);
   console.log(`\n=== ${results.length - failed.length}/${results.length} security tests passed ===`);
