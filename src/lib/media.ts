@@ -17,6 +17,7 @@ export interface VideoClip {
   trimEnd: number;
   status: ClipStatus;
   srcUrl?: string;
+  mediaType?: 'video' | 'image'; // image stills use a default five-second timeline duration
   storageKey?: string; // private Supabase Storage key (survives reloads)
   error?: string;
   idempotencyKey: string;
