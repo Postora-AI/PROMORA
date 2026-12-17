@@ -5,18 +5,41 @@ export interface WorkspaceImageUpload {
   storageKey: string;
 }
 
-export async function uploadWorkspaceImage(file: File, workspaceId: string): Promise<WorkspaceImageUpload> {
+export interface WorkspaceMediaUpload extends WorkspaceImageUpload {
+  kind: 'image' | 'video' | 'brief';
+  contentType: string;
+}
+
+const WORKSPACE_MEDIA_LIMIT = 50 * 1024 * 1024;
+const WORKSPACE_MEDIA_MIME: Record<WorkspaceMediaUpload['kind'], readonly string[]> = {
+  image: ['image/jpeg', 'image/png', 'image/webp', 'image/gif'],
+  video: ['video/mp4', 'video/quicktime'],
+  brief: ['application/pdf'],
+};
+
+/** Upload through the authenticated media-storage contract. Never write directly
+ * to Storage or invent object keys in the browser. The Edge Function creates
+ * the media_assets row and inspection record before issuing a one-use URL. */
+export async function uploadWorkspaceMedia(
+  file: Blob,
+  workspaceId: string,
+  kind: WorkspaceMediaUpload['kind'],
+  filename = 'upload',
+  contentType = file.type,
+): Promise<WorkspaceMediaUpload> {
   if (!supabase) throw new Error('SUPABASE_NOT_CONFIGURED');
-  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size < 128 || file.size > 6_000_000) {
-    throw new Error('Only PNG, JPEG or WebP source images up to 6 MB are supported.');
+  if (!workspaceId) throw new Error('WORKSPACE_REQUIRED');
+  if (!WORKSPACE_MEDIA_MIME[kind].includes(contentType) || file.size < 1 || file.size > WORKSPACE_MEDIA_LIMIT) {
+    throw new Error(`This ${kind} file type or size is not supported by private workspace storage. Supported types: ${WORKSPACE_MEDIA_MIME[kind].join(', ')}; maximum 50 MB.`);
   }
   const { data: created, error: createError } = await supabase.functions.invoke('media-storage', {
     body: {
       workspace_id: workspaceId,
       action: 'create_upload',
-      kind: 'image',
-      content_type: file.type,
+      kind,
+      content_type: contentType,
       size_bytes: file.size,
+      filename: filename.slice(0, 180),
     },
   });
   if (createError || typeof created?.media_id !== 'string' || typeof created?.storage_key !== 'string' || typeof created?.token !== 'string') {
@@ -27,7 +50,7 @@ export async function uploadWorkspaceImage(file: File, workspaceId: string): Pro
     created.storage_key,
     created.token,
     file,
-    { contentType: file.type, upsert: false },
+    { contentType, upsert: false },
   );
   if (uploadError) throw new Error(uploadError.message || 'MEDIA_UPLOAD_FAILED');
 
@@ -38,7 +61,15 @@ export async function uploadWorkspaceImage(file: File, workspaceId: string): Pro
     throw new Error(typeof completed?.error === 'string' ? completed.error : completeError?.message || 'MEDIA_VALIDATION_FAILED');
   }
 
-  return { mediaId: created.media_id, storageKey: created.storage_key };
+  return { mediaId: created.media_id, storageKey: created.storage_key, kind, contentType };
+}
+
+export async function uploadWorkspaceImage(file: File, workspaceId: string): Promise<WorkspaceImageUpload> {
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size < 128 || file.size > 6_000_000) {
+    throw new Error('Only PNG, JPEG or WebP source images up to 6 MB are supported.');
+  }
+  const uploaded = await uploadWorkspaceMedia(file, workspaceId, 'image', file.name, file.type);
+  return { mediaId: uploaded.mediaId, storageKey: uploaded.storageKey };
 }
 
 export interface WorkspaceImageGeneration {
