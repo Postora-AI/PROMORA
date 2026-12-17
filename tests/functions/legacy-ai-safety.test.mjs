@@ -42,6 +42,6 @@ test('legacy STT kill switch runs before upload parsing or provider work', () =>
   const gate = stt.indexOf("PROMORA_LEGACY_AI_STT_ENABLED') !== 'true'");
   assert.ok(gate >= 0);
   assert.ok(gate < stt.indexOf('req.formData()'), 'disabled STT must reject before parsing media');
-  assert.ok(gate < stt.indexOf('providerConfig()'), 'disabled STT must reject before provider configuration');
+  assert.ok(gate < stt.indexOf('const cfg = providerConfig()'), 'disabled STT must reject before provider configuration');
   assert.ok(gate < stt.indexOf("fetch(`${cfg.base}/audio/transcriptions"), 'disabled STT must reject before provider request');
 });
