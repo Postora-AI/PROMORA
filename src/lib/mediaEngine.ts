@@ -23,7 +23,10 @@ import {
 
 /** Server media Edge Functions are reachable only with a configured
  *  Supabase backend. Provider credentials live in Edge Function env. */
-export const serverMediaReady: boolean = supabaseConfigured;
+// Server render remains hidden until the Staging storage/ledger migration is
+// verified. The Edge Function also has its own server-side kill switch.
+export const serverMediaReady: boolean = supabaseConfigured
+  && import.meta.env.VITE_ENABLE_SERVER_RENDER === 'true';
 
 export class ProviderNotConfiguredError extends Error {
   constructor(what: string) {
