@@ -37,8 +37,8 @@ const sections = [
   {
     id: 'video', icon: <Video size={20} />, title: 'Video Studio', link: '/app/video', action: 'Open Video Studio',
     status: 'Browser editing & export', tone: 'ready',
-    summary: 'Use your own footage and local background music in the browser-based editor.',
-    steps: ['Upload a video clip from your device.', 'Arrange clips, trim them and review the preview.', 'Add local background audio, adjust its volume and export in the browser.'],
+    summary: 'Use your own video footage, still-image clips and local background music in the browser-based editor.',
+    steps: ['Upload video or still-image clips from your device.', 'Arrange clips, trim them and review the preview.', 'Add local background audio, adjust its volume and export in the browser.'],
     note: 'Keep the tab open until export finishes. Local files that are not backed up do not survive a browser reload.',
   },
   {
