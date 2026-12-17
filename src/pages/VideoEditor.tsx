@@ -444,6 +444,10 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
   const [serverResult, setServerResult] = useState<{ url: string; storageKey: string; probe: Record<string, unknown> | null } | null>(null);
   const doServerExport = async () => {
     setExportError('');
+    if (!serverMediaReady) {
+      setExportError('Server rendering is disabled until the Staging storage and request-ledger compatibility work is complete. Browser export remains available.');
+      return;
+    }
     if (!supabase || !workspaceId) {
       setExportError('Server render needs a signed-in workspace with Supabase connected. Browser export below still works with local files.');
       return;
