@@ -96,6 +96,7 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+    let debitCommittedThisAttempt = 0;
     try {
       // Resolve + validate the source image inside this workspace.
       let sourceBytes: Uint8Array;
@@ -124,6 +125,9 @@ Deno.serve(async (req: Request) => {
 
       if (creditCost > 0 && job.credits_charged === 0) {
         await core.spendCredits(service, workspaceId, creditCost, clientRequestId, `AI image edit (${aspectRatio})`);
+        // Track the successful ledger debit before updating the job row. If
+        // that row update fails, the catch path must still refund the debit.
+        debitCommittedThisAttempt = creditCost;
         job = await core.updateJob(service, job.id, { credits_charged: creditCost, status: 'running', attempts: (job.attempts || 0) + 1 });
       } else if (job.status === 'queued') {
         job = await core.updateJob(service, job.id, { status: 'running', attempts: (job.attempts || 0) + 1 });
@@ -179,7 +183,17 @@ Deno.serve(async (req: Request) => {
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       const failed = await core.updateJob(service, job.id, { status: 'failed', error_detail: message.slice(0, 1000) }).catch(() => job);
-      await core.refundJobOnce(service, failed, 'AI image edit failed').catch(() => undefined);
+      if (debitCommittedThisAttempt > 0 && failed.credits_charged !== debitCommittedThisAttempt) {
+        // The debit succeeded but its job linkage did not. Refund directly
+        // using the same request-scoped idempotency key; refundJobOnce cannot
+        // see a charge that was never persisted on the job row.
+        await core.refundCredits(
+          service, workspaceId, debitCommittedThisAttempt, clientRequestId,
+          'AI image edit failed before debit could be linked to job',
+        ).catch(() => undefined);
+      } else {
+        await core.refundJobOnce(service, failed, 'AI image edit failed').catch(() => undefined);
+      }
       if (err instanceof core.HttpError) throw err;
       throw new core.HttpError(502, 'generation_failed', message);
     }
