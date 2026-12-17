@@ -7,6 +7,7 @@ const projectRef = process.env.PROMORA_STORAGE_TEST_PROJECT_REF ?? "";
 const anonKey = process.env.SUPABASE_ANON_KEY ?? "";
 const accessToken = process.env.PROMORA_STORAGE_TEST_ACCESS_TOKEN ?? "";
 const nonMemberAccessToken = process.env.PROMORA_STORAGE_TEST_NONMEMBER_ACCESS_TOKEN ?? "";
+const clientAccessToken = process.env.PROMORA_STORAGE_TEST_CLIENT_ACCESS_TOKEN ?? "";
 const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
 const explicitWriteApproval = process.env.PROMORA_STORAGE_TEST_ALLOW_WRITES === "true";
 const disposableApproval = process.env.PROMORA_STORAGE_TEST_DISPOSABLE === "true";
@@ -76,6 +77,29 @@ test("real Supabase Storage API: signed upload, validation, replay rejection, do
           media_id: "00000000-0000-4000-8000-000000000001",
         }),
         /workspace_access_denied/,
+      );
+    }
+
+    // Optional client-role check: this token must belong to a workspace_client
+    // in workspaceId. Client users are review-only and cannot upload or download.
+    if (clientAccessToken) {
+      const client = createClient(projectUrl, anonKey, {
+        global: { headers: { Authorization: `Bearer ${clientAccessToken}` } },
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      await assert.rejects(
+        () => invoke(client, {
+          action: "create_upload", workspace_id: workspaceId, kind: "image",
+          content_type: "image/png", size_bytes: validPng.byteLength,
+        }),
+        /media_permission_denied/,
+      );
+      await assert.rejects(
+        () => invoke(client, {
+          action: "create_download", workspace_id: workspaceId,
+          media_id: "00000000-0000-4000-8000-000000000001",
+        }),
+        /media_permission_denied/,
       );
     }
 
