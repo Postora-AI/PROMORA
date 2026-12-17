@@ -1,0 +1,119 @@
+name: HyperFrames local renderer
+on:
+  pull_request:
+    paths:
+      - "tools/hyperframes-local-renderer/**"
+      - "src/pages/Studios.tsx"
+      - "src/pages/VideoEditor.tsx"
+      - "src/pages/Dashboard.tsx"
+      - "src/pages/Workspace.tsx"
+      - "src/pages/Agent.tsx"
+      - "src/pages/Auth.tsx"
+      - "src/components/layouts.tsx"
+      - "docs/HYPERFRAMES_LOCAL_RENDERER.md"
+      - ".github/workflows/hyperframes-local-renderer.yml"
+  push:
+    branches:
+      - "feature/hyperframes-local-renderer-foundation"
+    paths:
+      - "tools/hyperframes-local-renderer/**"
+      - "src/pages/Studios.tsx"
+      - "docs/HYPERFRAMES_LOCAL_RENDERER.md"
+      - ".github/workflows/hyperframes-local-renderer.yml"
+  workflow_dispatch:
+
+jobs:
+  validate-local-renderer:
+    name: Validate local renderer contract
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.19.0"
+      - name: Syntax-check renderer modules
+        run: |
+          node --check tools/hyperframes-local-renderer/composition.mjs
+          node --check tools/hyperframes-local-renderer/http-server.mjs
+          node --check tools/hyperframes-local-renderer/server.mjs
+          node --check tools/hyperframes-local-renderer/process-env.mjs
+          node --check tools/hyperframes-local-renderer/acceptance.mjs
+      - name: Run composition security tests
+        run: node --test tools/hyperframes-local-renderer/tests/*.test.mjs
+      - name: Install pinned HyperFrames CLI package
+        working-directory: tools/hyperframes-local-renderer
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Verify pinned CLI package and executable
+        working-directory: tools/hyperframes-local-renderer
+        run: |
+          node -e 'const p = require.resolve("hyperframes/package.json"); const m = require(p); if (m.name !== "hyperframes" || m.version !== "0.10.46" || m.license !== "Apache-2.0") process.exit(1); console.log(m.name + "@" + m.version + " " + m.license)'
+          ./node_modules/.bin/hyperframes --version
+      - name: Install PROMORA dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Typecheck PROMORA
+        run: npm run typecheck
+      - name: Build PROMORA
+        run: npm run build
+
+  real-render-acceptance:
+    name: Real MP4 render acceptance
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.19.0"
+      - name: Install FFmpeg and FFprobe
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ffmpeg
+      - name: Install pinned HyperFrames CLI
+        working-directory: tools/hyperframes-local-renderer
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Run real MP4 acceptance
+        working-directory: tools/hyperframes-local-renderer
+        run: npm run acceptance
+
+  windows-renderer-smoke:
+    name: Windows renderer and launcher smoke test
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.19.0"
+      - name: Install FFmpeg and FFprobe
+        shell: pwsh
+        run: choco install ffmpeg --yes --no-progress
+      - name: Validate Windows launcher PowerShell syntax
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path "tools/hyperframes-local-renderer/start-windows.ps1"),
+            [ref]$tokens,
+            [ref]$errors
+          ) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | ForEach-Object { Write-Error $_.Message }
+            exit 1
+          }
+          if (-not (Test-Path "tools/hyperframes-local-renderer/start-windows.bat")) {
+            throw "Windows double-click launcher is missing."
+          }
+      - name: Install pinned HyperFrames package
+        working-directory: tools/hyperframes-local-renderer
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Run renderer security tests on Windows
+        working-directory: tools/hyperframes-local-renderer
+        run: npm test
+      - name: Run real MP4 acceptance on Windows
+        working-directory: tools/hyperframes-local-renderer
+        run: npm run acceptance

@@ -51,6 +51,11 @@ function loadInitialProject(storageKey: string | null): VideoProject {
 
 interface Scene { time: string; visual: string; vo: string; subtitle: string }
 
+// Local HyperFrames is a renderer, not an AI footage-generation provider.
+const QUOTA_FREE_VIDEO_PROVIDER_VERIFIED = false;
+const FREE_SERVER_RENDERER_VERIFIED = false;
+const FREE_SERVER_STT_PROVIDER_VERIFIED = false;
+
 export function VideoStudio() {
   const { user, configured, demoEnabled } = useAuth();
   const workspace = useWorkspace();
@@ -82,6 +87,10 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
   const musicRef = useRef<HTMLAudioElement>(null);
   const [musicUrl, setMusicUrl] = useState<string | undefined>(undefined);
   const [musicName, setMusicName] = useState('');
+  const [localRendererToken, setLocalRendererToken] = useState('');
+  const [loopbackPermission, setLoopbackPermission] = useState<'checking' | 'granted' | 'prompt' | 'denied' | 'unsupported'>('checking');
+  const [hyperframesBusy, setHyperframesBusy] = useState(false);
+  const [hyperframesUrl, setHyperframesUrl] = useState('');
 
   const [generating, setGenerating] = useState(false);
   const [showSetup, setShowSetup] = useState(false);
@@ -231,6 +240,27 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
 
   useEffect(() => () => { transcriberRef.current?.stop(); exportCtrlRef.current?.abort(); }, []);
 
+  useEffect(() => {
+    let active = true;
+    let permissionStatus: PermissionStatus | undefined;
+    const sync = () => { if (active && permissionStatus) setLoopbackPermission(permissionStatus.state as 'granted' | 'prompt' | 'denied'); };
+    const check = async () => {
+      if (!navigator.permissions?.query) { setLoopbackPermission('unsupported'); return; }
+      try {
+        permissionStatus = await navigator.permissions.query({ name: 'loopback-network' } as unknown as PermissionDescriptor);
+        if (!active) return;
+        setLoopbackPermission(permissionStatus.state as 'granted' | 'prompt' | 'denied');
+        permissionStatus.addEventListener('change', sync);
+      } catch { if (active) setLoopbackPermission('prompt'); }
+    };
+    void check();
+    return () => { active = false; permissionStatus?.removeEventListener('change', sync); };
+  }, []);
+
+  useEffect(() => () => {
+    if (hyperframesUrl.startsWith('blob:')) URL.revokeObjectURL(hyperframesUrl);
+  }, [hyperframesUrl]);
+
   const togglePlay = () => {
     if (playheadRef.current >= totalRef.current - 0.05) { playheadRef.current = 0; setPlayhead(0); }
     setPlaying(p => !p);
@@ -270,8 +300,11 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
 
   // ---- sequential generation ----
   const generateAll = async () => {
+    if (!QUOTA_FREE_VIDEO_PROVIDER_VERIFIED || !config.aiVideoGenerationEnabled) {
+      toast('AI video generation is disabled in free-only mode. Upload your own footage or use local rendering.');
+      return;
+    }
     if (!workspaceId) { setShowSetup(true); return; }
-    if (!config.aiVideoGenerationEnabled) { setShowSetup(true); return; }
     setGenerating(true);
     const res = await runSequentialGeneration(clips, async (clip) => {
       const r = await generateClipRemote(clip, workspaceId, { aspectRatio: project.aspectRatio });
@@ -406,6 +439,55 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
     setTimeout(() => URL.revokeObjectURL(url), 4000);
   };
 
+  // HyperFrames creates a text/storyboard MP4 locally. It does not include uploaded clips or music.
+  const renderWithHyperFrames = async () => {
+    if (localRendererToken.trim().length < 32) {
+      toast('Enter the local renderer token from the setup guide (32+ characters).', 'err');
+      return;
+    }
+    const totalSeconds = Math.min(90, project.totalDuration);
+    const sceneCount = Math.ceil(totalSeconds / 12);
+    const scenes = Array.from({ length: sceneCount }, (_, index) => {
+      const source = clips[Math.min(Math.max(0, clips.length - 1), Math.floor(index * Math.max(1, clips.length) / sceneCount))];
+      return {
+        visual: (source?.prompt?.trim() || source?.label || project.title || 'PROMORA campaign scene').slice(0, 280),
+        subtitle: (source?.label || `Scene ${index + 1}`).slice(0, 280),
+        voiceover: '',
+        durationSeconds: Math.min(12, totalSeconds - index * 12),
+      };
+    });
+    setHyperframesBusy(true);
+    try {
+      const options: RequestInit & { targetAddressSpace: 'loopback' } = {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + localRendererToken.trim(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: project.title.slice(0, 100) || 'PROMORA storyboard',
+          aspectRatio: project.aspectRatio === '16:9' || project.aspectRatio === '1:1' ? project.aspectRatio : '9:16',
+          scenes,
+        }),
+        targetAddressSpace: 'loopback',
+      };
+      const response = await fetch('http://127.0.0.1:4318/v1/render', options);
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({})) as { error?: string };
+        throw new Error(body.error || 'local_render_failed');
+      }
+      const blob = await response.blob();
+      if (blob.type !== 'video/mp4' || blob.size < 1024) throw new Error('Renderer returned an invalid MP4.');
+      setHyperframesUrl(previous => {
+        if (previous.startsWith('blob:')) URL.revokeObjectURL(previous);
+        return URL.createObjectURL(blob);
+      });
+      toast('Storyboard MP4 rendered on this computer. Uploaded footage and music are not included.');
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : 'local_render_failed';
+      toast(reason === 'Failed to fetch'
+        ? 'Local renderer is not running or browser loopback permission was blocked. Follow the setup guide and retry.'
+        : 'HyperFrames render failed: ' + reason, 'err');
+    } finally { setHyperframesBusy(false); }
+  };
+
   // ---- export ----
   const doExport = async () => {
     setExportBusy(true); setExportError(''); setExportResult(null);
@@ -444,6 +526,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
   const [serverResult, setServerResult] = useState<{ url: string; storageKey: string; probe: Record<string, unknown> | null } | null>(null);
   const doServerExport = async () => {
     setExportError('');
+    if (!FREE_SERVER_RENDERER_VERIFIED) { setExportError('Server rendering is disabled in free-only mode. Use Browser Export or local HyperFrames.'); return; }
     if (!supabase || !workspaceId) {
       setExportError('Server render needs a signed-in workspace with Supabase connected. Browser export below still works with local files.');
       return;
@@ -596,9 +679,9 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
           </Field>
         </div>
         <div className="flex flex-wrap items-center gap-2 mt-4">
-          <button className="btn-gold px-4 py-2.5 text-sm inline-flex items-center gap-2" disabled={generating} onClick={generateAll}>
+          {QUOTA_FREE_VIDEO_PROVIDER_VERIFIED && config.aiVideoGenerationEnabled && <button className="btn-gold px-4 py-2.5 text-sm inline-flex items-center gap-2" disabled={generating} onClick={generateAll}>
             <Sparkles size={15} /> {readyCount === clips.length ? 'Regenerate missing' : readyCount > 0 ? 'Resume generation' : 'Generate clips sequentially'}
-          </button>
+          </button>}
           <button className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2" onClick={exportScript}><FileText size={15} /> Export script</button>
           <button className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2" disabled={configured && (!workspaceId || !workspaceRole)} onClick={() => void saveAsPost()}><Save size={15} /> {configured ? 'Save workspace Reel draft' : 'Save as Reel draft'}</button>
           <span className="text-xs muted ml-auto">
@@ -867,7 +950,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
               {!serverMediaReady && !srAvailable && ' No speech-to-text is available in this browser: deploy the ai-stt-transcribe Edge Function or edit cues manually below.'}
             </p>
             <div className="flex flex-wrap gap-2">
-              {serverMediaReady ? (
+              {serverMediaReady && FREE_SERVER_STT_PROVIDER_VERIFIED ? (
                 capturing
                   ? <button className="btn-gold px-4 py-2.5 text-sm inline-flex items-center gap-2" onClick={stopCapture}><Pause size={15} /> Stop capture & transcribe</button>
                   : <button className="btn-gold px-4 py-2.5 text-sm inline-flex items-center gap-2" onClick={() => void startCapture()}><Mic size={15} /> Transcribe with server STT</button>
@@ -923,6 +1006,20 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
           {/* export */}
           <div className="panel-gold p-6 space-y-4">
             <h3 className="font-display text-2xl font-bold flex items-center gap-2"><Download size={19} className="text-brand" /> Export video</h3>
+            <div className="rounded-xl p-4 space-y-3" style={{ background: 'var(--bg2)', border: '1px solid var(--line2)' }}>
+              <div className="flex items-center gap-2"><Film size={17} className="text-brand" /><p className="font-bold text-sm">HyperFrames — free local storyboard render</p></div>
+              <p className="text-xs muted">Creates an MP4 from your clip prompts and scene titles on this computer. It does not include uploaded footage or music; use Browser Export below for your actual clips and soundtrack.</p>
+              <Field label="Local renderer token"><input className="input" type="password" autoComplete="off" value={localRendererToken} onChange={e => setLocalRendererToken(e.target.value)} placeholder="Paste your 32+ character local token" /></Field>
+              {loopbackPermission === 'checking' && <p className="text-[11px] muted">Checking browser Loopback Network Access permission…</p>}
+              {loopbackPermission === 'granted' && <p className="text-[11px] text-emerald-400">Loopback access is allowed for this site.</p>}
+              {loopbackPermission === 'prompt' && <p className="text-[11px] muted">Chrome may ask for Loopback Network Access after you click Render. Allow it only for this PROMORA Preview site.</p>}
+              {loopbackPermission === 'denied' && <p className="text-[11px] text-amber-400">Loopback access is blocked. Allow this site's Loopback network permission, reload PROMORA and retry.</p>}
+              {loopbackPermission === 'unsupported' && <p className="text-[11px] muted">This browser does not expose loopback permission status; Render will attempt the connection and report any failure.</p>}
+              <button type="button" className="btn-ghost w-full py-2.5 text-sm" disabled={hyperframesBusy} onClick={() => void renderWithHyperFrames()}>{hyperframesBusy ? 'Rendering storyboard…' : 'Render storyboard with HyperFrames'}</button>
+              <p className="text-[11px] muted">Desktop only. Start the local companion on this same computer. It requires Node.js 22.19+, FFmpeg/FFprobe and the pinned HyperFrames package. The companion binds only to 127.0.0.1 and requires the exact PROMORA Preview origin.</p>
+              <a href="https://github.com/Postora-AI/PROMORA/blob/feature/hyperframes-local-renderer-foundation/tools/hyperframes-local-renderer/README.md" target="_blank" rel="noreferrer" className="inline-flex text-xs text-brand underline">Open local setup guide</a>
+              {hyperframesUrl && <div className="space-y-2"><video controls playsInline src={hyperframesUrl} className="w-full rounded-lg bg-black" /><a href={hyperframesUrl} download="promora-hyperframes-storyboard.mp4" className="btn-ghost block text-center px-4 py-2.5 text-sm">Download HyperFrames MP4</a></div>}
+            </div>
             <div className="grid grid-cols-2 gap-3">
               <Field label="Format">
                 <select className="input" value={exportFmt} onChange={e => setExportFmt(e.target.value as 'webm' | 'mp4')}>
@@ -955,7 +1052,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
                 <Download size={16} /> Export {exportFmt.toUpperCase()} · {exportH}p
               </button>
             )}
-            {serverMediaReady && (
+            {serverMediaReady && FREE_SERVER_RENDERER_VERIFIED && (
               <button className="btn-ghost w-full py-3 text-sm inline-flex items-center justify-center gap-2" disabled={serverExportBusy || readyCount === 0} onClick={() => void doServerExport()}>
                 <Server size={16} /> {serverExportBusy ? 'Server rendering (FFmpeg)…' : `Export ${exportFmt.toUpperCase()} · ${exportH}p on server`}
               </button>
