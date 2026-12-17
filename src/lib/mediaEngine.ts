@@ -14,6 +14,7 @@
 //   <workspace_id>/… when a backend + workspace are available.
 
 import { supabase, supabaseConfigured } from './supabase';
+import { uploadWorkspaceMedia, signedWorkspaceMediaUrl } from './aiImageMedia';
 import {
   aspectDims, buildFilter, captionAtTime, effectiveClipDuration, idempotencyKey, mediaId,
   type CaptionCue, type EditorSettings, type VideoClip, type VideoProject,
@@ -563,30 +564,33 @@ export async function renderExportServer(
 
 // ------------------------------------------------------ storage uploads ----
 export async function uploadMediaObject(
-  blob: Blob, workspaceId: string, folder: string, filename: string, contentType?: string,
+  blob: Blob, workspaceId: string, _folder: string, filename: string, contentType?: string,
 ): Promise<string | null> {
   if (!supabase) return null;
-  const key = `${workspaceId}/${folder}/${Date.now()}-${filename.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
-  const { error } = await supabase.storage.from('media').upload(key, blob, {
-    contentType: contentType || blob.type || 'application/octet-stream', upsert: false,
-  });
-  if (error) throw new Error(`Private storage upload failed: ${error.message}`);
-  return key;
+  const mime = contentType || blob.type;
+  const kind = mime.startsWith('image/') ? 'image' : mime === 'application/pdf' ? 'brief' : 'video';
+  const uploaded = await uploadWorkspaceMedia(blob, workspaceId, kind, filename, mime);
+  return uploaded.storageKey;
 }
 
 export async function recordMediaAsset(
-  workspaceId: string, kind: 'image' | 'video' | 'brief', storageKey: string | null, prompt?: string,
+  workspaceId: string, _kind: 'image' | 'video' | 'brief', storageKey: string | null, _prompt?: string,
 ): Promise<string | null> {
-  if (!supabase) return null;
-  const { data } = await supabase.from('media_assets')
-    .insert({ workspace_id: workspaceId, kind, storage_key: storageKey, prompt: prompt ?? null })
-    .select('id').single();
-  return (data?.id as string) || null;
+  if (!supabase || !storageKey) return null;
+  // media-storage creates the asset row before issuing the signed upload URL.
+  // Resolve that row instead of inserting a duplicate media_assets record.
+  const { data, error } = await supabase.from('media_assets')
+    .select('id').eq('workspace_id', workspaceId).eq('storage_key', storageKey).maybeSingle();
+  if (error) throw new Error('Uploaded media exists but its workspace asset record could not be resolved.');
+  return typeof data?.id === 'string' ? data.id : null;
 }
 
-export async function signedMediaUrl(storageKey: string, expiresInSec = 3600): Promise<string | null> {
+export async function signedMediaUrl(storageKey: string, _expiresInSec = 60): Promise<string | null> {
   if (!supabase) return null;
-  const { data, error } = await supabase.storage.from('media').createSignedUrl(storageKey, expiresInSec);
-  if (error) return null;
-  return data.signedUrl;
+  const parts = storageKey.split('/');
+  const workspaceId = parts[0];
+  const mediaId = parts[1];
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  if (!uuid.test(workspaceId || '') || !uuid.test(mediaId || '') || parts.length !== 3) return null;
+  return signedWorkspaceMediaUrl(mediaId, workspaceId);
 }
