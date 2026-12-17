@@ -1,0 +1,75 @@
+name: Video Studio image timeline browser acceptance
+
+on:
+  pull_request:
+    paths:
+      - "src/lib/media.ts"
+      - "src/lib/mediaEngine.ts"
+      - "src/pages/VideoEditor.tsx"
+      - "supabase/functions/_shared/allowed-origin.mjs"
+      - "supabase/functions/media-storage/index.ts"
+      - "tests/media/**"
+      - "tests/functions/allowed-origin.test.mjs"
+      - "tests/e2e/image-timeline.browser.mjs"
+      - "tests/e2e/preview-ui.smoke.mjs"
+      - "tests/e2e/staging-media-cors.mjs"
+      - ".github/workflows/image-timeline-e2e.yml"
+      - "package.json"
+      - "package-lock.json"
+  push:
+    branches:
+      - feature/video-editor-mixed-media-foundation
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  image-timeline-browser:
+    name: Chromium image upload and Browser Export acceptance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.19.0"
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Run media unit tests
+        run: npm run test:media
+      - name: Build PROMORA
+        run: npm run build
+      - name: Install pinned Playwright and Chromium
+        run: |
+          npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.58.2
+          npx playwright install --with-deps chromium
+      - name: Start Vite browser-test server
+        run: |
+          npm run dev -- --host 127.0.0.1 > /tmp/promora-e2e.log 2>&1 &
+          echo $! > /tmp/promora-e2e.pid
+          for attempt in $(seq 1 40); do
+            if curl --fail --silent http://127.0.0.1:5173/ > /dev/null; then exit 0; fi
+            sleep 2
+          done
+          cat /tmp/promora-e2e.log
+          exit 1
+      - name: Exercise PNG upload, image timeline and Browser Export in Chromium
+        run: node tests/e2e/image-timeline.browser.mjs
+      - name: Smoke-test deployed Preview UI and protected Video Studio route
+        env:
+          PROMORA_PREVIEW_URL: https://feature-video-editor-mixed-media-foundation-promora-preview.jawadazimkhan.workers.dev
+        run: node tests/e2e/preview-ui.smoke.mjs
+      - name: Verify hosted Staging media-storage CORS preflight
+        env:
+          PROMORA_STAGING_SUPABASE_URL: https://nppeoxaamraysxxrgiak.supabase.co
+          PROMORA_BRANCH_PREVIEW_ORIGIN: https://feature-video-editor-mixed-media-foundation-promora-preview.jawadazimkhan.workers.dev
+          PROMORA_CANONICAL_PREVIEW_ORIGIN: https://promora-preview.jawadazimkhan.workers.dev
+        run: node tests/e2e/staging-media-cors.mjs
+      - name: Show Vite log on failure
+        if: failure()
+        run: |
+          if [ -f /tmp/promora-e2e.log ]; then cat /tmp/promora-e2e.log; fi
