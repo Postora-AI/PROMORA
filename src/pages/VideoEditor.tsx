@@ -11,7 +11,7 @@ import { supabase, config } from '../lib/supabase';
 import { getWorkspaceStorageKey, getWorkspaceStoreMountKey, resolveWorkspaceStorageNamespace } from '../lib/workspaceStorage';
 import { createWorkspaceContent } from '../lib/workspaceData';
 import { canUseVideoStudio } from '../lib/workspaceDataPolicy';
-import { signedWorkspaceMediaUrl } from '../lib/aiImageMedia';
+import { signedWorkspaceMediaUrl, uploadWorkspaceImage } from '../lib/aiImageMedia';
 import type { WorkspaceRole } from '../lib/workspaceContext';
 import {
   ASPECT_RATIOS, CAPTION_FONTS, FILTER_PRESETS, OVERLAY_POSITIONS, PROJECT_DURATIONS, TRANSITIONS,
@@ -259,16 +259,22 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
       if (isImage) {
         const dimensions = await probeImage(url);
         if (dimensions.width < 1 || dimensions.height < 1) throw new Error('This image has invalid dimensions.');
-        // A still image defaults to a five-second timeline segment. It remains
-        // local-only for now; blob URLs are deliberately invalidated on reload.
+        // A still image defaults to a five-second timeline segment. When a
+        // verified workspace is available, persist through the existing
+        // authenticated media-storage contract (private bucket + signature validation).
         const duration = 5;
+        let storageKey: string | undefined;
+        if (supabase && workspaceId) {
+          const stored = await uploadWorkspaceImage(file, workspaceId);
+          storageKey = stored.storageKey;
+        }
         updClip(clipId, {
-          mediaType: 'image', srcUrl: url, storageKey: undefined,
+          mediaType: 'image', srcUrl: url, storageKey,
           sourceDuration: duration, trimStart: 0, trimEnd: duration,
           status: 'ready', error: undefined,
         });
-        toast(`“${file.name}” attached as a ${dimensions.width}×${dimensions.height} still image (5s, local browser session only).`);
-        log(`Still image added to video timeline: ${file.name}`);
+        toast(`“${file.name}” attached as a ${dimensions.width}×${dimensions.height} still image (5s${storageKey ? ', saved to private workspace storage' : ', local browser session only'}).`);
+        log(`Still image added to video timeline${storageKey ? ' and saved to private workspace storage' : ' (local session only)'}: ${file.name}`);
         return;
       }
       const probe = await probeVideo(url);
