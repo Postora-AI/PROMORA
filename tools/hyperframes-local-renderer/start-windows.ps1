@@ -29,17 +29,19 @@ foreach ($tool in @('ffmpeg', 'ffprobe')) {
   }
 }
 
-$defaultOrigin = 'https://promora-preview.jawadazimkhan.workers.dev'
-$originInput = Read-Host "Paste the PROMORA Preview URL (press Enter for $defaultOrigin)"
-if ([string]::IsNullOrWhiteSpace($originInput)) { $originInput = $defaultOrigin }
+$originInput = Read-Host 'Paste the exact PROMORA Preview URL shown on Draft PR #63 (required)'
+if ([string]::IsNullOrWhiteSpace($originInput)) {
+  Stop-Setup 'A Preview URL is required. Copy the current PR #63 Preview URL and run setup again.'
+}
 try {
   $originUri = [Uri]$originInput.Trim()
   if (-not $originUri.IsAbsoluteUri -or $originUri.UserInfo) { throw 'Invalid URL' }
   $isLocalHttp = ($originUri.Scheme -eq 'http' -and ($originUri.Host -eq 'localhost' -or $originUri.Host -eq '127.0.0.1'))
   if ($originUri.Scheme -ne 'https' -and -not $isLocalHttp) { throw 'Use HTTPS, except localhost development.' }
+  if ($originUri.AbsolutePath -ne '/' -or $originUri.Query -or $originUri.Fragment) { throw 'Provide an origin only, without path, query, or fragment.' }
   $allowedOrigin = $originUri.GetLeftPart([System.UriPartial]::Authority)
 } catch {
-  Stop-Setup 'That URL is not valid. Paste the full HTTPS Preview URL from your browser address bar.'
+  Stop-Setup 'That URL is not a valid origin. Paste the exact HTTPS Preview origin, without a path or trailing slash.'
 }
 
 if (-not (Test-Path (Join-Path $root 'node_modules/hyperframes'))) {
@@ -74,8 +76,8 @@ try {
   Write-Host ''
   Write-Host "Allowed PROMORA origin: $allowedOrigin" -ForegroundColor Green
   Write-Host 'Keep this window open while using Video Studio.' -ForegroundColor Green
-  Write-Host 'In the PR #54 Preview, open Video Studio > HyperFrames, paste the clipboard token, and click Render.'
-  Write-Host 'If Chrome asks for Loopback Network Access, allow it for this PROMORA Preview site.'
+  Write-Host 'In the PR #63 Preview, open Video Studio > HyperFrames, paste the clipboard token, and click Render.'
+  Write-Host 'If Chrome asks for Loopback Network Access, allow it only for this PROMORA Preview site.'
   Write-Host 'Press Ctrl+C in this window when you are finished.'
   Write-Host ''
 
