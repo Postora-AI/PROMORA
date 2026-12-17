@@ -43,11 +43,15 @@ try {
       recorder.start();
       let frame = 0;
       const paint = () => {
-        videoCtx.fillStyle = frame++ % 2 ? '#e03b3b' : '#d92f2f';
+        videoCtx.fillStyle = '#d92f2f';
         videoCtx.fillRect(0, 0, 160, 160);
-        if (frame < 12) requestAnimationFrame(paint);
-        else recorder.stop();
+        frame++;
+        if (frame >= 12) {
+          clearInterval(timer);
+          recorder.stop();
+        }
       };
+      const timer = setInterval(paint, 100);
       paint();
     });
     stream.getTracks().forEach(track => track.stop());
@@ -57,7 +61,7 @@ try {
       const imageSize = await engine.probeImage(imageUrl);
       const videoInfo = await engine.probeVideo(videoUrl);
       if (imageSize.width !== 160 || imageSize.height !== 160) throw new Error('Image probe dimensions incorrect.');
-      if (!videoInfo.duration || videoInfo.width !== 160) throw new Error('Video fixture could not be probed.');
+      if (videoInfo.duration < 1 || videoInfo.width !== 160) throw new Error('Video fixture must be at least one second and probe correctly.');
 
       const project = media.createProject('Mixed media browser acceptance', 60, '1:1');
       project.clips = [
@@ -85,6 +89,12 @@ try {
         frameCtx.drawImage(output, 0, 0);
         const pixel = frameCtx.getImageData(80, 80, 1, 1).data;
         if (!(pixel[1] > pixel[0] + 20)) throw new Error('Still image frame was not rendered in the export.');
+        output.currentTime = 1.5;
+        await new Promise(resolve => { output.onseeked = resolve; });
+        frameCtx.clearRect(0, 0, frame.width, frame.height);
+        frameCtx.drawImage(output, 0, 0);
+        const videoPixel = frameCtx.getImageData(80, 80, 1, 1).data;
+        if (!(videoPixel[0] > videoPixel[1] + 20)) throw new Error('Video frame after the still-image segment was not rendered in the export.');
         return {
           imageBytes: imageBlob.size,
           imageDimensions: imageSize,
@@ -93,6 +103,7 @@ try {
           exportMime: exported.mimeType,
           exportDuration: exported.durationSec,
           imageFrameCenterPixel: Array.from(pixel),
+          videoFrameCenterPixel: Array.from(videoPixel),
         };
       } finally {
         URL.revokeObjectURL(outputUrl);
