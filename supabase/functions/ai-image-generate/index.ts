@@ -135,9 +135,6 @@ Deno.serve(async (request: Request) => {
     return json({ error: "credit_debit_tracking_failed_refunded" }, 503, origin);
   }
 
-  const model =    return json({ error: "credit_debit_tracking_failed_refunded" }, 503, origin);
-  }
-
   const balanceResult = await resolveAiCreditBalanceAfter(admin, entitlement, debit, 20);
   if (!balanceResult.ok) {
     const refund = await admin.rpc("refund_workspace_ai_credits", {
