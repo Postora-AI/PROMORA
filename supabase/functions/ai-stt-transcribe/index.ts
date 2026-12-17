@@ -88,6 +88,7 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+    let debitCommittedThisAttempt = 0;
     try {
       const form2 = new FormData();
       const safeName = (file.name || '').split(/[\\/]/).pop()?.replace(/[^a-zA-Z0-9._-]/g, '_') || `audio.${sniffed}`;
@@ -112,6 +113,9 @@ Deno.serve(async (req: Request) => {
         const minutes = Number.isFinite(durationSec) && durationSec > 0 ? Math.ceil(durationSec / 60) : 1;
         const cost = minutes * rate;
         await core.spendCredits(service, workspaceId, cost, clientRequestId, `speech-to-text (${minutes} min)`);
+        // Track the committed debit before linking it to the job so a failed
+        // job update cannot silently strand a charge without a refund.
+        debitCommittedThisAttempt = cost;
         job = await core.updateJob(service, job.id, { credits_charged: cost });
       }
       const srt = cuesToSRT(cues);
@@ -124,7 +128,29 @@ Deno.serve(async (req: Request) => {
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       const failed = await core.updateJob(service, job.id, { status: 'failed', error_detail: message.slice(0, 1000) }).catch(() => job);
-      await core.refundJobOnce(service, failed, 'speech-to-text failed').catch(() => undefined);
+      if (debitCommittedThisAttempt > 0 && failed.credits_charged !== debitCommittedThisAttempt) {
+        const linkedForRefund = await core.updateJob(service, job.id, {
+          credits_charged: debitCommittedThisAttempt,
+          status: 'failed',
+          error_detail: message.slice(0, 1000),
+        }).catch(() => null);
+        if (linkedForRefund) {
+          await core.refundJobOnce(service, linkedForRefund, 'speech-to-text failed after debit').catch(() => {
+            throw new core.HttpError(503, 'credit_refund_pending', 'Transcription failed and its credit refund is pending retry.');
+          });
+        } else {
+          await core.refundCredits(
+            service, workspaceId, debitCommittedThisAttempt, clientRequestId,
+            'Speech-to-text failed before debit could be linked to job',
+          ).catch(() => {
+            throw new core.HttpError(503, 'credit_refund_pending', 'Transcription failed and its credit refund requires reconciliation.');
+          });
+        }
+      } else {
+        await core.refundJobOnce(service, failed, 'speech-to-text failed').catch(() => {
+          throw new core.HttpError(503, 'credit_refund_pending', 'Transcription failed and its credit refund is pending retry.');
+        });
+      }
       if (err instanceof core.HttpError) throw err;
       throw new core.HttpError(502, 'transcription_failed', message);
     }
