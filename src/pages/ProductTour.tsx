@@ -14,57 +14,56 @@ const sections = [
     note: 'PROMORA clearly labels demo data, local tools and services that are not yet connected.',
   },
   {
-    id: 'agent', icon: <Bot size={20} />, title: 'AI Agent & Campaign Planner',
+    id: 'agent', icon: <Bot size={20} />, title: 'AI Agent & Campaign Planner', link: '/app/agent', action: 'Open AI Agent',
     status: 'Local planning tools', tone: 'limited',
     summary: 'Turn a brief into a structured campaign outline and a set of content tasks.',
     steps: ['Describe your business, audience and campaign goal.', 'Review the suggested plan and posting schedule.', 'Edit and save the plan before using it.'],
     note: 'Live provider-backed AI generation is disabled in the free-only launch until a genuinely quota-free provider is verified.',
   },
   {
-    id: 'content', icon: <PenSquare size={20} />, title: 'Content Studio',
+    id: 'content', icon: <PenSquare size={20} />, title: 'Content Studio', link: '/app/content', action: 'Open Content Studio',
     status: 'Draft workflow available', tone: 'ready',
     summary: 'Write and refine captions, hashtags and post drafts for your social channels.',
     steps: ['Choose a topic and target platform.', 'Edit the caption and hashtags.', 'Save a draft and review it in your content workflow.'],
     note: 'A saved draft is not a published post. Publishing depends on a verified social account connection.',
   },
   {
-    id: 'image', icon: <ImageIcon size={20} />, title: 'Image Studio',
+    id: 'image', icon: <ImageIcon size={20} />, title: 'Image Studio', link: '/app/image', action: 'Open Image Studio',
     status: 'AI generation disabled', tone: 'limited',
     summary: 'Prepare image briefs and manage image work without pretending a disabled model has generated an image.',
     steps: ['Write a clear visual brief.', 'Choose the intended format and placement.', 'Use your own image assets where the current editor supports them.'],
     note: 'Text-to-image and AI editing remain disabled until a genuinely free, usable provider is verified.',
   },
   {
-    id: 'video', icon: <Video size={20} />, title: 'Video Studio',
+    id: 'video', icon: <Video size={20} />, title: 'Video Studio', link: '/app/video', action: 'Open Video Studio',
     status: 'Browser editing & export', tone: 'ready',
     summary: 'Use your own footage and local background music in the browser-based editor.',
     steps: ['Upload a video clip from your device.', 'Arrange clips, trim them and review the preview.', 'Add local background audio, adjust its volume and export in the browser.'],
     note: 'Keep the tab open until export finishes. Local files that are not backed up do not survive a browser reload.',
   },
   {
-    id: 'music', icon: <Music2 size={20} />, title: 'Music & Audio',
+    id: 'music', icon: <Music2 size={20} />, title: 'Music & Audio', link: '/app/music', action: 'Open Music Studio',
     status: 'User-uploaded audio', tone: 'ready',
     summary: 'Use music you own or are licensed to use as background audio for your video.',
     steps: ['Choose an audio file from your device.', 'Preview it and adjust the music level in Video Studio.', 'Export the finished video from your browser.'],
     note: 'A prompt-based Music Generator is not active yet. PROMORA will not show fake generated audio or promise unlimited free generation.',
-    link: '/app/music',
   },
   {
-    id: 'publishing', icon: <Share2 size={20} />, title: 'Social Accounts & Publishing',
+    id: 'publishing', icon: <Share2 size={20} />, title: 'Social Accounts & Publishing', link: '/app/accounts', action: 'Open Social Accounts',
     status: 'Connection required', tone: 'limited',
     summary: 'Connect supported social accounts before expecting posts to go live.',
     steps: ['Open Social Accounts.', 'Complete the official account authorisation flow.', 'Review permissions and connection status before scheduling.'],
     note: 'Do not assume a draft or scheduled item has been published. Only verified live integrations can publish.',
   },
   {
-    id: 'analytics', icon: <BarChart3 size={20} />, title: 'Analytics & Reports',
+    id: 'analytics', icon: <BarChart3 size={20} />, title: 'Analytics & Reports', link: '/app/analytics', action: 'Open Analytics',
     status: 'Live data requires connection', tone: 'limited',
     summary: 'Review workspace activity and distinguish demo values from real platform insights.',
     steps: ['Connect an eligible social account.', 'Choose the reporting period.', 'Review only metrics returned by the connected platform.'],
     note: 'Demo metrics are examples, not actual audience performance.',
   },
   {
-    id: 'calendar', icon: <CalendarDays size={20} />, title: 'Calendar & Getting Started',
+    id: 'calendar', icon: <CalendarDays size={20} />, title: 'Calendar & Getting Started', link: '/app/calendar', action: 'Open Calendar',
     status: 'Planning workflow available', tone: 'ready',
     summary: 'Organise drafts and planned posts in one place.',
     steps: ['Complete your Brand Profile.', 'Prepare a draft in Content Studio.', 'Review the date and approval state in Calendar.'],
@@ -114,7 +113,7 @@ export default function ProductTour() {
             <p className="muted text-sm leading-relaxed mt-5 max-w-3xl">{s.summary}</p>
             <div className="grid md:grid-cols-[1fr_1fr] gap-6 mt-6">
               <div><h3 className="text-sm font-bold mb-3">How to use it</h3><ol className="space-y-2">{s.steps.map((step, n) => <li key={step} className="flex gap-3 text-sm"><span className="w-6 h-6 rounded-full bg-brand/10 text-brand flex items-center justify-center text-xs font-bold shrink-0">{n + 1}</span><span className="muted leading-relaxed">{step}</span></li>)}</ol></div>
-              <div className="rounded-xl border p-4" style={{ borderColor: 'var(--line2)', background: 'var(--bg2)' }}><div className="flex items-center gap-2 text-sm font-semibold mb-2"><CheckCircle2 size={16} className="text-brand" /> Important to know</div><p className="muted text-sm leading-relaxed">{s.note}</p>{s.id === 'music' && <Link to="/app/music" className="inline-flex items-center gap-2 text-sm text-brand font-semibold mt-4">Open Music Studio <ArrowRight size={14}/></Link>}</div>
+              <div className="rounded-xl border p-4" style={{ borderColor: 'var(--line2)', background: 'var(--bg2)' }}><div className="flex items-center gap-2 text-sm font-semibold mb-2"><CheckCircle2 size={16} className="text-brand" /> Important to know</div><p className="muted text-sm leading-relaxed">{s.note}</p>{s.link && <Link to={s.link} className="inline-flex items-center gap-2 text-sm text-brand font-semibold mt-4">{s.action || 'Open in PROMORA'} <ArrowRight size={14}/></Link>}</div>
             </div>
           </section>
         ))}
