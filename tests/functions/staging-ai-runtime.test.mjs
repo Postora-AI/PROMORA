@@ -441,6 +441,16 @@ test('Staging Storage UPDATE policy permits replacement of validated media until
     `);
 
     await asUser(db, MEMBER);
+    // Verify the fixture's identity and membership predicates independently
+    // before exercising the Storage UPDATE policy (PGlite RLS diagnostics are terse).
+    const identityCheck = await db.query(
+      'select auth.uid() as actor, private.is_workspace_member($1::uuid) as is_member, private.is_workspace_client($1::uuid) as is_client',
+      [WORKSPACE],
+    );
+    assert.equal(identityCheck.rows[0].actor, MEMBER);
+    assert.equal(identityCheck.rows[0].is_member, true);
+    assert.equal(identityCheck.rows[0].is_client, false);
+
     // The observed live UPDATE policy checks workspace membership but does not
     // require the media inspection to remain pending. A metadata UPDATE is a
     // policy-level proof; PGlite does not emulate the Storage HTTP byte upload.
