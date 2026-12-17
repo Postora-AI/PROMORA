@@ -104,7 +104,11 @@ export function mediaId(): string {
     const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
     if (c?.randomUUID) return c.randomUUID();
   } catch { /* fall through */ }
-  return 'id-' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+  const bytes = Array.from({ length: 16 }, () => Math.floor(Math.random() * 256));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = bytes.map(value => value.toString(16).padStart(2, '0')).join('');
+  return hex.slice(0, 8) + '-' + hex.slice(8, 12) + '-' + hex.slice(12, 16) + '-' + hex.slice(16, 20) + '-' + hex.slice(20);
 }
 
 export function clipCountForDuration(totalSeconds: number): number {
@@ -139,7 +143,7 @@ export function createProject(title: string, totalDuration: number, aspectRatio:
     trimStart: 0,
     trimEnd: CLIP_SECONDS,
     status: 'pending',
-    idempotencyKey: `clip-${mediaId()}`,
+    idempotencyKey: idempotencyKey('clip'),
   }));
   return {
     id: mediaId(),
@@ -333,6 +337,18 @@ export function aspectDims(ratio: string, heightPx: number): { w: number; h: num
   return { w, h };
 }
 
+/** Recognize the pre-workspace-media object-key format without treating it as validated media.
+ * Older uploads used the private `media` bucket with workspace/folder/filename keys.
+ * These objects must be re-uploaded through media-storage before AI editing or new downloads.
+ */
+export function isLegacyWorkspaceMediaKey(storageKey: unknown, workspaceId: unknown): boolean {
+  if (typeof storageKey !== 'string' || typeof workspaceId !== 'string' || !workspaceId || storageKey.length > 512) return false;
+  const parts = storageKey.split('/');
+  return parts.length === 3 && parts[0] === workspaceId
+    && ['images', 'clips', 'exports', 'music'].includes(parts[1])
+    && /^[A-Za-z0-9][A-Za-z0-9._-]{0,180}$/.test(parts[2]);
+}
+
 export interface FileLike { name: string; type: string; size: number }
 
 /**
@@ -381,6 +397,8 @@ export function validateAdminAdjustment(delta: number, reason: string): { ok: bo
   return { ok: true };
 }
 
-export function idempotencyKey(prefix: string): string {
-  return `${prefix}-${mediaId()}`;
+export function idempotencyKey(_prefix: string): string {
+  // Edge Function request_id columns are UUIDs; the UUID itself is the stable
+  // idempotency key persisted on each clip/project.
+  return mediaId();
 }

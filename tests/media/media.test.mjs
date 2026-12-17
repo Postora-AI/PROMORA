@@ -7,8 +7,14 @@ import {
   clampTrim, reorderClips, deleteClip, runSequentialGeneration, captionAtTime,
   formatTimestamp, captionsToSRT, captionsToVTT, buildFilter, parseAspect, aspectDims,
   validateMediaFile, applyCreditDelta, spendCredits, validateAdminAdjustment, defaultEditorSettings,
-  addClip, shiftCuesForTrim, shiftCuesAfterDelete,
+  addClip, shiftCuesForTrim, shiftCuesAfterDelete, idempotencyKey, isLegacyWorkspaceMediaKey,
 } from '../../src/lib/media.ts';
+
+test('AI generation idempotency keys are UUIDs accepted by request_id columns', () => {
+  const key = idempotencyKey('clip');
+  assert.match(key, /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+  assert.notEqual(key, idempotencyKey('clip'));
+});
 
 test('all required aspect ratios are selectable', () => {
   const labels = ASPECT_RATIOS.map((r) => r.label);
@@ -110,6 +116,20 @@ test('aspect parsing and render dims produce even encoder-safe sizes', () => {
   assert.deepEqual(aspectDims('9:16', 1080), { w: 608, h: 1080 });
   assert.deepEqual(aspectDims('16:9', 720), { w: 1280, h: 720 });
   assert.deepEqual(aspectDims('1:1', 720), { w: 720, h: 720 });
+});
+
+test('legacy workspace media keys are recognized only for known old folders and safe filenames', () => {
+  const workspace = '11111111-1111-4111-8111-111111111111';
+  assert.equal(isLegacyWorkspaceMediaKey(`${workspace}/images/1700000000000-photo.png`, workspace), true);
+  assert.equal(isLegacyWorkspaceMediaKey(`${workspace}/clips/1700000000000-clip.mp4`, workspace), true);
+  assert.equal(isLegacyWorkspaceMediaKey(`${workspace}/exports/final-video.mp4`, workspace), true);
+  assert.equal(isLegacyWorkspaceMediaKey(`${workspace}/music/background-music`, workspace), true);
+  assert.equal(isLegacyWorkspaceMediaKey(`other-workspace/images/photo.png`, workspace), false);
+  assert.equal(isLegacyWorkspaceMediaKey(`${workspace}/unknown/photo.png`, workspace), false);
+  assert.equal(isLegacyWorkspaceMediaKey(`${workspace}/images/nested/photo.png`, workspace), false);
+  assert.equal(isLegacyWorkspaceMediaKey(`${workspace}/images/../private.png`, workspace), false);
+  assert.equal(isLegacyWorkspaceMediaKey(`${workspace}/images/file name.png`, workspace), false);
+  assert.equal(isLegacyWorkspaceMediaKey(null, workspace), false);
 });
 
 test('media file validation enforces MIME family and size caps', () => {

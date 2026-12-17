@@ -5,6 +5,7 @@
 // timestamps plus SRT/VTT. Unconfigured provider => clear 503, and never
 // any fabricated captions.
 import * as core from '../_shared/core.mjs';
+import { canUseWorkspaceAi } from '../_shared/workspace-role.mjs';
 import { cuesToSRT, cuesToVTT, segmentsToCues } from '../_shared/subtitles.mjs';
 import { MAX_AUDIO_BYTES, isUuid, sniffMedia } from '../_shared/validate.mjs';
 
@@ -26,6 +27,9 @@ Deno.serve(async (req: Request) => {
   try {
     // Authenticate before parsing or buffering an uploaded media body.
     const { client, user } = await core.requireUser(req);
+    if (core.env('PROMORA_LEGACY_AI_STT_ENABLED') !== 'true') {
+      throw new core.HttpError(503, 'feature_disabled', 'Legacy speech-to-text is disabled until a verified $0 provider path is approved.');
+    }
     const contentLength = Number(req.headers.get('content-length'));
     if (Number.isFinite(contentLength) && contentLength > MAX_AUDIO_BYTES + 1024 * 1024) {
       throw new core.HttpError(413, 'upload_too_large', 'Audio upload exceeds the request size limit.');
@@ -41,6 +45,15 @@ Deno.serve(async (req: Request) => {
     if (!isUuid(workspaceId)) throw new core.HttpError(400, 'bad_request', 'workspace_id (uuid) field is required.');
     if (!clientRequestId.trim()) throw new core.HttpError(400, 'bad_request', 'client_request_id field is required.');
     await core.assertWorkspaceMember(client, workspaceId);
+    const { data: membership, error: membershipError } = await client
+      .from('workspace_members')
+      .select('role')
+      .eq('workspace_id', workspaceId)
+      .eq('user_id', user.id)
+      .maybeSingle();
+    if (membershipError || !membership || !canUseWorkspaceAi(membership.role)) {
+      throw new core.HttpError(403, 'workspace_ai_permission_denied', 'This workspace role cannot use speech-to-text.');
+    }
     const file = form.get('audio') || form.get('file');
     if (!(file instanceof File)) throw new core.HttpError(400, 'bad_request', 'An "audio" file upload is required.');
     if (file.size === 0 || file.size > MAX_AUDIO_BYTES) {
@@ -75,6 +88,7 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+    let debitCommittedThisAttempt = 0;
     try {
       const form2 = new FormData();
       const safeName = (file.name || '').split(/[\\/]/).pop()?.replace(/[^a-zA-Z0-9._-]/g, '_') || `audio.${sniffed}`;
@@ -99,6 +113,9 @@ Deno.serve(async (req: Request) => {
         const minutes = Number.isFinite(durationSec) && durationSec > 0 ? Math.ceil(durationSec / 60) : 1;
         const cost = minutes * rate;
         await core.spendCredits(service, workspaceId, cost, clientRequestId, `speech-to-text (${minutes} min)`);
+        // Track the committed debit before linking it to the job so a failed
+        // job update cannot silently strand a charge without a refund.
+        debitCommittedThisAttempt = cost;
         job = await core.updateJob(service, job.id, { credits_charged: cost });
       }
       const srt = cuesToSRT(cues);
@@ -111,7 +128,40 @@ Deno.serve(async (req: Request) => {
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       const failed = await core.updateJob(service, job.id, { status: 'failed', error_detail: message.slice(0, 1000) }).catch(() => job);
-      await core.refundJobOnce(service, failed, 'speech-to-text failed').catch(() => undefined);
+      if (debitCommittedThisAttempt > 0 && failed.credits_charged !== debitCommittedThisAttempt) {
+        const linkedForRefund = await core.updateJob(service, job.id, {
+          credits_charged: debitCommittedThisAttempt,
+          status: 'failed',
+          error_detail: message.slice(0, 1000),
+        }).catch(() => null);
+        if (linkedForRefund) {
+          await core.refundJobOnce(service, linkedForRefund, 'speech-to-text failed after debit').catch(() => {
+            throw new core.HttpError(503, 'credit_refund_pending', 'Transcription failed and its credit refund is pending retry.');
+          });
+        } else {
+          await core.refundCredits(
+            service, workspaceId, debitCommittedThisAttempt, clientRequestId,
+            'Speech-to-text failed before debit could be linked to job',
+          ).catch(async () => {
+            const recoveryJob = await core.updateJob(service, job.id, {
+              credits_charged: debitCommittedThisAttempt,
+              status: 'failed',
+              error_detail: message.slice(0, 1000),
+            }).catch(() => null);
+            if (recoveryJob) {
+              await core.refundJobOnce(service, recoveryJob, 'speech-to-text failed; retrying unlinked debit refund').catch(() => {
+                throw new core.HttpError(503, 'credit_refund_pending', 'Transcription failed and its credit refund requires reconciliation.');
+              });
+              return;
+            }
+            throw new core.HttpError(503, 'credit_refund_pending', 'Transcription failed and its credit refund requires reconciliation.');
+          });
+        }
+      } else {
+        await core.refundJobOnce(service, failed, 'speech-to-text failed').catch(() => {
+          throw new core.HttpError(503, 'credit_refund_pending', 'Transcription failed and its credit refund is pending retry.');
+        });
+      }
       if (err instanceof core.HttpError) throw err;
       throw new core.HttpError(502, 'transcription_failed', message);
     }

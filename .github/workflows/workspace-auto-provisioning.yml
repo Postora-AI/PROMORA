@@ -7,6 +7,7 @@ on:
     paths:
       - 'supabase/migrations/**'
       - 'tests/workspace/workspace-auto-provisioning.test.mjs'
+      - 'tests/security/**'
       - 'package.json'
       - '.github/workflows/workspace-auto-provisioning.yml'
   push:
@@ -40,6 +41,8 @@ jobs:
         run: node --test tests/workspace/workspace-auto-provisioning.test.mjs
       - name: Workspace regression suite
         run: npm run test:workspace
+      - name: Edge Function and Staging contract tests
+        run: npm run test:functions
       - name: Security and RLS suite
         run: npm run test:security
       - name: TypeScript

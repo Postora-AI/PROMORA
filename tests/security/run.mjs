@@ -1,4 +1,4 @@
-// PROMORA security test suite — runs migrations 001 through 006 against a disposable
+// PROMORA security test suite — runs migrations 001 through 007 plus AI compatibility against a disposable
 // embedded Postgres (PGlite/WASM) with a stubbed Supabase `auth` schema.
 // This executes REAL PostgreSQL RLS/trigger/grant enforcement. It does NOT touch
 // any hosted Supabase project. Exit code 0 = all tests passed, 1 = failures.
@@ -12,6 +12,17 @@
 
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
+import { ensurePrivateWorkspaceMediaBucket } from '../../supabase/functions/_shared/workspace-media-bucket.mjs';
+import { checkWorkspaceFeatureEntitlement } from '../../supabase/functions/_shared/workspace-feature-entitlement.mjs';
+import { resolveStagingFeatureEntitlement } from '../../supabase/functions/_shared/staging-feature-entitlement.mjs';
+import { validateAgentPayload } from '../../supabase/functions/ai-agent/ai-agent-security.mjs';
+import { detectMediaContentType, isMediaContentTypeAllowed, isWorkspaceMediaKey } from '../../supabase/functions/media-storage/media-validation.mjs';
+import {
+  validateImagePayload, isValidImageBytes, resolveImageOrigins, isAllowedImageOrigin,
+} from '../../supabase/functions/ai-image-generate/ai-image-security.mjs';
+import {
+  validateVideoPayload, isValidMp4Bytes, resolveVideoOrigins, isAllowedVideoOrigin,
+} from '../../supabase/functions/ai-video-generate/ai-video-security.mjs';
 
 const results = [];
 function record(name, pass, detail = '') {
@@ -26,6 +37,15 @@ const sql003 = readFileSync(new URL('../../supabase/migrations/003_admin_credits
 const sql004 = readFileSync(new URL('../../supabase/migrations/004_generation_jobs.sql', import.meta.url), 'utf8');
 const sql005 = readFileSync(new URL('../../supabase/migrations/005_media_storage_tenant_isolation.sql', import.meta.url), 'utf8');
 const sql006 = readFileSync(new URL('../../supabase/migrations/006_notifications_recipient_isolation.sql', import.meta.url), 'utf8');
+const sql007 = readFileSync(new URL('../../supabase/migrations/007_workspace_auto_provisioning.sql', import.meta.url), 'utf8');
+const sqlAICompatibility = readFileSync(new URL('../../supabase/migrations/20261213190000_ai_backend_foundation_compatibility.sql', import.meta.url), 'utf8');
+const aiAgentSource = readFileSync(new URL('../../supabase/functions/ai-agent/index.ts', import.meta.url), 'utf8');
+const aiImageSource = readFileSync(new URL('../../supabase/functions/ai-image-generate/index.ts', import.meta.url), 'utf8');
+const aiVideoSource = readFileSync(new URL('../../supabase/functions/ai-video-generate/index.ts', import.meta.url), 'utf8');
+const mediaStorageSource = readFileSync(new URL('../../supabase/functions/media-storage/index.ts', import.meta.url), 'utf8');
+const frontendConfigSource = readFileSync(new URL('../../src/lib/supabase.ts', import.meta.url), 'utf8');
+const envExampleSource = readFileSync(new URL('../../.env.example', import.meta.url), 'utf8');
+const aiCompatibilityAdapterSource = readFileSync(new URL('../../supabase/functions/_shared/workspace-feature-entitlement.mjs', import.meta.url), 'utf8');
 
 const db = new PGlite();
 const OWNER_A = '11111111-1111-1111-1111-111111111111';
@@ -59,6 +79,7 @@ async function main() {
     CREATE ROLE anon NOLOGIN;
     CREATE ROLE authenticated NOLOGIN;
     CREATE ROLE service_role NOLOGIN BYPASSRLS;
+    CREATE ROLE supabase_auth_admin NOLOGIN;
   `);
   await db.exec(sql001);
 
@@ -103,6 +124,8 @@ async function main() {
   await db.exec(sql004);
   await db.exec(sql005);
   await db.exec(sql006);
+  await db.exec(sql007);
+  await db.exec(sqlAICompatibility);
   await db.exec(`GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;`); // harness only
   await db.exec(`GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;`); // (003 tables) harness only
 
@@ -234,10 +257,10 @@ async function main() {
   // (OUTSIDER was legitimately invited to Workspace A in Test 10, so use NEWUSER,
   // who has a profile but no membership anywhere.)
   await asUser(NEWUSER);
-  const outRead = await attempt(() => db.query(`SELECT id FROM public.workspaces`));
-  const outContent = await attempt(() => db.query(`SELECT id FROM public.content_items`));
-  record('16. non-member sees no workspace/content rows', outRead.rows.length === 0 && outContent.rows.length === 0,
-    `workspaces=${outRead.rows.length} content=${outContent.rows.length}`);
+  const outRead = await attempt(() => db.query(`SELECT id FROM public.workspaces WHERE id IN ($1,$2)`, [WS_A, WS_B]));
+  const outContent = await attempt(() => db.query(`SELECT id FROM public.content_items WHERE workspace_id IN ($1,$2)`, [WS_A, WS_B]));
+  record('16. non-member sees no other workspace/content rows', outRead.rows.length === 0 && outContent.rows.length === 0,
+    `foreignWorkspaces=${outRead.rows.length} foreignContent=${outContent.rows.length}`);
 
 
   // === Migration 003: admin credit RPCs + entitlements =====================
@@ -284,7 +307,7 @@ async function main() {
   await asUser(ADMIN);
   const t21bal = await balanceOf(WS_B);
   await asUser(MEMBER_A);
-  record('21. cross-workspace spend denied', !t21.ok && /member/i.test(t21.error || '') && t21bal === 0,
+  record('21. cross-workspace spend denied', !t21.ok && /(member|authoriz)/i.test(t21.error || '') && t21bal === 0,
     `ok=${t21.ok} err=${t21.error || '-'} balB=${t21bal}`);
 
   // 22. Members cannot mint credits via the refund RPC
@@ -477,6 +500,495 @@ async function main() {
   record('39. workspace member cannot forge notifications through client insert',
     !t39selfInsert.ok && t39selfInsert.rows.length === 0,
     `insertOk=${t39selfInsert.ok} rows=${t39selfInsert.rows.length}`);
+
+
+  // ---- AI backend compatibility: shared ledger, idempotent refunds --------
+  const AI_REQUEST = '99999999-9999-4999-8999-999999999999';
+  await asUser(MEMBER_A);
+  const aiDebit1 = await attempt(() => db.query(
+    `SELECT transaction_id, balance_after FROM public.consume_workspace_ai_credits($1::uuid, 20, $2::uuid, 'image generation')`,
+    [WS_A, AI_REQUEST],
+  ));
+  const aiDebit2 = await attempt(() => db.query(
+    `SELECT transaction_id, balance_after FROM public.consume_workspace_ai_credits($1::uuid, 20, $2::uuid, 'image generation')`,
+    [WS_A, AI_REQUEST],
+  ));
+  const aiDebitBalance = await balanceOf(WS_A);
+  record('40. AI debit uses the existing ledger and is idempotent',
+    aiDebit1.ok && aiDebit2.ok
+      && aiDebit1.rows[0]?.transaction_id === aiDebit2.rows[0]?.transaction_id
+      && aiDebit1.rows[0]?.balance_after === aiDebit2.rows[0]?.balance_after
+      && aiDebitBalance === baseA + 480,
+    `first=${aiDebit1.rows[0]?.transaction_id} replay=${aiDebit2.rows[0]?.transaction_id} balance=${aiDebitBalance}`);
+
+  const aiConflict = await attempt(() => db.query(
+    `SELECT * FROM public.consume_workspace_ai_credits($1::uuid, 21, $2::uuid, 'changed request')`,
+    [WS_A, AI_REQUEST],
+  ));
+  record('41. AI debit rejects idempotency-key reuse with a different amount',
+    !aiConflict.ok && /idempotency/i.test(aiConflict.error || ''),
+    `ok=${aiConflict.ok} error=${aiConflict.error || '-'}`);
+
+  const debitId = aiDebit1.rows[0]?.transaction_id;
+  await asService();
+  const aiRefund1 = await attempt(() => db.query(
+    `SELECT transaction_id, balance_after FROM public.refund_workspace_ai_credits($1::uuid, 'provider failure')`,
+    [debitId],
+  ));
+  const aiRefund2 = await attempt(() => db.query(
+    `SELECT transaction_id, balance_after FROM public.refund_workspace_ai_credits($1::uuid, 'provider failure retry')`,
+    [debitId],
+  ));
+  const refundRows = await db.query(
+    `SELECT count(*)::int AS count FROM public.ai_credit_transactions WHERE reverses_transaction_id = $1::uuid`,
+    [debitId],
+  );
+  const restoredBalance = await balanceOf(WS_A);
+  record('42. AI refund links to one debit and repeated refunds restore credits once',
+    aiRefund1.ok && aiRefund2.ok
+      && aiRefund1.rows[0]?.transaction_id === aiRefund2.rows[0]?.transaction_id
+      && refundRows.rows[0]?.count === 1
+      && restoredBalance === baseA + 500,
+    `refund1=${aiRefund1.rows[0]?.transaction_id} refund2=${aiRefund2.rows[0]?.transaction_id} rows=${refundRows.rows[0]?.count} balance=${restoredBalance} error1=${aiRefund1.error || '-'} error2=${aiRefund2.error || '-'}`);
+
+
+  // ---- Stale AI request recovery: refund exactly once ----------------------
+  const STALE_REQUEST = '88888888-8888-4888-8888-888888888888';
+  await asUser(MEMBER_A);
+  const staleDebit = await attempt(() => db.query(
+    `SELECT transaction_id FROM public.consume_workspace_ai_credits($1::uuid, 10, $2::uuid, 'stale video generation')`,
+    [WS_A, STALE_REQUEST],
+  ));
+  await asService();
+  const staleDebitId = staleDebit.rows[0]?.transaction_id;
+  const staleInsert = await attempt(() => db.query(
+    `INSERT INTO public.ai_generation_requests(workspace_id,request_id,actor_id,prompt_hash,credit_transaction_id,updated_at) VALUES ($1,$2,$3,$4,$5,now()-interval '11 minutes')`,
+    [WS_A, STALE_REQUEST, MEMBER_A, 'abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789', staleDebitId],
+  ));
+  const staleRecovery = await attempt(() => db.query(
+    `SELECT public.recover_stale_ai_generation_request($1::uuid,$2::uuid)`,
+    [WS_A, STALE_REQUEST],
+  ));
+  const staleState = await db.query(
+    `SELECT status,error_code FROM public.ai_generation_requests WHERE workspace_id=$1 AND request_id=$2`,
+    [WS_A, STALE_REQUEST],
+  );
+  const staleRefunds = await db.query(
+    `SELECT count(*)::int AS count FROM public.ai_credit_transactions WHERE reverses_transaction_id=$1::uuid`,
+    [staleDebitId],
+  );
+  record('43. stale AI requests are marked failed and refunded exactly once',
+    staleInsert.ok && staleRecovery.ok && staleState.rows[0]?.status === 'failed'
+      && staleState.rows[0]?.error_code === 'stale_request_refunded'
+      && staleRefunds.rows[0]?.count === 1,
+    `insert=${staleInsert.ok} recovery=${staleRecovery.ok} state=${staleState.rows[0]?.status} refunds=${staleRefunds.rows[0]?.count} insertError=${staleInsert.error || '-'} recoveryError=${staleRecovery.error || '-'}`);
+
+  // ---- Server-only request and inspection records -------------------------
+  await asUser(MEMBER_A);
+  const requestClientInsert = await attempt(() => db.query(
+    `INSERT INTO public.ai_generation_requests(workspace_id,request_id,actor_id,prompt_hash) VALUES ($1,$2,$3,$4)`,
+    [WS_A, 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', MEMBER_A, '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'],
+  ));
+  record('44. browser role cannot write AI generation request records', !requestClientInsert.ok,
+    `ok=${requestClientInsert.ok} error=${requestClientInsert.error || '-'}`);
+
+  await asService();
+  const requestServiceInsert = await attempt(() => db.query(
+    `INSERT INTO public.ai_generation_requests(workspace_id,request_id,actor_id,prompt_hash) VALUES ($1,$2,$3,$4) RETURNING id`,
+    [WS_A, 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', MEMBER_A, '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'],
+  ));
+  record('45. service role can persist an AI generation request', requestServiceInsert.ok,
+    `ok=${requestServiceInsert.ok} error=${requestServiceInsert.error || '-'}`);
+
+  await asUser(MEMBER_A);
+  const inspectionClientInsert = await attempt(() => db.query(
+    `INSERT INTO public.media_asset_inspections(media_id,workspace_id,expected_content_type,expected_size_bytes) VALUES ($1,$2,'image/png',1024)`,
+    ['aaaaaaaa-cccc-4ccc-8ccc-aaaaaaaaaaaa', WS_A],
+  ));
+  record('46. browser role cannot write media inspection records', !inspectionClientInsert.ok,
+    `ok=${inspectionClientInsert.ok} error=${inspectionClientInsert.error || '-'}`);
+
+  // ---- Agent task ownership and failure state -----------------------------
+  const taskId = 'bbbbbbbb-cccc-4ccc-8ccc-bbbbbbbbbbbb';
+  const taskOwnInsert = await attempt(() => db.query(
+    `INSERT INTO public.ai_tasks(id,workspace_id,actor_id,instruction,plan,status) VALUES ($1,$2,$3,'Make a campaign','{}'::jsonb,'planning') RETURNING id`,
+    [taskId, WS_A, MEMBER_A],
+  ));
+  const taskSpoofInsert = await attempt(() => db.query(
+    `INSERT INTO public.ai_tasks(workspace_id,actor_id,instruction,plan,status) VALUES ($1,$2,'Spoof actor','{}'::jsonb,'planning') RETURNING id`,
+    [WS_A, OWNER_B],
+  ));
+  const failedTask = await attempt(() => db.query(
+    `UPDATE public.ai_tasks SET status='failed',error_code='provider_failure' WHERE id=$1 RETURNING status`,
+    [taskId],
+  ));
+  await asService();
+  const otherActorTask = await attempt(() => db.query(
+    `INSERT INTO public.ai_tasks(workspace_id,actor_id,instruction,plan,status) VALUES ($1,$2,'Another actor task','{}'::jsonb,'planning') RETURNING id`,
+    [WS_A, OWNER_A],
+  ));
+  await asUser(MEMBER_A);
+  const crossActorUpdate = await attempt(() => db.query(
+    `UPDATE public.ai_tasks SET status='failed' WHERE id=$1 RETURNING id`,
+    [otherActorTask.rows[0]?.id],
+  ));
+  await asService();
+  const adminMembership = await attempt(() => db.query(
+    `INSERT INTO public.workspace_members(workspace_id,user_id,role) VALUES ($1,$2,'workspace_admin') RETURNING role`,
+    [WS_A, ADMIN],
+  ));
+  await asUser(ADMIN);
+  const adminDelete = await attempt(() => db.query(
+    `DELETE FROM public.ai_tasks WHERE id=$1 RETURNING id`,
+    [otherActorTask.rows[0]?.id],
+  ));
+  record('47. AI Agent task records enforce actor ownership, failed state and admin deletion',
+    taskOwnInsert.ok && !taskSpoofInsert.ok && failedTask.rows[0]?.status === 'failed'
+      && otherActorTask.ok && crossActorUpdate.ok && crossActorUpdate.rows.length === 0
+      && adminMembership.ok && adminDelete.rows.length === 1,
+    `own=${taskOwnInsert.ok} spoof=${taskSpoofInsert.ok} failedState=${failedTask.rows[0]?.status || '-'} crossActorRows=${crossActorUpdate.rows.length} adminDelete=${adminDelete.rows.length}`);
+
+
+  // ---- Four-role workspace contract: clients are review-only ---------------
+  const CLIENT_ID = '77777777-7777-4777-8777-777777777777';
+  await asSuper();
+  await db.query(`INSERT INTO auth.users (id,email,raw_user_meta_data) VALUES ($1,'client@example.com','{"full_name":"Client"}')`, [CLIENT_ID]);
+  await asService();
+  const clientMembership = await attempt(() => db.query(
+    `INSERT INTO public.workspace_members(workspace_id,user_id,role) VALUES ($1,$2,'workspace_client') RETURNING role`,
+    [WS_A, CLIENT_ID],
+  ));
+  await asUser(CLIENT_ID);
+  const clientTaskInsert = await attempt(() => db.query(
+    `INSERT INTO public.ai_tasks(workspace_id,actor_id,instruction,plan,status) VALUES ($1,$2,'Client must not create tasks','{}'::jsonb,'planning') RETURNING id`,
+    [WS_A, CLIENT_ID],
+  ));
+  const clientHelper = await attempt(() => db.query(
+    `SELECT public.is_workspace_client($1::uuid) AS is_client`, [WS_A],
+  ));
+  const clientTaskRead = await attempt(() => db.query(
+    `SELECT id FROM public.ai_tasks WHERE workspace_id=$1`, [WS_A],
+  ));
+  record('48. client membership is review-only and cannot read or create AI tasks',
+    clientMembership.ok && !clientTaskInsert.ok && clientHelper.rows[0]?.is_client === true
+      && clientTaskRead.ok && clientTaskRead.rows.length === 0,
+    `membership=${clientMembership.ok} taskInsert=${clientTaskInsert.ok} taskReadRows=${clientTaskRead.rows.length}`);
+
+  const clientBalanceBeforeDebit = await balanceOf(WS_A);
+  const clientDirectDebit = await attempt(() => db.query(
+    `SELECT transaction_id FROM public.consume_workspace_ai_credits($1::uuid, 1, $2::uuid, 'client direct debit attempt')`,
+    [WS_A, '99999999-9999-4999-8999-999999999997'],
+  ));
+  const clientLegacySpend = await attempt(() => db.query(
+    `SELECT public.spend_credits($1::uuid, 1, 'client direct spend attempt', $2)`,
+    [WS_A, 'client-direct-spend-999999999996'],
+  ));
+  await asSuper();
+  const clientBalanceAfterDebit = await balanceOf(WS_A);
+  record('48b. workspace_client cannot directly debit shared AI credits through either public spend RPC',
+    !clientDirectDebit.ok && !clientLegacySpend.ok && clientBalanceBeforeDebit === clientBalanceAfterDebit,
+    `aiDebitOk=${clientDirectDebit.ok} legacySpendOk=${clientLegacySpend.ok} before=${clientBalanceBeforeDebit} after=${clientBalanceAfterDebit} aiError=${clientDirectDebit.error || '-'} legacyError=${clientLegacySpend.error || '-'}`);
+
+
+  // ---- Edge Function contract and safe media bucket provisioning ----------
+  const allAiSources = [aiAgentSource, aiImageSource, aiVideoSource];
+  record('49. AI endpoints use the shared legacy + Staging entitlement adapter',
+    allAiSources.every(source => source.includes('checkWorkspaceFeatureEntitlement'))
+      && aiCompatibilityAdapterSource.includes('feature_entitlements')
+      && aiCompatibilityAdapterSource.includes('checkStagingFeatureEntitlement'),
+    'Agent/Image/Video share the fail-closed entitlement adapter with explicit Staging user/workspace precedence');
+
+  const entitlementAdmin = (row, error = null) => ({
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          eq: () => ({ maybeSingle: async () => ({ data: row, error }) }),
+        }),
+      }),
+    }),
+  });
+  const missingEntitlement = await checkWorkspaceFeatureEntitlement(entitlementAdmin(null), WS_A, 'ai_image');
+  const enabledEntitlement = await checkWorkspaceFeatureEntitlement(entitlementAdmin({ enabled: true, limit_value: 5 }), WS_A, 'ai_image');
+  const disabledEntitlement = await checkWorkspaceFeatureEntitlement(entitlementAdmin({ enabled: false, limit_value: null }), WS_A, 'ai_image');
+  const erroredEntitlement = await checkWorkspaceFeatureEntitlement(entitlementAdmin(null, new Error('lookup failed')), WS_A, 'ai_image');
+  record('49b. AI feature entitlement fails closed unless an explicit enabled row exists',
+    missingEntitlement.ok && missingEntitlement.enabled === false
+      && enabledEntitlement.ok && enabledEntitlement.enabled === true && enabledEntitlement.limit === 5
+      && disabledEntitlement.ok && disabledEntitlement.enabled === false
+      && !erroredEntitlement.ok && erroredEntitlement.enabled === false,
+    `missing=${missingEntitlement.enabled} enabled=${enabledEntitlement.enabled} disabled=${disabledEntitlement.enabled} errorFailsClosed=${!erroredEntitlement.ok}`);
+
+  record('50. generation endpoints provision private storage before credit debit',
+    [aiImageSource, aiVideoSource].every(source =>
+      source.includes('ensurePrivateWorkspaceMediaBucket(admin.storage)')
+      && source.indexOf('ensurePrivateWorkspaceMediaBucket(admin.storage)') < source.indexOf('consume_workspace_ai_credits')),
+    'bucket verification precedes credit consumption');
+
+  record('51. media service has exact Worker Preview CORS and no wildcard origin',
+    mediaStorageSource.includes('promora-preview.jawadazimkhan.workers.dev')
+      && mediaStorageSource.includes('parsed.origin === origin')
+      && !/Access-Control-Allow-Origin["']?\s*[:,]\s*["']\\*["']/.test(mediaStorageSource),
+    'exact origin allowlist only');
+
+  record('55. unconfigured AI providers fail before any credit debit',
+    allAiSources.every(source => source.indexOf('GEMINI_API_KEY') >= 0
+      && source.indexOf('GEMINI_API_KEY') < source.indexOf('consume_workspace_ai_credits')),
+    'provider configuration is checked before debit');
+
+  record('56. unsupported video resolutions are rejected before request claim and debit',
+    aiVideoSource.includes('isNativeVideoResolution(resolution)')
+      && aiVideoSource.indexOf('resolution_requires_transcoding') < aiVideoSource.indexOf('consume_workspace_ai_credits'),
+    '240p/480p fail closed before credits');
+
+  let bucket = null;
+  let bucketCreateCalls = 0;
+  const mockStorage = {
+    getBucket: async () => bucket
+      ? { data: bucket, error: null }
+      : { data: null, error: { status: 404 } },
+    createBucket: async (name, options) => {
+      bucketCreateCalls += 1;
+      bucket = { name, public: options.public, file_size_limit: options.fileSizeLimit, allowed_mime_types: [...options.allowedMimeTypes] };
+      return { data: bucket, error: null };
+    },
+  };
+  const bucketReady = await ensurePrivateWorkspaceMediaBucket(mockStorage);
+  record('52. media bucket helper creates and verifies a private 50 MB bucket',
+    bucketReady && bucketCreateCalls === 1 && bucket.public === false && bucket.file_size_limit === 52428800,
+    `ready=${bucketReady} creates=${bucketCreateCalls} public=${bucket?.public}`);
+
+  const badStorage = {
+    getBucket: async () => ({ data: { public: true, file_size_limit: 52428800, allowed_mime_types: [] }, error: null }),
+    createBucket: async () => { throw new Error('must not mutate an existing bucket'); },
+  };
+  const badBucketReady = await ensurePrivateWorkspaceMediaBucket(badStorage);
+  record('53. media bucket helper refuses public or mismatched existing bucket',
+    badBucketReady === false,
+    `ready=${badBucketReady}`);
+
+
+  const legacySchema = await db.query(
+    `SELECT to_regclass('public.generation_jobs') IS NOT NULL AS has_generation_jobs,
+            to_regclass('public.feature_entitlements') IS NOT NULL AS has_feature_entitlements,
+            to_regclass('public.ai_credit_transactions') IS NOT NULL AS has_shared_ledger`,
+  );
+  record('54. compatibility migration preserves legacy jobs, entitlements and the single credit ledger',
+    legacySchema.rows[0]?.has_generation_jobs === true
+      && legacySchema.rows[0]?.has_feature_entitlements === true
+      && legacySchema.rows[0]?.has_shared_ledger === true,
+    JSON.stringify(legacySchema.rows[0]));
+
+
+  // ---- Bulk stale recovery also finds a debit whose link was never saved ---
+  const ORPHAN_REQUEST = '99999999-9999-4999-8999-999999999998';
+  await asUser(MEMBER_A);
+  const orphanDebit = await attempt(() => db.query(
+    `SELECT transaction_id FROM public.consume_workspace_ai_credits($1::uuid, 10, $2::uuid, 'orphaned video generation')`,
+    [WS_A, ORPHAN_REQUEST],
+  ));
+  await asService();
+  const orphanDebitId = orphanDebit.rows[0]?.transaction_id;
+  const orphanInsert = await attempt(() => db.query(
+    `INSERT INTO public.ai_generation_requests(workspace_id,request_id,actor_id,prompt_hash,updated_at) VALUES ($1,$2,$3,$4,now()-interval '11 minutes')`,
+    [WS_A, ORPHAN_REQUEST, MEMBER_A, '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'],
+  ));
+  const bulkRecovery = await attempt(() => db.query(
+    `SELECT public.recover_stale_ai_generation_requests($1::uuid) AS recovered`,
+    [WS_A],
+  ));
+  const orphanState = await db.query(
+    `SELECT status,error_code FROM public.ai_generation_requests WHERE workspace_id=$1 AND request_id=$2`,
+    [WS_A, ORPHAN_REQUEST],
+  );
+  const orphanRefunds = await db.query(
+    `SELECT count(*)::int AS count FROM public.ai_credit_transactions WHERE reverses_transaction_id=$1::uuid`,
+    [orphanDebitId],
+  );
+  record('57. bulk stale recovery finds orphaned debits by request id and refunds once',
+    orphanInsert.ok && bulkRecovery.ok && bulkRecovery.rows[0]?.recovered >= 1
+      && orphanState.rows[0]?.status === 'failed'
+      && orphanState.rows[0]?.error_code === 'stale_request_refunded'
+      && orphanRefunds.rows[0]?.count === 1,
+    `insert=${orphanInsert.ok} recovered=${bulkRecovery.rows[0]?.recovered} state=${orphanState.rows[0]?.status} refunds=${orphanRefunds.rows[0]?.count} insertError=${orphanInsert.error || '-'} recoveryError=${bulkRecovery.error || '-'}`);
+
+
+  record('58. AI endpoints persist debit transaction ids before contacting providers',
+    allAiSources.every(source => {
+      const debitLink = source.search(/credit_transaction_id\s*:\s*debit\.transaction_id/);
+      return debitLink >= 0 && debitLink < source.indexOf('https://generativelanguage.googleapis.com');
+    }),
+    'debit linkage is saved before provider request');
+
+  record('59. each AI endpoint triggers the compatible stale-request adapter before claiming a new request',
+    allAiSources.every(source => source.includes('recoverStaleAiGenerationRequests'))
+      && aiCompatibilityAdapterSource.includes('recover_stale_ai_generation_requests')
+      && aiCompatibilityAdapterSource.includes('recover_stale_ai_generation_request')
+      && aiCompatibilityAdapterSource.includes('5 * 60 * 1000'),
+    'Agent/Image/Video use bulk recovery where available and Staging singular-RPC fallback');
+
+
+  record('60. direct AI Edge Function calls remain disabled unless the server kill switch is explicitly true',
+    allAiSources.every(source => source.includes('PROMORA_AI_GENERATION_ENABLED')
+      && source.indexOf('PROMORA_AI_GENERATION_ENABLED') < source.indexOf('consume_workspace_ai_credits')),
+    'server-side kill switch precedes every debit');
+
+  record('61. Image and Video endpoints require independent exact-true server kill switches before authentication, storage, or debit',
+    aiImageSource.includes('PROMORA_AI_IMAGE_GENERATION_ENABLED')
+      && aiImageSource.includes('Deno.env.get("PROMORA_AI_IMAGE_GENERATION_ENABLED") !== "true"')
+      && aiImageSource.indexOf('PROMORA_AI_IMAGE_GENERATION_ENABLED') < aiImageSource.indexOf('Authorization')
+      && aiVideoSource.includes('PROMORA_AI_VIDEO_GENERATION_ENABLED')
+      && aiVideoSource.includes('Deno.env.get("PROMORA_AI_VIDEO_GENERATION_ENABLED")!=="true"')
+      && aiVideoSource.indexOf('PROMORA_AI_VIDEO_GENERATION_ENABLED') < aiVideoSource.indexOf('Authorization'),
+    'paid image/video providers cannot be reached unless their separate server flags are exactly true');
+
+  record('62. Image and Video UI gates require both master and feature-specific opt-in and default false in env example',
+    frontendConfigSource.includes("env.VITE_ENABLE_AI_GENERATION === 'true' && env.VITE_ENABLE_AI_IMAGE_GENERATION === 'true'")
+      && frontendConfigSource.includes("env.VITE_ENABLE_AI_GENERATION === 'true' && env.VITE_ENABLE_AI_VIDEO_GENERATION === 'true'")
+      && envExampleSource.includes('PROMORA_AI_IMAGE_GENERATION_ENABLED=false')
+      && envExampleSource.includes('PROMORA_AI_VIDEO_GENERATION_ENABLED=false')
+      && envExampleSource.includes('VITE_ENABLE_AI_IMAGE_GENERATION=false')
+      && envExampleSource.includes('VITE_ENABLE_AI_VIDEO_GENERATION=false'),
+    'all independent Image/Video UI and server switches default false');
+
+  const validAgentPayload = {
+    workspace_id: '00000000-0000-4000-8000-000000000001', request_id: '00000000-0000-4000-8000-000000000002',
+    instruction: 'Create a short campaign for our new menu.', start_date: '2026-12-14', end_date: '2026-12-14',
+    daily_posts: 1, daily_videos: 0, platforms: 'both', publishing_mode: 'automatic', time_zone: 'Asia/Dhaka', brand: {},
+  };
+  record('63. AI Agent refuses to send campaign or brand data to Gemini without explicit privacy acknowledgement',
+    validateAgentPayload(validAgentPayload).reason === 'privacy_acknowledgement_required'
+      && validateAgentPayload({ ...validAgentPayload, privacy_acknowledged: false }).reason === 'privacy_acknowledgement_required'
+      && validateAgentPayload({ ...validAgentPayload, privacy_acknowledged: true }).ok === true,
+    'server requires an explicit true acknowledgement; missing/false values are rejected');
+
+  record('64. Legacy AI provider endpoints remain disabled by separate opt-in flags',
+    envExampleSource.includes('PROMORA_LEGACY_AI_GENERATE_ENABLED=false')
+      && envExampleSource.includes('PROMORA_LEGACY_AI_IMAGE_EDIT_ENABLED=false'),
+    'legacy text/image-edit endpoints cannot be enabled accidentally by the main Agent/Image switches');
+
+
+  // ---- Image and Video payload/security helper regression tests ----------
+  const validImagePayload = {
+    workspace_id: '00000000-0000-4000-8000-000000000001',
+    request_id: '00000000-0000-4000-8000-000000000002',
+    prompt: 'Create a clean product campaign image.',
+    aspect_ratio: '4:5',
+  };
+  record('65. Image payload validator accepts supported input and rejects unknown fields / invalid ratios',
+    validateImagePayload(validImagePayload).ok
+      && validateImagePayload({ ...validImagePayload, aspect_ratio: '7:5' }).reason === 'invalid_aspect_ratio'
+      && validateImagePayload({ ...validImagePayload, unexpected: true }).reason === 'invalid_payload',
+    'Image payload schema and aspect-ratio allow-list');
+  record('66. Image payload validator rejects malformed source asset IDs and oversized prompts',
+    validateImagePayload({ ...validImagePayload, source_media_id: 'not-a-uuid' }).reason === 'invalid_source_media_id'
+      && validateImagePayload({ ...validImagePayload, prompt: 'x'.repeat(4001) }).reason === 'invalid_prompt',
+    'Image source ID and prompt bounds');
+  const pngSignature = Uint8Array.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]);
+  const jpegSignature = Uint8Array.from([0xff,0xd8,0xff,0x00]);
+  const webpSignature = Uint8Array.from([0x52,0x49,0x46,0x46,0x00,0x00,0x00,0x00,0x57,0x45,0x42,0x50]);
+  record('67. Image byte validator checks PNG/JPEG/WebP signatures and rejects mismatched or unsupported MIME',
+    isValidImageBytes(pngSignature, 'image/png')
+      && isValidImageBytes(jpegSignature, 'image/jpeg')
+      && isValidImageBytes(webpSignature, 'image/webp')
+      && !isValidImageBytes(pngSignature, 'image/jpeg')
+      && !isValidImageBytes(Uint8Array.from([1,2,3,4]), 'image/png')
+      && !isValidImageBytes(pngSignature, 'image/gif'),
+    'Image content-signature checks');
+  const imageOrigins = resolveImageOrigins('https://studio.example.com,http://localhost:5173,https://bad.example.com/path');
+  record('68. Image origin allow-list rejects unconfigured origins and origin URLs with paths',
+    isAllowedImageOrigin('https://studio.example.com', imageOrigins)
+      && isAllowedImageOrigin('http://localhost:5173', imageOrigins)
+      && !isAllowedImageOrigin('https://bad.example.com', imageOrigins)
+      && !isAllowedImageOrigin('https://bad.example.com/path', imageOrigins),
+    'Image CORS origin validation');
+
+  const validVideoPayload = {
+    workspace_id: '00000000-0000-4000-8000-000000000001',
+    request_id: '00000000-0000-4000-8000-000000000003',
+    prompt: 'Create a short vertical product video.',
+    aspect_ratio: '9:16',
+    duration_seconds: 15,
+    resolution: '720p',
+  };
+  record('69. Video payload validator accepts supported settings and rejects unsupported duration/resolution/ratio',
+    validateVideoPayload(validVideoPayload).ok
+      && validateVideoPayload({ ...validVideoPayload, duration_seconds: 60 }).reason === 'invalid_duration'
+      && validateVideoPayload({ ...validVideoPayload, resolution: '4k' }).reason === 'invalid_resolution'
+      && validateVideoPayload({ ...validVideoPayload, aspect_ratio: '1:1' }).reason === 'invalid_aspect_ratio',
+    'Video duration, resolution and aspect-ratio allow-lists');
+  record('70. Video payload validator rejects unknown fields and malformed identifiers',
+    validateVideoPayload({ ...validVideoPayload, extra: 'unexpected' }).reason === 'invalid_payload'
+      && validateVideoPayload({ ...validVideoPayload, workspace_id: 'invalid' }).reason === 'invalid_workspace_id'
+      && validateVideoPayload({ ...validVideoPayload, prompt: 'tiny' }).reason === 'invalid_prompt',
+    'Video payload schema and bounds');
+  const mp4Signature = new Uint8Array(1024);
+  mp4Signature.set([0x66,0x74,0x79,0x70], 4);
+  record('71. MP4 validator requires a Uint8Array of minimum size and an ftyp marker',
+    isValidMp4Bytes(mp4Signature)
+      && !isValidMp4Bytes(Uint8Array.from([0,0,0,0,0x66,0x74,0x79,0x70]))
+      && !isValidMp4Bytes(new Uint8Array(1024)),
+    'MP4 container signature and minimum length');
+  const videoOrigins = resolveVideoOrigins('https://video.example.com,http://127.0.0.1:8787,https://evil.example.com/path');
+  record('72. Video origin allow-list rejects unconfigured origins and origin URLs with paths',
+    isAllowedVideoOrigin('https://video.example.com', videoOrigins)
+      && isAllowedVideoOrigin('http://127.0.0.1:8787', videoOrigins)
+      && !isAllowedVideoOrigin('https://evil.example.com', videoOrigins)
+      && !isAllowedVideoOrigin('https://evil.example.com/path', videoOrigins),
+    'Video CORS origin validation');
+
+
+  const gifBytes = new TextEncoder().encode('GIF89a');
+  const pdfBytes = new TextEncoder().encode('%PDF-1.7');
+  const mp4Bytes = new Uint8Array(16); mp4Bytes.set(new TextEncoder().encode('ftyp'), 4); mp4Bytes.set(new TextEncoder().encode('isom'), 8);
+  const quicktimeBytes = new Uint8Array(16); quicktimeBytes.set(new TextEncoder().encode('ftyp'), 4); quicktimeBytes.set(new TextEncoder().encode('qt  '), 8);
+  record('73. media-storage signature detector recognizes GIF, PDF, MP4 and QuickTime containers',
+    detectMediaContentType(gifBytes) === 'image/gif'
+      && detectMediaContentType(pdfBytes) === 'application/pdf'
+      && detectMediaContentType(mp4Bytes) === 'video/mp4'
+      && detectMediaContentType(quicktimeBytes) === 'video/quicktime'
+      && detectMediaContentType(Uint8Array.from([1,2,3,4])) === null,
+    'Server-side media type is detected from bytes, not client MIME');
+  record('74. media-storage rejects content-type spoofing and cross-kind uploads',
+    isMediaContentTypeAllowed('image', 'image/png', 'image/png')
+      && isMediaContentTypeAllowed('video', 'video/mp4', 'video/mp4')
+      && isMediaContentTypeAllowed('brief', 'application/pdf', 'application/pdf')
+      && !isMediaContentTypeAllowed('image', 'image/gif', 'image/png')
+      && !isMediaContentTypeAllowed('video', 'image/png', 'video/mp4')
+      && !isMediaContentTypeAllowed('brief', 'image/png', 'application/pdf'),
+    'Detected MIME must match expected MIME and allowed asset kind');
+
+
+  record('75. media-storage object keys are bound to exact workspace and media IDs',
+    isWorkspaceMediaKey('ws-1/media-1/file.png', 'ws-1', 'media-1')
+      && !isWorkspaceMediaKey('ws-2/media-1/file.png', 'ws-1', 'media-1')
+      && !isWorkspaceMediaKey('ws-1/media-2/file.png', 'ws-1', 'media-1')
+      && !isWorkspaceMediaKey('ws-10/media-1/file.png', 'ws-1', 'media-1')
+      && !isWorkspaceMediaKey('ws-1/media-1/', 'ws-1', 'media-1')
+      && !isWorkspaceMediaKey('x'.repeat(513), 'ws-1', 'media-1'),
+    'Reject cross-workspace, cross-media, prefix-confusion, empty and oversized object keys');
+
+
+  // ---- Live Staging entitlement adapter regression tests ----------------
+  record('76. Staging entitlement adapter fails closed when rows or keys are missing',
+    resolveStagingFeatureEntitlement(undefined, undefined, 'ai_agent').enabled === false
+      && resolveStagingFeatureEntitlement({}, {}, 'ai_agent').enabled === false
+      && resolveStagingFeatureEntitlement(undefined, { ai_agent: false }, 'ai_agent').enabled === false,
+    'Absent overrides never inherit an implicit plan allow');
+  record('77. Staging entitlement adapter requires explicit true and preserves user precedence',
+    resolveStagingFeatureEntitlement(undefined, { ai_agent: true }, 'ai_agent').enabled === true
+      && resolveStagingFeatureEntitlement({ ai_agent: true }, { ai_agent: false }, 'ai_agent').enabled === true
+      && resolveStagingFeatureEntitlement({ ai_agent: false }, { ai_agent: true }, 'ai_agent').enabled === false,
+    'User true overrides workspace false; user false denies workspace true');
+  record('78. Staging entitlement adapter ignores malformed truthy values',
+    resolveStagingFeatureEntitlement({ ai_agent: 'true' }, { ai_agent: 1 }, 'ai_agent').enabled === false
+      && resolveStagingFeatureEntitlement({ ai_agent: null }, { ai_agent: 'enabled' }, 'ai_agent').enabled === false,
+    'Only literal JSON booleans can grant access');
+
+  record('79. AI endpoints normalize Hosted Staging pre-debit balance responses',
+    allAiSources.every(source => source.includes('resolveAiCreditBalanceAfter'))
+      && aiCompatibilityAdapterSource.includes('unlimited_usage:')
+      && aiCompatibilityAdapterSource.includes('debit.balance_after - amount'),
+    'Staging responses are reconciled against the ledger; unlimited usage is not decremented');
 
   const failed = results.filter(r => !r.pass);
   console.log(`\n=== ${results.length - failed.length}/${results.length} security tests passed ===`);

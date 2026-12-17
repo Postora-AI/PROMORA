@@ -4,6 +4,7 @@
 // new source asset. Arbitrary external image URLs are never accepted.
 // The original asset is never modified; the edited result is a new asset.
 import * as core from '../_shared/core.mjs';
+import { canUseWorkspaceAi } from '../_shared/workspace-role.mjs';
 import {
   CONTAINER_EXT, CONTAINER_TYPE, MAX_IMAGE_BYTES, aspectToPixels, validateImageBody,
   isSafeProviderUrl, isUuid, parseImageProviderResponse, sniffMedia,
@@ -60,6 +61,18 @@ Deno.serve(async (req: Request) => {
 
     const { client, user } = await core.requireUser(req);
     await core.assertWorkspaceMember(client, workspaceId);
+    const { data: membership, error: membershipError } = await client
+      .from('workspace_members')
+      .select('role')
+      .eq('workspace_id', workspaceId)
+      .eq('user_id', user.id)
+      .maybeSingle();
+    if (membershipError || !membership || !canUseWorkspaceAi(membership.role)) {
+      throw new core.HttpError(403, 'workspace_ai_permission_denied', 'This workspace role cannot use AI image editing.');
+    }
+    if (core.env('PROMORA_LEGACY_AI_IMAGE_EDIT_ENABLED') !== 'true') {
+      throw new core.HttpError(503, 'feature_disabled', 'Legacy AI image editing is disabled until a verified $0 provider path is approved.');
+    }
     const service = core.serviceClient();
 
     let job = await core.findJob(service, workspaceId, clientRequestId);
@@ -83,6 +96,7 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+    let debitCommittedThisAttempt = 0;
     try {
       // Resolve + validate the source image inside this workspace.
       let sourceBytes: Uint8Array;
@@ -111,6 +125,9 @@ Deno.serve(async (req: Request) => {
 
       if (creditCost > 0 && job.credits_charged === 0) {
         await core.spendCredits(service, workspaceId, creditCost, clientRequestId, `AI image edit (${aspectRatio})`);
+        // Track the successful ledger debit before updating the job row. If
+        // that row update fails, the catch path must still refund the debit.
+        debitCommittedThisAttempt = creditCost;
         job = await core.updateJob(service, job.id, { credits_charged: creditCost, status: 'running', attempts: (job.attempts || 0) + 1 });
       } else if (job.status === 'queued') {
         job = await core.updateJob(service, job.id, { status: 'running', attempts: (job.attempts || 0) + 1 });
@@ -166,7 +183,44 @@ Deno.serve(async (req: Request) => {
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       const failed = await core.updateJob(service, job.id, { status: 'failed', error_detail: message.slice(0, 1000) }).catch(() => job);
-      await core.refundJobOnce(service, failed, 'AI image edit failed').catch(() => undefined);
+      if (debitCommittedThisAttempt > 0 && failed.credits_charged !== debitCommittedThisAttempt) {
+        // Persist the known debit first so a transient refund failure can be
+        // retried when this failed request is resumed.
+        const linkedForRefund = await core.updateJob(service, job.id, {
+          credits_charged: debitCommittedThisAttempt,
+          status: 'failed',
+          error_detail: message.slice(0, 1000),
+        }).catch(() => null);
+        if (linkedForRefund) {
+          await core.refundJobOnce(service, linkedForRefund, 'AI image edit failed after debit').catch(() => {
+            throw new core.HttpError(503, 'credit_refund_pending', 'Image edit failed and its credit refund is pending retry.');
+          });
+        } else {
+          // If the job row itself is unavailable, make one direct idempotent
+          // refund attempt. The 503 makes the unresolved state explicit.
+          await core.refundCredits(
+            service, workspaceId, debitCommittedThisAttempt, clientRequestId,
+            'AI image edit failed before debit could be linked to job',
+          ).catch(async () => {
+            const recoveryJob = await core.updateJob(service, job.id, {
+              credits_charged: debitCommittedThisAttempt,
+              status: 'failed',
+              error_detail: message.slice(0, 1000),
+            }).catch(() => null);
+            if (recoveryJob) {
+              await core.refundJobOnce(service, recoveryJob, 'AI image edit failed; retrying unlinked debit refund').catch(() => {
+                throw new core.HttpError(503, 'credit_refund_pending', 'Image edit failed and its credit refund requires reconciliation.');
+              });
+              return;
+            }
+            throw new core.HttpError(503, 'credit_refund_pending', 'Image edit failed and its credit refund requires reconciliation.');
+          });
+        }
+      } else {
+        await core.refundJobOnce(service, failed, 'AI image edit failed').catch(() => {
+          throw new core.HttpError(503, 'credit_refund_pending', 'Image edit failed and its credit refund is pending retry.');
+        });
+      }
       if (err instanceof core.HttpError) throw err;
       throw new core.HttpError(502, 'generation_failed', message);
     }

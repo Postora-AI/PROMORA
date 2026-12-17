@@ -1,0 +1,28 @@
+-- Candidate remediation for the observed Hosted Staging Storage policy gap.
+-- REVIEW / DISPOSABLE TEST ONLY. Do not execute against Hosted Staging or Production.
+--
+-- The current media-storage Edge Function creates one-time signed upload URLs
+-- with upsert=false and assigns a fresh UUID-based object key for each asset.
+-- Its upload flow requires INSERT, while authenticated object UPDATE is not
+-- needed. Removing this policy prevents an authenticated workspace member from
+-- replacing a previously validated object through Storage upsert.
+--
+-- Validate the complete media lifecycle and Storage API behavior on a disposable
+-- sanitized Staging clone before creating a timestamped migration.
+--
+-- Expected postcondition:
+--   authenticated workspace members can INSERT valid new object keys;
+--   authenticated workspace members cannot UPDATE existing objects;
+--   validated objects remain downloadable only through the existing validated
+--   SELECT policy / media-storage signed-download flow.
+--
+-- Do not grant broad UPDATE as a workaround.
+--
+-- Source audit (PR #47 branch): media-storage, ai-image-generate and
+-- ai-video-generate all use fresh UUID-based object keys and upsert=false.
+-- The shared bucket helper only reads/creates bucket configuration. No
+-- inspected Edge Function write path needs authenticated object UPDATE.
+-- This does not establish that every frontend/legacy caller avoids UPDATE;
+-- verify all app-facing replace/delete/version flows through the real Storage
+-- API on a disposable sanitized environment before applying this policy.
+drop policy if exists workspace_media_update on storage.objects;

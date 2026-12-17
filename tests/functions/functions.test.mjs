@@ -7,6 +7,7 @@ import {
   parseVideoProviderResponse, resolutionHeight, sniffMedia, validateDuration, validateResolution,
 } from '../../supabase/functions/_shared/validate.mjs';
 import { cuesToSRT, cuesToVTT, formatTimestamp, segmentsToCues } from '../../supabase/functions/_shared/subtitles.mjs';
+import { canUseWorkspaceAi, normalizeWorkspaceMembershipRole } from '../../supabase/functions/_shared/workspace-role.mjs';
 
 const bytes = (arr) => new Uint8Array(arr);
 
@@ -146,4 +147,241 @@ test('private Storage keys are strictly scoped to their workspace', () => {
   assert.equal(isWorkspaceStorageKey(a + String.fromCharCode(92) + 'private.png', a), false);
   assert.equal(isWorkspaceStorageKey('legacy/private.png', a), false);
   assert.equal(isWorkspaceStorageKey(null, a), false);
+});
+
+
+import {
+  checkWorkspaceFeatureEntitlement,
+  recoverStaleAiGenerationRequests,
+  resolveAiCreditBalanceAfter,
+} from '../../supabase/functions/_shared/workspace-feature-entitlement.mjs';
+
+function adapterQuery(result, calls, table) {
+  return {
+    select(columns) { calls.push([table, 'select', columns]); return this; },
+    eq(column, value) { calls.push([table, 'eq', column, value]); return this; },
+    lt(column, value) { calls.push([table, 'lt', column, value]); return this; },
+    order(column, options) { calls.push([table, 'order', column, options]); return this; },
+    maybeSingle() { return Promise.resolve(result); },
+    range(start, end) { calls.push([table, 'range', start, end]); return Promise.resolve(result); },
+  };
+}
+
+function adapterAdmin({ tables = {}, rpcResults = {} } = {}) {
+  const calls = [];
+  return {
+    calls,
+    from(table) {
+      calls.push(['from', table]);
+      return adapterQuery(tables[table] ?? { data: null, error: null }, calls, table);
+    },
+    async rpc(name, args) {
+      calls.push(['rpc', name, args]);
+      const result = rpcResults[name] ?? { data: null, error: null };
+      return typeof result === 'function' ? result(args) : result;
+    },
+  };
+}
+
+test('AI entitlement adapter keeps the legacy feature_entitlements contract', async () => {
+  const admin = adapterAdmin({
+    tables: { feature_entitlements: { data: { enabled: true, limit_value: 7 }, error: null } },
+  });
+  assert.deepEqual(
+    await checkWorkspaceFeatureEntitlement(admin, 'workspace-a', 'ai_agent', 'user-a'),
+    { ok: true, enabled: true, limit: 7 },
+  );
+  assert.equal(admin.calls.some(call => call[1] === 'workspace_entitlements'), false);
+});
+
+test('AI entitlement adapter falls back to explicit Staging user/workspace overrides', async () => {
+  const admin = adapterAdmin({
+    tables: {
+      feature_entitlements: { data: null, error: { code: 'PGRST205' } },
+      user_entitlements: { data: { feature_overrides: { ai_agent: true } }, error: null },
+      workspace_entitlements: { data: { feature_overrides: { ai_agent: false } }, error: null },
+    },
+  });
+  const granted = await checkWorkspaceFeatureEntitlement(admin, 'workspace-a', 'ai_agent', 'user-a');
+  assert.equal(granted.ok, true);
+  assert.equal(granted.enabled, true);
+  assert.equal(granted.source, 'user');
+
+  const deniedAdmin = adapterAdmin({
+    tables: {
+      feature_entitlements: { data: null, error: { code: '42P01' } },
+      user_entitlements: { data: { feature_overrides: { ai_agent: false } }, error: null },
+      workspace_entitlements: { data: { feature_overrides: { ai_agent: true } }, error: null },
+    },
+  });
+  const denied = await checkWorkspaceFeatureEntitlement(deniedAdmin, 'workspace-a', 'ai_agent', 'user-a');
+  assert.equal(denied.ok, true);
+  assert.equal(denied.enabled, false);
+  assert.equal(denied.source, 'user');
+});
+
+test('AI entitlement adapter fails closed for missing Staging overrides and unexpected errors', async () => {
+  const missing = adapterAdmin({
+    tables: {
+      feature_entitlements: { data: null, error: { code: 'PGRST205' } },
+      user_entitlements: { data: null, error: null },
+      workspace_entitlements: { data: null, error: null },
+    },
+  });
+  const noGrant = await checkWorkspaceFeatureEntitlement(missing, 'workspace-a', 'ai_agent', 'user-a');
+  assert.equal(noGrant.ok, true);
+  assert.equal(noGrant.enabled, false);
+
+  const failed = adapterAdmin({
+    tables: { feature_entitlements: { data: null, error: { code: '42501' } } },
+  });
+  assert.deepEqual(
+    await checkWorkspaceFeatureEntitlement(failed, 'workspace-a', 'ai_agent', 'user-a'),
+    { ok: false, enabled: false, limit: null },
+  );
+  assert.equal(failed.calls.some(call => call[1] === 'workspace_entitlements'), false);
+});
+
+test('Staging stale-request adapter falls back to the singular locked RPC', async () => {
+  const requestId = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+  const admin = adapterAdmin({
+    tables: { ai_generation_requests: { data: [{ request_id: requestId }], error: null } },
+    rpcResults: {
+      recover_stale_ai_generation_requests: { data: null, error: { code: 'PGRST202' } },
+      recover_stale_ai_generation_request: ({ p_request_id }) => ({
+        data: [{ recovered: p_request_id === requestId, outcome: 'stale_request_failed_and_refunded' }],
+        error: null,
+      }),
+    },
+  });
+  const result = await recoverStaleAiGenerationRequests(admin, 'workspace-a', {
+    now: () => new Date('2026-12-17T00:10:00.000Z'),
+  });
+  assert.deepEqual(result, { ok: true, recoveredCount: 1 });
+  assert.ok(admin.calls.some(call => call[0] === 'rpc' && call[1] === 'recover_stale_ai_generation_request'));
+  assert.ok(admin.calls.some(call => call[0] === 'ai_generation_requests' && call[1] === 'lt'
+    && call[2] === 'updated_at' && call[3] === '2026-12-17T00:05:00.000Z'));
+});
+
+test('Staging stale-request adapter does not mask unexpected bulk RPC failures', async () => {
+  const admin = adapterAdmin({
+    rpcResults: { recover_stale_ai_generation_requests: { data: null, error: { code: '42501' } } },
+  });
+  assert.deepEqual(
+    await recoverStaleAiGenerationRequests(admin, 'workspace-a'),
+    { ok: false, recoveredCount: 0 },
+  );
+  assert.equal(admin.calls.some(call => call[0] === 'from'), false);
+});
+
+
+test('Staging credit balance adapter corrects the RPC pre-debit balance using the debit ledger row', async () => {
+  const admin = adapterAdmin({
+    tables: {
+      ai_credit_transactions: { data: { delta: -20, reason: 'ai_image_generation' }, error: null },
+    },
+  });
+  assert.deepEqual(
+    await resolveAiCreditBalanceAfter(admin, { source: 'workspace' }, {
+      transaction_id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+      balance_after: 100,
+    }, 20),
+    { ok: true, balance: 80 },
+  );
+});
+
+test('Staging credit balance adapter does not subtract unlimited usage', async () => {
+  const admin = adapterAdmin({
+    tables: {
+      ai_credit_transactions: { data: { delta: 0, reason: 'unlimited_usage:ai_video_generation' }, error: null },
+    },
+  });
+  assert.deepEqual(
+    await resolveAiCreditBalanceAfter(admin, { source: 'user' }, {
+      transaction_id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+      balance_after: 100,
+    }, 20),
+    { ok: true, balance: 100 },
+  );
+});
+
+test('Legacy credit balance remains unchanged and Staging reconciliation fails closed on mismatched ledger rows', async () => {
+  const legacy = adapterAdmin();
+  assert.deepEqual(
+    await resolveAiCreditBalanceAfter(legacy, { enabled: true }, { balance_after: 73 }, 20),
+    { ok: true, balance: 73 },
+  );
+  assert.equal(legacy.calls.length, 0);
+
+  const mismatch = adapterAdmin({
+    tables: {
+      ai_credit_transactions: { data: { delta: -19, reason: 'ai_agent_generation' }, error: null },
+    },
+  });
+  assert.deepEqual(
+    await resolveAiCreditBalanceAfter(mismatch, { source: 'workspace' }, {
+      transaction_id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+      balance_after: 100,
+    }, 20),
+    { ok: false, balance: null },
+  );
+});
+
+
+import { resolveStagingFeatureEntitlement } from '../../supabase/functions/_shared/staging-feature-entitlement.mjs';
+
+test('Staging entitlement resolver denies malformed feature values instead of falling through to workspace grants', () => {
+  assert.deepEqual(
+    resolveStagingFeatureEntitlement({ ai_agent: 'true' }, { ai_agent: true }, 'ai_agent'),
+    { ok: false, enabled: false, source: 'invalid_override_value' },
+  );
+  assert.deepEqual(
+    resolveStagingFeatureEntitlement({}, { ai_image: 'enabled' }, 'ai_image'),
+    { ok: false, enabled: false, source: 'invalid_override_value' },
+  );
+  assert.deepEqual(
+    resolveStagingFeatureEntitlement({ ai_video: null }, { ai_video: true }, 'ai_video'),
+    { ok: false, enabled: false, source: 'invalid_override_value' },
+  );
+});
+
+test('Staging entitlement resolver preserves explicit user precedence and default deny', () => {
+  assert.deepEqual(
+    resolveStagingFeatureEntitlement({ ai_agent: false }, { ai_agent: true }, 'ai_agent'),
+    { ok: true, enabled: false, source: 'user' },
+  );
+  assert.deepEqual(
+    resolveStagingFeatureEntitlement({ ai_agent: true }, { ai_agent: false }, 'ai_agent'),
+    { ok: true, enabled: true, source: 'user' },
+  );
+  assert.deepEqual(
+    resolveStagingFeatureEntitlement({}, { ai_agent: false }, 'ai_agent'),
+    { ok: true, enabled: false, source: 'default_deny' },
+  );
+});
+
+
+test('workspace AI role adapter supports canonical and legacy membership values only', () => {
+  const pairs = [
+    ['workspace_owner', 'workspace_owner'],
+    ['owner', 'workspace_owner'],
+    ['workspace_admin', 'workspace_admin'],
+    ['admin', 'workspace_admin'],
+    ['workspace_member', 'workspace_member'],
+    ['member', 'workspace_member'],
+    ['workspace_client', 'workspace_client'],
+    ['client', 'workspace_client'],
+  ];
+  for (const [input, expected] of pairs) {
+    assert.equal(normalizeWorkspaceMembershipRole(input), expected);
+  }
+  for (const role of ['super_admin', 'user', 'unknown', null, undefined, 42]) {
+    assert.equal(normalizeWorkspaceMembershipRole(role), null);
+  }
+  for (const role of ['owner', 'admin', 'member', 'workspace_owner', 'workspace_admin', 'workspace_member']) {
+    assert.equal(canUseWorkspaceAi(role), true);
+  }
+  for (const role of ['client', 'workspace_client', 'super_admin', 'user', null]) {
+    assert.equal(canUseWorkspaceAi(role), false);
+  }
 });
