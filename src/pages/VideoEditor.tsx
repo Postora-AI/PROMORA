@@ -152,9 +152,13 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
           ? await signedWorkspaceMediaUrl(mediaId ?? '', workspaceId)
           : isLegacyMedia ? null : await signedMediaUrl(storageKey);
         if (url) updates.set(c.id, url);
-        else unavailable.set(c.id, isLegacyMedia
-          ? 'This clip uses the previous media storage format. Re-upload the original MP4 or QuickTime file to restore it.'
-          : 'This workspace media file could not be restored. Re-upload the original MP4 or QuickTime file.');
+        else {
+          const mediaLabel = c.mediaType === 'image' ? 'image' : 'video';
+          const supportedFiles = c.mediaType === 'image' ? 'PNG, JPEG or WebP image' : 'MP4 or QuickTime video';
+          unavailable.set(c.id, isLegacyMedia
+            ? `This clip uses the previous media storage format. Re-upload the original ${supportedFiles} to restore it.`
+            : `This workspace ${mediaLabel} could not be restored. Re-upload the original ${supportedFiles}.`);
+        }
       }
       if (live && (updates.size || unavailable.size)) {
         setProject(p => ({
