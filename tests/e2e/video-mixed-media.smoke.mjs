@@ -10,7 +10,7 @@ try {
   page.on('pageerror', error => failures.push(`Browser runtime error: ${error.message}`));
 
   await page.goto(new URL('/app/video', baseUrl).toString(), { waitUntil: 'domcontentloaded' });
-  await page.getByRole('heading', { name: /Long Video Editor/i }).waitFor();
+  await page.getByRole('heading', { name: /60.?90 second videos/i }).waitFor().catch(async error => {\n    console.error('Video Studio route diagnostic:', { url: page.url(), text: (await page.locator('#root').innerText()).slice(0, 1800) });\n    throw error;\n  });
 
   // Generate a real PNG fixture in Chromium; no network or external media is used.
   const pngBase64 = await page.evaluate(() => {
