@@ -46,6 +46,19 @@ export function probeVideo(url: string): Promise<{ duration: number; width: numb
   });
 }
 
+/** Read still-image dimensions without accepting SVG or relying on file extensions. */
+export function probeImage(url: string): Promise<{ width: number; height: number }> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      if (!img.naturalWidth || !img.naturalHeight) reject(new Error('This image has invalid dimensions.'));
+      else resolve({ width: img.naturalWidth, height: img.naturalHeight });
+    };
+    img.onerror = () => reject(new Error('Could not read this image file (unsupported or corrupt image).'));
+    img.src = url;
+  });
+}
+
 export function probeAudio(url: string): Promise<{ duration: number }> {
   return new Promise((resolve, reject) => {
     const a = document.createElement('audio');
@@ -101,11 +114,22 @@ function loadVideoEl(src: string): Promise<HTMLVideoElement> {
   });
 }
 
-function drawCover(ctx: CanvasRenderingContext2D, v: HTMLVideoElement, W: number, H: number, zoom = 1, dx = 0) {
-  const vw = v.videoWidth || 16, vh = v.videoHeight || 9;
+function drawCover(ctx: CanvasRenderingContext2D, source: HTMLVideoElement | HTMLImageElement, W: number, H: number, zoom = 1, dx = 0) {
+  const vw = source instanceof HTMLVideoElement ? source.videoWidth || 16 : source.naturalWidth || 16;
+  const vh = source instanceof HTMLVideoElement ? source.videoHeight || 9 : source.naturalHeight || 9;
   const scale = Math.max(W / vw, H / vh) * zoom;
   const dw = vw * scale, dh = vh * scale;
-  ctx.drawImage(v, (W - dw) / 2 + dx, (H - dh) / 2, dw, dh);
+  ctx.drawImage(source, (W - dw) / 2 + dx, (H - dh) / 2, dw, dh);
+}
+
+function loadImageEl(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('An image clip could not be loaded for export (missing or unsupported file).'));
+    img.src = src;
+  });
 }
 
 function drawOverlayText(ctx: CanvasRenderingContext2D, settings: EditorSettings, W: number, H: number) {
@@ -183,8 +207,12 @@ export async function renderExport(opts: ExportOptions): Promise<ExportResult> {
   if (!ctx) throw new Error('Canvas 2D is not available in this browser.');
 
   onProgress?.(0.02, 'Loading clips…');
-  const els = new Map<string, HTMLVideoElement>();
-  for (const c of ready) els.set(c.id, await loadVideoEl(c.srcUrl as string));
+  const els = new Map<string, HTMLVideoElement | HTMLImageElement>();
+  for (const c of ready) {
+    els.set(c.id, c.mediaType === 'image'
+      ? await loadImageEl(c.srcUrl as string)
+      : await loadVideoEl(c.srcUrl as string));
+  }
 
   // --- audio graph (best effort; video-only fallback stays honest) --------
   const notes: string[] = [];
@@ -200,8 +228,11 @@ export async function renderExport(opts: ExportOptions): Promise<ExportResult> {
     og.gain.value = project.settings.preserveOriginalAudio && !project.settings.originalMuted ? project.settings.originalVolume : 0;
     og.connect(master);
     for (const c of ready) {
-      const src = actx.createMediaElementSource(els.get(c.id) as HTMLVideoElement);
-      src.connect(og);
+      const el = els.get(c.id);
+      if (el instanceof HTMLVideoElement) {
+        const src = actx.createMediaElementSource(el);
+        src.connect(og);
+      }
     }
     if (musicEl) {
       const ms = actx.createMediaElementSource(musicEl);
@@ -238,7 +269,9 @@ export async function renderExport(opts: ExportOptions): Promise<ExportResult> {
     let raf = 0; let startTs = 0; let cancelled = false;
     const stopAll = () => {
       cancelAnimationFrame(raf);
-      for (const v of els.values()) { try { v.pause(); } catch { /* noop */ } }
+      for (const v of els.values()) {
+        if (v instanceof HTMLVideoElement) { try { v.pause(); } catch { /* noop */ } }
+      }
       if (musicEl) { try { musicEl.pause(); } catch { /* noop */ } }
       if (actx) { actx.close().catch(() => undefined); }
     };
@@ -288,11 +321,18 @@ export async function renderExport(opts: ExportOptions): Promise<ExportResult> {
         const s = offsets.get(c.id) as number; const d = effectiveClipDuration(c);
         if (t >= s && t < s + d) { active = c; clipStart = s; local = t - s; break; }
       }
-      const el = els.get(active.id) as HTMLVideoElement;
-      const target = active.trimStart + local;
-      if (Math.abs(el.currentTime - target) > 0.35 || el.paused) {
-        el.currentTime = target;
-        el.play().catch(() => undefined);
+      const el = els.get(active.id);
+      // Still images occupy their configured timeline duration. Pause every
+      // inactive video so audio cannot leak underneath image clips.
+      for (const [clipId, visual] of els) {
+        if (clipId !== active.id && visual instanceof HTMLVideoElement && !visual.paused) visual.pause();
+      }
+      if (el instanceof HTMLVideoElement) {
+        const target = active.trimStart + local;
+        if (Math.abs(el.currentTime - target) > 0.35 || el.paused) {
+          el.currentTime = target;
+          el.play().catch(() => undefined);
+        }
       }
       if (musicEl && musicEl.paused) musicEl.play().catch(() => undefined);
 
