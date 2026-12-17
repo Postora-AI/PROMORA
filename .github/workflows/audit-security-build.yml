@@ -9,6 +9,7 @@ on:
     branches:
       - main
       - arena/05371413-promora
+      - feature/workspace-context-foundation
 permissions:
   contents: read
 jobs:
