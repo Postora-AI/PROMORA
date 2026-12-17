@@ -10,7 +10,7 @@ on:
       - "src/pages/Agent.tsx"
       - "src/pages/Auth.tsx"
       - "src/components/layouts.tsx"
-      - "docs/HYPERFRAMES_FREE_LOCAL_RENDERING_ADOPTION.md"
+      - "docs/HYPERFRAMES_LOCAL_RENDERER.md"
       - ".github/workflows/hyperframes-local-renderer.yml"
   push:
     branches:
@@ -18,7 +18,7 @@ on:
     paths:
       - "tools/hyperframes-local-renderer/**"
       - "src/pages/Studios.tsx"
-      - "docs/HYPERFRAMES_FREE_LOCAL_RENDERING_ADOPTION.md"
+      - "docs/HYPERFRAMES_LOCAL_RENDERER.md"
       - ".github/workflows/hyperframes-local-renderer.yml"
   workflow_dispatch:
 
