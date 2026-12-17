@@ -85,7 +85,8 @@ test("real Supabase Storage API: signed upload, validation, replay rejection, do
     assert.ok(download.signed_url);
     const downloaded = await fetch(download.signed_url, { cache: "no-store" });
     assert.equal(downloaded.status, 200);
-    assert.deepEqual(Buffer.from(await downloaded.arrayBuffer()), validPng);
+    assert.deepEqual(Buffer.from(await downloaded.arrayBuffer()), validPng,
+      "the original validated object must remain byte-for-byte unchanged after replay rejection");
 
     const invalid = await invoke(user, {
       action: "create_upload", workspace_id: workspaceId, kind: "image",
