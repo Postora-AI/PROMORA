@@ -664,7 +664,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
                 <div className="absolute inset-0 flex flex-col items-center justify-center px-8 text-center" style={{ background: 'linear-gradient(170deg,#521D2A,#141416 55%,#08090C)' }}>
                   <Film size={36} className="text-brand mb-3" />
                   <p className="text-white font-semibold text-sm">{activeClip ? `${activeClip.label} has no footage yet` : 'No clips yet'}</p>
-                  <p className="text-white/60 text-xs mt-1.5 leading-relaxed">Upload a video to this clip or generate it, then press play. The timeline keeps moving so you can review timing and captions.</p>
+                  <p className="text-white/60 text-xs mt-1.5 leading-relaxed">Upload a video or still image to this clip, or generate a video when a provider is configured, then press play. The timeline keeps moving so you can review timing and captions.</p>
                   <video ref={videoRef} className="hidden" playsInline />
                 </div>
               )}
