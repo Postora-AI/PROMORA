@@ -184,15 +184,31 @@ Deno.serve(async (req: Request) => {
       const message = err instanceof Error ? err.message : String(err);
       const failed = await core.updateJob(service, job.id, { status: 'failed', error_detail: message.slice(0, 1000) }).catch(() => job);
       if (debitCommittedThisAttempt > 0 && failed.credits_charged !== debitCommittedThisAttempt) {
-        // The debit succeeded but its job linkage did not. Refund directly
-        // using the same request-scoped idempotency key; refundJobOnce cannot
-        // see a charge that was never persisted on the job row.
-        await core.refundCredits(
-          service, workspaceId, debitCommittedThisAttempt, clientRequestId,
-          'AI image edit failed before debit could be linked to job',
-        ).catch(() => undefined);
+        // Persist the known debit first so a transient refund failure can be
+        // retried when this failed request is resumed.
+        const linkedForRefund = await core.updateJob(service, job.id, {
+          credits_charged: debitCommittedThisAttempt,
+          status: 'failed',
+          error_detail: message.slice(0, 1000),
+        }).catch(() => null);
+        if (linkedForRefund) {
+          await core.refundJobOnce(service, linkedForRefund, 'AI image edit failed after debit').catch(() => {
+            throw new core.HttpError(503, 'credit_refund_pending', 'Image edit failed and its credit refund is pending retry.');
+          });
+        } else {
+          // If the job row itself is unavailable, make one direct idempotent
+          // refund attempt. The 503 makes the unresolved state explicit.
+          await core.refundCredits(
+            service, workspaceId, debitCommittedThisAttempt, clientRequestId,
+            'AI image edit failed before debit could be linked to job',
+          ).catch(() => {
+            throw new core.HttpError(503, 'credit_refund_pending', 'Image edit failed and its credit refund requires reconciliation.');
+          });
+        }
       } else {
-        await core.refundJobOnce(service, failed, 'AI image edit failed').catch(() => undefined);
+        await core.refundJobOnce(service, failed, 'AI image edit failed').catch(() => {
+          throw new core.HttpError(503, 'credit_refund_pending', 'Image edit failed and its credit refund is pending retry.');
+        });
       }
       if (err instanceof core.HttpError) throw err;
       throw new core.HttpError(502, 'generation_failed', message);
