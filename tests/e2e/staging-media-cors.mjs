@@ -29,6 +29,7 @@ async function preflight(origin) {
     allowOrigin: response.headers.get("access-control-allow-origin"),
     allowMethods: response.headers.get("access-control-allow-methods"),
     allowHeaders: response.headers.get("access-control-allow-headers"),
+    maxAge: response.headers.get("access-control-max-age"),
   };
 }
 
@@ -45,7 +46,12 @@ for (const [label, origin] of [
   if (!result.allowMethods?.toUpperCase().split(/[,\s]+/).includes("POST")) {
     throw new Error(`${label} CORS preflight did not allow POST: ${result.allowMethods ?? "<missing>"}`);
   }
-  console.log(`PASS ${label}: ${result.status}, exact origin echoed, POST allowed`);
+  const allowedHeaders = (result.allowHeaders ?? "").toLowerCase().split(/[,\\s]+/);
+  for (const header of ["authorization", "apikey", "content-type"]) {
+    if (!allowedHeaders.includes(header)) throw new Error(`${label} CORS did not allow ${header}: ${result.allowHeaders ?? "<missing>"}`);
+  }
+  if (!result.maxAge || Number(result.maxAge) < 1) throw new Error(`${label} CORS preflight is missing a positive max-age`);
+  console.log(`PASS ${label}: ${result.status}, exact origin echoed, POST and auth headers allowed, max-age=${result.maxAge}`);
 }
 
 const lookalikeOrigin = `${branchPreviewOrigin}.attacker.example`;
