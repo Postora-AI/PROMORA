@@ -46,7 +46,7 @@ try {
         videoCtx.fillStyle = '#d92f2f';
         videoCtx.fillRect(0, 0, 160, 160);
         frame++;
-        if (frame >= 12) {
+        if (frame >= 30) {
           clearInterval(timer);
           recorder.stop();
         }
@@ -61,7 +61,7 @@ try {
       const imageSize = await engine.probeImage(imageUrl);
       const videoInfo = await engine.probeVideo(videoUrl);
       if (imageSize.width !== 160 || imageSize.height !== 160) throw new Error('Image probe dimensions incorrect.');
-      if (videoInfo.duration < 1 || videoInfo.width !== 160) throw new Error('Video fixture must be at least one second and probe correctly.');
+      if (videoInfo.duration < 1 || videoInfo.width !== 160) throw new Error(`Video fixture probe invalid: duration=${videoInfo.duration}, width=${videoInfo.width}, height=${videoInfo.height}.`);
 
       const project = media.createProject('Mixed media browser acceptance', 60, '1:1');
       project.clips = [
