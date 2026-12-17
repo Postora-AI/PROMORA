@@ -575,14 +575,17 @@ export async function uploadMediaObject(
 }
 
 export async function recordMediaAsset(
-  workspaceId: string, _kind: 'image' | 'video' | 'brief', storageKey: string | null, _prompt?: string,
+  workspaceId: string, _kind: 'image' | 'video' | 'brief', storageKey: string | null, prompt?: string,
 ): Promise<string | null> {
   if (!supabase || !storageKey) return null;
   // media-storage creates the asset row before issuing the signed upload URL.
-  // Resolve that row instead of inserting a duplicate media_assets record.
-  const { data, error } = await supabase.from('media_assets')
-    .select('id').eq('workspace_id', workspaceId).eq('storage_key', storageKey).maybeSingle();
-  if (error) throw new Error('Uploaded media exists but its workspace asset record could not be resolved.');
+  // Resolve that row instead of inserting a duplicate, then retain its UI label.
+  const query = supabase.from('media_assets')
+    .update({ prompt: typeof prompt === 'string' ? prompt.slice(0, 500) : null })
+    .eq('workspace_id', workspaceId).eq('storage_key', storageKey)
+    .select('id').maybeSingle();
+  const { data, error } = await query;
+  if (error) throw new Error('Uploaded media exists but its workspace asset metadata could not be saved.');
   return typeof data?.id === 'string' ? data.id : null;
 }
 
