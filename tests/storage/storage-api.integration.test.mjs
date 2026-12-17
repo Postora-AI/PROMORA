@@ -59,9 +59,9 @@ test("real Supabase Storage API: signed upload, validation, replay rejection, do
       action: "create_upload", workspace_id: workspaceId, kind: "image",
       content_type: "image/png", size_bytes: validPng.byteLength,
     });
+    if (valid.media_id && valid.storage_key) created.push(valid);
     assert.ok(valid.media_id && valid.storage_key && valid.token && valid.signed_url);
     assert.equal(valid.bucket, bucket);
-    created.push(valid);
 
     const uploaded = await user.storage.from(bucket).uploadToSignedUrl(
       valid.storage_key, valid.token, new Blob([validPng], { type: "image/png" }),
@@ -99,8 +99,8 @@ test("real Supabase Storage API: signed upload, validation, replay rejection, do
       action: "create_upload", workspace_id: workspaceId, kind: "image",
       content_type: "image/png", size_bytes: invalidPng.byteLength,
     });
+    if (invalid.media_id && invalid.storage_key) created.push(invalid);
     assert.ok(invalid.media_id && invalid.storage_key && invalid.token);
-    created.push(invalid);
     const invalidUpload = await user.storage.from(bucket).uploadToSignedUrl(
       invalid.storage_key, invalid.token, new Blob([invalidPng], { type: "image/png" }),
       { contentType: "image/png" },
@@ -119,9 +119,14 @@ test("real Supabase Storage API: signed upload, validation, replay rejection, do
     assert.ok(deniedDownload, "rejected media must not receive a signed download URL");
   } finally {
     for (const item of created) {
-      await admin.storage.from(bucket).remove([item.storage_key]).catch(() => undefined);
-      await admin.from("media_asset_inspections").delete().eq("media_id", item.media_id).eq("workspace_id", workspaceId);
-      await admin.from("media_assets").delete().eq("id", item.media_id).eq("workspace_id", workspaceId);
+      const { error: objectCleanupError } = await admin.storage.from(bucket).remove([item.storage_key]);
+      const { error: inspectionCleanupError } = await admin.from("media_asset_inspections")
+        .delete().eq("media_id", item.media_id).eq("workspace_id", workspaceId);
+      const { error: mediaCleanupError } = await admin.from("media_assets")
+        .delete().eq("id", item.media_id).eq("workspace_id", workspaceId);
+      assert.equal(objectCleanupError, null, objectCleanupError?.message);
+      assert.equal(inspectionCleanupError, null, inspectionCleanupError?.message);
+      assert.equal(mediaCleanupError, null, mediaCleanupError?.message);
     }
   }
 });
