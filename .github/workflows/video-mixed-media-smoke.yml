@@ -36,7 +36,7 @@ jobs:
       - name: Build isolated demo test bundle
         run: npm run build
         env:
-          VITE_ENABLE_DEMO_DATA: "true"
+          VITE_ENABLE_DEMO_DATA: "true"\n          VITE_SUPABASE_URL: ""\n          VITE_SUPABASE_ANON_KEY: ""
       - name: Start local production preview
         run: |
           npm run preview -- --host 127.0.0.1 > /tmp/promora-video-preview.log 2>&1 &
