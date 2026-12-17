@@ -15,7 +15,7 @@
 
 import { supabase, supabaseConfigured } from './supabase';
 import {
-  aspectDims, buildFilter, captionAtTime, effectiveClipDuration, idempotencyKey, mediaId,
+  aspectDims, buildFilter, captionAtTime, effectiveClipDuration, idempotencyKey, inactiveVideoClipIds, mediaId,
   type CaptionCue, type EditorSettings, type VideoClip, type VideoProject,
 } from './media';
 
@@ -311,6 +311,13 @@ export async function renderExport(opts: ExportOptions): Promise<ExportResult> {
         if (t >= s && t < s + d) { active = c; clipStart = s; local = t - s; break; }
       }
       const el = els.get(active.id) as TimelineVisual;
+      // A previous video's MediaElementAudioSource remains connected to the
+      // export graph; pause every non-active video so its audio cannot leak
+      // underneath an image or a different video clip.
+      for (const inactiveId of inactiveVideoClipIds(ready, active.id)) {
+        const inactive = els.get(inactiveId);
+        if (inactive instanceof HTMLVideoElement && !inactive.paused) inactive.pause();
+      }
       if (el instanceof HTMLVideoElement) {
         const target = active.trimStart + local;
         if (Math.abs(el.currentTime - target) > 0.35 || el.paused) {
