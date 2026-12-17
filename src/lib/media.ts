@@ -337,6 +337,18 @@ export function aspectDims(ratio: string, heightPx: number): { w: number; h: num
   return { w, h };
 }
 
+/** Recognize the pre-workspace-media object-key format without treating it as validated media.
+ * Older uploads used the private `media` bucket with workspace/folder/filename keys.
+ * These objects must be re-uploaded through media-storage before AI editing or new downloads.
+ */
+export function isLegacyWorkspaceMediaKey(storageKey: unknown, workspaceId: unknown): boolean {
+  if (typeof storageKey !== 'string' || typeof workspaceId !== 'string' || !workspaceId || storageKey.length > 512) return false;
+  const parts = storageKey.split('/');
+  return parts.length === 3 && parts[0] === workspaceId
+    && ['images', 'clips', 'exports', 'music'].includes(parts[1])
+    && /^[A-Za-z0-9][A-Za-z0-9._-]{0,180}$/.test(parts[2]);
+}
+
 export interface FileLike { name: string; type: string; size: number }
 
 /**
