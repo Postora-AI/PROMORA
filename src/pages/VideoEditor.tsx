@@ -654,7 +654,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
             <div className="mx-auto w-full max-w-[420px] rounded-2xl overflow-hidden border relative bg-black" style={{ borderColor: 'var(--line)', aspectRatio: project.aspectRatio.replace(':', '/') }}>
               {activeClip?.status === 'ready' && activeClip.srcUrl ? (
                 activeClip.mediaType === 'image'
-                  ? <img ref={imageRef} alt={`${activeClip.label} timeline still`} className="absolute inset-0 w-full h-full object-cover" style={{ filter: buildFilter(settings) || undefined }} />
+                  ? <><img ref={imageRef} alt={`${activeClip.label} timeline still`} className="absolute inset-0 w-full h-full object-cover" style={{ filter: buildFilter(settings) || undefined }} /><video ref={videoRef} className="hidden" playsInline /></>
                   : <video ref={videoRef} className="absolute inset-0 w-full h-full object-cover" playsInline style={{ filter: buildFilter(settings) || undefined }} />
               ) : (
                 <div className="absolute inset-0 flex flex-col items-center justify-center px-8 text-center" style={{ background: 'linear-gradient(170deg,#521D2A,#141416 55%,#08090C)' }}>
