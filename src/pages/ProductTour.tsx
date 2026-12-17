@@ -15,10 +15,10 @@ const sections = [
   },
   {
     id: 'agent', icon: <Bot size={20} />, title: 'AI Agent & Campaign Planner', link: '/app/agent', action: 'Open AI Agent',
-    status: 'Local planning tools', tone: 'limited',
-    summary: 'Turn a brief into a structured campaign outline and a set of content tasks.',
-    steps: ['Describe your business, audience and campaign goal.', 'Review the suggested plan and posting schedule.', 'Edit and save the plan before using it.'],
-    note: 'Live provider-backed AI generation is disabled in the free-only launch until a genuinely quota-free provider is verified.',
+    status: 'Local brief preview only', tone: 'limited',
+    summary: 'Prepare and refine campaign instructions in a local preview; AI-generated plans and tasks are not active yet.',
+    steps: ['Enter your business, audience and campaign goal.', 'Adjust the proposed dates, daily volume and platforms in the form.', 'Copy your brief for later use; live task creation is currently disabled.'],
+    note: 'The preview does not call an AI provider, create campaign tasks or spend credits. Live generation remains disabled until a genuinely quota-free provider is verified.',
   },
   {
     id: 'content', icon: <PenSquare size={20} />, title: 'Content Studio', link: '/app/content', action: 'Open Content Studio',
