@@ -201,7 +201,18 @@ Deno.serve(async (req: Request) => {
           await core.refundCredits(
             service, workspaceId, debitCommittedThisAttempt, clientRequestId,
             'AI image edit failed before debit could be linked to job',
-          ).catch(() => {
+          ).catch(async () => {
+            const recoveryJob = await core.updateJob(service, job.id, {
+              credits_charged: debitCommittedThisAttempt,
+              status: 'failed',
+              error_detail: message.slice(0, 1000),
+            }).catch(() => null);
+            if (recoveryJob) {
+              await core.refundJobOnce(service, recoveryJob, 'AI image edit failed; retrying unlinked debit refund').catch(() => {
+                throw new core.HttpError(503, 'credit_refund_pending', 'Image edit failed and its credit refund requires reconciliation.');
+              });
+              return;
+            }
             throw new core.HttpError(503, 'credit_refund_pending', 'Image edit failed and its credit refund requires reconciliation.');
           });
         }
