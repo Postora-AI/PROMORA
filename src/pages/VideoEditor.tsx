@@ -139,7 +139,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
       const needs = project.clips.filter(c => c.storageKey && (!c.srcUrl || c.srcUrl.startsWith('blob:')));
       if (!needs.length) return;
       const updates = new Map<string, string>();
-      const legacyMissing = new Set<string>();
+      const unavailable = new Map<string, string>();
       for (const c of needs) {
         const storageKey = c.storageKey as string;
         const parts = storageKey.split('/');
@@ -151,15 +151,17 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
           ? await signedWorkspaceMediaUrl(mediaId ?? '', workspaceId)
           : isLegacyMedia ? null : await signedMediaUrl(storageKey);
         if (url) updates.set(c.id, url);
-        else if (isLegacyMedia) legacyMissing.add(c.id);
+        else unavailable.set(c.id, isLegacyMedia
+          ? 'This clip uses the previous media storage format. Re-upload the original MP4 or QuickTime file to restore it.'
+          : 'This workspace media file could not be restored. Re-upload the original MP4 or QuickTime file.');
       }
-      if (live && (updates.size || legacyMissing.size)) {
+      if (live && (updates.size || unavailable.size)) {
         setProject(p => ({
           ...p,
           clips: p.clips.map(c => updates.has(c.id)
             ? { ...c, srcUrl: updates.get(c.id), error: undefined }
-            : legacyMissing.has(c.id)
-              ? { ...c, status: 'failed', error: 'This clip uses the previous media storage format. Re-upload the original MP4 or QuickTime file to restore it.' }
+            : unavailable.has(c.id)
+              ? { ...c, srcUrl: undefined, status: 'failed', error: unavailable.get(c.id) }
               : c),
         }));
       }
