@@ -5,6 +5,7 @@
 // A WebM result is NEVER renamed to MP4 (or vice versa): container mismatch
 // fails the job and refunds any credits.
 import * as core from '../_shared/core.mjs';
+import { canUseWorkspaceAi } from '../_shared/workspace-role.mjs';
 import { validateRenderSettings } from '../_shared/render-input.mjs';
 import {
   CONTAINER_EXT, CONTAINER_TYPE, isUuid, isWorkspaceStorageKey, resolutionHeight, sniffMedia, validateRenderBody,
@@ -28,6 +29,13 @@ Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: core.corsHeaders });
   if (req.method !== 'POST') return core.json({ code: 'method_not_allowed', message: 'POST only.' }, 405);
   try {
+    // This endpoint still depends on the legacy generation_jobs table and
+    // core storage helpers that target the absent Staging "media" bucket.
+    // Keep it unavailable unless a separately reviewed compatibility rollout
+    // explicitly opts in. The flag is false/unset by default.
+    if (core.env('PROMORA_LEGACY_AI_RENDER_ENABLED') !== 'true') {
+      throw new core.HttpError(503, 'feature_disabled', 'Legacy server rendering is disabled until its Staging storage and request-ledger compatibility migration is verified.');
+    }
     const body = await req.json().catch(() => null);
     if (!body || typeof body !== 'object') throw new core.HttpError(400, 'bad_request', 'JSON body is required.');
     const { workspace_id: workspaceId, client_request_id: clientRequestId } = body;
@@ -45,6 +53,17 @@ Deno.serve(async (req: Request) => {
 
     const { client, user } = await core.requireUser(req);
     await core.assertWorkspaceMember(client, workspaceId);
+    // Enforce the role at the Edge Function boundary. UI-only restrictions
+    // are not authorization; workspace_client and unknown roles must fail closed.
+    const { data: membership, error: membershipError } = await client
+      .from('workspace_members')
+      .select('role')
+      .eq('workspace_id', workspaceId)
+      .eq('user_id', user.id)
+      .maybeSingle();
+    if (membershipError || !membership || !canUseWorkspaceAi(membership.role)) {
+      throw new core.HttpError(403, 'workspace_ai_permission_denied', 'This workspace role cannot use server rendering.');
+    }
     const service = core.serviceClient();
 
     let job = await core.findJob(service, workspaceId, clientRequestId);
@@ -127,7 +146,7 @@ Deno.serve(async (req: Request) => {
 
       let statusJson: any = null;
       for (let i = 0; i < 12; i++) {
-        const res = await rendererFetch(cfg, `/jobs/${encodeURIComponent(rendererJobId!)}`);
+        const res = await rendererFetch(cfg, `/jobs/${encodeURIComponent(rendererJobId!) }`);
         if (!res.ok) throw new core.HttpError(502, 'renderer_error', `Render status lookup failed (${res.status}).`);
         statusJson = await res.json().catch(() => null);
         if (!statusJson) throw new core.HttpError(502, 'renderer_error', 'Render service returned non-JSON status.');
