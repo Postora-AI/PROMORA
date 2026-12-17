@@ -460,6 +460,20 @@ test('Staging Storage UPDATE policy permits replacement of validated media until
       [{ replaced: false }, objectName],
     );
     assert.equal(afterPolicyRemoval.rows.length, 0);
+
+    // Removing UPDATE must not remove the INSERT capability required by
+    // createSignedUploadUrl(upsert:false), nor validated-object SELECT access.
+    const newObjectName = `${WORKSPACE}/cdcdcdcd-cdcd-4cdc-8cdc-cdcdcdcdcdcd/upload-bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb`;
+    const freshUpload = await db.query(
+      'insert into storage.objects(bucket_id,name,owner_id) values ($1,$2,$3) returning id',
+      ['workspace-media', newObjectName, MEMBER],
+    );
+    assert.equal(freshUpload.rows.length, 1);
+    const stillReadable = await db.query(
+      'select name from storage.objects where bucket_id=$1 and name=$2',
+      ['workspace-media', objectName],
+    );
+    assert.equal(stillReadable.rows.length, 1);
   } finally {
     await db.close();
   }
