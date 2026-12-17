@@ -51,3 +51,21 @@ Run only against a local Supabase stack or a sanitized disposable clone. The tar
 The current CI/PGlite tests cover pure signature detection, MIME-kind matching, key validation, selected RLS predicates, and the policy-level UPDATE finding. They do **not** exercise the Supabase Storage HTTP API, signed upload token behavior, actual object replacement, signed download URLs, or cleanup semantics.
 
 Do not remove `workspace_media_update`, create a Staging migration, or claim the Storage API gate passed until the complete matrix above succeeds against a disposable target and the resulting evidence is reviewed.
+
+
+## Opt-in real Storage API smoke test
+
+The repository now includes `npm run test:storage-api` (`tests/storage/storage-api.integration.test.mjs`). The audit/build workflow runs it on every CI pass. With no explicit disposable-target approvals and credentials, it reports a skip and performs no network request or write.
+
+For an isolated local Supabase stack or sanitized disposable project only, provide all of the following environment values:
+
+- `PROMORA_STORAGE_TEST_DISPOSABLE=true`
+- `PROMORA_STORAGE_TEST_ALLOW_WRITES=true`
+- `PROMORA_STORAGE_TEST_PROJECT_REF=local` for local Supabase, or the exact 20-character project ref of the disposable hosted clone
+- `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`
+- `PROMORA_STORAGE_TEST_ACCESS_TOKEN` for an authenticated owner/admin/member in the disposable project
+- `PROMORA_STORAGE_TEST_WORKSPACE_ID` for a workspace belonging to that test user
+
+For hosted targets, the URL hostname must exactly match `<PROMORA_STORAGE_TEST_PROJECT_REF>.supabase.co`; local mode accepts only `localhost` or `127.0.0.1` with project ref `local`. The script refuses to run unless both explicit approvals are set and all values are present. Never supply Hosted Staging or Production credentials.
+
+The current smoke test exercises a real PNG signed upload, completion/signature validation, replay/overwrite rejection, validated signed download and byte-for-byte download verification, plus rejection of a non-image payload declared as PNG. It cleans up created test objects and rows using the disposable project's service-role key. It does not yet replace the full multi-format, cross-workspace, role-matrix, bucket-provisioning and UPDATE-policy matrix above. A skipped CI smoke test is not a passed real Storage API test.
