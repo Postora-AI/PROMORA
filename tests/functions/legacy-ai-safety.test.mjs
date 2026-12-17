@@ -35,3 +35,11 @@ test('legacy STT tracks committed credits before job linkage and never hides ref
   assert.match(stt, /credit_refund_pending/);
   assert.equal(stt.includes("refundJobOnce(service, failed, 'speech-to-text failed').catch(() => undefined)"), false);
 });
+
+test('legacy STT kill switch runs before upload parsing or provider work', () => {
+  const gate = stt.indexOf("PROMORA_LEGACY_AI_STT_ENABLED') !== 'true'");
+  assert.ok(gate >= 0);
+  assert.ok(gate < stt.indexOf('req.formData()'), 'disabled STT must reject before parsing media');
+  assert.ok(gate < stt.indexOf('providerConfig()'), 'disabled STT must reject before provider configuration');
+  assert.ok(gate < stt.indexOf("fetch(`${cfg.base}/audio/transcriptions"), 'disabled STT must reject before provider request');
+});
