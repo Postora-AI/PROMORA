@@ -11,7 +11,7 @@ import { supabase, config } from '../lib/supabase';
 import { getWorkspaceStorageKey, getWorkspaceStoreMountKey, resolveWorkspaceStorageNamespace } from '../lib/workspaceStorage';
 import { createWorkspaceContent } from '../lib/workspaceData';
 import { canUseVideoStudio } from '../lib/workspaceDataPolicy';
-import { signedWorkspaceMediaUrl } from '../lib/aiImageMedia';
+import { signedWorkspaceMediaUrl, uploadWorkspaceImage } from '../lib/aiImageMedia';
 import type { WorkspaceRole } from '../lib/workspaceContext';
 import {
   ASPECT_RATIOS, CAPTION_FONTS, FILTER_PRESETS, OVERLAY_POSITIONS, PROJECT_DURATIONS, TRANSITIONS,
@@ -20,8 +20,8 @@ import {
   buildFilter, isLegacyWorkspaceMediaKey, type CaptionCue, type EditorSettings, type VideoClip, type VideoProject,
 } from '../lib/media';
 import {
-  serverMediaReady, renderExportServer,
-  createBrowserTranscriber, generateClipRemote, mp4RecordingSupported, probeVideo,
+  serverMediaReady, serverRenderReady, renderExportServer,
+  createBrowserTranscriber, generateClipRemote, mp4RecordingSupported, probeVideo, probeImage,
   recordMediaAsset, renderExport, signedMediaUrl, speechRecognitionSupported,
   transcribeWithServer, uploadMediaObject, type ExportResult,
 } from '../lib/mediaEngine';
@@ -79,6 +79,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
   const [playhead, setPlayhead] = useState(0);
   const playheadRef = useRef(0);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const imageRef = useRef<HTMLImageElement>(null);
   const musicRef = useRef<HTMLAudioElement>(null);
   const [musicUrl, setMusicUrl] = useState<string | undefined>(undefined);
   const [musicName, setMusicName] = useState('');
@@ -151,9 +152,13 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
           ? await signedWorkspaceMediaUrl(mediaId ?? '', workspaceId)
           : isLegacyMedia ? null : await signedMediaUrl(storageKey);
         if (url) updates.set(c.id, url);
-        else unavailable.set(c.id, isLegacyMedia
-          ? 'This clip uses the previous media storage format. Re-upload the original MP4 or QuickTime file to restore it.'
-          : 'This workspace media file could not be restored. Re-upload the original MP4 or QuickTime file.');
+        else {
+          const mediaLabel = c.mediaType === 'image' ? 'image' : 'video';
+          const supportedFiles = c.mediaType === 'image' ? 'PNG, JPEG or WebP image' : 'MP4 or QuickTime video';
+          unavailable.set(c.id, isLegacyMedia
+            ? `This clip uses the previous media storage format. Re-upload the original ${supportedFiles} to restore it.`
+            : `This workspace ${mediaLabel} could not be restored. Re-upload the original ${supportedFiles}.`);
+        }
       }
       if (live && (updates.size || unavailable.size)) {
         setProject(p => ({
@@ -203,11 +208,22 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
     return () => cancelAnimationFrame(raf);
   }, [playing]);
 
-  // ---- keep preview <video> synced to the active segment ----
+  // ---- keep the active video or still image synced to the timeline ----
   useEffect(() => {
     const v = videoRef.current;
-    if (!v || !activeClip) return;
-    if (activeClip.status === 'ready' && activeClip.srcUrl) {
+    const img = imageRef.current;
+    if (activeClip?.status === 'ready' && activeClip.srcUrl && activeClip.mediaType === 'image') {
+      if (v) v.pause();
+      if (img && (img.dataset.clipId !== activeClip.id || img.dataset.srcUrl !== activeClip.srcUrl)) {
+        img.dataset.clipId = activeClip.id;
+        img.dataset.srcUrl = activeClip.srcUrl;
+        img.src = activeClip.srcUrl;
+      }
+      return;
+    }
+    if (img) { img.removeAttribute('src'); img.dataset.clipId = ''; img.dataset.srcUrl = ''; }
+    if (!v) return;
+    if (activeClip?.status === 'ready' && activeClip.srcUrl) {
       if (v.dataset.clipId !== activeClip.id) { v.dataset.clipId = activeClip.id; v.src = activeClip.srcUrl; v.load(); }
       const target = activeClip.trimStart + Math.max(0, playhead - (offsets[activeIdx] ?? 0));
       if (Math.abs(v.currentTime - target) > 0.4) { try { v.currentTime = target; } catch { /* not ready yet */ } }
@@ -239,10 +255,32 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
 
   // ---- clip file upload ----
   const onClipFile = async (clipId: string, file: File) => {
-    const v = validateMediaFile(file, 'video');
-    if (!v.ok) { toast(v.error as string, 'err'); return; }
+    const isImage = file.type.startsWith('image/');
+    const validation = validateMediaFile(file, isImage ? 'image' : 'video');
+    if (!validation.ok) { toast(validation.error as string, 'err'); return; }
     const url = URL.createObjectURL(file);
     try {
+      if (isImage) {
+        const dimensions = await probeImage(url);
+        if (dimensions.width < 1 || dimensions.height < 1) throw new Error('This image has invalid dimensions.');
+        // A still image defaults to a five-second timeline segment. When a
+        // verified workspace is available, persist through the existing
+        // authenticated media-storage contract (private bucket + signature validation).
+        const duration = 5;
+        let storageKey: string | undefined;
+        if (supabase && workspaceId) {
+          const stored = await uploadWorkspaceImage(file, workspaceId);
+          storageKey = stored.storageKey;
+        }
+        updClip(clipId, {
+          mediaType: 'image', srcUrl: url, storageKey,
+          sourceDuration: duration, trimStart: 0, trimEnd: duration,
+          status: 'ready', error: undefined,
+        });
+        toast(`“${file.name}” attached as a ${dimensions.width}×${dimensions.height} still image (5s${storageKey ? ', saved to private workspace storage' : ', local browser session only'}).`);
+        log(`Still image added to video timeline${storageKey ? ' and saved to private workspace storage' : ' (local session only)'}: ${file.name}`);
+        return;
+      }
       const probe = await probeVideo(url);
       if (!probe.duration || probe.duration < 0.2) throw new Error('This video has no readable duration.');
       let storageKey: string | undefined;
@@ -256,7 +294,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
         }
       }
       updClip(clipId, {
-        srcUrl: url, storageKey, sourceDuration: Math.round(probe.duration * 100) / 100,
+        mediaType: 'video', srcUrl: url, storageKey, sourceDuration: Math.round(probe.duration * 100) / 100,
         trimStart: 0, trimEnd: Math.round(probe.duration * 100) / 100,
         status: 'ready', error: undefined,
       });
@@ -444,8 +482,12 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
   const [serverResult, setServerResult] = useState<{ url: string; storageKey: string; probe: Record<string, unknown> | null } | null>(null);
   const doServerExport = async () => {
     setExportError('');
-    if (!serverMediaReady) {
-      setExportError('Server rendering is disabled until the Staging storage and request-ledger compatibility work is complete. Browser export remains available.');
+    if (!serverRenderReady) {
+      setExportError('Server FFmpeg export is not enabled for this deployment. Use Browser Export, or enable it only after ai-render and the FFmpeg service are deployed and verified.');
+      return;
+    }
+    if (project.clips.some(c => c.status === 'ready' && c.mediaType === 'image')) {
+      setExportError('Server-side FFmpeg export does not support still-image timeline clips yet. Use Browser Export to include every image and video segment.');
       return;
     }
     if (!supabase || !workspaceId) {
@@ -629,12 +671,14 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
             </div>
             <div className="mx-auto w-full max-w-[420px] rounded-2xl overflow-hidden border relative bg-black" style={{ borderColor: 'var(--line)', aspectRatio: project.aspectRatio.replace(':', '/') }}>
               {activeClip?.status === 'ready' && activeClip.srcUrl ? (
-                <video ref={videoRef} className="absolute inset-0 w-full h-full object-cover" playsInline style={{ filter: buildFilter(settings) || undefined }} />
+                activeClip.mediaType === 'image'
+                  ? <><img ref={imageRef} alt={`${activeClip.label} timeline still`} className="absolute inset-0 w-full h-full object-cover" style={{ filter: buildFilter(settings) || undefined }} /><video ref={videoRef} className="hidden" playsInline /></>
+                  : <video ref={videoRef} className="absolute inset-0 w-full h-full object-cover" playsInline style={{ filter: buildFilter(settings) || undefined }} />
               ) : (
                 <div className="absolute inset-0 flex flex-col items-center justify-center px-8 text-center" style={{ background: 'linear-gradient(170deg,#521D2A,#141416 55%,#08090C)' }}>
                   <Film size={36} className="text-brand mb-3" />
                   <p className="text-white font-semibold text-sm">{activeClip ? `${activeClip.label} has no footage yet` : 'No clips yet'}</p>
-                  <p className="text-white/60 text-xs mt-1.5 leading-relaxed">Upload a video to this clip or generate it, then press play. The timeline keeps moving so you can review timing and captions.</p>
+                  <p className="text-white/60 text-xs mt-1.5 leading-relaxed">Upload a video or still image to this clip, or generate a video when a provider is configured, then press play. The timeline keeps moving so you can review timing and captions.</p>
                   <video ref={videoRef} className="hidden" playsInline />
                 </div>
               )}
@@ -697,9 +741,9 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
                   <div className="flex items-center gap-1 mt-2.5" onClick={e => e.stopPropagation()}>
                     <button className="btn-ghost p-1.5" aria-label={`Move ${c.label} left`} disabled={i === 0} onClick={() => setProject(p => ({ ...p, clips: reorderClips(p.clips, i, i - 1) }))}><ChevronLeft size={15} /></button>
                     <button className="btn-ghost p-1.5" aria-label={`Move ${c.label} right`} disabled={i === clips.length - 1} onClick={() => setProject(p => ({ ...p, clips: reorderClips(p.clips, i, i + 1) }))}><ChevronRight size={15} /></button>
-                    <label className="btn-ghost p-1.5 cursor-pointer" aria-label={`Upload video to ${c.label}`} title="Upload / replace footage">
+                    <label className="btn-ghost p-1.5 cursor-pointer" aria-label={`Upload video or image to ${c.label}`} title="Upload / replace video or still image">
                       <Upload size={15} />
-                      <input type="file" accept="video/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) void onClipFile(c.id, f); e.target.value = ''; }} />
+                      <input type="file" accept="video/*,image/png,image/jpeg,image/webp" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) void onClipFile(c.id, f); e.target.value = ''; }} />
                     </label>
                     <button className="btn-ghost p-1.5" aria-label={`Regenerate ${c.label}`} title="Regenerate this clip" onClick={() => void regenClip(c)}><RefreshCw size={15} /></button>
                     <button className="btn-ghost p-1.5 text-red-400" aria-label={`Delete ${c.label}`} title="Delete clip" onClick={() => removeClip(c)}><Trash2 size={15} /></button>
@@ -959,7 +1003,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
                 <Download size={16} /> Export {exportFmt.toUpperCase()} · {exportH}p
               </button>
             )}
-            {serverMediaReady && (
+            {serverRenderReady && (
               <button className="btn-ghost w-full py-3 text-sm inline-flex items-center justify-center gap-2" disabled={serverExportBusy || readyCount === 0} onClick={() => void doServerExport()}>
                 <Server size={16} /> {serverExportBusy ? 'Server rendering (FFmpeg)…' : `Export ${exportFmt.toUpperCase()} · ${exportH}p on server`}
               </button>
