@@ -42,7 +42,7 @@ for (const [label, origin] of [
       `${label} CORS preflight failed: status=${result.status}, allowOrigin=${result.allowOrigin ?? "<missing>"}`,
     );
   }
-  if (!result.allowMethods?.toUpperCase().split(/[,\\s]+/).includes("POST")) {
+  if (!result.allowMethods?.toUpperCase().split(/[,\s]+/).includes("POST")) {
     throw new Error(`${label} CORS preflight did not allow POST: ${result.allowMethods ?? "<missing>"}`);
   }
   console.log(`PASS ${label}: ${result.status}, exact origin echoed, POST allowed`);
