@@ -35,6 +35,8 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Run media unit tests
         run: npm run test:media
+      - name: Run image storage validation tests
+        run: node --experimental-strip-types --test tests/media/media-storage-validation.test.mjs
       - name: Build PROMORA
         run: npm run build
       - name: Install pinned Playwright and Chromium
