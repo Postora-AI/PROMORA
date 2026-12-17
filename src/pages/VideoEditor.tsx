@@ -20,7 +20,7 @@ import {
   buildFilter, isLegacyWorkspaceMediaKey, type CaptionCue, type EditorSettings, type VideoClip, type VideoProject,
 } from '../lib/media';
 import {
-  serverMediaReady, renderExportServer,
+  serverMediaReady, serverRenderReady, renderExportServer,
   createBrowserTranscriber, generateClipRemote, mp4RecordingSupported, probeVideo, probeImage,
   recordMediaAsset, renderExport, signedMediaUrl, speechRecognitionSupported,
   transcribeWithServer, uploadMediaObject, type ExportResult,
@@ -482,6 +482,10 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
   const [serverResult, setServerResult] = useState<{ url: string; storageKey: string; probe: Record<string, unknown> | null } | null>(null);
   const doServerExport = async () => {
     setExportError('');
+    if (!serverRenderReady) {
+      setExportError('Server FFmpeg export is not enabled for this deployment. Use Browser Export, or enable it only after ai-render and the FFmpeg service are deployed and verified.');
+      return;
+    }
     if (project.clips.some(c => c.status === 'ready' && c.mediaType === 'image')) {
       setExportError('Server-side FFmpeg export does not support still-image timeline clips yet. Use Browser Export to include every image and video segment.');
       return;
@@ -999,7 +1003,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
                 <Download size={16} /> Export {exportFmt.toUpperCase()} · {exportH}p
               </button>
             )}
-            {serverMediaReady && (
+            {serverRenderReady && (
               <button className="btn-ghost w-full py-3 text-sm inline-flex items-center justify-center gap-2" disabled={serverExportBusy || readyCount === 0} onClick={() => void doServerExport()}>
                 <Server size={16} /> {serverExportBusy ? 'Server rendering (FFmpeg)…' : `Export ${exportFmt.toUpperCase()} · ${exportH}p on server`}
               </button>
