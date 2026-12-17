@@ -531,3 +531,33 @@ Accordingly:
   a sanitized, reproducible fixture derived from the live schema and function
   definitions. Hosted Staging remains read-only until that work is reviewed
   and explicitly approved.
+
+
+## Legacy Server Render safety gate — 17 December 2026
+
+The legacy `ai-render` function is not compatible with the current Staging
+media/request contract. Its shared `core.mjs` helpers read and write the
+legacy `media` bucket and use `generation_jobs`; the observed Staging
+contract uses private `workspace-media` plus `ai_generation_requests`.
+Do not enable `PROMORA_LEGACY_AI_RENDER_ENABLED` until a separately reviewed
+adapter or endpoint replacement is implemented and verified.
+
+The endpoint now defaults to a fail-closed 503 response when
+`PROMORA_LEGACY_AI_RENDER_ENABLED` is unset or not exactly `true`. This is
+an application-level safety gate, not a claim that the legacy function has
+been migrated. Enabling it manually before migration reintroduces the
+known bucket/ledger incompatibility.
+
+A replacement must use `workspace-media` for every source download and
+result upload; validate each `media_assets` row against workspace and kind;
+require `media_asset_inspections.validation_status = 'validated'`; validate
+workspace/media-scoped object keys; use `ai_generation_requests` for actor-
+scoped idempotency and stale recovery; and debit/refund only through the
+transaction-ID based workspace AI credit RPCs. It must enforce
+`canUseWorkspaceAi(membership.role)` at the Edge Function boundary before
+service-role operations. Unknown roles and `workspace_client` fail closed.
+
+Keep this endpoint disabled until disposable Storage API tests, request
+ledger/idempotency tests, role matrix tests, renderer integration tests and
+full CI pass. This code change does not authorize any Hosted Staging or
+Production migration.
