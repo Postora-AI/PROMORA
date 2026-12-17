@@ -137,7 +137,11 @@ test('media file validation enforces MIME family and size caps', () => {
   assert.equal(validateMediaFile({ name: 'a.txt', type: 'text/plain', size: 1024 }, 'video').ok, false);
   assert.equal(validateMediaFile({ name: 'big.mov', type: 'video/quicktime', size: 201 * 1024 * 1024 }, 'video').ok, false);
   assert.equal(validateMediaFile({ name: 'x.svg', type: 'image/svg+xml', size: 100 }, 'image').ok, false);
+  assert.equal(validateMediaFile({ name: 'a.gif', type: 'image/gif', size: 100 }, 'image').ok, false);
+  assert.equal(validateMediaFile({ name: 'a.avif', type: 'image/avif', size: 100 }, 'image').ok, false);
   assert.equal(validateMediaFile({ name: 'p.png', type: 'image/png', size: 100 }, 'image').ok, true);
+  assert.equal(validateMediaFile({ name: 'p.jpg', type: 'image/jpeg', size: 100 }, 'image').ok, true);
+  assert.equal(validateMediaFile({ name: 'p.webp', type: 'image/webp', size: 100 }, 'image').ok, true);
   assert.equal(validateMediaFile({ name: 'empty.mp3', type: 'audio/mpeg', size: 0 }, 'audio').ok, false);
 });
 
