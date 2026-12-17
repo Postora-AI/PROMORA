@@ -1,0 +1,53 @@
+# Legacy Media Asset Compatibility and Storage API Test Gate
+
+**Status: source audit complete; real Storage API verification remains blocked.** This document is a test/review guide, not approval to change Hosted Staging or Production.
+
+## Confirmed storage format change
+
+The previous application upload path wrote objects directly to the private `media` bucket using keys shaped like:
+
+- `<workspace UUID>/images/<timestamp>-<filename>`
+- `<workspace UUID>/clips/<timestamp>-<filename>`
+- `<workspace UUID>/exports/<filename>`
+- `<workspace UUID>/music/<filename>`
+
+The current `media-storage` flow uses the private `workspace-media` bucket and creates a media row plus a pending inspection before issuing a signed upload URL. Its key shape is:
+
+- `<workspace UUID>/<media UUID>/<generated object name>`
+
+The current Edge Function accepts only an exact workspace/media pair and one safe object-name segment. It validates file size and content signatures before marking an inspection validated. Downloads are issued only for validated inspections.
+
+The read-only Hosted Staging inventory recorded in `AI_STAGING_COMPATIBILITY_ADAPTER.md` found `workspace-media` but no legacy `media` bucket. No hosted bucket or object was created, changed, or deleted for this audit.
+
+## Image Studio compatibility finding
+
+The prior Image Studio and Video Studio loaders used `signedMediaUrl` against the `media` bucket. The current `signedMediaUrl` delegates to the new `media-storage` endpoint, which interprets the first two key segments as workspace UUID and media UUID. A legacy key whose second segment is `images`, `clips`, `exports`, or `music` cannot satisfy that contract.
+
+Before the UI correction, an inaccessible legacy Image Studio row could be displayed like a text brief because its signed URL was null. The current UI now distinguishes recognized legacy keys as **Legacy · re-upload**, and reports unavailable media rather than pretending the asset is a brief. It does not bypass the new inspection gate or mutate the original asset row.
+
+### Recovery boundary
+
+- Existing legacy objects can be recovered only if their original private `media` bucket and object still exist and their access policy can be verified.
+- The inspected Hosted Staging project has no `media` bucket, so no recovery path can be claimed for objects that existed only there.
+- Do not create a replacement legacy bucket or issue direct Storage URLs as a workaround.
+- To bring an original file into the current library, the user must re-upload it through `media-storage`; this creates a new media ID/key and a fresh inspection record.
+- Replacing a validated object must create a new media asset/key. Never overwrite the validated object in place.
+
+## Disposable Storage API test matrix
+
+Run only against a local Supabase stack or a sanitized disposable clone. The target must be positively identified as disposable before any fixture writes. Do not point this test at Hosted Staging or Production.
+
+1. **Provisioning:** verify an existing private `workspace-media` bucket is read without mutation; verify missing-bucket creation only in the disposable target; reject public, wrong-size, or wrong-MIME bucket configuration.
+2. **Upload creation:** authenticated owner/member can create an upload for their workspace; client, outsider, malformed workspace, unsupported kind/MIME, zero/oversized file, and oversized request body are rejected.
+3. **Signed upload:** upload a valid PNG, JPEG, WebP, GIF, MP4, QuickTime, and PDF fixture through the returned signed URL/token. Verify each file's actual bytes, not only its declared MIME.
+4. **Completion:** valid signature + exact expected size becomes validated; MIME spoofing, truncated content, size mismatch, and unsupported signatures are rejected and the uploaded object is cleaned up.
+5. **Single-use / overwrite:** attempt to reuse the signed upload token and attempt to overwrite a validated key. Both must fail. A replacement must use a different media ID and object key.
+6. **Download:** pending/rejected/missing inspections and cross-workspace media IDs cannot receive signed URLs; validated media can be downloaded only by an authorized workspace role.
+7. **RLS/policy behavior:** verify authenticated INSERT for valid new keys, validated-only SELECT, and that authenticated UPDATE of an existing validated object is denied after the candidate UPDATE-policy remediation. Verify DELETE/cleanup behavior separately.
+8. **Legacy behavior:** seed legacy-shaped rows and verify the UI identifies them as legacy/unavailable, never as validated current assets. If a private legacy bucket is present in a separate disposable environment, test its existing read policy independently before considering any read-only compatibility fallback.
+
+## Evidence boundary
+
+The current CI/PGlite tests cover pure signature detection, MIME-kind matching, key validation, selected RLS predicates, and the policy-level UPDATE finding. They do **not** exercise the Supabase Storage HTTP API, signed upload token behavior, actual object replacement, signed download URLs, or cleanup semantics.
+
+Do not remove `workspace_media_update`, create a Staging migration, or claim the Storage API gate passed until the complete matrix above succeeds against a disposable target and the resulting evidence is reviewed.
