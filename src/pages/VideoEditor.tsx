@@ -17,7 +17,7 @@ import {
   ASPECT_RATIOS, CAPTION_FONTS, FILTER_PRESETS, OVERLAY_POSITIONS, PROJECT_DURATIONS, TRANSITIONS,
   addClip, captionAtTime, clampTrim, createProject, deleteClip, effectiveClipDuration, idempotencyKey, plannedDuration, shiftCuesAfterDelete, shiftCuesForTrim,
   reorderClips, runSequentialGeneration, validateMediaFile, captionsToSRT, captionsToVTT,
-  buildFilter, type CaptionCue, type EditorSettings, type VideoClip, type VideoProject,
+  buildFilter, isLegacyWorkspaceMediaKey, type CaptionCue, type EditorSettings, type VideoClip, type VideoProject,
 } from '../lib/media';
 import {
   serverMediaReady, renderExportServer,
@@ -139,17 +139,29 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
       const needs = project.clips.filter(c => c.storageKey && (!c.srcUrl || c.srcUrl.startsWith('blob:')));
       if (!needs.length) return;
       const updates = new Map<string, string>();
+      const legacyMissing = new Set<string>();
       for (const c of needs) {
         const storageKey = c.storageKey as string;
-        const mediaId = storageKey.split('/')[1];
-        const isWorkspaceMedia = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(mediaId || '');
+        const parts = storageKey.split('/');
+        const mediaId = parts[1];
+        const isWorkspaceMedia = parts.length === 3 && parts[0] === workspaceId
+          && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(mediaId || '');
+        const isLegacyMedia = isLegacyWorkspaceMediaKey(storageKey, workspaceId);
         const url = isWorkspaceMedia
           ? await signedWorkspaceMediaUrl(mediaId ?? '', workspaceId)
-          : await signedMediaUrl(storageKey);
+          : isLegacyMedia ? null : await signedMediaUrl(storageKey);
         if (url) updates.set(c.id, url);
+        else if (isLegacyMedia) legacyMissing.add(c.id);
       }
-      if (live && updates.size) {
-        setProject(p => ({ ...p, clips: p.clips.map(c => updates.has(c.id) ? { ...c, srcUrl: updates.get(c.id) } : c) }));
+      if (live && (updates.size || legacyMissing.size)) {
+        setProject(p => ({
+          ...p,
+          clips: p.clips.map(c => updates.has(c.id)
+            ? { ...c, srcUrl: updates.get(c.id), error: undefined }
+            : legacyMissing.has(c.id)
+              ? { ...c, status: 'failed', error: 'This clip uses the previous media storage format. Re-upload the original MP4 or QuickTime file to restore it.' }
+              : c),
+        }));
       }
     })();
     return () => { live = false; };
