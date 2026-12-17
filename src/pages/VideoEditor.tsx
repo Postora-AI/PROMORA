@@ -79,6 +79,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
   const [playhead, setPlayhead] = useState(0);
   const playheadRef = useRef(0);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const imageRef = useRef<HTMLImageElement>(null);
   const musicRef = useRef<HTMLAudioElement>(null);
   const [musicUrl, setMusicUrl] = useState<string | undefined>(undefined);
   const [musicName, setMusicName] = useState('');
@@ -203,11 +204,22 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
     return () => cancelAnimationFrame(raf);
   }, [playing]);
 
-  // ---- keep preview <video> synced to the active segment ----
+  // ---- keep the active video or still image synced to the timeline ----
   useEffect(() => {
     const v = videoRef.current;
-    if (!v || !activeClip) return;
-    if (activeClip.status === 'ready' && activeClip.srcUrl) {
+    const img = imageRef.current;
+    if (activeClip?.status === 'ready' && activeClip.srcUrl && activeClip.mediaType === 'image') {
+      if (v) v.pause();
+      if (img && (img.dataset.clipId !== activeClip.id || img.dataset.srcUrl !== activeClip.srcUrl)) {
+        img.dataset.clipId = activeClip.id;
+        img.dataset.srcUrl = activeClip.srcUrl;
+        img.src = activeClip.srcUrl;
+      }
+      return;
+    }
+    if (img) { img.removeAttribute('src'); img.dataset.clipId = ''; img.dataset.srcUrl = ''; }
+    if (!v) return;
+    if (activeClip?.status === 'ready' && activeClip.srcUrl) {
       if (v.dataset.clipId !== activeClip.id) { v.dataset.clipId = activeClip.id; v.src = activeClip.srcUrl; v.load(); }
       const target = activeClip.trimStart + Math.max(0, playhead - (offsets[activeIdx] ?? 0));
       if (Math.abs(v.currentTime - target) > 0.4) { try { v.currentTime = target; } catch { /* not ready yet */ } }
@@ -239,10 +251,26 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
 
   // ---- clip file upload ----
   const onClipFile = async (clipId: string, file: File) => {
-    const v = validateMediaFile(file, 'video');
-    if (!v.ok) { toast(v.error as string, 'err'); return; }
+    const isImage = file.type.startsWith('image/');
+    const validation = validateMediaFile(file, isImage ? 'image' : 'video');
+    if (!validation.ok) { toast(validation.error as string, 'err'); return; }
     const url = URL.createObjectURL(file);
     try {
+      if (isImage) {
+        const dimensions = await probeImage(url);
+        if (dimensions.width < 1 || dimensions.height < 1) throw new Error('This image has invalid dimensions.');
+        // A still image defaults to a five-second timeline segment. It remains
+        // local-only for now; blob URLs are deliberately invalidated on reload.
+        const duration = 5;
+        updClip(clipId, {
+          mediaType: 'image', srcUrl: url, storageKey: undefined,
+          sourceDuration: duration, trimStart: 0, trimEnd: duration,
+          status: 'ready', error: undefined,
+        });
+        toast(`“${file.name}” attached as a ${dimensions.width}×${dimensions.height} still image (5s, local browser session only).`);
+        log(`Still image added to video timeline: ${file.name}`);
+        return;
+      }
       const probe = await probeVideo(url);
       if (!probe.duration || probe.duration < 0.2) throw new Error('This video has no readable duration.');
       let storageKey: string | undefined;
@@ -256,7 +284,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
         }
       }
       updClip(clipId, {
-        srcUrl: url, storageKey, sourceDuration: Math.round(probe.duration * 100) / 100,
+        mediaType: 'video', srcUrl: url, storageKey, sourceDuration: Math.round(probe.duration * 100) / 100,
         trimStart: 0, trimEnd: Math.round(probe.duration * 100) / 100,
         status: 'ready', error: undefined,
       });
@@ -625,7 +653,9 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
             </div>
             <div className="mx-auto w-full max-w-[420px] rounded-2xl overflow-hidden border relative bg-black" style={{ borderColor: 'var(--line)', aspectRatio: project.aspectRatio.replace(':', '/') }}>
               {activeClip?.status === 'ready' && activeClip.srcUrl ? (
-                <video ref={videoRef} className="absolute inset-0 w-full h-full object-cover" playsInline style={{ filter: buildFilter(settings) || undefined }} />
+                activeClip.mediaType === 'image'
+                  ? <img ref={imageRef} alt={`${activeClip.label} timeline still`} className="absolute inset-0 w-full h-full object-cover" style={{ filter: buildFilter(settings) || undefined }} />
+                  : <video ref={videoRef} className="absolute inset-0 w-full h-full object-cover" playsInline style={{ filter: buildFilter(settings) || undefined }} />
               ) : (
                 <div className="absolute inset-0 flex flex-col items-center justify-center px-8 text-center" style={{ background: 'linear-gradient(170deg,#521D2A,#141416 55%,#08090C)' }}>
                   <Film size={36} className="text-brand mb-3" />
@@ -693,9 +723,9 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
                   <div className="flex items-center gap-1 mt-2.5" onClick={e => e.stopPropagation()}>
                     <button className="btn-ghost p-1.5" aria-label={`Move ${c.label} left`} disabled={i === 0} onClick={() => setProject(p => ({ ...p, clips: reorderClips(p.clips, i, i - 1) }))}><ChevronLeft size={15} /></button>
                     <button className="btn-ghost p-1.5" aria-label={`Move ${c.label} right`} disabled={i === clips.length - 1} onClick={() => setProject(p => ({ ...p, clips: reorderClips(p.clips, i, i + 1) }))}><ChevronRight size={15} /></button>
-                    <label className="btn-ghost p-1.5 cursor-pointer" aria-label={`Upload video to ${c.label}`} title="Upload / replace footage">
+                    <label className="btn-ghost p-1.5 cursor-pointer" aria-label={`Upload video or image to ${c.label}`} title="Upload / replace video or still image">
                       <Upload size={15} />
-                      <input type="file" accept="video/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) void onClipFile(c.id, f); e.target.value = ''; }} />
+                      <input type="file" accept="video/*,image/png,image/jpeg,image/webp" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) void onClipFile(c.id, f); e.target.value = ''; }} />
                     </label>
                     <button className="btn-ghost p-1.5" aria-label={`Regenerate ${c.label}`} title="Regenerate this clip" onClick={() => void regenClip(c)}><RefreshCw size={15} /></button>
                     <button className="btn-ghost p-1.5 text-red-400" aria-label={`Delete ${c.label}`} title="Delete clip" onClick={() => removeClip(c)}><Trash2 size={15} /></button>
