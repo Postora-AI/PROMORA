@@ -6,8 +6,12 @@ on:
       - "src/lib/media.ts"
       - "src/lib/mediaEngine.ts"
       - "src/pages/VideoEditor.tsx"
+      - "supabase/functions/_shared/allowed-origin.mjs"
+      - "supabase/functions/media-storage/index.ts"
       - "tests/media/**"
+      - "tests/functions/allowed-origin.test.mjs"
       - "tests/e2e/image-timeline.browser.mjs"
+      - "tests/e2e/staging-media-cors.mjs"
       - ".github/workflows/image-timeline-e2e.yml"
       - "package.json"
       - "package-lock.json"
@@ -54,6 +58,12 @@ jobs:
           exit 1
       - name: Exercise PNG upload, image timeline and Browser Export in Chromium
         run: node tests/e2e/image-timeline.browser.mjs
+      - name: Verify hosted Staging media-storage CORS preflight
+        env:
+          PROMORA_STAGING_SUPABASE_URL: https://nppeoxaamraysxxrgiak.supabase.co
+          PROMORA_BRANCH_PREVIEW_ORIGIN: https://feature-video-editor-mixed-media-foundation-promora-preview.jawadazimkhan.workers.dev
+          PROMORA_CANONICAL_PREVIEW_ORIGIN: https://promora-preview.jawadazimkhan.workers.dev
+        run: node tests/e2e/staging-media-cors.mjs
       - name: Show Vite log on failure
         if: failure()
         run: |
