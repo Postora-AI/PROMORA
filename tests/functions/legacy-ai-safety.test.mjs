@@ -25,3 +25,13 @@ test('legacy STT remains disabled by default and checks workspace AI role', () =
   assert.match(stt, /PROMORA_LEGACY_AI_STT_ENABLED.*!==\s*'true'/);
   assert.match(stt, /canUseWorkspaceAi\(membership\.role\)/);
 });
+
+test('legacy STT tracks committed credits before job linkage and never hides refund failure', () => {
+  const debit = stt.indexOf('debitCommittedThisAttempt = cost');
+  const link = stt.indexOf('job = await core.updateJob(service, job.id, { credits_charged: cost');
+  const directRefund = stt.indexOf('await core.refundCredits(');
+  assert.ok(debit >= 0 && link > debit, 'STT must track a committed debit before job-row linkage');
+  assert.ok(directRefund >= 0, 'STT must directly refund a debit when job linkage fails');
+  assert.match(stt, /credit_refund_pending/);
+  assert.doesNotMatch(stt, /refundJobOnce\(service, failed, 'speech-to-text failed'\)\.catch\(\(\) => undefined\)/);
+});
