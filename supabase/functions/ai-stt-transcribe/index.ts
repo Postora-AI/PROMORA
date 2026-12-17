@@ -26,6 +26,9 @@ Deno.serve(async (req: Request) => {
   try {
     // Authenticate before parsing or buffering an uploaded media body.
     const { client, user } = await core.requireUser(req);
+    if (core.env('PROMORA_LEGACY_AI_STT_ENABLED') !== 'true') {
+      throw new core.HttpError(503, 'feature_disabled', 'Legacy speech-to-text is disabled until a verified $0 provider path is approved.');
+    }
     const contentLength = Number(req.headers.get('content-length'));
     if (Number.isFinite(contentLength) && contentLength > MAX_AUDIO_BYTES + 1024 * 1024) {
       throw new core.HttpError(413, 'upload_too_large', 'Audio upload exceeds the request size limit.');
