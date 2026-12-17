@@ -33,5 +33,5 @@ test('legacy STT tracks committed credits before job linkage and never hides ref
   assert.ok(debit >= 0 && link > debit, 'STT must track a committed debit before job-row linkage');
   assert.ok(directRefund >= 0, 'STT must directly refund a debit when job linkage fails');
   assert.match(stt, /credit_refund_pending/);
-  assert.doesNotMatch(stt, /refundJobOnce\(service, failed, 'speech-to-text failed'\)\.catch\(\(\) => undefined\)/);
+  assert.equal(stt.includes("refundJobOnce(service, failed, 'speech-to-text failed').catch(() => undefined)"), false);
 });
