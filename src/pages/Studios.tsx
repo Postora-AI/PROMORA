@@ -377,12 +377,15 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
         // current workspace-media inspection lifecycle. Do not mislabel them
         // as text briefs or bypass validation with a direct Storage URL.
         const url = isWorkspaceMedia ? await signedWorkspaceMediaUrl(row.id, workspaceId) : null;
+        const availability: SessionImage['availability'] = url
+          ? undefined
+          : isLegacyMedia ? 'legacy_unavailable' : row.storage_key ? 'unavailable' : undefined;
         return {
           name: row.prompt || 'Workspace image ' + row.id.slice(0, 8),
           url: url ?? undefined,
           storageKey: row.storage_key ?? undefined,
           mediaId: isWorkspaceMedia ? row.id : undefined,
-          availability: url ? undefined : isLegacyMedia ? 'legacy_unavailable' : row.storage_key ? 'unavailable' : undefined,
+          availability,
         };
       }));
       if (!cancelled) {
