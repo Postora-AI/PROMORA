@@ -16,7 +16,7 @@ import type { WorkspaceRole } from '../lib/workspaceContext';
 import {
   ASPECT_RATIOS, CAPTION_FONTS, FILTER_PRESETS, OVERLAY_POSITIONS, PROJECT_DURATIONS, TRANSITIONS,
   addClip, captionAtTime, clampTrim, createProject, deleteClip, effectiveClipDuration, idempotencyKey, plannedDuration, shiftCuesAfterDelete, shiftCuesForTrim,
-  reorderClips, runSequentialGeneration, validateMediaFile, captionsToSRT, captionsToVTT,
+  reorderClips, runSequentialGeneration, shouldUpdateImagePreview, validateMediaFile, captionsToSRT, captionsToVTT,
   buildFilter, type CaptionCue, type EditorSettings, type VideoClip, type VideoProject,
 } from '../lib/media';
 import {
@@ -206,7 +206,10 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
     const img = imageRef.current;
     if (activeClip?.status === 'ready' && activeClip.srcUrl && activeClip.mediaType === 'image') {
       if (v) v.pause();
-      if (img && img.dataset.clipId !== activeClip.id) { img.dataset.clipId = activeClip.id; img.src = activeClip.srcUrl; }
+      if (img && shouldUpdateImagePreview(img.dataset.clipId || '', img.getAttribute('src'), activeClip.id, activeClip.srcUrl)) {
+        img.dataset.clipId = activeClip.id;
+        img.src = activeClip.srcUrl;
+      }
       return;
     }
     if (img) { img.removeAttribute('src'); img.dataset.clipId = ''; }
