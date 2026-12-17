@@ -12,6 +12,8 @@ import { Skeleton } from './components/ui';
 // the initial bundle. Public/landing and core workspace stay eager.
 
 const Home = lazy(() => import('./pages/Home'));
+const ProductTour = lazy(() => import('./pages/ProductTour'));
+const MusicStudio = lazy(() => import('./pages/MusicStudio'));
 const Features = lazy(() => import('./pages/Public').then((m) => ({ default: m.Features })));
 const HowItWorks = lazy(() => import('./pages/Public').then((m) => ({ default: m.HowItWorks })));
 const Solutions = lazy(() => import('./pages/Public').then((m) => ({ default: m.Solutions })));
@@ -142,6 +144,7 @@ export default function App() {
         {/* Public */}
         <Route element={<PublicLayout />}>
           <Route path="/" element={lazyEl(<Home />)} />
+          <Route path="/product-tour" element={lazyEl(<ProductTour />)} />
           <Route path="/features" element={lazyEl(<Features />)} />
           <Route path="/how-it-works" element={lazyEl(<HowItWorks />)} />
           <Route path="/solutions" element={lazyEl(<Solutions />)} />
@@ -174,6 +177,7 @@ export default function App() {
           <Route path="/app/content" element={lazyEl(<ContentStudio />)} />
           <Route path="/app/image" element={lazyEl(<ImageStudio />)} />
           <Route path="/app/video" element={lazyEl(<VideoStudio />)} />
+          <Route path="/app/music" element={lazyEl(<MusicStudio />)} />
           <Route path="/app/calendar" element={lazyEl(<CalendarPage />)} />
           <Route path="/app/scheduled" element={lazyEl(<ScheduledPosts />)} />
           <Route path="/app/drafts" element={lazyEl(<DraftPosts />)} />
