@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { canUseWorkspaceAi, normalizeWorkspaceMembershipRole } from '../../supabase/functions/_shared/workspace-role.mjs';
 
 const imageEdit = readFileSync(new URL('../../supabase/functions/ai-image-edit/index.ts', import.meta.url), 'utf8');
 const stt = readFileSync(new URL('../../supabase/functions/ai-stt-transcribe/index.ts', import.meta.url), 'utf8');
@@ -64,4 +65,16 @@ test('Server Render enforces workspace AI roles on the server, not only in the U
   assert.ok(render.includes(".select('role')"));
   assert.ok(render.includes('canUseWorkspaceAi(membership.role)'));
   assert.ok(render.includes('workspace_ai_permission_denied'));
+});
+
+
+test('workspace AI role policy allows only owner, admin and member aliases', () => {
+  for (const role of ['owner', 'admin', 'member', 'workspace_owner', 'workspace_admin', 'workspace_member']) {
+    assert.equal(canUseWorkspaceAi(role), true, role + ' should be allowed');
+  }
+  for (const role of ['client', 'workspace_client', 'platform_admin', 'unknown', '', null, undefined, 42]) {
+    assert.equal(canUseWorkspaceAi(role), false, String(role) + ' should fail closed');
+  }
+  assert.equal(normalizeWorkspaceMembershipRole('workspace_client'), 'workspace_client');
+  assert.equal(normalizeWorkspaceMembershipRole('platform_admin'), null);
 });
