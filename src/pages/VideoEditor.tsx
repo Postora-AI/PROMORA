@@ -232,16 +232,21 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
       const probe = await probeVideo(url);
       if (!probe.duration || probe.duration < 0.2) throw new Error('This video has no readable duration.');
       let storageKey: string | undefined;
+      let storageNotice = '';
       if (supabase && workspaceId) {
-        storageKey = (await uploadMediaObject(file, workspaceId, 'clips', file.name, file.type)) ?? undefined;
-        await recordMediaAsset(workspaceId, 'video', storageKey ?? null, `Uploaded clip: ${file.name}`);
+        if (['video/mp4', 'video/quicktime'].includes(file.type)) {
+          storageKey = (await uploadMediaObject(file, workspaceId, 'clips', file.name, file.type)) ?? undefined;
+          if (storageKey) await recordMediaAsset(workspaceId, 'video', storageKey, `Uploaded clip: ${file.name}`);
+        } else {
+          storageNotice = ' This format is available in this browser session only; private storage currently accepts MP4 and QuickTime video.';
+        }
       }
       updClip(clipId, {
         srcUrl: url, storageKey, sourceDuration: Math.round(probe.duration * 100) / 100,
         trimStart: 0, trimEnd: Math.round(probe.duration * 100) / 100,
         status: 'ready', error: undefined,
       });
-      toast(`“${file.name}” attached (${probe.duration.toFixed(1)}s${storageKey ? ', saved to private workspace storage' : ''}).`);
+      toast(`“${file.name}” attached (${probe.duration.toFixed(1)}s${storageKey ? ', saved to private workspace storage' : ''}).${storageNotice}`);
       log(`Video clip uploaded: ${file.name}`);
     } catch (e) {
       URL.revokeObjectURL(url);
@@ -438,10 +443,9 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
     try {
       let musicStorageKey: string | null = null;
       if (musicUrl) {
-        try {
-          const blob = await (await fetch(musicUrl)).blob();
-          musicStorageKey = await uploadMediaObject(blob, workspaceId, 'music', 'background-music', blob.type);
-        } catch { /* music skipped; render continues without it */ }
+        // The current private workspace-media allow-list deliberately excludes
+        // audio. Do not bypass validation or relabel an audio file as video.
+        toast('Background music was not included in the server render: private audio storage is not enabled yet. Browser export can still include local music.');
       }
       const ctrl = new AbortController();
       exportCtrlRef.current = ctrl;
