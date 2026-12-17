@@ -65,6 +65,16 @@ test('Server Render enforces workspace AI roles on the server, not only in the U
   assert.ok(render.includes(".select('role')"));
   assert.ok(render.includes('canUseWorkspaceAi(membership.role)'));
   assert.ok(render.includes('workspace_ai_permission_denied'));
+
+  const membershipLookup = render.indexOf(".from('workspace_members')");
+  const roleDecision = render.indexOf('canUseWorkspaceAi(membership.role)');
+  const privilegedClient = render.indexOf('core.serviceClient()');
+  assert.ok(membershipLookup >= 0 && roleDecision > membershipLookup,
+    'workspace role must be loaded before the authorization decision');
+  assert.ok(privilegedClient > roleDecision,
+    'role authorization must complete before service-role client creation');
+  assert.ok(render.includes('membershipError || !membership || !canUseWorkspaceAi(membership.role)'),
+    'missing membership, lookup errors and denied roles must fail closed');
 });
 
 
