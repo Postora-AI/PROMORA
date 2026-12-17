@@ -32,6 +32,10 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Build PROMORA
         run: npm run build
+        env:
+          VITE_ENABLE_DEMO_DATA: "true"
+          VITE_SUPABASE_URL: ""
+          VITE_SUPABASE_ANON_KEY: ""
       - name: Install pinned Playwright and Chromium
         run: |
           npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.58.2
@@ -48,6 +52,9 @@ jobs:
           exit 1
       - name: Exercise public routes in Chromium
         run: node tests/e2e/public-routes.smoke.mjs
+      - name: Exercise mixed-media upload and Browser Export when the PR adds the acceptance test
+        if: hashFiles('tests/e2e/video-mixed-media.smoke.mjs') != ''
+        run: node tests/e2e/video-mixed-media.smoke.mjs
       - name: Show preview server log on failure
         if: failure()
         run: |
