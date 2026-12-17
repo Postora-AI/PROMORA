@@ -7,7 +7,7 @@ import {
   clampTrim, reorderClips, deleteClip, runSequentialGeneration, captionAtTime,
   formatTimestamp, captionsToSRT, captionsToVTT, buildFilter, parseAspect, aspectDims,
   validateMediaFile, applyCreditDelta, spendCredits, validateAdminAdjustment, defaultEditorSettings,
-  addClip, shiftCuesForTrim, shiftCuesAfterDelete, idempotencyKey,
+  addClip, shiftCuesForTrim, shiftCuesAfterDelete, idempotencyKey, shouldUpdateImagePreview, inactiveVideoClipIds,
 } from '../../src/lib/media.ts';
 
 test('AI generation idempotency keys are UUIDs accepted by request_id columns', () => {
@@ -116,6 +116,47 @@ test('aspect parsing and render dims produce even encoder-safe sizes', () => {
   assert.deepEqual(aspectDims('9:16', 1080), { w: 608, h: 1080 });
   assert.deepEqual(aspectDims('16:9', 720), { w: 1280, h: 720 });
   assert.deepEqual(aspectDims('1:1', 720), { w: 720, h: 720 });
+});
+
+test('still images are valid five-second timeline clips and honor image trim duration', () => {
+  const image = {
+    id: 'still-1', label: 'Clip 1', prompt: '', sourceDuration: 5,
+    trimStart: 0, trimEnd: 5, status: 'ready', mediaType: 'image',
+    srcUrl: 'blob:local-image', idempotencyKey: idempotencyKey('clip'),
+  };
+  assert.equal(effectiveClipDuration(image), 5);
+  assert.equal(plannedDuration([image]), 5);
+  const trimmed = { ...image, trimStart: 1.25, trimEnd: 4.5 };
+  assert.equal(effectiveClipDuration(trimmed), 3.25);
+  assert.equal(validateMediaFile({ name: 'still.webp', type: 'image/webp', size: 1024 }, 'image').ok, true);
+  assert.equal(validateMediaFile({ name: 'still.jpg', type: 'image/jpeg', size: 1024 }, 'image').ok, true);
+  assert.equal(validateMediaFile({ name: 'oversize.png', type: 'image/png', size: 26 * 1024 * 1024 }, 'image').ok, false);
+});
+
+test('image validation accepts only PNG, JPEG and WebP MIME types', () => {
+  for (const type of ['image/png', 'image/jpeg', 'image/webp']) {
+    assert.equal(validateMediaFile({ name: 'allowed', type, size: 1024 }, 'image').ok, true, type);
+  }
+  for (const type of ['image/gif', 'image/avif', 'image/svg+xml', 'image/bmp']) {
+    assert.equal(validateMediaFile({ name: 'blocked', type, size: 1024 }, 'image').ok, false, type);
+  }
+});
+
+test('image preview reloads when the source changes in the same clip slot', () => {
+  assert.equal(shouldUpdateImagePreview('clip-1', 'blob:first', 'clip-1', 'blob:replacement'), true);
+  assert.equal(shouldUpdateImagePreview('clip-1', 'blob:first', 'clip-2', 'blob:first'), true);
+  assert.equal(shouldUpdateImagePreview('clip-1', 'blob:first', 'clip-1', 'blob:first'), false);
+});
+
+test('mixed video-image-video export pauses every non-active video clip', () => {
+  const clips = [
+    { id: 'video-1', mediaType: 'video' },
+    { id: 'image-1', mediaType: 'image' },
+    { id: 'video-2' }, // older projects default to video
+  ];
+  assert.deepEqual(inactiveVideoClipIds(clips, 'image-1'), ['video-1', 'video-2']);
+  assert.deepEqual(inactiveVideoClipIds(clips, 'video-2'), ['video-1']);
+  assert.deepEqual(inactiveVideoClipIds(clips, 'video-1'), ['video-2']);
 });
 
 test('media file validation enforces MIME family and size caps', () => {

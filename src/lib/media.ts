@@ -17,6 +17,7 @@ export interface VideoClip {
   trimEnd: number;
   status: ClipStatus;
   srcUrl?: string;
+  mediaType?: 'video' | 'image'; // image stills use a default five-second timeline duration
   storageKey?: string; // private Supabase Storage key (survives reloads)
   error?: string;
   idempotencyKey: string;
@@ -337,6 +338,16 @@ export function aspectDims(ratio: string, heightPx: number): { w: number; h: num
   return { w, h };
 }
 
+/** Whether an active still-image preview must load a new source. */
+export function shouldUpdateImagePreview(currentClipId: string, currentSrc: string | null, nextClipId: string, nextSrc: string): boolean {
+  return currentClipId !== nextClipId || currentSrc !== nextSrc;
+}
+
+/** Video clips other than the active timeline clip must be paused during export. */
+export function inactiveVideoClipIds(clips: VideoClip[], activeClipId: string): string[] {
+  return clips.filter(clip => clip.id !== activeClipId && clip.mediaType !== 'image').map(clip => clip.id);
+}
+
 export interface FileLike { name: string; type: string; size: number }
 
 /**
@@ -351,8 +362,9 @@ export function validateMediaFile(file: FileLike, kind: 'video' | 'image' | 'aud
     audio: { max: MAX_AUDIO_BYTES, prefixes: ['audio/'] },
   };
   const cap = caps[kind];
-  if (kind === 'image' && file.type === 'image/svg+xml') {
-    return { ok: false, error: 'SVG uploads are not accepted. Please upload a PNG, JPG or WebP image.' };
+  const allowedImageTypes = ['image/png', 'image/jpeg', 'image/webp'];
+  if (kind === 'image' && !allowedImageTypes.includes(file.type.toLowerCase())) {
+    return { ok: false, error: 'Only PNG, JPG and WebP images are accepted.' };
   }
   if (!cap.prefixes.some((p) => file.type.startsWith(p))) {
     return { ok: false, error: `“${file.name}” is not a valid ${kind} file (got ${file.type || 'unknown type'}).` };
