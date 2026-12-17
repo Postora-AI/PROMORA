@@ -206,10 +206,14 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
     const img = imageRef.current;
     if (activeClip?.status === 'ready' && activeClip.srcUrl && activeClip.mediaType === 'image') {
       if (v) v.pause();
-      if (img && img.dataset.clipId !== activeClip.id) { img.dataset.clipId = activeClip.id; img.src = activeClip.srcUrl; }
+      if (img && (img.dataset.clipId !== activeClip.id || img.dataset.srcUrl !== activeClip.srcUrl)) {
+        img.dataset.clipId = activeClip.id;
+        img.dataset.srcUrl = activeClip.srcUrl;
+        img.src = activeClip.srcUrl;
+      }
       return;
     }
-    if (img) { img.removeAttribute('src'); img.dataset.clipId = ''; }
+    if (img) { img.removeAttribute('src'); img.dataset.clipId = ''; img.dataset.srcUrl = ''; }
     if (!v || !activeClip) return;
     if (activeClip.status === 'ready' && activeClip.srcUrl) {
       if (v.dataset.clipId !== activeClip.id) { v.dataset.clipId = activeClip.id; v.src = activeClip.srcUrl; v.load(); }

@@ -311,6 +311,12 @@ export async function renderExport(opts: ExportOptions): Promise<ExportResult> {
         if (t >= s && t < s + d) { active = c; clipStart = s; local = t - s; break; }
       }
       const el = els.get(active.id) as TimelineVisual;
+      // A previous video can keep playing after the playhead enters a still image.
+      // Pause every non-active video so its connected AudioContext source cannot
+      // leak sound underneath image clips or later clips in the export.
+      for (const [clipId, visual] of els) {
+        if (clipId !== active.id && visual instanceof HTMLVideoElement && !visual.paused) visual.pause();
+      }
       if (el instanceof HTMLVideoElement) {
         const target = active.trimStart + local;
         if (Math.abs(el.currentTime - target) > 0.35 || el.paused) {
