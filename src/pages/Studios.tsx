@@ -370,7 +370,7 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
     if (!configured || !workspaceId || !workspaceRole) return;
     let cancelled = false;
     void listMediaAssets(workspaceId, workspaceRole).then(async rows => {
-      const assets = await Promise.all(rows.filter(row => row.kind === 'image').map(async row => {
+      const assets: SessionImage[] = await Promise.all(rows.filter(row => row.kind === 'image').map(async row => {
         const isWorkspaceMedia = Boolean(row.storage_key && row.storage_key.startsWith(workspaceId + '/' + row.id + '/'));
         const isLegacyMedia = isLegacyWorkspaceMediaKey(row.storage_key, workspaceId);
         // Legacy media/<workspace>/<folder>/<filename> objects are not in the
