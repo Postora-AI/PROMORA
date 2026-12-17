@@ -21,7 +21,7 @@ import {
 } from '../lib/media';
 import {
   serverMediaReady, renderExportServer,
-  createBrowserTranscriber, generateClipRemote, mp4RecordingSupported, probeVideo,
+  createBrowserTranscriber, generateClipRemote, mp4RecordingSupported, probeVideo, probeImage,
   recordMediaAsset, renderExport, signedMediaUrl, speechRecognitionSupported,
   transcribeWithServer, uploadMediaObject, type ExportResult,
 } from '../lib/mediaEngine';
