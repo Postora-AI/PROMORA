@@ -21,7 +21,7 @@ Requirements: desktop OS, Node.js 22.19+, FFmpeg and FFprobe on PATH, and intern
 1. Download or check out this feature branch.
 2. Open `tools/hyperframes-local-renderer`.
 3. On Windows, double-click `start-windows.bat`; on macOS/Linux, follow the manual commands in that folder's README.
-4. Enter the exact PROMORA Preview origin when asked.
+4. Copy the current Preview origin from the Cloudflare Preview comment on Draft PR #63 and paste it when the Windows launcher asks. Do not reuse an older Preview URL; each new Preview deployment can have a different origin.
 5. The launcher runs local security tests and real MP4 acceptance before starting the companion.
 6. Copy the generated token into Video Studio's HyperFrames panel.
 7. Keep the local terminal open while rendering. Stop with Ctrl+C.
