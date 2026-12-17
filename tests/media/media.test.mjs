@@ -118,6 +118,21 @@ test('aspect parsing and render dims produce even encoder-safe sizes', () => {
   assert.deepEqual(aspectDims('1:1', 720), { w: 720, h: 720 });
 });
 
+test('still images are valid five-second timeline clips and honor image trim duration', () => {
+  const image = {
+    id: 'still-1', label: 'Clip 1', prompt: '', sourceDuration: 5,
+    trimStart: 0, trimEnd: 5, status: 'ready', mediaType: 'image',
+    srcUrl: 'blob:local-image', idempotencyKey: idempotencyKey('clip'),
+  };
+  assert.equal(effectiveClipDuration(image), 5);
+  assert.equal(plannedDuration([image]), 5);
+  const trimmed = { ...image, trimStart: 1.25, trimEnd: 4.5 };
+  assert.equal(effectiveClipDuration(trimmed), 3.25);
+  assert.equal(validateMediaFile({ name: 'still.webp', type: 'image/webp', size: 1024 }, 'image').ok, true);
+  assert.equal(validateMediaFile({ name: 'still.jpg', type: 'image/jpeg', size: 1024 }, 'image').ok, true);
+  assert.equal(validateMediaFile({ name: 'oversize.png', type: 'image/png', size: 26 * 1024 * 1024 }, 'image').ok, false);
+});
+
 test('media file validation enforces MIME family and size caps', () => {
   assert.equal(validateMediaFile({ name: 'a.mp4', type: 'video/mp4', size: 1024 }, 'video').ok, true);
   assert.equal(validateMediaFile({ name: 'a.txt', type: 'text/plain', size: 1024 }, 'video').ok, false);
