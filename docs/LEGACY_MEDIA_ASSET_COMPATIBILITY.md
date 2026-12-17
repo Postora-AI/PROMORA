@@ -15,7 +15,7 @@ The current `media-storage` flow uses the private `workspace-media` bucket and c
 
 - `<workspace UUID>/<media UUID>/<generated object name>`
 
-The current Edge Function accepts only an exact workspace/media pair and one safe object-name segment. It validates file size and content signatures before marking an inspection validated. Downloads are issued only for validated inspections.
+The current Edge Function accepts only an exact workspace/media pair and one safe object-name segment. It creates the signed upload URL server-side with `upsert: false` (the URL is time-limited, not inherently single-use), validates file size and content signatures before marking an inspection validated, and issues downloads only for validated inspections.
 
 The read-only Hosted Staging inventory recorded in `AI_STAGING_COMPATIBILITY_ADAPTER.md` found `workspace-media` but no legacy `media` bucket. No hosted bucket or object was created, changed, or deleted for this audit.
 
@@ -41,7 +41,7 @@ Run only against a local Supabase stack or a sanitized disposable clone. The tar
 2. **Upload creation:** authenticated owner/member can create an upload for their workspace; client, outsider, malformed workspace, unsupported kind/MIME, zero/oversized file, and oversized request body are rejected.
 3. **Signed upload:** upload a valid PNG, JPEG, WebP, GIF, MP4, QuickTime, and PDF fixture through the returned signed URL/token. Verify each file's actual bytes, not only its declared MIME.
 4. **Completion:** valid signature + exact expected size becomes validated; MIME spoofing, truncated content, size mismatch, and unsupported signatures are rejected and the uploaded object is cleaned up.
-5. **Single-use / overwrite:** attempt to reuse the signed upload token and attempt to overwrite a validated key. Both must fail. A replacement must use a different media ID and object key.
+5. **Replay / overwrite:** after the first upload completes, replay the same signed upload token against its now-existing object key and verify that `upsert: false` prevents replacement. Do not assume the token is single-use or revoked; the signed upload URL is time-limited (two hours). A replacement must use a different media ID and object key.
 6. **Download:** pending/rejected/missing inspections and cross-workspace media IDs cannot receive signed URLs; validated media can be downloaded only by an authorized workspace role.
 7. **RLS/policy behavior:** verify authenticated INSERT for valid new keys, validated-only SELECT, and that authenticated UPDATE of an existing validated object is denied after the candidate UPDATE-policy remediation. Verify DELETE/cleanup behavior separately.
 8. **Legacy behavior:** seed legacy-shaped rows and verify the UI identifies them as legacy/unavailable, never as validated current assets. If a private legacy bucket is present in a separate disposable environment, test its existing read policy independently before considering any read-only compatibility fallback.
