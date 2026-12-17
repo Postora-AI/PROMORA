@@ -258,16 +258,20 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
       if (mediaType === 'image') await probeImage(url);
       let storageKey: string | undefined;
       let storageNotice = '';
-      if (mediaType === 'video' && supabase && workspaceId) {
-        if (['video/mp4', 'video/quicktime'].includes(file.type)) {
-          storageKey = (await uploadMediaObject(file, workspaceId, 'clips', file.name, file.type)) ?? undefined;
-          if (storageKey) await recordMediaAsset(workspaceId, 'video', storageKey, `Uploaded clip: ${file.name}`);
-        } else {
-          storageNotice = ' This format is available in this browser session only; private storage currently accepts MP4 and QuickTime video.';
+      if (supabase && workspaceId) {
+        try {
+          if (mediaType === 'image' || ['video/mp4', 'video/quicktime'].includes(file.type)) {
+            storageKey = (await uploadMediaObject(file, workspaceId, mediaType === 'image' ? 'images' : 'clips', file.name, file.type)) ?? undefined;
+            if (storageKey) await recordMediaAsset(workspaceId, mediaType, storageKey, `Uploaded ${mediaType} clip: ${file.name}`);
+          } else {
+            storageNotice = ' This video format is available on this device only; private workspace storage currently accepts MP4 and QuickTime video.';
+          }
+        } catch (backupError) {
+          storageNotice = ` Workspace backup failed: ${backupError instanceof Error ? backupError.message : 'storage unavailable'}. The clip remains on this device; export before closing this tab.`;
         }
       }
       updClip(clipId, {
-        srcUrl: url, mediaType, storageKey: mediaType === 'video' ? storageKey : undefined, sourceDuration: Math.round(duration * 100) / 100,
+        srcUrl: url, mediaType, storageKey, sourceDuration: Math.round(duration * 100) / 100,
         trimStart: 0, trimEnd: Math.round(duration * 100) / 100,
         status: 'ready', error: undefined,
       });
