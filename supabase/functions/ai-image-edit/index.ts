@@ -4,6 +4,7 @@
 // new source asset. Arbitrary external image URLs are never accepted.
 // The original asset is never modified; the edited result is a new asset.
 import * as core from '../_shared/core.mjs';
+import { canUseWorkspaceAi } from '../_shared/workspace-role.mjs';
 import {
   CONTAINER_EXT, CONTAINER_TYPE, MAX_IMAGE_BYTES, aspectToPixels, validateImageBody,
   isSafeProviderUrl, isUuid, parseImageProviderResponse, sniffMedia,
@@ -64,6 +65,15 @@ Deno.serve(async (req: Request) => {
 
     const { client, user } = await core.requireUser(req);
     await core.assertWorkspaceMember(client, workspaceId);
+    const { data: membership, error: membershipError } = await client
+      .from('workspace_members')
+      .select('role')
+      .eq('workspace_id', workspaceId)
+      .eq('user_id', user.id)
+      .maybeSingle();
+    if (membershipError || !membership || !canUseWorkspaceAi(membership.role)) {
+      throw new core.HttpError(403, 'workspace_ai_permission_denied', 'This workspace role cannot use AI image editing.');
+    }
     const service = core.serviceClient();
 
     let job = await core.findJob(service, workspaceId, clientRequestId);
