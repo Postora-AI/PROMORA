@@ -5,6 +5,7 @@
 // timestamps plus SRT/VTT. Unconfigured provider => clear 503, and never
 // any fabricated captions.
 import * as core from '../_shared/core.mjs';
+import { canUseWorkspaceAi } from '../_shared/workspace-role.mjs';
 import { cuesToSRT, cuesToVTT, segmentsToCues } from '../_shared/subtitles.mjs';
 import { MAX_AUDIO_BYTES, isUuid, sniffMedia } from '../_shared/validate.mjs';
 
@@ -45,6 +46,15 @@ Deno.serve(async (req: Request) => {
     if (!isUuid(workspaceId)) throw new core.HttpError(400, 'bad_request', 'workspace_id (uuid) field is required.');
     if (!clientRequestId.trim()) throw new core.HttpError(400, 'bad_request', 'client_request_id field is required.');
     await core.assertWorkspaceMember(client, workspaceId);
+    const { data: membership, error: membershipError } = await client
+      .from('workspace_members')
+      .select('role')
+      .eq('workspace_id', workspaceId)
+      .eq('user_id', user.id)
+      .maybeSingle();
+    if (membershipError || !membership || !canUseWorkspaceAi(membership.role)) {
+      throw new core.HttpError(403, 'workspace_ai_permission_denied', 'This workspace role cannot use speech-to-text.');
+    }
     const file = form.get('audio') || form.get('file');
     if (!(file instanceof File)) throw new core.HttpError(400, 'bad_request', 'An "audio" file upload is required.');
     if (file.size === 0 || file.size > MAX_AUDIO_BYTES) {
