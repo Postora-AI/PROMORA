@@ -11,6 +11,7 @@ import { ASPECT_RATIOS, isLegacyWorkspaceMediaKey, validateMediaFile } from '../
 import { signedMediaUrl } from '../lib/mediaEngine';
 import { generateWorkspaceImage, signedWorkspaceMediaUrl, uploadWorkspaceImage } from '../lib/aiImageMedia';
 import { canEditWorkspaceDraft, canUseImageStudio } from '../lib/workspaceDataPolicy';
+import { inspectImageRuntime } from '../lib/imageRuntime';
 
 const PLATFORM_CHIPS: Platform[] = ['Facebook', 'Instagram', 'Both'];
 
@@ -365,6 +366,7 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
   const sel = IMAGE_STYLES.find(s => s.name === style) || IMAGE_STYLES[0];
   const enhanced = useMemo(() => `${prompt.trim() || 'Premium marketing visual'} — ${sel.hint}, ${ratio} composition, ultra-detailed, brand palette of obsidian black and royal gold.`, [prompt, sel, ratio]);
   const selectedImage = images.find(i => i.name === selected);
+  const runtimeHint = useMemo(() => inspectImageRuntime(), []);
 
   useEffect(() => {
     if (!configured || !workspaceId || !workspaceRole) return;
@@ -510,6 +512,10 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
   return (
     <div>
       <PageHead eyebrow="AI Image Studio" title="Visuals worthy of your brand." sub="Prompt, style and format marketing imagery in all ten production ratios. With a verified workspace, validated uploads and generated outputs use private workspace-media storage. Live AI requests stay disabled until explicit opt-in and server-side free-quota verification." />
+      <div className="panel p-4 mb-5 text-sm" role="status">
+        <p className="font-semibold mb-1">Any-PC compatibility · {runtimeHint.tier === 'limited' ? 'Lightweight client mode' : runtimeHint.tier === 'capable' ? 'Browser client ready' : 'Compatibility not fully detectable'}</p>
+        <p className="muted leading-relaxed">{runtimeHint.recommendation} PROMORA does not require an NVIDIA GPU in the browser. The actual generation engine must run on a reachable host; a low-powered PC can still use the editor, upload, history and downloads.</p>
+      </div>
       <div className="grid xl:grid-cols-[1fr_1.1fr] gap-5 items-start">
         <div className="panel-gold p-6 space-y-4">
           <h3 className="font-display text-2xl font-bold flex items-center gap-2"><ImageIcon size={19} className="text-brand" /> Text-to-image</h3>
