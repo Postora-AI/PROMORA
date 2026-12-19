@@ -8,7 +8,9 @@ Search, categories, dates, previews (supported media/text), notes, original down
 
 ## Dropbox: staging setup, not yet deployed or live-verified
 
-1. Verify Supabase Vault is provisioned in the intended **staging** project. Review and apply `008_dropbox_vault.sql` there only. Its RPCs are service-role-only. The repository's existing `social_token_vault` is a distinct server-only table; it is not Supabase Vault. Do not apply to Production without separate approval.
+The Dropbox Vault migration uses a unique timestamped filename so it cannot collide with unrelated `008_*` migrations. This resolves repository filename ordering only; it does not authorize replaying the migration on an environment where equivalent Vault RPCs already exist.
+
+1. Verify Supabase Vault is provisioned in the intended **staging** project. Review and apply `20261219225000_dropbox_vault.sql` there only. Its RPCs are service-role-only. The repository's existing `social_token_vault` is a distinct server-only table; it is not Supabase Vault. Do not apply to Production without separate approval.
 2. Create a Dropbox app, preferably App Folder scoped, with `files.metadata.read`, `files.content.read`, `files.content.write` and offline access. Configure the exact redirect URL, e.g. `https://<preview-host>/app/import-export`, in Dropbox. Use HTTPS; no wildcard callback.
 3. Configure `VITE_DROPBOX_APP_KEY` in the Preview build. Configure `DROPBOX_APP_KEY` (the same key), `DROPBOX_APP_SECRET`, and `DROPBOX_REDIRECT_URI` (the exact registered URL) as **staging Edge Function secrets**. Supabase supplies `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY`. Never expose a secret as `VITE_*`.
 4. Deploy `dropbox-connection` to staging only using the project's approved process. Confirm JWT verification, Vault grants, matching callback URL and both accounts' isolation. Test connect, refresh, browser reload, browse, import, export, revoke/reconnect and disconnect with real accounts. None has been live-verified here.
