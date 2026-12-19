@@ -3,11 +3,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ASPECT_RATIOS, createProject, clipCountForDuration, effectiveClipDuration, plannedDuration,
+  ASPECT_RATIOS, PROJECT_DURATIONS, createProject, clipCountForDuration, effectiveClipDuration, plannedDuration,
   clampTrim, reorderClips, deleteClip, runSequentialGeneration, captionAtTime,
   formatTimestamp, captionsToSRT, captionsToVTT, buildFilter, parseAspect, aspectDims,
   validateMediaFile, applyCreditDelta, spendCredits, validateAdminAdjustment, defaultEditorSettings,
   addClip, shiftCuesForTrim, shiftCuesAfterDelete, idempotencyKey, isLegacyWorkspaceMediaKey,
+  shouldUpdateImagePreview, inactiveVideoClipIds,
 } from '../../src/lib/media.ts';
 
 test('AI generation idempotency keys are UUIDs accepted by request_id columns', () => {
@@ -32,6 +33,20 @@ test('60/75/90s projects create 4/5/6 sequential 15s clips', () => {
   assert.equal(p.clips.length, 5);
   assert.ok(p.clips.every((c) => c.sourceDuration === 15 && c.status === 'pending'));
   assert.equal(plannedDuration(p.clips), 75);
+});
+
+test('10s and 15s Shorts use a single 15s source clip with exact timeline trim', () => {
+  assert.deepEqual(PROJECT_DURATIONS, [10, 15, 60, 75, 90]);
+  assert.equal(clipCountForDuration(10), 1);
+  assert.equal(clipCountForDuration(15), 1);
+  const tenSecond = createProject('Short', 10, '9:16');
+  assert.equal(tenSecond.clips.length, 1);
+  assert.equal(tenSecond.clips[0].sourceDuration, 15);
+  assert.equal(tenSecond.clips[0].trimEnd, 10);
+  assert.equal(plannedDuration(tenSecond.clips), 10);
+  const fifteenSecond = createProject('Short', 15, '9:16');
+  assert.equal(fifteenSecond.clips.length, 1);
+  assert.equal(plannedDuration(fifteenSecond.clips), 15);
 });
 
 test('trim clamps to source bounds with minimum span', () => {
@@ -132,12 +147,29 @@ test('legacy workspace media keys are recognized only for known old folders and 
   assert.equal(isLegacyWorkspaceMediaKey(null, workspace), false);
 });
 
+test('mixed-media helpers refresh still-image previews and identify inactive videos', () => {
+  assert.equal(shouldUpdateImagePreview('clip-1', 'blob:old', 'clip-1', 'blob:new'), true);
+  assert.equal(shouldUpdateImagePreview('clip-1', 'blob:old', 'clip-1', 'blob:old'), false);
+  assert.equal(shouldUpdateImagePreview('clip-1', 'blob:old', 'clip-2', 'blob:old'), true);
+  const clips = [
+    { id: 'video-1', mediaType: 'video' },
+    { id: 'image-1', mediaType: 'image' },
+    { id: 'video-2' },
+  ];
+  assert.deepEqual(inactiveVideoClipIds(clips, 'image-1'), ['video-1', 'video-2']);
+  assert.deepEqual(inactiveVideoClipIds(clips, 'video-1'), ['video-2']);
+});
+
 test('media file validation enforces MIME family and size caps', () => {
   assert.equal(validateMediaFile({ name: 'a.mp4', type: 'video/mp4', size: 1024 }, 'video').ok, true);
   assert.equal(validateMediaFile({ name: 'a.txt', type: 'text/plain', size: 1024 }, 'video').ok, false);
   assert.equal(validateMediaFile({ name: 'big.mov', type: 'video/quicktime', size: 201 * 1024 * 1024 }, 'video').ok, false);
   assert.equal(validateMediaFile({ name: 'x.svg', type: 'image/svg+xml', size: 100 }, 'image').ok, false);
+  assert.equal(validateMediaFile({ name: 'x.gif', type: 'image/gif', size: 100 }, 'image').ok, false);
+  assert.equal(validateMediaFile({ name: 'x.avif', type: 'image/avif', size: 100 }, 'image').ok, false);
   assert.equal(validateMediaFile({ name: 'p.png', type: 'image/png', size: 100 }, 'image').ok, true);
+  assert.equal(validateMediaFile({ name: 'p.jpg', type: 'image/jpeg', size: 100 }, 'image').ok, true);
+  assert.equal(validateMediaFile({ name: 'p.webp', type: 'image/webp', size: 100 }, 'image').ok, true);
   assert.equal(validateMediaFile({ name: 'empty.mp3', type: 'audio/mpeg', size: 0 }, 'audio').ok, false);
 });
 
