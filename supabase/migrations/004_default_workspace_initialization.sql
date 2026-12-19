@@ -75,7 +75,18 @@ begin
 
   insert into public.brand_profiles (workspace_id, business_name, industry)
   values (v_workspace_id, v_company_name, v_industry)
-  on conflict (workspace_id) do nothing;
+  on conflict (workspace_id) do update
+    set business_name = coalesce(nullif(public.brand_profiles.business_name, ''), excluded.business_name),
+        industry = coalesce(nullif(public.brand_profiles.industry, ''), excluded.industry);
+
+  -- Only rename an untouched default workspace; never overwrite a user-customized name.
+  if v_company_name is not null then
+    update public.workspaces
+       set name = v_company_name
+     where id = v_workspace_id
+       and owner_id = p_user_id
+       and name = v_name || '''s Workspace';
+  end if;
 
   return v_workspace_id;
 end;
