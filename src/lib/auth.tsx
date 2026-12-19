@@ -209,7 +209,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       ...(profile.industry?.trim() ? { industry: profile.industry.trim() } : {}),
       promora_welcome_completed: true,
     } });
-    return { error: error ? error.message : null };
+    if (error) return { error: error.message };
+    const { error: workspaceError } = await supabase.rpc('ensure_default_workspace');
+    if (workspaceError) {
+      // Keep the first-signup flow retryable if the workspace bootstrap migration
+      // has not reached this Preview/Staging database yet.
+      await supabase.auth.updateUser({ data: { promora_welcome_completed: false } });
+      return { error: workspaceError.message };
+    }
+    return { error: null };
   }, []);
 
   const signOut = useCallback(async (): Promise<{ error: string | null }> => {
