@@ -23,6 +23,7 @@ const stripExt = (sql) => sql.replace(/create extension if not exists pgcrypto;/
 const sql001 = stripExt(readFileSync(new URL('../../supabase/migrations/001_initial_schema.sql', import.meta.url), 'utf8'));
 const sql002 = readFileSync(new URL('../../supabase/migrations/002_security_hardening.sql', import.meta.url), 'utf8');
 const sql003 = readFileSync(new URL('../../supabase/migrations/003_admin_credits_media.sql', import.meta.url), 'utf8');
+const sql004 = readFileSync(new URL('../../supabase/migrations/004_default_workspace_initialization.sql', import.meta.url), 'utf8');
 
 const db = new PGlite();
 const OWNER_A = '11111111-1111-1111-1111-111111111111';
@@ -230,6 +231,42 @@ async function main() {
   record('16. non-member sees no workspace/content rows', outRead.rows.length === 0 && outContent.rows.length === 0,
     `workspaces=${outRead.rows.length} content=${outContent.rows.length}`);
 
+  // === Migration 004: default workspace initialization =====================
+  await asSuper();
+  await db.exec(sql004);
+  const WORKSPACE_USER = '77777777-7777-7777-7777-777777777777';
+  await db.query(
+    `INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES ($1,'workspace@example.com','{"full_name":"Workspace User","company_name":"Example Studio","industry":"Agency"}')`,
+    [WORKSPACE_USER]
+  );
+  const workspaceBoot = await db.query(
+    `SELECT w.id, w.name, w.owner_id, wm.role, s.plan, bp.business_name, bp.industry
+       FROM public.workspaces w
+       JOIN public.workspace_members wm ON wm.workspace_id=w.id
+       JOIN public.subscriptions s ON s.workspace_id=w.id
+       JOIN public.brand_profiles bp ON bp.workspace_id=w.id
+      WHERE wm.user_id=$1`,
+    [WORKSPACE_USER]
+  );
+  record('17. new signup creates a free owner workspace and profile defaults',
+    workspaceBoot.rows.length === 1 && workspaceBoot.rows[0].owner_id === WORKSPACE_USER
+      && workspaceBoot.rows[0].role === 'workspace_owner' && workspaceBoot.rows[0].plan === 'free'
+      && workspaceBoot.rows[0].business_name === 'Example Studio' && workspaceBoot.rows[0].industry === 'Agency',
+    workspaceBoot.rows.length ? JSON.stringify(workspaceBoot.rows[0]) : 'no workspace bootstrap row');
+
+  await asUser(WORKSPACE_USER);
+  const idempotent = await attempt(() => db.query('SELECT public.ensure_default_workspace() AS workspace_id'));
+  const afterIdempotent = await db.query('SELECT count(*)::int AS n FROM public.workspaces WHERE owner_id=$1', [WORKSPACE_USER]);
+  record('18. workspace initialization RPC is authenticated and idempotent',
+    idempotent.ok && idempotent.rows.length === 1 && afterIdempotent.rows[0].n === 1,
+    `rpc ok=${idempotent.ok} owned workspaces=${afterIdempotent.rows[0].n}`);
+
+  await asUser(OWNER_A);
+  const existingWorkspace = await attempt(() => db.query('SELECT public.ensure_default_workspace() AS workspace_id'));
+  const existingCount = await db.query('SELECT count(*)::int AS n FROM public.workspaces WHERE owner_id=$1', [OWNER_A]);
+  record('19. existing owner workspace is preserved without creating a duplicate',
+    existingWorkspace.ok && existingCount.rows[0].n === 1 && existingWorkspace.rows[0].workspace_id === WS_A,
+    `rpc ok=${existingWorkspace.ok} workspace=${existingWorkspace.rows[0]?.workspace_id} count=${existingCount.rows[0].n}`);
 
   // === Migration 003: admin credit RPCs + entitlements =====================
   // Baseline: Test 15 already granted WS_A 500 credits via the service path.
