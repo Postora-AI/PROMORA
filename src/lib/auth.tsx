@@ -22,6 +22,7 @@ interface AuthCtx {
   isRecovery: boolean;
   signIn: (email: string, password: string) => Promise<{ error: string | null }>;
   signUp: (name: string, email: string, password: string) => Promise<{ error: string | null; needsEmailConfirm: boolean }>;
+  completeWelcome: (profile: { fullName: string; companyName?: string; industry?: string }) => Promise<{ error: string | null }>;
   signOut: () => Promise<{ error: string | null }>;
   sendPasswordReset: (email: string) => Promise<{ error: string | null }>;
   updatePassword: (password: string) => Promise<{ error: string | null }>;
@@ -181,7 +182,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!supabase) return { error: 'BACKEND_NOT_CONFIGURED', needsEmailConfirm: false };
     const { data, error } = await supabase.auth.signUp({
       email, password,
-      options: { data: { full_name: name }, emailRedirectTo: `${config.siteUrl}/login?firstSignup=1` },
+      options: { data: { full_name: name, promora_welcome_completed: false }, emailRedirectTo: `${config.siteUrl}/login?firstSignup=1` },
     });
     if (error) return { error: error.message, needsEmailConfirm: false };
     // A signup with confirmation disabled may return a live session. Publish it
@@ -194,6 +195,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // No session returned => email confirmation required before first login.
     return { error: null, needsEmailConfirm: !data.session };
   }, [loadRole]);
+
+  const completeWelcome = useCallback(async (profile: { fullName: string; companyName?: string; industry?: string }) => {
+    if (!supabase) return { error: 'BACKEND_NOT_CONFIGURED' };
+    const fullName = profile.fullName.trim();
+    if (fullName.length < 2) return { error: 'Please enter your name.' };
+    const { error } = await supabase.auth.updateUser({ data: {
+      full_name: fullName,
+      ...(profile.companyName?.trim() ? { company_name: profile.companyName.trim() } : {}),
+      ...(profile.industry?.trim() ? { industry: profile.industry.trim() } : {}),
+      promora_welcome_completed: true,
+    } });
+    return { error: error ? error.message : null };
+  }, []);
 
   const signOut = useCallback(async (): Promise<{ error: string | null }> => {
     // Local state is ALWAYS cleared (finally), even if the remote revocation
@@ -248,8 +262,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     demoEnabled: config.demoEnabled,
     loading, session, user: session?.user ?? null,
     role, roleLoading, isAdmin: isAdminRole(role), isRecovery,
-    signIn, signUp, signOut, sendPasswordReset, updatePassword, resendVerification, signInWithGoogle,
-  }), [loading, session, role, roleLoading, isRecovery, signIn, signUp, signOut, sendPasswordReset, updatePassword, resendVerification, signInWithGoogle]);
+    signIn, signUp, completeWelcome, signOut, sendPasswordReset, updatePassword, resendVerification, signInWithGoogle,
+  }), [loading, session, role, roleLoading, isRecovery, signIn, signUp, completeWelcome, signOut, sendPasswordReset, updatePassword, resendVerification, signInWithGoogle]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

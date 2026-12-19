@@ -230,7 +230,6 @@ async function main() {
   record('16. non-member sees no workspace/content rows', outRead.rows.length === 0 && outContent.rows.length === 0,
     `workspaces=${outRead.rows.length} content=${outContent.rows.length}`);
 
-
   // === Migration 003: admin credit RPCs + entitlements =====================
   // Baseline: Test 15 already granted WS_A 500 credits via the service path.
   const balanceOf = async (ws) =>

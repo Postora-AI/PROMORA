@@ -5,10 +5,12 @@ on:
     branches:
       - arena/global-cinematic-public-pages
       - fix/reject-deleted-user-restored-session
+      - feat/seamless-auth-remember-session
   push:
     branches:
       - fix/reject-deleted-user-restored-session
       - feat/seamless-auth-remember-session
+      - feature/auth-onboarding-consolidation
 
 permissions:
   contents: read

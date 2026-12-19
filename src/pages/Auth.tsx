@@ -152,7 +152,7 @@ export function Signup() {
     }
     navigate(`/welcome?next=${encodeURIComponent(next)}`, { replace: true });
   };
-  const google = async () => { setRememberSession(remember); const { error } = await auth.signInWithGoogle(`/welcome?next=${encodeURIComponent(next)}`); if (error) f.setError(error); };
+  const google = async () => { setRememberSession(remember); const { error } = await auth.signInWithGoogle(`/welcome?new=1&next=${encodeURIComponent(next)}`); if (error) f.setError(error); };
   return (
     <AuthShell title="Create your workspace" sub="Start free — basic AI content workspace, calendar and scheduling included. No card required." foot={<>Already have an account? <Link to="/login" className="text-brand font-bold">Log in</Link></>}>
       <ErrBox error={f.error} /><NoticeBox notice={f.notice} />
