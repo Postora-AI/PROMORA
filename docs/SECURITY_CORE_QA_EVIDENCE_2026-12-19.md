@@ -91,3 +91,12 @@ The following additional results were supplied by Arena after the initial audit.
 - **Environment safety:** Arena reports no paid API/credits, hosted changes, push, deployment or PR merge.
 
 These limited Chromium checks do not clear the Storage UPDATE security finding or establish full Preview, authentication, role-isolation or hosted Storage acceptance. Required closure evidence remains unchanged: a disposable Supabase Storage API run plus independently reproducible Preview/browser E2E on exact PR head SHAs. Obtain the Arena logs/report in a committed evidence branch before treating the reported checks as repository-verifiable artifacts.
+
+
+## Arena local-only QA follow-up (2026-12-19, comment 7871251610)
+
+Arena reports limited Chromium checks against exact local heads: #47, #58, #62 and #63 passed a demo Image Studio disabled/unsigned-request UI check with nonlocal requests blocked; #59 passed local Product Tour heading/navigation and Music Studio unavailable-button/guidance checks. Arena reports the scripts/evidence committed locally on `arena/ed2d6669-promora` at `9bd5658` (and references `e99a954` in its status update), but not pushed because Cloudflare Preview/Production isolation has not been verified.
+
+These are **limited local UI checks only**, not Preview sign-off or backend enforcement evidence. They do not establish real authentication, four-role isolation, Storage CRUD, HyperFrames render acceptance, or actual HTTP overwrite behavior. The Storage UPDATE policy concern remains unresolved, but an actual HTTP overwrite exploit is **not proven**. Pairwise conflicts #58/#62 and #60/#65 remain unresolved. No hosted writes, paid providers, credits, deployments or merges were reported.
+
+**Next closure items:** verify Preview/Production isolation before any evidence push; obtain full Preview E2E; execute real Auth/role/Storage CRUD against a disposable isolated backend; complete HyperFrames acceptance; reconcile the two conflicting PR pairs file-by-file. Keep the current fail-closed provider guards and do not alter hosted Storage policies without verified evidence and approval.
