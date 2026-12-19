@@ -17,9 +17,20 @@ export interface VideoClip {
   trimEnd: number;
   status: ClipStatus;
   srcUrl?: string;
+  mediaType?: 'video' | 'image'; // still images use a five-second default timeline duration
   storageKey?: string; // private Supabase Storage key (survives reloads)
   error?: string;
   idempotencyKey: string;
+}
+
+/** Whether an active still-image preview must load a new source. */
+export function shouldUpdateImagePreview(currentClipId: string, currentSrc: string | null, nextClipId: string, nextSrc: string): boolean {
+  return currentClipId !== nextClipId || currentSrc !== nextSrc;
+}
+
+/** IDs of non-active video clips that must be paused during mixed-media export. */
+export function inactiveVideoClipIds(clips: VideoClip[], activeClipId: string): string[] {
+  return clips.filter(clip => clip.id !== activeClipId && clip.mediaType !== 'image').map(clip => clip.id);
 }
 
 export interface CaptionCue { id: string; start: number; end: number; text: string }
@@ -59,7 +70,7 @@ export interface EditorSettings {
 export interface VideoProject {
   id: string;
   title: string;
-  totalDuration: number; // 60 | 75 | 90
+  totalDuration: number; // 10/15-second Shorts or 60/75/90-second long videos
   aspectRatio: string; // e.g. '9:16'
   clips: VideoClip[];
   captions: CaptionCue[];
@@ -68,7 +79,7 @@ export interface VideoProject {
 }
 
 export const CLIP_SECONDS = 15;
-export const PROJECT_DURATIONS = [60, 75, 90] as const;
+export const PROJECT_DURATIONS = [10, 15, 60, 75, 90] as const;
 export const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
 export const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
 export const MAX_AUDIO_BYTES = 50 * 1024 * 1024;
@@ -112,7 +123,7 @@ export function mediaId(): string {
 }
 
 export function clipCountForDuration(totalSeconds: number): number {
-  const n = Math.round(totalSeconds / CLIP_SECONDS);
+  const n = Math.ceil(totalSeconds / CLIP_SECONDS);
   return Math.max(1, n);
 }
 
@@ -141,7 +152,7 @@ export function createProject(title: string, totalDuration: number, aspectRatio:
     prompt: '',
     sourceDuration: CLIP_SECONDS,
     trimStart: 0,
-    trimEnd: CLIP_SECONDS,
+    trimEnd: Math.min(CLIP_SECONDS, Math.max(0.1, totalDuration - i * CLIP_SECONDS)),
     status: 'pending',
     idempotencyKey: idempotencyKey('clip'),
   }));
@@ -363,8 +374,9 @@ export function validateMediaFile(file: FileLike, kind: 'video' | 'image' | 'aud
     audio: { max: MAX_AUDIO_BYTES, prefixes: ['audio/'] },
   };
   const cap = caps[kind];
-  if (kind === 'image' && file.type === 'image/svg+xml') {
-    return { ok: false, error: 'SVG uploads are not accepted. Please upload a PNG, JPG or WebP image.' };
+  const allowedImageTypes = ['image/png', 'image/jpeg', 'image/webp'];
+  if (kind === 'image' && !allowedImageTypes.includes(file.type.toLowerCase())) {
+    return { ok: false, error: 'Only PNG, JPG and WebP images are accepted.' };
   }
   if (!cap.prefixes.some((p) => file.type.startsWith(p))) {
     return { ok: false, error: `“${file.name}” is not a valid ${kind} file (got ${file.type || 'unknown type'}).` };
