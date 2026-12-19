@@ -504,10 +504,10 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
       const fresh = createProject(project.title, d, project.aspectRatio);
       fresh.settings = project.settings; fresh.captions = project.captions;
       setProject(fresh); setSelectedId(fresh.clips[0]?.id ?? ''); seek(0); setPlaying(false);
-      toast(`New ${d}s timeline created (${fresh.clips.length} × 15s clips). Captions and style were kept.`);
+      toast(`New ${d}s timeline created (${fresh.clips.length} clip${fresh.clips.length === 1 ? '' : 's'}${d < 15 ? ` · source trimmed to ${d}s` : d > 15 ? ' · sequential 15s clips' : ''}). Captions and style were kept.`);
     };
     if (hasContent) {
-      setConfirm({ title: 'Change project duration?', body: `This rebuilds the timeline as ${d} seconds (${d / 15} clips). Current clips and uploads will be discarded. Captions and editor style are kept.`, action: apply });
+      setConfirm({ title: 'Change project duration?', body: `This rebuilds the timeline as ${d} seconds (${fresh.clips.length} clip${fresh.clips.length === 1 ? '' : 's'}${d < 15 ? ', with the generated 15-second source trimmed to 10 seconds' : d > 15 ? ', in sequential 15-second segments' : ''}). Current clips and uploads will be discarded. Captions and editor style are kept.`, action: apply });
     } else apply();
   };
 
@@ -581,9 +581,9 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
   return (
     <div>
       <PageHead
-        eyebrow="Long Video Editor"
-        title="60–90 second videos, clip by clip."
-        sub={`Build ${project.totalDuration}s films from sequential 15-second clips. Upload your own footage or generate with server-side AI when explicitly enabled, then trim, caption, score and export WebM/MP4.${configured ? ' Project settings are saved in this browser, isolated to your signed-in user and selected workspace; uploaded media can be stored privately.' : ' Running in local demo mode — projects save on this device.'}`}
+        eyebrow="Shorts & Long Video Editor"
+        title="10/15-second Shorts and 60–90 second videos."
+        sub={`Build ${project.totalDuration}s videos from trimmed or sequential 15-second clips. Upload your own footage or generate with server-side AI when explicitly enabled, then trim, caption, score and export WebM/MP4.${configured ? ' Project settings are saved in this browser, isolated to your signed-in user and selected workspace; uploaded media can be stored privately.' : ' Running in local demo mode — projects save on this device.'}`}
       >{!configured && demoEnabled ? <DemoBadge /> : undefined}</PageHead>
 
       {/* project bar */}
@@ -752,8 +752,8 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
                   </Field>
                 </div>
                 <label className="btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-2 cursor-pointer w-fit">
-                  <Upload size={15} /> Upload footage to {selectedClip.label}
-                  <input type="file" accept="video/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) void onClipFile(selectedClip.id, f); e.target.value = ''; }} />
+                  <Upload size={15} /> Replace media in {selectedClip.label}
+                  <input type="file" accept="video/*,image/png,image/jpeg,image/webp" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) void onClipFile(selectedClip.id, f); e.target.value = ''; }} />
                 </label>
               </div>
             )}
