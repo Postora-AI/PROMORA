@@ -25,9 +25,13 @@ async function rendererFetch(cfg: any, path: string, init: RequestInit = {}) {
   });
 }
 
+// Fail closed until a server renderer with no infrastructure or per-render cost is verified.
+const FREE_SERVER_RENDERER_VERIFIED = false;
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: core.corsHeaders });
   if (req.method !== 'POST') return core.json({ code: 'method_not_allowed', message: 'POST only.' }, 405);
+  if (!FREE_SERVER_RENDERER_VERIFIED) return core.json({ code: 'free_server_renderer_not_verified', message: 'Server rendering is disabled in free-only mode. Use Browser Export or local HyperFrames.' }, 503);
   try {
     // This endpoint still depends on the legacy generation_jobs table and
     // core storage helpers that target the absent Staging "media" bucket.

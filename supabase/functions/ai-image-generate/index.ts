@@ -24,11 +24,15 @@ const sha256 = async (value: string) => {
   return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
 };
 
+// Fail closed until a genuinely unlimited, quota-free provider is verified.
+const QUOTA_FREE_PROVIDER_VERIFIED = false;
+
 Deno.serve(async (request: Request) => {
   const origin = request.headers.get("origin");
   if (origin && !isAllowedImageOrigin(origin, allowedOrigins)) return json({ error: "origin_not_allowed" }, 403, null);
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: headersFor(origin) });
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405, origin);
+  if (!QUOTA_FREE_PROVIDER_VERIFIED) return json({ error: "no_quota_free_provider_verified" }, 503, origin);
   if (Deno.env.get("PROMORA_AI_GENERATION_ENABLED") !== "true" || Deno.env.get("PROMORA_AI_IMAGE_GENERATION_ENABLED") !== "true") return json({ error: "ai_image_generation_disabled" }, 503, origin);
   const bearer = request.headers.get("Authorization")?.match(/^Bearer\s+([^\s]+)$/i);
   if (!bearer) return json({ error: "unauthorized" }, 401, origin);

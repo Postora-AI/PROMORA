@@ -17,11 +17,15 @@ const localTimeToIso=(date:string,time:string,timeZone:string)=>{
  for(let i=0;i<3;i++){const parts=Object.fromEntries(formatter.formatToParts(new Date(candidate)).map(p=>[p.type,p.value]));const observed=Date.UTC(Number(parts.year),Number(parts.month)-1,Number(parts.day),Number(parts.hour),Number(parts.minute),Number(parts.second));const difference=target-observed;candidate+=difference;if(difference===0)break;}
  return new Date(candidate).toISOString();
 };
+// Fail closed until a genuinely unlimited, quota-free provider is verified.
+const QUOTA_FREE_PROVIDER_VERIFIED = false;
 Deno.serve(async(req:Request)=>{
  const origin=req.headers.get("origin");
  if(origin&&!isAllowedAgentOrigin(origin,allowed))return json({error:"origin_not_allowed"},403,null);
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers:headers(origin)});
  if(req.method!=="POST")return json({error:"method_not_allowed"},405,origin);
+
+ if (!QUOTA_FREE_PROVIDER_VERIFIED) return json({error:"no_quota_free_provider_verified"},503,origin);
  if(Deno.env.get("PROMORA_AI_GENERATION_ENABLED")!=="true")return json({error:"ai_generation_disabled"},503,origin);
  const token=req.headers.get("Authorization")?.match(/^Bearer\s+([^\s]+)$/i)?.[1];if(!token)return json({error:"unauthorized"},401,origin);
  let raw="";try{raw=await req.text();}catch{return json({error:"invalid_json"},400,origin);}
