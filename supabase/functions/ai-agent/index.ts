@@ -22,20 +22,22 @@ Deno.serve(async(req:Request)=>{
  if(origin&&!isAllowedAgentOrigin(origin,allowed))return json({error:"origin_not_allowed"},403,null);
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers:headers(origin)});
  if(req.method!=="POST")return json({error:"method_not_allowed"},405,origin);
- if(Deno.env.get("PROMORA_AI_GENERATION_ENABLED")!=="true")return json({error:"ai_generation_disabled"},503,origin);
  const token=req.headers.get("Authorization")?.match(/^Bearer\s+([^\s]+)$/i)?.[1];if(!token)return json({error:"unauthorized"},401,origin);
  let raw="";try{raw=await req.text();}catch{return json({error:"invalid_json"},400,origin);}
  if(new TextEncoder().encode(raw).length>16384)return json({error:"payload_too_large"},413,origin);
  let body:unknown;try{body=JSON.parse(raw);}catch{return json({error:"invalid_json"},400,origin);}
  const valid=validateAgentPayload(body);if(!valid.ok)return json({error:valid.reason},400,origin);
- const url=Deno.env.get("SUPABASE_URL"),anon=Deno.env.get("SUPABASE_ANON_KEY"),service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"),key=Deno.env.get("GEMINI_API_KEY");
- if(!url||!anon||!service||!key)return json({error:"agent_provider_not_configured"},503,origin);
+ const url=Deno.env.get("SUPABASE_URL"),anon=Deno.env.get("SUPABASE_ANON_KEY");
+ if(!url||!anon)return json({error:"agent_backend_not_configured"},503,origin);
  const user=createClient(url,anon,{global:{headers:{Authorization:"Bearer "+token}},auth:{persistSession:false,autoRefreshToken:false}});
  const {data:auth,error:authError}=await user.auth.getUser(token);if(authError||!auth.user)return json({error:"unauthorized"},401,origin);
  const v=valid.value;
  const {data:member,error:memberError}=await user.from("workspace_members").select("role").eq("workspace_id",v.workspace_id).eq("user_id",auth.user.id).maybeSingle();
  if(memberError||!member)return json({error:"workspace_access_denied"},403,origin);
  if(!canUseWorkspaceAi(member.role))return json({error:"workspace_ai_permission_denied"},403,origin);
+ if(Deno.env.get("PROMORA_AI_GENERATION_ENABLED")!=="true")return json({error:"ai_generation_disabled"},503,origin);
+ const service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"),key=Deno.env.get("GEMINI_API_KEY");
+ if(!service||!key)return json({error:"agent_provider_not_configured"},503,origin);
  const admin=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
  const entitlement=await checkWorkspaceFeatureEntitlement(admin,v.workspace_id,"ai_agent",auth.user.id);
  if(!entitlement.ok)return json({error:"feature_entitlement_check_failed"},503,origin);
@@ -44,7 +46,13 @@ Deno.serve(async(req:Request)=>{
  if (!recovery.ok) return json({error:"stale_request_recovery_unavailable"},503,origin);
  const promptHash=await hash(JSON.stringify(v));
  const {error:claimError}=await admin.from("ai_generation_requests").insert({workspace_id:v.workspace_id,request_id:v.request_id,actor_id:auth.user.id,prompt_hash:promptHash,status:"pending"});
- if(claimError)return json({error:claimError.code==="23505"?"request_id_already_used":"request_claim_failed"},claimError.code==="23505"?409:503,origin);
+ if(claimError){
+  if(claimError.code!=="23505")return json({error:"request_claim_failed"},503,origin);
+  const {data:previous,error:previousError}=await admin.from("ai_generation_requests").select("actor_id,prompt_hash,status,result").eq("workspace_id",v.workspace_id).eq("request_id",v.request_id).maybeSingle();
+  if(previousError||!previous||previous.actor_id!==auth.user.id||previous.prompt_hash!==promptHash)return json({error:"idempotency_key_conflict"},409,origin);
+  if(previous.status==="succeeded"&&previous.result)return json({...previous.result,replayed:true},200,origin);
+  return json({error:previous.status==="pending"?"request_in_progress":"request_failed_use_new_id"},409,origin);
+ }
  const {data:debitData,error:debitError}=await user.rpc("consume_workspace_ai_credits",{p_workspace_id:v.workspace_id,p_amount:20,p_request_id:v.request_id,p_reason:"ai_agent_campaign_plan"});
  const debit=Array.isArray(debitData)?debitData[0]:debitData;
  if(debitError||!debit?.transaction_id){await admin.from("ai_generation_requests").update({status:"failed",error_code:"credit_debit_failed"}).eq("workspace_id",v.workspace_id).eq("request_id",v.request_id);const low=debitError?.message?.includes("insufficient_ai_credits");return json({error:low?"insufficient_credits":"credit_debit_failed"},low?402:403,origin);}
