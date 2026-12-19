@@ -18,9 +18,12 @@ test("discounts require an owner-approved limit and cannot exceed it", () => {
 });
 
 test("routine order status updates require verified order state", () => {
-  const verified = { verified_order_state: true, order_id: "order-1" };
+  const verified = { verified_order_state: true, order_id: "order-1", current_order_status: "confirmed" };
   assert.equal(decision({ type: "update_order_status", status: "preparing" }, verified), "allowed");
+  assert.equal(decision({ type: "update_order_status", status: "shipped" }, verified), "requires_approval");
+  assert.equal(decision({ type: "update_order_status", status: "preparing" }, { ...verified, current_order_status: "pending" }), "requires_approval");
   assert.equal(decision({ type: "update_order_status", status: "preparing" }), "requires_approval");
+  assert.equal(decision({ type: "update_order_status", status: "confirmed" }, { ...verified, current_order_status: "pending" }), "allowed");
   assert.equal(decision({ type: "update_order_status", status: "refunded" }, verified), "requires_approval");
   assert.equal(decision({ type: "update_order_status", status: "shipped" }, { ...verified, payment_issue: true }), "requires_approval");
   assert.equal(decision({ type: "update_order_status", status: "shipped" }, { ...verified, cancellation_requested: true }), "requires_approval");
@@ -45,5 +48,6 @@ test("low-impact internal operations are allowed only with an order identifier",
 test("unknown and malformed actions fail closed", () => {
   assert.equal(decision({ type: "transfer_money" }), "requires_approval");
   assert.equal(decision(null), "blocked");
+  assert.equal(decision({ type: "update_order_status", status: "preparing" }, null), "requires_approval");
   assert.equal(decision({ type: "" }), "blocked");
 });
