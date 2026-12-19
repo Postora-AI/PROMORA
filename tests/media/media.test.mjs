@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ASPECT_RATIOS, createProject, clipCountForDuration, effectiveClipDuration, plannedDuration,
+  ASPECT_RATIOS, PROJECT_DURATIONS, createProject, clipCountForDuration, effectiveClipDuration, plannedDuration,
   clampTrim, reorderClips, deleteClip, runSequentialGeneration, captionAtTime,
   formatTimestamp, captionsToSRT, captionsToVTT, buildFilter, parseAspect, aspectDims,
   validateMediaFile, applyCreditDelta, spendCredits, validateAdminAdjustment, defaultEditorSettings,
@@ -33,6 +33,20 @@ test('60/75/90s projects create 4/5/6 sequential 15s clips', () => {
   assert.equal(p.clips.length, 5);
   assert.ok(p.clips.every((c) => c.sourceDuration === 15 && c.status === 'pending'));
   assert.equal(plannedDuration(p.clips), 75);
+});
+
+test('10s and 15s Shorts use a single 15s source clip with exact timeline trim', () => {
+  assert.deepEqual(PROJECT_DURATIONS, [10, 15, 60, 75, 90]);
+  assert.equal(clipCountForDuration(10), 1);
+  assert.equal(clipCountForDuration(15), 1);
+  const tenSecond = createProject('Short', 10, '9:16');
+  assert.equal(tenSecond.clips.length, 1);
+  assert.equal(tenSecond.clips[0].sourceDuration, 15);
+  assert.equal(tenSecond.clips[0].trimEnd, 10);
+  assert.equal(plannedDuration(tenSecond.clips), 10);
+  const fifteenSecond = createProject('Short', 15, '9:16');
+  assert.equal(fifteenSecond.clips.length, 1);
+  assert.equal(plannedDuration(fifteenSecond.clips), 15);
 });
 
 test('trim clamps to source bounds with minimum span', () => {
