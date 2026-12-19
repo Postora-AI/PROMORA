@@ -100,3 +100,16 @@ Arena reports limited Chromium checks against exact local heads: #47, #58, #62 a
 These are **limited local UI checks only**, not Preview sign-off or backend enforcement evidence. They do not establish real authentication, four-role isolation, Storage CRUD, HyperFrames render acceptance, or actual HTTP overwrite behavior. The Storage UPDATE policy concern remains unresolved, but an actual HTTP overwrite exploit is **not proven**. Pairwise conflicts #58/#62 and #60/#65 remain unresolved. No hosted writes, paid providers, credits, deployments or merges were reported.
 
 **Next closure items:** verify Preview/Production isolation before any evidence push; obtain full Preview E2E; execute real Auth/role/Storage CRUD against a disposable isolated backend; complete HyperFrames acceptance; reconcile the two conflicting PR pairs file-by-file. Keep the current fail-closed provider guards and do not alter hosted Storage policies without verified evidence and approval.
+
+
+## Arena next-task follow-up (2026-12-19; local commit 46b4ca2c16e435430bc348181059a5bafefd508a)
+
+Arena reports the following additional local-only evidence:
+- **HyperFrames — limited PASS:** produced a local H.264 MP4; 15 unit tests passed. Editor integration remains unverified.
+- **#58/#62 — partial PASS:** a scratch conflict-file candidate passed six static guard tests. This is not full branch reconciliation and does not establish the reconciled PR is correct.
+- **Test planning — PASS:** isolated Auth and Storage test plans documented at `docs/qa-browser-e2e-evidence/next-task/ISOLATED_TEST_PLAN.md`; results at `docs/qa-browser-e2e-evidence/next-task/RESULTS.md`.
+- **PENDING:** full #58/#62 reconciliation; #60/#65 reconciliation and reconciled Chromium tests; real Auth, four-role isolation and Storage CRUD/overwrite tests; HyperFrames editor integration.
+- **FAILED:** no new product failure confirmed. Storage UPDATE concern is not fixed and has not been validated against the real Storage API.
+- **Environment blocker:** no verified disposable Supabase stack; Docker socket unavailable; Preview/Production isolation remains unverified. No push or deployment was performed.
+
+Arena's estimated progress is 35% complete / 65% remaining. These results are user-provided and the local paths/commit have not been independently fetched from GitHub; treat them as reported local evidence, not remotely verified artifacts. Preserve the no-hosted-write/no-push boundary until isolation is verified.
