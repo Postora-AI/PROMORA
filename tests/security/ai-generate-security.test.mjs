@@ -17,7 +17,7 @@ const valid = {
 
 test("Gemini text generation allows only the exact Worker and project Pages Preview origins", () => {
   assert.equal(isAllowedOrigin("https://promora-preview.jawadazimkhan.workers.dev", allowed), true);
-  assert.equal(isAllowedOrigin("https://abc123-promora-preview.pages.dev", allowed), true);
+  assert.equal(isAllowedOrigin("https://abc123.promora-preview.pages.dev", allowed), true);
   assert.equal(isAllowedOrigin("https://evil.workers.dev", allowed), false);
   assert.equal(isAllowedOrigin("https://evil.example.test", allowed), false);
 });
