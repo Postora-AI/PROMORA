@@ -577,7 +577,7 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
           </div>
 
           <div className="panel p-6">
-            <h3 className="font-display text-2xl font-bold mb-4">{configured ? 'Workspace media library' : 'Local media library'}</h3>
+            <h3 className="font-display text-2xl font-bold mb-4">{configured ? 'Image history & workspace library' : 'Local media library'}</h3>
             {images.length === 0
               ? <p className="muted text-sm">Nothing saved yet. Save a brief or upload an image above.</p>
               : <ul className="space-y-2.5">{images.map((m, i) => (
