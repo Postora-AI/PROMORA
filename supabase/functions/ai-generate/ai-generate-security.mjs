@@ -22,7 +22,7 @@ export function isAllowedOrigin(origin, allowed) {
     if (parsed.origin !== origin) return false;
     return allowed.has(parsed.origin)
       || parsed.origin === "https://promora-preview.jawadazimkhan.workers.dev"
-      || (parsed.protocol === "https:" && /^[a-z0-9-]+\\.promora-preview\\.pages\\.dev$/i.test(parsed.hostname));
+      || (parsed.protocol === "https:" && /^[a-z0-9-]+\.promora-preview\.pages\.dev$/i.test(parsed.hostname));
   } catch { return false; }
 }
 
