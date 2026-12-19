@@ -1,5 +1,9 @@
 const HIGH_IMPACT = new Set(["refund", "payment_issue", "cancel_order", "uncertain_commitment"]);
-const ROUTINE_STATUSES = new Set(["confirmed", "preparing", "ready_for_pickup", "shipped"]);
+const ROUTINE_TRANSITIONS = new Map([
+  ["pending", new Set(["confirmed"])],
+  ["confirmed", new Set(["preparing"])],
+  ["preparing", new Set(["ready_for_pickup", "shipped"])],
+]);
 const MAX_REPLY_LENGTH = 2000;
 
 const result = (decision, reason, actionType) => ({ decision, reason, action_type: actionType });
@@ -10,6 +14,7 @@ const result = (decision, reason, actionType) => ({ decision, reason, action_typ
  * server-side order data, never directly from model-generated arguments.
  */
 export function evaluateBusinessAction(action, context = {}) {
+  if (!context || typeof context !== "object" || Array.isArray(context)) context = {};
   if (!action || typeof action !== "object" || Array.isArray(action)) {
     return result("blocked", "invalid_action", "unknown");
   }
@@ -35,10 +40,11 @@ export function evaluateBusinessAction(action, context = {}) {
 
   if (type === "update_order_status") {
     const next = typeof action.status === "string" ? action.status.toLowerCase() : "";
-    if (!context.verified_order_state || typeof context.order_id !== "string" || !context.order_id.trim()) {
+    if (!context.verified_order_state || typeof context.order_id !== "string" || !context.order_id.trim() || typeof context.current_order_status !== "string") {
       return result("requires_approval", "order_state_not_verified", type);
     }
-    if (!ROUTINE_STATUSES.has(next)) return result("requires_approval", "non_routine_or_unknown_status", type);
+    const current = context.current_order_status.toLowerCase();
+    if (!ROUTINE_TRANSITIONS.get(current)?.has(next)) return result("requires_approval", "non_routine_or_unknown_status_transition", type);
     if (context.payment_issue === true || context.cancellation_requested === true) {
       return result("requires_approval", "payment_or_cancellation_exception", type);
     }
