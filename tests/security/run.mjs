@@ -12,6 +12,7 @@
 
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
+import { isAllowedOrigin as isAllowedMediaOrigin } from '../../supabase/functions/_shared/allowed-origin.mjs';
 import { ensurePrivateWorkspaceMediaBucket } from '../../supabase/functions/_shared/workspace-media-bucket.mjs';
 import { checkWorkspaceFeatureEntitlement } from '../../supabase/functions/_shared/workspace-feature-entitlement.mjs';
 import { resolveStagingFeatureEntitlement } from '../../supabase/functions/_shared/staging-feature-entitlement.mjs';
@@ -724,11 +725,15 @@ async function main() {
       && source.indexOf('ensurePrivateWorkspaceMediaBucket(admin.storage)') < source.indexOf('consume_workspace_ai_credits')),
     'bucket verification precedes credit consumption');
 
-  record('51. media service has exact Worker Preview CORS and no wildcard origin',
-    mediaStorageSource.includes('promora-preview.jawadazimkhan.workers.dev')
-      && mediaStorageSource.includes('parsed.origin === origin')
+  record('51. media service uses the shared exact-origin Worker Preview CORS allowlist',
+    mediaStorageSource.includes('isAllowedOrigin(origin, configuredOrigins)')
+      && isAllowedMediaOrigin('https://promora-preview.jawadazimkhan.workers.dev')
+      && isAllowedMediaOrigin('https://feature-video-editor-mixed-media-foundation-promora-preview.jawadazimkhan.workers.dev')
+      && isAllowedMediaOrigin('http://localhost:5173', new Set(['http://localhost:5173']))
+      && !isAllowedMediaOrigin('https://promora-preview.jawadazimkhan.workers.dev.attacker.example')
+      && !isAllowedMediaOrigin('http://feature-video-editor-mixed-media-foundation-promora-preview.jawadazimkhan.workers.dev')
       && !/Access-Control-Allow-Origin["']?\s*[:,]\s*["']\\*["']/.test(mediaStorageSource),
-    'exact origin allowlist only');
+    'shared validator allows configured origins and HTTPS PROMORA previews only');
 
   record('55. unconfigured AI providers fail before any credit debit',
     allAiSources.every(source => source.indexOf('GEMINI_API_KEY') >= 0

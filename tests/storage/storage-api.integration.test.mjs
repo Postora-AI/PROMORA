@@ -134,6 +134,26 @@ test("real Supabase Storage API: signed upload, validation, replay rejection, do
     assert.ok(directOverwrite.error,
       "authenticated Storage UPDATE/upsert must be denied for an existing validated object");
 
+    // Versioning/replacement must allocate a fresh media row and object key.
+    // The validated original is immutable and remains downloadable.
+    const version = await invoke(user, {
+      action: "create_upload", workspace_id: workspaceId, kind: "image",
+      content_type: "image/png", size_bytes: validPng.byteLength,
+    });
+    if (version.media_id && version.storage_key) created.push(version);
+    assert.ok(version.media_id && version.storage_key && version.token);
+    assert.notEqual(version.media_id, valid.media_id, "a replacement must be a new media asset");
+    assert.notEqual(version.storage_key, valid.storage_key, "a replacement must use a fresh Storage object key");
+    const versionUpload = await user.storage.from(bucket).uploadToSignedUrl(
+      version.storage_key, version.token, new Blob([validPng], { type: "image/png" }),
+      { contentType: "image/png" },
+    );
+    assert.equal(versionUpload.error, null, versionUpload.error?.message);
+    const versionCompleted = await invoke(user, {
+      action: "complete_upload", workspace_id: workspaceId, media_id: version.media_id,
+    });
+    assert.equal(versionCompleted.validation_status, "validated");
+
     const download = await invoke(user, {
       action: "create_download", workspace_id: workspaceId, media_id: valid.media_id,
     });

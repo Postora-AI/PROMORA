@@ -577,7 +577,7 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
           </div>
 
           <div className="panel p-6">
-            <h3 className="font-display text-2xl font-bold mb-4">{configured ? 'Workspace media library' : 'Local media library'}</h3>
+            <h3 className="font-display text-2xl font-bold mb-4">{configured ? 'Image history & workspace library' : 'Local media library'}</h3>
             {images.length === 0
               ? <p className="muted text-sm">Nothing saved yet. Save a brief or upload an image above.</p>
               : <ul className="space-y-2.5">{images.map((m, i) => (
@@ -589,7 +589,7 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
                     <span className="text-[.65rem] font-bold tracking-widest uppercase shrink-0" style={{ color: 'var(--muted)' }}>{m.url ? 'Image' : m.availability === 'legacy_unavailable' ? 'Legacy · re-upload' : m.availability === 'unavailable' ? 'Unavailable' : 'Brief'}</span>
                   </button>
                 </li>))}</ul>}
-            <p className="text-xs muted mt-3">Click any item to preview it and use it as the AI-edit source. With a verified workspace, uploads are size/MIME-validated and stored in private workspace-media storage — external image URLs are never fetched.</p>
+            <p className="text-xs muted mt-3">Every generated or edited image is saved as a separate asset, so the original and earlier outputs remain available here as image history. Select any item to preview it or use it as the next AI-edit source. Workspace uploads are size/MIME-validated and stored in private workspace-media storage — external image URLs are never fetched.</p>
           </div>
         </div>
       </div>
@@ -599,7 +599,7 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
           <ol className="list-decimal pl-5 space-y-2">
             <li>Deploy ai-image-generate and media-storage with JWT verification enabled. Image generation and editing create new validated assets in the private workspace-media bucket; source images are never overwritten.</li>
             <li>The current default Gemini image model has no free-tier generation quota. Keep PROMORA_AI_IMAGE_GENERATION_ENABLED and VITE_ENABLE_AI_IMAGE_GENERATION false; do not enable this endpoint under the $0-only policy. Never expose a provider key through VITE_.</li>
-            <li>Apply migrations 001–007 followed by 20261213190000_ai_backend_foundation_compatibility.sql. The existing ai_credit_transactions ledger and media bucket remain intact; workspace-media is provisioned privately through the Storage API.</li>
+            <li>Use the compatibility adapters already present on the AI backend foundation branch. Do not apply the foundation-only 20261213190000_ai_backend_foundation_compatibility.sql migration to Hosted Staging; its pre-DDL guard intentionally rejects the observed Staging schema lineage. No database migration is required to use the current Staging adapter.</li>
           </ol>
           <p>Until the opt-in flag and server provider configuration are enabled, no AI request is sent. Local briefs remain available; validated uploads can still be stored in the workspace.</p>
           <button className="btn-gold w-full py-3 text-sm mt-2" onClick={() => setShowSetup(false)}>Got it</button>
