@@ -98,6 +98,57 @@ export default function Agent() {
     }
   };
 
+  const retryTask = async (task: AgentTask) => {
+    if (!privacyAcknowledged) {
+      toast('Please acknowledge the Gemini Free Tier data-use notice before retrying.', 'err');
+      return;
+    }
+    if (!config.aiGenerationEnabled || !configured || !user || !workspaceId || !supabase) {
+      toast('Gemini is not enabled for this Preview or workspace.', 'err');
+      return;
+    }
+    setBusy(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('ai-agent', {
+        body: {
+          workspace_id: workspaceId,
+          request_id: crypto.randomUUID(),
+          instruction: task.instruction,
+          start_date: task.start,
+          end_date: task.end,
+          daily_posts: task.dailyPosts,
+          daily_videos: task.dailyVideos,
+          platforms: task.platforms.toLowerCase(),
+          publishing_mode: task.mode === 'Approval required' ? 'approval_required' : 'automatic',
+          time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          privacy_acknowledged: true,
+          brand: { name: brand.name, industry: brand.industry, tone: brand.tone, audience: brand.audience, location: brand.location, products: brand.products, description: brand.description, language: brand.language, objectives: brand.objectives },
+        },
+      });
+      let errorCode = (data as { error?: string } | null)?.error ?? error?.message ?? 'unknown_error';
+      if (error && error.context instanceof Response) {
+        try { errorCode = ((await error.context.clone().json()) as { error?: string }).error ?? errorCode; } catch { /* retain SDK error */ }
+      }
+      if (error || !data?.task_id) {
+        toast('Campaign retry failed: ' + errorCode + '. Check the task history and credit refund status before retrying again.', 'err');
+        return;
+      }
+      const retried: AgentTask = {
+        ...task, id: data.task_id, actorId: user.id, status: 'Completed', progress: 100,
+        createdAt: iso(new Date()), creditsUsed: 20,
+      };
+      setTasks(prev => [retried, ...prev.filter(item => item.id !== retried.id)]);
+      const result = data as { items_created?: number; summary?: string };
+      setChat(items => [...items, { from: 'agent', text: (result.summary ?? 'Campaign retry completed.') + '\\n\\n' + (result.items_created ?? 0) + ' new workspace drafts saved. 20 credits used. Nothing was published.' }]);
+      toast('Campaign retry completed. New drafts were saved; nothing was published.');
+      log('AI Agent campaign retry completed: ' + retried.id);
+    } catch {
+      toast('Campaign retry connection interrupted. Check task history before submitting another attempt.', 'err');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const sendChat = async (e: FormEvent) => {
     e.preventDefault();
     const msg = chatInput.trim();
@@ -275,6 +326,7 @@ export default function Agent() {
               <p className="text-xs muted mb-4">{t.progress}% complete · Planning step {Math.min(PIPELINE.length, Math.max(1, Math.ceil(t.progress / 20)))} of {PIPELINE.length}: {PIPELINE[Math.min(PIPELINE.length - 1, Math.max(0, Math.ceil(t.progress / 20) - 1))]}</p>
               <div className="flex flex-wrap gap-2">
                 <p className="text-xs muted w-full">Campaign plan and drafts are persisted. Autonomous task execution, video asset rendering and publishing are not yet connected to this task.</p>
+                {t.actorId === user?.id && t.status === 'Needs attention' && <button disabled={busy} className="btn-ghost px-3.5 py-2 text-xs inline-flex items-center gap-1.5 disabled:opacity-60" onClick={() => retryTask(t)}>Retry campaign · 20 credits</button>}
                 {t.actorId === user?.id && <button className="btn-ghost px-3.5 py-2 text-xs inline-flex items-center gap-1.5" onClick={() => { setEditTask(t); setEditText(t.instruction); }}><Pencil size={13} /> Edit draft instructions</button>}
                 {canManageTasks && <button className="btn-danger px-3.5 py-2 text-xs inline-flex items-center gap-1.5" onClick={() => del(t)}><Trash2 size={13} /> Delete</button>}
               </div>
