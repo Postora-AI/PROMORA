@@ -65,9 +65,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setRole(null);
     setRoleLoading(true);
     try {
-      // Idempotently repair/create the signed-in user's default workspace.
-      // Failure is non-fatal to authentication; the server-side trigger covers new signups.
-      await supabase.rpc('ensure_default_workspace');
       const { data, error } = await supabase.from('profiles').select('role').eq('id', userId).maybeSingle();
       if (!mounted.current) return;
       if (!shouldApplyRoleResponse(seq, roleSeqRef.current, userId, currentUserRef.current)) return; // stale — ignore
@@ -209,15 +206,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       ...(profile.industry?.trim() ? { industry: profile.industry.trim() } : {}),
       promora_welcome_completed: true,
     } });
-    if (error) return { error: error.message };
-    const { error: workspaceError } = await supabase.rpc('ensure_default_workspace');
-    if (workspaceError) {
-      // Keep the first-signup flow retryable if the workspace bootstrap migration
-      // has not reached this Preview/Staging database yet.
-      await supabase.auth.updateUser({ data: { promora_welcome_completed: false } });
-      return { error: workspaceError.message };
-    }
-    return { error: null };
+    return { error: error ? error.message : null };
   }, []);
 
   const signOut = useCallback(async (): Promise<{ error: string | null }> => {
