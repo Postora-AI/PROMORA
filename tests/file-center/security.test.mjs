@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const client = readFileSync(new URL('../../src/lib/dropbox.ts', import.meta.url), 'utf8');
 const server = readFileSync(new URL('../../supabase/functions/dropbox-connection/handler.mjs', import.meta.url), 'utf8');
-const migration = readFileSync(new URL('../../supabase/migrations/008_dropbox_vault.sql', import.meta.url), 'utf8');
+const migration = readFileSync(new URL('../../supabase/migrations/20261219225000_dropbox_vault.sql', import.meta.url), 'utf8');
 test('OAuth code exchange and refresh token handling remain server-side', () => {
   assert.doesNotMatch(client, /refresh_token|refreshToken|oauth2\/token|APP_SECRET/);
   assert.match(client, /pending\.state !== params\.get\('state'\)/);
