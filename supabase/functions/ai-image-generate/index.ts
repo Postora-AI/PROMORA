@@ -196,7 +196,7 @@ Deno.serve(async (request: Request) => {
     });
     if (inspectionError) throw new Error("media_inspection_record_failed");
     const metadata = { kind: "image", model, mime_type: mimeType, size_bytes: bytes.length, aspect_ratio: aspectRatio,
-      media_id: mediaId, storage_bucket: "workspace-media", storage_key: storageKey };
+      media_id: mediaId, source_media_id: sourceMediaId, storage_bucket: "workspace-media", storage_key: storageKey };
     const { error: saveError } = await admin.from("ai_generation_requests").update({
       status: "succeeded", result: metadata, credit_transaction_id: debit.transaction_id, error_code: null,
       updated_at: now,
