@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview --host 0.0.0.0 --port 5173",
     "typecheck": "tsc -b --noEmit",
-    "test:security": "node --test tests/security/ai-generate-security.test.mjs tests/security/ai-agent-gemini-integration.test.mjs && node tests/security/run.mjs",
+    "test:security": "node --test tests/security/ai-generate-security.test.mjs tests/security/ai-agent-gemini-integration.test.mjs tests/security/business-action-approval.test.mjs && node tests/security/run.mjs",
     "test:auth": "node --experimental-strip-types --test tests/auth/auth.test.mjs",
     "test:workspace": "node --experimental-strip-types --test tests/workspace/workspace.test.mjs tests/workspace/workspace-data.test.mjs tests/workspace/workspace-integration.test.mjs tests/workspace/content-workflow.test.mjs tests/workspace/workspace-content-mapping.test.mjs tests/workspace/workspace-operations.test.mjs tests/workspace/workspace-auto-provisioning.test.mjs",
     "test": "node --experimental-strip-types --test tests/auth/auth.test.mjs tests/media/media.test.mjs tests/workspace/workspace.test.mjs tests/workspace/workspace-data.test.mjs tests/workspace/workspace-integration.test.mjs tests/workspace/content-workflow.test.mjs tests/workspace/workspace-content-mapping.test.mjs tests/workspace/workspace-operations.test.mjs tests/workspace/workspace-auto-provisioning.test.mjs && npm run test:security",
