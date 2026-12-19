@@ -70,7 +70,7 @@ export interface EditorSettings {
 export interface VideoProject {
   id: string;
   title: string;
-  totalDuration: number; // 60 | 75 | 90
+  totalDuration: number; // 10/15-second Shorts or 60/75/90-second long videos
   aspectRatio: string; // e.g. '9:16'
   clips: VideoClip[];
   captions: CaptionCue[];
@@ -79,7 +79,7 @@ export interface VideoProject {
 }
 
 export const CLIP_SECONDS = 15;
-export const PROJECT_DURATIONS = [60, 75, 90] as const;
+export const PROJECT_DURATIONS = [10, 15, 60, 75, 90] as const;
 export const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
 export const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
 export const MAX_AUDIO_BYTES = 50 * 1024 * 1024;
@@ -123,7 +123,7 @@ export function mediaId(): string {
 }
 
 export function clipCountForDuration(totalSeconds: number): number {
-  const n = Math.round(totalSeconds / CLIP_SECONDS);
+  const n = Math.ceil(totalSeconds / CLIP_SECONDS);
   return Math.max(1, n);
 }
 
@@ -152,7 +152,7 @@ export function createProject(title: string, totalDuration: number, aspectRatio:
     prompt: '',
     sourceDuration: CLIP_SECONDS,
     trimStart: 0,
-    trimEnd: CLIP_SECONDS,
+    trimEnd: Math.min(CLIP_SECONDS, Math.max(0.1, totalDuration - i * CLIP_SECONDS)),
     status: 'pending',
     idempotencyKey: idempotencyKey('clip'),
   }));
