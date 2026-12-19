@@ -236,7 +236,7 @@ async function main() {
   await db.exec(sql004);
   const WORKSPACE_USER = '77777777-7777-7777-7777-777777777777';
   await db.query(
-    `INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES ($1,'workspace@example.com','{"full_name":"Workspace User","company_name":"Example Studio","industry":"Agency"}')`,
+    `INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES ($1,'workspace@example.com','{"full_name":"Workspace User"}')`,
     [WORKSPACE_USER]
   );
   const workspaceBoot = await db.query(
@@ -251,7 +251,8 @@ async function main() {
   record('17. new signup creates a free owner workspace and profile defaults',
     workspaceBoot.rows.length === 1 && workspaceBoot.rows[0].owner_id === WORKSPACE_USER
       && workspaceBoot.rows[0].role === 'workspace_owner' && workspaceBoot.rows[0].plan === 'free'
-      && workspaceBoot.rows[0].business_name === 'Example Studio' && workspaceBoot.rows[0].industry === 'Agency',
+      && workspaceBoot.rows[0].name === "Workspace User's Workspace"
+      && workspaceBoot.rows[0].business_name === null && workspaceBoot.rows[0].industry === null,
     workspaceBoot.rows.length ? JSON.stringify(workspaceBoot.rows[0]) : 'no workspace bootstrap row');
 
   await asUser(WORKSPACE_USER);
