@@ -1,0 +1,37 @@
+name: Workspace Media Storage Policy
+
+on:
+  pull_request:
+    branches:
+      - feature/ai-backend-foundation-compatibility-ready
+    paths:
+      - 'supabase/migrations/*workspace_media_immutable_storage.sql'
+      - 'tests/storage/storage-policy-migration.test.mjs'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/storage-policy-migration.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: workspace-media-policy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  migration-regression:
+    name: Verify immutable workspace media policy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.16.0
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Run isolated PostgreSQL migration regression
+        run: node --test tests/storage/storage-policy-migration.test.mjs
