@@ -77,3 +77,17 @@ This is a safe fail-closed boundary, not evidence that any live AI provider is f
 - #65: CI green; preserve still-image timeline changes and reconcile with #60 at file level.
 
 No PR was merged and no protected or hosted environment was modified.
+
+
+## Arena QA update (user-provided, 2026-12-19)
+
+The following additional results were supplied by Arena after the initial audit. The underlying Arena workspace logs were referenced as `docs/qa-browser-e2e-evidence/pr60-chromium.log`, `pr65-chromium.log` and `REPORT.md`, but were not pushed or otherwise made available in this repository at the time of this update. Treat these as reported results, not independently reproducible repository artifacts.
+
+- **PR #60 — limited PASS:** isolated Chromium checks reportedly passed PNG validation, timeline export and decoded image-frame verification.
+- **PR #65 — limited PASS:** isolated Chromium checks reportedly passed image/video WebM export and decoded-frame verification.
+- **PRs #47, #58, #59, #62 and #63 — BLOCKED:** full Preview/browser E2E was not independently completed.
+- **Auth, four-role workspace isolation and real Storage CRUD — BLOCKED:** no safe isolated backend and test accounts were confirmed; mocks were not counted as real integration passes.
+- **Conflict confirmation:** Arena reports direct merge-tree simulation conflicts for #58/#62 and #60/#65. No implementation was overwritten and no conflict-resolution PR was created.
+- **Environment safety:** Arena reports no paid API/credits, hosted changes, push, deployment or PR merge.
+
+These limited Chromium checks do not clear the Storage UPDATE security finding or establish full Preview, authentication, role-isolation or hosted Storage acceptance. Required closure evidence remains unchanged: a disposable Supabase Storage API run plus independently reproducible Preview/browser E2E on exact PR head SHAs. Obtain the Arena logs/report in a committed evidence branch before treating the reported checks as repository-verifiable artifacts.
