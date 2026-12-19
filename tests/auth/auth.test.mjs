@@ -287,7 +287,8 @@ test('first-signup profile setup persists user metadata and prevents repeat welc
   const signup = readFileSync(new URL('../../src/pages/Auth.tsx', import.meta.url), 'utf8');
   assert.match(auth, /promora_welcome_completed: false/);
   assert.match(auth, /promora_welcome_completed: true/);
-  assert.match(auth, /company_name/);\n  assert.match(auth, /supabase\.rpc\('ensure_default_workspace'\)/);
+  assert.match(auth, /company_name/);
+  assert.match(auth, /supabase\.rpc\('ensure_default_workspace'\)/);
   assert.match(app, /freshOAuthSignup/);
   assert.match(app, /welcomePending/);
   assert.match(signup, /welcome\?new=1/);
