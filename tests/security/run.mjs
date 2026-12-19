@@ -268,6 +268,24 @@ async function main() {
     existingWorkspace.ok && existingCount.rows[0].n === 1 && existingWorkspace.rows[0].workspace_id === WS_A,
     `rpc ok=${existingWorkspace.ok} workspace=${existingWorkspace.rows[0]?.workspace_id} count=${existingCount.rows[0].n}`);
 
+  await asSuper();
+  await db.query(
+    `UPDATE auth.users SET raw_user_meta_data='{"full_name":"Workspace User","company_name":"Updated Studio","industry":"Creator"}' WHERE id=$1`,
+    [WORKSPACE_USER]
+  );
+  await asUser(WORKSPACE_USER);
+  const synced = await attempt(() => db.query('SELECT public.ensure_default_workspace() AS workspace_id'));
+  const syncedRows = await db.query(
+    `SELECT w.name, bp.business_name, bp.industry
+       FROM public.workspaces w JOIN public.brand_profiles bp ON bp.workspace_id=w.id
+      WHERE w.owner_id=$1`,
+    [WORKSPACE_USER]
+  );
+  record('20. onboarding details sync only into empty/default workspace fields',
+    synced.ok && syncedRows.rows.length === 1 && syncedRows.rows[0].name === 'Updated Studio'
+      && syncedRows.rows[0].business_name === 'Updated Studio' && syncedRows.rows[0].industry === 'Creator',
+    syncedRows.rows.length ? JSON.stringify(syncedRows.rows[0]) : 'no workspace row');
+
   // === Migration 003: admin credit RPCs + entitlements =====================
   // Baseline: Test 15 already granted WS_A 500 credits via the service path.
   const balanceOf = async (ws) =>
