@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { detectMediaContentType, isMediaContentTypeAllowed, isWorkspaceMediaKey } from "./media-validation.mjs";
 import { canUseWorkspaceAi } from "../_shared/workspace-role.mjs";
+import { isAllowedOrigin } from "../_shared/allowed-origin.mjs";
 
 const BUCKET = "workspace-media";
 const MAX_BODY_BYTES = 8192;
@@ -13,14 +14,6 @@ const MIME_BY_KIND: Record<string, string[]> = {
   brief: ["application/pdf"],
 };
 const configuredOrigins = new Set((Deno.env.get("PROMORA_ALLOWED_ORIGINS") ?? "https://promora-preview.pages.dev,http://localhost:5173").split(",").map((value) => value.trim()).filter(Boolean));
-function isAllowedOrigin(origin: string) {
-  try {
-    const parsed = new URL(origin);
-    return parsed.origin === origin && (configuredOrigins.has(origin) || parsed.hostname === "promora-preview.jawadazimkhan.workers.dev" ||
-      (parsed.protocol === "https:" && /^[a-z0-9-]+\.promora-preview\.pages\.dev$/i.test(parsed.hostname)));
-  } catch { return false; }
-}
-
 function response(body: Record<string, unknown>, status: number, origin: string | null) {
   const headers = new Headers({
     "Content-Type": "application/json",
@@ -30,13 +23,13 @@ function response(body: Record<string, unknown>, status: number, origin: string 
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Access-Control-Max-Age": "86400",
   });
-  if (origin && isAllowedOrigin(origin)) headers.set("Access-Control-Allow-Origin", origin);
+  if (origin && isAllowedOrigin(origin, configuredOrigins)) headers.set("Access-Control-Allow-Origin", origin);
   return new Response(JSON.stringify(body), { status, headers });
 }
 
 Deno.serve(async (req: Request) => {
   const origin = req.headers.get("origin");
-  if (origin && !isAllowedOrigin(origin)) return response({ error: "origin_not_allowed" }, 403, null);
+  if (origin && !isAllowedOrigin(origin, configuredOrigins)) return response({ error: "origin_not_allowed" }, 403, null);
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: {
     "Access-Control-Allow-Headers": "authorization, apikey, x-client-info, content-type",
     "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Max-Age": "86400",
