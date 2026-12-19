@@ -124,3 +124,12 @@ GitHub branch/PR state rechecked:
 - PR #60 and #65 both remain open Draft and GitHub reports each individually mergeable against the shared base. Compare #60 → #65: diverged, #65 is 18 commits ahead and 26 behind. Shared touched files include `src/lib/media.ts`, `src/lib/mediaEngine.ts`, `src/pages/VideoEditor.tsx`, and `tests/media/media.test.mjs`; #65 also adds the mixed-media image-timeline browser workflow/test. Individual PR mergeability does not prove the combined diff is conflict-free. Preserve both sets of functionality and reconcile in an isolated feature branch before proposing a combined PR.
 
 No code-level merge/reconciliation was attempted because the current available GitHub operations expose branch/file contents but not a safe isolated full-repository test runner; the user's Arena report states its local working tree and Docker/Preview isolation are unavailable. Do not claim conflict resolution or E2E completion based on compare metadata.
+
+
+## Latest PR #72 verification correction (2026-12-19)
+
+A fresh GitHub fetch confirms PR #72 is still open and Draft, and currently reports `mergeable=true`. Its actual current head is `39c794e4e8f6cfd794536219bbada97a350bd580` (not the older `c0fcf906...` value recorded in the preceding follow-on note). The current head has one successful `pull_request` workflow: Workspace Access Tests, run 50516730348.
+
+Cloudflare's PR comments report that the `promora-preview` Worker deployed this commit successfully to `https://c60d4ec1-promora-preview.jawadazimkhan.workers.dev`. A separate Worker named `fix-signup-welcome-cinematic-transition` reported a failed build for the same commit; this does not negate the reported successful `promora-preview` deployment. The deployed preview is not a substitute for the pending application-level browser/auth/storage E2E checks.
+
+No merge, Production deployment, or hosted data change was performed.
