@@ -24,6 +24,10 @@ function providerConfig() {
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: core.corsHeaders });
   if (req.method !== 'POST') return core.json({ code: 'method_not_allowed', message: 'POST only.' }, 405);
+// Fail closed until a genuinely unlimited, quota-free provider is verified.
+const QUOTA_FREE_PROVIDER_VERIFIED = false;
+  if (!QUOTA_FREE_PROVIDER_VERIFIED) return core.json({ code: 'no_quota_free_provider_verified', message: 'Speech-to-text is disabled in free-only mode.' }, 503);
+
   try {
     // Authenticate before parsing or buffering an uploaded media body.
     const { client, user } = await core.requireUser(req);
