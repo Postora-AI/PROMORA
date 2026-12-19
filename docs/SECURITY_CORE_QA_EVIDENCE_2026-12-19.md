@@ -1,0 +1,79 @@
+# PROMORA Security, Core & QA Evidence Report — 2026-12-19
+
+Scope: read-only audit of open Draft PRs #47, #58, #59, #60, #62 and #65. No merge, production, main, Stripe, hosted database, storage policy, secrets, or provider changes were made.
+
+## Executive result
+
+- **Release/security sign-off: BLOCKED.** PR #47 documents a live Staging Storage UPDATE policy that allows an authenticated non-client workspace member to update an existing matching `workspace-media` object without a media-validation-state predicate.
+- **$0-only provider guard: PASS at static/CI level on PR #62.** All six provider-backed endpoints are hard-disabled until a genuinely unlimited, quota-free provider is verified. This does not establish a usable free AI generation provider.
+- **Workspace/RLS and build CI: PASS for the listed successful runs**, within their stated test scope. PGlite snapshots are not a complete hosted Supabase clone.
+- **Real hosted Storage API / Preview E2E: NOT VERIFIED.** The Storage integration suite is opt-in and skips unless disposable-target and explicit-write approvals plus isolated credentials are supplied.
+- **PR #58: BLOCKED** by merge conflict and no workflow run for its current head.
+- **PR #60 and #65: preserve both.** Their branches diverged and both touch VideoEditor/media foundations; do not wholesale-rebase or overwrite one with the other.
+
+## Current PR heads and CI evidence
+
+| PR | Head SHA | Result |
+|---|---|---|
+| #47 AI backend compatibility | `c493d73d06f299bdcb6c396e004f3c2b82751143` | 3/3 workflows passed: Audit Security and Build (50111680733), Workspace Access Tests (50111680741), Workspace Auto-Provisioning (50111680774). |
+| #58 free-only guards (older) | `720da8c4e19ba964bcdde91c8af62f6d98d6431a` | Mergeable=false; no pull_request workflow runs found for this head. |
+| #59 Product Guide / Music Studio | `b5d05d3fa6a5d276dd76783f9ac8a1f12c05722c` | 2/2 passed: Audit Security and Build (50067420121), Workspace Access Tests (50067420125). |
+| #60 mixed-media timeline | `acf097f41243f57613fa9d0ff46f101c2c0fb5b0` | 4/4 passed: Workspace Access (50096318656), AI Staging Adapter Contract (50096318712), AI Staging Runtime Snapshot (50096318670), Chromium image upload / Browser Export acceptance (50096318702). |
+| #62 free-only guards (newer candidate) | `62e4c5360927f3939fe8947f54ee91f745a91f18` | 3/3 passed: AI Staging Runtime Snapshot (50073215354), Workspace Access (50073215818), AI Staging Adapter Contract (50073215433). |
+| #65 still-image timeline | `38b1debce0c65daf4e2f04451c427b1eac5b2933` | 2/2 passed: Workspace Access (50112010182), Chromium still-image + video Browser Export acceptance (50112010240). |
+
+## Confirmed security finding — Storage UPDATE
+
+Evidence:
+- `tests/fixtures/staging-ai-runtime.sql` defines `workspace_media_update` on `storage.objects`. Its USING and WITH CHECK predicates constrain the bucket, folder/key shape, workspace membership and non-client role, but do not require the linked media inspection to be pending.
+- `tests/functions/staging-ai-runtime.test.mjs` contains a regression named “Staging Storage UPDATE policy permits replacement of validated media until the policy is removed”. It demonstrates that the fixture's authenticated member can update metadata on an existing validated object; after dropping only the UPDATE policy, the same update affects zero rows.
+- The PR #47 description records a read-only live Staging catalog review finding the same policy shape. The PR's own notes correctly state that PGlite does not emulate the Storage HTTP API.
+- `docs/STAGING_STORAGE_UPDATE_POLICY_REMEDIATION.sql` is documented as disposable-only and has not been executed on Hosted Staging.
+
+Impact:
+- A matching authenticated non-client workspace member may be able to replace/update an existing validated Storage object through an API path that requires Storage UPDATE permission, depending on the real Storage API request semantics.
+- The inspected media-storage and AI generation Edge Function write paths use fresh keys and `upsert: false`; that reduces risk for those paths but does not prove every frontend, legacy caller or external client avoids direct UPDATE/upsert.
+
+Required closure evidence:
+1. Run `tests/storage/storage-api.integration.test.mjs` against an isolated local or disposable Supabase clone only.
+2. Verify signed upload + completion, replay rejection, direct overwrite/upsert rejection on a validated key, signed download and byte-for-byte preservation.
+3. Verify app-facing replace/version behavior creates a new media asset/key and leaves the previous validated object intact.
+4. Verify cleanup and non-member/client denial.
+5. Only then prepare a separately reviewed migration/policy change. Do not apply the candidate SQL to Hosted Staging or Production without explicit approval.
+
+A GitHub review comment was posted on PR #47 (review ID 6425021944). A formal REQUEST_CHANGES review could not be submitted because GitHub does not permit the authenticated PR author to request changes on their own PR.
+
+## $0-only provider boundary
+
+PR #62's `tests/functions/free-only-provider-guards.test.mjs` asserts the hard-false verification guard and early disabled response for:
+- AI Agent
+- Image generation
+- Image editing
+- Video generation
+- Speech transcription
+- Server rendering
+
+This is a safe fail-closed boundary, not evidence that any live AI provider is free, unlimited or enabled. Keep all provider generation disabled until a genuinely $0, quota-free route is independently verified and explicitly approved. Browser/local export remains distinct from paid server rendering.
+
+## Branch overlap / preservation
+
+- #58 and #62 both modify the six provider-backed Edge Function entry points and the free-only guard tests. GitHub compare reports the branches diverged: #62 is 34 commits ahead and 8 behind #58. Prefer #62 as the newer candidate for further work; do not merge #58 wholesale over it.
+- #60 and #65 both modify `src/pages/VideoEditor.tsx`, `src/lib/media.ts`, `src/lib/mediaEngine.ts` and media tests. Their branches diverged: #65 is 18 commits ahead and 26 behind #60. Preserve #60's upload/Browser Export/CORS acceptance work and #65's still-image timeline work; reconcile file-level changes, not whole branches.
+
+## Limits of this audit
+
+- CI pass results prove only the named workflow jobs on the listed commit SHAs.
+- PGlite provides useful PostgreSQL/RLS contract regression but is not the hosted Supabase/PostgREST/Storage HTTP runtime.
+- The real Storage integration test is gated by `PROMORA_STORAGE_TEST_DISPOSABLE=true`, `PROMORA_STORAGE_TEST_ALLOW_WRITES=true`, isolated project identifiers and credentials. No such disposable target/credentials were available to this audit; therefore no real Storage API pass is claimed.
+- No hosted RLS, Storage API, live provider, paid API, Preview deployment or browser session was exercised by this audit.
+
+## Final disposition
+
+- #47: CI green; security finding remains a release blocker pending disposable Storage API evidence.
+- #58: leave unmerged; resolve/close only after comparing against #62.
+- #59: CI green; Preview/user-facing E2E remains separate.
+- #60: CI green; preserve its browser acceptance and CORS/Storage coverage.
+- #62: best current free-only guard candidate; CI green, provider generation remains disabled.
+- #65: CI green; preserve still-image timeline changes and reconcile with #60 at file level.
+
+No PR was merged and no protected or hosted environment was modified.
