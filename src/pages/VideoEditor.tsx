@@ -507,7 +507,7 @@ function VideoStudioEditor({ storageKey, workspaceId, workspaceRole, configured 
       toast(`New ${d}s timeline created (${fresh.clips.length} clip${fresh.clips.length === 1 ? '' : 's'}${d < 15 ? ` · source trimmed to ${d}s` : d > 15 ? ' · sequential 15s clips' : ''}). Captions and style were kept.`);
     };
     if (hasContent) {
-      setConfirm({ title: 'Change project duration?', body: `This rebuilds the timeline as ${d} seconds (${fresh.clips.length} clip${fresh.clips.length === 1 ? '' : 's'}${d < 15 ? ', with the generated 15-second source trimmed to 10 seconds' : d > 15 ? ', in sequential 15-second segments' : ''}). Current clips and uploads will be discarded. Captions and editor style are kept.`, action: apply });
+      setConfirm({ title: 'Change project duration?', body: `This rebuilds the timeline as ${d} seconds (${Math.ceil(d / 15)} clip${Math.ceil(d / 15) === 1 ? '' : 's'}${d < 15 ? ', with the generated 15-second source trimmed to 10 seconds' : d > 15 ? ', in sequential 15-second segments' : ''}). Current clips and uploads will be discarded. Captions and editor style are kept.`, action: apply });
     } else apply();
   };
 
