@@ -4,12 +4,15 @@ on:
     branches:
       - audit/fix-media-tenant-isolation-rebased
       - feature/workspace-context-foundation
+      - feature/video-editor-mixed-media-foundation
+      - feature/video-studio-complete-workflows
   workflow_dispatch:
   pull_request:
     branches:
       - main
       - arena/05371413-promora
       - feature/workspace-context-foundation
+      - feature/video-editor-mixed-media-foundation
 permissions:
   contents: read
 jobs:
