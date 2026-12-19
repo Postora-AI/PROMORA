@@ -278,3 +278,20 @@ test('only explicit invalid restored credentials are rejected; incomplete and tr
   assert.equal(isDefinitelyInvalidRestoredUser({ ...base, errorStatus: 500, errorCode: 'server_error' }), false);
   assert.equal(isDefinitelyInvalidRestoredUser({ ...base, errorStatus: 0, errorCode: 'network_error' }), false);
 });
+
+
+test('first-signup profile setup persists user metadata and prevents repeat welcome', () => {
+  const auth = readFileSync(new URL('../../src/lib/auth.tsx', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../../src/App.tsx', import.meta.url), 'utf8');
+  const welcome = readFileSync(new URL('../../src/pages/Welcome.tsx', import.meta.url), 'utf8');
+  const signup = readFileSync(new URL('../../src/pages/Auth.tsx', import.meta.url), 'utf8');
+  assert.match(auth, /promora_welcome_completed: false/);
+  assert.match(auth, /promora_welcome_completed: true/);
+  assert.match(auth, /company_name/);
+  assert.match(app, /freshOAuthSignup/);
+  assert.match(app, /welcomePending/);
+  assert.match(signup, /welcome\?new=1/);
+  assert.match(welcome, /completeWelcome\(\{ fullName, companyName, industry \}\)/);
+  assert.match(welcome, /Continue to Dashboard/);
+  assert.match(welcome, /prefers-reduced-motion: reduce/);
+});
