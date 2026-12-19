@@ -113,3 +113,14 @@ Arena reports the following additional local-only evidence:
 - **Environment blocker:** no verified disposable Supabase stack; Docker socket unavailable; Preview/Production isolation remains unverified. No push or deployment was performed.
 
 Arena's estimated progress is 35% complete / 65% remaining. These results are user-provided and the local paths/commit have not been independently fetched from GitHub; treat them as reported local evidence, not remotely verified artifacts. Preserve the no-hosted-write/no-push boundary until isolation is verified.
+
+
+## Follow-on repository verification (2026-12-19)
+
+GitHub branch/PR state rechecked:
+- PR #72 remains open Draft, head `c0fcf906fe17f5b8a49a40ef1ab2c4fb58ad16bc`, base PR #47's feature branch, GitHub reports mergeable. Its evidence is documentation-only; it does not resolve product/security blockers.
+- PR #47 remains open Draft and GitHub reports mergeable. The Storage UPDATE concern remains a documented security gate, not a proven HTTP exploit.
+- PR #58 remains open Draft and GitHub reports non-mergeable. PR #62 remains open Draft and mergeable. Compare #58 → #62: diverged, #62 is 34 commits ahead and 8 behind; changed files include six AI provider Edge Functions, free-only guard tests, media/UI compatibility and storage integration tests. Do not force-push or auto-close #58; retain #62 as the newer integration candidate and reconcile unique #58 changes file-by-file.
+- PR #60 and #65 both remain open Draft and GitHub reports each individually mergeable against the shared base. Compare #60 → #65: diverged, #65 is 18 commits ahead and 26 behind. Shared touched files include `src/lib/media.ts`, `src/lib/mediaEngine.ts`, `src/pages/VideoEditor.tsx`, and `tests/media/media.test.mjs`; #65 also adds the mixed-media image-timeline browser workflow/test. Individual PR mergeability does not prove the combined diff is conflict-free. Preserve both sets of functionality and reconcile in an isolated feature branch before proposing a combined PR.
+
+No code-level merge/reconciliation was attempted because the current available GitHub operations expose branch/file contents but not a safe isolated full-repository test runner; the user's Arena report states its local working tree and Docker/Preview isolation are unavailable. Do not claim conflict resolution or E2E completion based on compare metadata.
