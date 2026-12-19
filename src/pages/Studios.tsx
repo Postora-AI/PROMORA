@@ -599,7 +599,7 @@ function ImageStudioEditor({ workspaceId, workspaceRole, configured }: { workspa
           <ol className="list-decimal pl-5 space-y-2">
             <li>Deploy ai-image-generate and media-storage with JWT verification enabled. Image generation and editing create new validated assets in the private workspace-media bucket; source images are never overwritten.</li>
             <li>The current default Gemini image model has no free-tier generation quota. Keep PROMORA_AI_IMAGE_GENERATION_ENABLED and VITE_ENABLE_AI_IMAGE_GENERATION false; do not enable this endpoint under the $0-only policy. Never expose a provider key through VITE_.</li>
-            <li>Apply migrations 001–007 followed by 20261213190000_ai_backend_foundation_compatibility.sql. The existing ai_credit_transactions ledger and media bucket remain intact; workspace-media is provisioned privately through the Storage API.</li>
+            <li>Use the compatibility adapters already present on the AI backend foundation branch. Do not apply the foundation-only 20261213190000_ai_backend_foundation_compatibility.sql migration to Hosted Staging; its pre-DDL guard intentionally rejects the observed Staging schema lineage. No database migration is required to use the current Staging adapter.</li>
           </ol>
           <p>Until the opt-in flag and server provider configuration are enabled, no AI request is sent. Local briefs remain available; validated uploads can still be stored in the workspace.</p>
           <button className="btn-gold w-full py-3 text-sm mt-2" onClick={() => setShowSetup(false)}>Got it</button>
