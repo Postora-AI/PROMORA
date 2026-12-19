@@ -16,6 +16,7 @@ import { ensurePrivateWorkspaceMediaBucket } from '../../supabase/functions/_sha
 import { checkWorkspaceFeatureEntitlement } from '../../supabase/functions/_shared/workspace-feature-entitlement.mjs';
 import { resolveStagingFeatureEntitlement } from '../../supabase/functions/_shared/staging-feature-entitlement.mjs';
 import { validateAgentPayload } from '../../supabase/functions/ai-agent/ai-agent-security.mjs';
+import { validateGeneratePayload } from '../../supabase/functions/ai-generate/ai-generate-security.mjs';
 import { detectMediaContentType, isMediaContentTypeAllowed, isWorkspaceMediaKey } from '../../supabase/functions/media-storage/media-validation.mjs';
 import {
   validateImagePayload, isValidImageBytes, resolveImageOrigins, isAllowedImageOrigin,
@@ -40,6 +41,7 @@ const sql006 = readFileSync(new URL('../../supabase/migrations/006_notifications
 const sql007 = readFileSync(new URL('../../supabase/migrations/007_workspace_auto_provisioning.sql', import.meta.url), 'utf8');
 const sqlAICompatibility = readFileSync(new URL('../../supabase/migrations/20261213190000_ai_backend_foundation_compatibility.sql', import.meta.url), 'utf8');
 const aiAgentSource = readFileSync(new URL('../../supabase/functions/ai-agent/index.ts', import.meta.url), 'utf8');
+const aiGenerateSource = readFileSync(new URL('../../supabase/functions/ai-generate/index.ts', import.meta.url), 'utf8');
 const aiImageSource = readFileSync(new URL('../../supabase/functions/ai-image-generate/index.ts', import.meta.url), 'utf8');
 const aiVideoSource = readFileSync(new URL('../../supabase/functions/ai-video-generate/index.ts', import.meta.url), 'utf8');
 const mediaStorageSource = readFileSync(new URL('../../supabase/functions/media-storage/index.ts', import.meta.url), 'utf8');
@@ -691,7 +693,7 @@ async function main() {
 
 
   // ---- Edge Function contract and safe media bucket provisioning ----------
-  const allAiSources = [aiAgentSource, aiImageSource, aiVideoSource];
+  const allAiSources = [aiAgentSource, aiGenerateSource, aiImageSource, aiVideoSource];
   record('49. AI endpoints use the shared legacy + Staging entitlement adapter',
     allAiSources.every(source => source.includes('checkWorkspaceFeatureEntitlement'))
       && aiCompatibilityAdapterSource.includes('feature_entitlements')
@@ -989,6 +991,37 @@ async function main() {
       && aiCompatibilityAdapterSource.includes('unlimited_usage:')
       && aiCompatibilityAdapterSource.includes('debit.balance_after - amount'),
     'Staging responses are reconciled against the ledger; unlimited usage is not decremented');
+
+
+  const validGeneratePayload = {
+    workspace_id: '00000000-0000-4000-8000-000000000001',
+    request_id: '00000000-0000-4000-8000-000000000004',
+    prompt: 'Write a short campaign caption for our new menu.',
+    privacy_acknowledged: true,
+  };
+  record('80. Gemini chat requires explicit data-use acknowledgement and rejects unknown payload fields',
+    validateGeneratePayload(validGeneratePayload).ok
+      && validateGeneratePayload({ ...validGeneratePayload, privacy_acknowledged: false }).reason === 'privacy_acknowledgement_required'
+      && validateGeneratePayload({ ...validGeneratePayload, privacy_acknowledged: undefined }).reason === 'privacy_acknowledgement_required'
+      && validateGeneratePayload({ ...validGeneratePayload, extra: true }).reason === 'invalid_payload',
+    'No campaign or brand data is sent without explicit acknowledgement');
+
+  record('81. Gemini chat uses authenticated workspace roles, explicit AI entitlement, shared credit recovery and safe retries',
+    aiGenerateSource.includes('userClient.auth.getUser')
+      && aiGenerateSource.includes('canUseWorkspaceAi')
+      && aiGenerateSource.includes('checkWorkspaceFeatureEntitlement')
+      && aiGenerateSource.includes('recoverStaleAiGenerationRequests')
+      && aiGenerateSource.includes('resolveAiCreditBalanceAfter')
+      && aiGenerateSource.includes('replayed: true')
+      && aiGenerateSource.indexOf('userClient.auth.getUser') < aiGenerateSource.indexOf('GEMINI_API_KEY')
+      && aiGenerateSource.indexOf('credit_transaction_id: debit.transaction_id') < aiGenerateSource.indexOf('https://generativelanguage.googleapis.com'),
+    'Authentication and entitlement precede provider access; debit linkage and replay precede duplicate work');
+
+  record('82. AI Agent authentication and workspace membership are checked before provider configuration is disclosed',
+    aiAgentSource.indexOf('user.auth.getUser(token)') < aiAgentSource.indexOf('GEMINI_API_KEY')
+      && aiAgentSource.indexOf('if(memberError||!member)') < aiAgentSource.indexOf('GEMINI_API_KEY')
+      && aiAgentSource.includes('replayed:true'),
+    'Unauthenticated requests cannot probe provider setup; successful retries replay saved results');
 
   const failed = results.filter(r => !r.pass);
   console.log(`\n=== ${results.length - failed.length}/${results.length} security tests passed ===`);

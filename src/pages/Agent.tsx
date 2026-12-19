@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Bot, Send, Trash2, Pencil, Sparkles, Zap, ChevronRight } from 'lucide-react';
 import { PageHead, StatusBadge, DemoBadge, Field, Modal } from '../components/ui';
 import { useAuth } from '../lib/auth';
@@ -29,6 +29,8 @@ export default function Agent() {
   const [privacyAcknowledged, setPrivacyAcknowledged] = useState(false);
   const [chatBusy, setChatBusy] = useState(false);
   const [canManageTasks, setCanManageTasks] = useState(false);
+  const taskRequestId = useRef<string | null>(null);
+  const chatRequestId = useRef<string | null>(null);
 
   useEffect(() => {
     if (!configured || !user || !workspaceId || !supabase) { setCanManageTasks(false); return; }
@@ -61,7 +63,7 @@ export default function Agent() {
     try {
       const { data, error } = await supabase.functions.invoke('ai-agent', {
         body: {
-          workspace_id: workspaceId, request_id: crypto.randomUUID(), instruction: instr.trim(),
+          workspace_id: workspaceId, request_id: taskRequestId.current ?? (taskRequestId.current = crypto.randomUUID()), instruction: instr.trim(),
           start_date: start, end_date: end, daily_posts: dailyPosts, daily_videos: dailyVideos,
           platforms: platforms.toLowerCase(), publishing_mode: mode === 'Approval required' ? 'approval_required' : 'automatic',
           time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -74,10 +76,12 @@ export default function Agent() {
         try { message = ((await (error.context as Response).clone().json()) as { error?: string }).error ?? message; } catch { /* keep SDK message */ }
       }
       if (error || !data?.task_id) {
-        toast('AI Agent could not create the campaign: ' + (message || 'unknown_error'), 'err');
+        if (error?.context instanceof Response && message !== 'request_in_progress') taskRequestId.current = null;
+        toast('AI Agent could not create the campaign: ' + (message || 'unknown_error') + (message === 'request_in_progress' ? '. Wait briefly, then retry the same request.' : ''), 'err');
         setChat(items => [...items, { from: 'agent', text: 'The live campaign could not be created. No local preview was substituted for a real task.' }]);
         return;
       }
+      taskRequestId.current = null;
       const task: AgentTask = {
         id: data.task_id, actorId: user.id, instruction: instr.trim(), start, end, dailyPosts, dailyVideos, platforms, mode,
         status: 'Completed', progress: 100, createdAt: iso(new Date()), creditsUsed: 20,
@@ -88,7 +92,58 @@ export default function Agent() {
       log('Live AI Agent campaign planned: ' + task.id);
       setChat(items => [...items, { from: 'agent', text: (result.summary ?? 'Campaign plan generated.') + '\n\n' + (result.items_created ?? 0) + ' content drafts saved to the workspace. 20 credits used. No social posts were published.' }]);
     } catch {
-      toast('AI Agent service unavailable. No local task was created.', 'err');
+      toast('AI Agent connection was interrupted. Retry the same request; the request ID is retained to prevent a duplicate charge.', 'err');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const retryTask = async (task: AgentTask) => {
+    if (!privacyAcknowledged) {
+      toast('Please acknowledge the Gemini Free Tier data-use notice before retrying.', 'err');
+      return;
+    }
+    if (!config.aiGenerationEnabled || !configured || !user || !workspaceId || !supabase) {
+      toast('Gemini is not enabled for this Preview or workspace.', 'err');
+      return;
+    }
+    setBusy(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('ai-agent', {
+        body: {
+          workspace_id: workspaceId,
+          request_id: crypto.randomUUID(),
+          instruction: task.instruction,
+          start_date: task.start,
+          end_date: task.end,
+          daily_posts: task.dailyPosts,
+          daily_videos: task.dailyVideos,
+          platforms: task.platforms.toLowerCase(),
+          publishing_mode: task.mode === 'Approval required' ? 'approval_required' : 'automatic',
+          time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          privacy_acknowledged: true,
+          brand: { name: brand.name, industry: brand.industry, tone: brand.tone, audience: brand.audience, location: brand.location, products: brand.products, description: brand.description, language: brand.language, objectives: brand.objectives },
+        },
+      });
+      let errorCode = (data as { error?: string } | null)?.error ?? error?.message ?? 'unknown_error';
+      if (error && error.context instanceof Response) {
+        try { errorCode = ((await error.context.clone().json()) as { error?: string }).error ?? errorCode; } catch { /* retain SDK error */ }
+      }
+      if (error || !data?.task_id) {
+        toast('Campaign retry failed: ' + errorCode + '. Check the task history and credit refund status before retrying again.', 'err');
+        return;
+      }
+      const retried: AgentTask = {
+        ...task, id: data.task_id, actorId: user.id, status: 'Completed', progress: 100,
+        createdAt: iso(new Date()), creditsUsed: 20,
+      };
+      setTasks(prev => [retried, ...prev.filter(item => item.id !== retried.id)]);
+      const result = data as { items_created?: number; summary?: string };
+      setChat(items => [...items, { from: 'agent', text: (result.summary ?? 'Campaign retry completed.') + '\\n\\n' + (result.items_created ?? 0) + ' new workspace drafts saved. 20 credits used. Nothing was published.' }]);
+      toast('Campaign retry completed. New drafts were saved; nothing was published.');
+      log('AI Agent campaign retry completed: ' + retried.id);
+    } catch {
+      toast('Campaign retry connection interrupted. Check task history before submitting another attempt.', 'err');
     } finally {
       setBusy(false);
     }
@@ -101,10 +156,70 @@ export default function Agent() {
     setChat(items => [...items, { from: 'user', text: msg }]);
     setChatInput('');
     setInstruction(msg);
-    setChat(items => [...items, {
-      from: 'agent',
-      text: 'Your brief is loaded into the campaign builder. Choose the dates and daily volume, then select “Create Task” to run the server-side AI Agent. This chat preview does not call an AI provider or spend credits.',
-    }]);
+
+    if (!privacyAcknowledged) {
+      setChat(items => [...items, { from: 'agent', text: 'Before sending your brief to Google Gemini, please review and accept the data-use notice in the campaign builder. No information has been sent.' }]);
+      return;
+    }
+    if (!config.aiGenerationEnabled || !configured || !user || !workspaceId || !supabase) {
+      setChat(items => [...items, { from: 'agent', text: 'Gemini is not enabled for this Preview or no signed-in workspace is selected. Your message is loaded into the campaign builder; no AI request or credit charge was made.' }]);
+      return;
+    }
+
+    setChatBusy(true);
+    const prompt = [
+      'Business: ' + brand.name,
+      'Industry: ' + brand.industry,
+      'Brand tone: ' + brand.tone,
+      'Audience: ' + brand.audience,
+      'Location: ' + brand.location,
+      'Products/services: ' + brand.products,
+      'Business description: ' + brand.description,
+      'Preferred language: ' + brand.language,
+      'Marketing objectives: ' + brand.objectives,
+      'User request: ' + msg,
+      'Create original, practical social media content. Do not invent prices, offers, opening hours, testimonials, awards, or business facts. Mark missing business facts for confirmation.',
+    ].join('\\n');
+    const requestId = chatRequestId.current ?? (chatRequestId.current = crypto.randomUUID());
+    try {
+      const { data, error } = await supabase.functions.invoke('ai-generate', {
+        body: { workspace_id: workspaceId, request_id: requestId, prompt, privacy_acknowledged: true },
+      });
+      let errorCode = (data as { error?: string } | null)?.error ?? error?.message ?? 'unknown_error';
+      if (error && error.context instanceof Response) {
+        try {
+          const details = await error.context.clone().json() as { error?: string };
+          errorCode = details.error ?? errorCode;
+        } catch { /* retain the SDK error */ }
+      }
+      if (error || !data?.text) {
+        if (error?.context instanceof Response && errorCode !== 'request_in_progress') chatRequestId.current = null;
+        const messages: Record<string, string> = {
+          ai_generation_disabled: 'Gemini generation is disabled by the server safety switch.',
+          ai_provider_not_configured: 'Gemini server credentials are not configured.',
+          feature_not_enabled: 'AI Agent access is not enabled for this workspace.',
+          insufficient_credits: 'This workspace does not have enough AI credits.',
+          generation_failed_credit_refunded: 'Gemini generation failed. The 5-credit debit was refunded; you can try again.',
+          generation_failed_refund_pending: 'Gemini generation failed and the refund is pending recovery. Do not retry until the balance is checked.',
+          request_in_progress: 'This request is still processing. Wait briefly and send the same request again; it will not create a second debit.',
+          request_failed_use_new_id: 'The previous attempt failed. Send the request again to start a fresh attempt.',
+        };
+        setChat(items => [...items, { from: 'agent', text: (messages[errorCode] ?? 'Gemini could not complete this request (' + errorCode + '). No local template was substituted.') }]);
+        toast('Gemini generation did not complete.', 'err');
+      } else {
+        chatRequestId.current = null;
+        const result = data as { text: string; model?: string; credits_balance?: number; replayed?: boolean };
+        const footer = '\\n\\n— ' + (result.replayed ? 'Recovered previous result · ' : 'Generated by ') + (result.model ?? 'Gemini') + ' · 5 credits used · ' + (result.credits_balance ?? 'balance unavailable') + ' credits remaining.';
+        setChat(items => [...items, { from: 'agent', text: result.text + footer }]);
+        toast(result.replayed ? 'Recovered your previous Gemini response.' : 'Gemini response generated successfully.');
+        log('Gemini text generated for workspace ' + workspaceId.slice(0, 8) + '.');
+      }
+    } catch {
+      setChat(items => [...items, { from: 'agent', text: 'The connection was interrupted. Send the same message again to recover the result without creating a duplicate credit debit.' }]);
+      toast('Gemini connection interrupted. Safe retry is available.', 'err');
+    } finally {
+      setChatBusy(false);
+    }
   };
 
   const del = async (t: AgentTask) => {
@@ -127,7 +242,7 @@ export default function Agent() {
         <div className="panel overflow-hidden flex flex-col">
           <div className="flex items-center gap-3 px-5 py-4 border-b" style={{ borderColor: 'var(--line2)' }}>
             <span className="w-11 h-11 rounded-xl border border-gold/30 bg-gold/10 text-gold flex items-center justify-center"><Bot size={20} /></span>
-            <div><p className="font-semibold">PROMORA Agent</p><p className="text-xs muted flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-emerald-300 pulse-dot" /> {config.aiGenerationEnabled && configured && user && workspaceId ? 'AI endpoint enabled · 20 credits per request' : 'Local planning preview'}</p></div>
+            <div><p className="font-semibold">PROMORA Agent</p><p className="text-xs muted flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-emerald-300 pulse-dot" /> {config.aiGenerationEnabled && configured && user && workspaceId ? 'Gemini enabled · 5 credits/chat · 20 credits/campaign' : 'Local planning preview'}</p></div>
             <span className="ml-auto text-xs muted hidden sm:block">{notifs.filter(n => !n.read).length} unread</span>
           </div>
           <div className="p-5 space-y-3.5 max-h-[380px] overflow-y-auto" aria-live="polite">
@@ -211,6 +326,7 @@ export default function Agent() {
               <p className="text-xs muted mb-4">{t.progress}% complete · Planning step {Math.min(PIPELINE.length, Math.max(1, Math.ceil(t.progress / 20)))} of {PIPELINE.length}: {PIPELINE[Math.min(PIPELINE.length - 1, Math.max(0, Math.ceil(t.progress / 20) - 1))]}</p>
               <div className="flex flex-wrap gap-2">
                 <p className="text-xs muted w-full">Campaign plan and drafts are persisted. Autonomous task execution, video asset rendering and publishing are not yet connected to this task.</p>
+                {t.actorId === user?.id && t.status === 'Needs attention' && <button disabled={busy} className="btn-ghost px-3.5 py-2 text-xs inline-flex items-center gap-1.5 disabled:opacity-60" onClick={() => retryTask(t)}>Retry campaign · 20 credits</button>}
                 {t.actorId === user?.id && <button className="btn-ghost px-3.5 py-2 text-xs inline-flex items-center gap-1.5" onClick={() => { setEditTask(t); setEditText(t.instruction); }}><Pencil size={13} /> Edit draft instructions</button>}
                 {canManageTasks && <button className="btn-danger px-3.5 py-2 text-xs inline-flex items-center gap-1.5" onClick={() => del(t)}><Trash2 size={13} /> Delete</button>}
               </div>
