@@ -11,6 +11,8 @@ test("Agent chat sends acknowledged prompts to the authenticated Gemini function
   assert.ok(agent.includes("privacy_acknowledged: true"));
   assert.ok(agent.includes("if (!privacyAcknowledged)"));
   assert.ok(agent.includes("request_id: requestId"));
+  assert.ok(agent.includes("const retryTask = async (task: AgentTask) =>"));
+  assert.ok(agent.includes("Retry campaign · 20 credits"));
   assert.ok(agent.includes("5 credits/chat"));
 });
 
